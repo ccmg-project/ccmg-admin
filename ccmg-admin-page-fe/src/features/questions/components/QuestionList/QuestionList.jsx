@@ -1,0 +1,226 @@
+// Component danh sách câu hỏi - có filter, search và phân trang
+import React, { useMemo, useState } from 'react';
+import PropTypes from 'prop-types';
+import { useNavigate } from 'react-router-dom';
+import 'bootstrap/dist/css/bootstrap.min.css';
+import { FiSearch, FiRefreshCw } from 'react-icons/fi';
+import './QuestionList.css';
+import QuestionListItem from './QuestionListItem';
+import QuestionPreviewModal from './QuestionPreviewModal';
+import EmptyState from './EmptyState';
+import Pagination from '../../../../components/common/Pagination';
+
+// Bộ lọc loại câu hỏi
+const QUESTION_TYPE_FILTERS = [
+    { value: 'all', label: 'Tất cả' },
+    { value: 'multiple-choice', label: 'Trắc nghiệm' },
+    { value: 'essay', label: 'Tự luận' },
+];
+
+// Bộ lọc lĩnh vực
+const CATEGORY_FILTERS = [
+    { value: 'all', label: 'Tất cả khối' },
+    { value: 'co-so', label: 'Cơ sở' },
+    { value: 'chuyen-mon', label: 'Chuyên môn' },
+];
+
+const QuestionList = ({
+    questions,
+    onEdit,
+    onDelete,
+    onRefresh,
+    busyQuestionId,
+    isRefreshing,
+}) => {
+    const navigate = useNavigate();
+    const [filterType, setFilterType] = useState('all');
+    const [filterCategory, setFilterCategory] = useState('all');
+    const [searchTerm, setSearchTerm] = useState('');
+    const [selectedQuestion, setSelectedQuestion] = useState(null);
+    const [currentPage, setCurrentPage] = useState(1);
+    const ITEMS_PER_PAGE = 15;
+
+    const normalizedSearch = searchTerm.trim().toLowerCase();
+
+    // Chuẩn hóa group để so sánh
+    const normalizeGroup = (groupValue) => {
+        if (!groupValue) return '';
+        const lower = groupValue.toLowerCase();
+        if (lower.includes('cơ sở') || lower === 'co-so') return 'co-so';
+        if (lower.includes('chuyên môn') || lower === 'chuyen-mon') return 'chuyen-mon';
+        return lower;
+    };
+
+    // Lọc câu hỏi theo các điều kiện
+    const filteredQuestions = useMemo(() => {
+        return questions.filter((question) => {
+            // Lọc theo loại
+            if (filterType !== 'all' && question.type !== filterType) return false;
+
+            // Lọc theo lĩnh vực
+            if (filterCategory !== 'all') {
+                const qGroup = normalizeGroup(question.group);
+                if (qGroup !== filterCategory) return false;
+            }
+
+            // Lọc theo từ khóa tìm kiếm
+            if (normalizedSearch) {
+                const content = question.content || '';
+                if (!content.toLowerCase().includes(normalizedSearch)) return false;
+            }
+
+            return true;
+        });
+    }, [questions, filterType, filterCategory, normalizedSearch]);
+
+    // Reset trang khi filter thay đổi
+    React.useEffect(() => {
+        setCurrentPage(1);
+    }, [filterType, filterCategory, searchTerm, questions]);
+
+    // Phân trang
+    const totalPages = Math.ceil(filteredQuestions.length / ITEMS_PER_PAGE);
+    const paginatedQuestions = filteredQuestions.slice(
+        (currentPage - 1) * ITEMS_PER_PAGE,
+        currentPage * ITEMS_PER_PAGE
+    );
+
+    const handlePageChange = (page) => {
+        if (page >= 1 && page <= totalPages) {
+            setCurrentPage(page);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    };
+
+    const handleCloseModal = () => setSelectedQuestion(null);
+
+    const handleRefreshClick = () => {
+        if (typeof onRefresh === 'function') {
+            onRefresh();
+        }
+    };
+
+    return (
+        <div className="question-list-shell container py-4">
+            {/* Header */}
+            <div className="question-list-header">
+                <div className="question-list-title">
+                    <h2>Ngân hàng câu hỏi</h2>
+                    <p className="text-muted mb-0">
+                        Quản lý và tìm kiếm câu hỏi trắc nghiệm &amp; tự luận dễ dàng.
+                    </p>
+                </div>
+
+                {/* Toolbar */}
+                <div className="question-list-toolbar">
+                    <div className="toolbar-top-row">
+                        <div className="filters-group">
+                            {/* Filter theo loại */}
+                            <div className="question-type-filter" role="group">
+                                {QUESTION_TYPE_FILTERS.map((option) => (
+                                    <button
+                                        key={option.value}
+                                        type="button"
+                                        className={`question-type-filter__btn ${filterType === option.value ? 'is-active' : ''}`}
+                                        onClick={() => setFilterType(option.value)}
+                                    >
+                                        {option.label}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {/* Filter theo lĩnh vực */}
+                            <div className="category-filter" role="group">
+                                {CATEGORY_FILTERS.map((option) => (
+                                    <button
+                                        key={option.value}
+                                        type="button"
+                                        className={`category-filter__btn ${filterCategory === option.value ? 'is-active' : ''}`}
+                                        onClick={() => setFilterCategory(option.value)}
+                                    >
+                                        {option.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="actions-group">
+                            <button
+                                type="button"
+                                className={`question-refresh-btn ${isRefreshing ? 'spinning' : ''}`}
+                                onClick={handleRefreshClick}
+                                disabled={isRefreshing}
+                                title="Làm mới danh sách"
+                            >
+                                <FiRefreshCw />
+                            </button>
+
+                            <button
+                                type="button"
+                                className="btn btn-primary"
+                                onClick={() => navigate('/questions/new')}
+                            >
+                                ➕ Thêm câu hỏi
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Ô tìm kiếm */}
+                    <div className="toolbar-bottom-row">
+                        <div className="question-search-box">
+                            <FiSearch className="search-icon" />
+                            <input
+                                type="text"
+                                placeholder="Tìm kiếm nội dung câu hỏi..."
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                            />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Danh sách câu hỏi */}
+            {paginatedQuestions.length === 0 && <EmptyState message="Không tìm thấy câu hỏi nào" />}
+
+            {paginatedQuestions.map((question, index) => (
+                <QuestionListItem
+                    key={question.id}
+                    index={(currentPage - 1) * ITEMS_PER_PAGE + index}
+                    question={question}
+                    onEdit={onEdit}
+                    onDelete={onDelete}
+                    onPreview={setSelectedQuestion}
+                    isBusy={busyQuestionId === question.id}
+                />
+            ))}
+
+            {/* Phân trang */}
+            <Pagination
+                total={filteredQuestions.length}
+                page={currentPage}
+                limit={ITEMS_PER_PAGE}
+                onPageChange={handlePageChange}
+            />
+
+            {/* Modal xem trước */}
+            {selectedQuestion && (
+                <QuestionPreviewModal
+                    question={selectedQuestion}
+                    onClose={handleCloseModal}
+                />
+            )}
+        </div>
+    );
+};
+
+QuestionList.propTypes = {
+    questions: PropTypes.array.isRequired,
+    onEdit: PropTypes.func.isRequired,
+    onDelete: PropTypes.func.isRequired,
+    onRefresh: PropTypes.func,
+    busyQuestionId: PropTypes.string,
+    isRefreshing: PropTypes.bool,
+};
+
+export default QuestionList;

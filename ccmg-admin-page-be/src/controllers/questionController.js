@@ -1,0 +1,48 @@
+// Controller quản lý câu hỏi trắc nghiệm
+import httpStatus from 'http-status';
+import questionService from '../services/questionService.js';
+
+// Tạo câu hỏi trắc nghiệm mới
+export const createMultipleChoiceQuestion = async (req, res, next) => {
+  try {
+    const { courseId } = req.params;
+    const payload = req.validatedBody;
+    const question = await questionService.createMultipleChoiceQuestion(courseId, payload);
+    res.status(httpStatus.CREATED).json({
+      message: 'Tạo câu hỏi thành công',
+      data: question,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Lấy danh sách câu hỏi
+export const listQuestions = async (req, res, next) => {
+  try {
+    const { courseId } = req.params;
+    const questions = await questionService.listQuestions(courseId);
+    res.json({
+      data: questions,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Xóa câu hỏi
+export const deleteQuestion = async (req, res, next) => {
+  try {
+    const { courseId, questionId } = req.params;
+    await questionService.deleteQuestion(courseId, questionId);
+    res.status(httpStatus.NO_CONTENT).send();
+  } catch (error) {
+    next(error);
+  }
+};
+
+export default {
+  createMultipleChoiceQuestion,
+  listQuestions,
+  deleteQuestion,
+};

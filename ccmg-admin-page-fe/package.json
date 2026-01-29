@@ -1,0 +1,39 @@
+{
+  "dependencies": {
+    "@tanstack/react-query": "^5.62.14",
+    "bootstrap": "^5.3.8",
+    "prop-types": "^15.8.1",
+    "react": "^19.2.3",
+    "react-dnd": "^16.0.1",
+    "react-dnd-html5-backend": "^16.0.1",
+    "react-dom": "^19.2.3",
+    "react-hook-form": "^7.69.0",
+    "react-icons": "^5.5.0",
+    "react-router-dom": "^7.1.4",
+    "react-scripts": "^5.0.1",
+    "react-toastify": "^11.0.3"
+  },
+  "scripts": {
+    "start": "react-scripts start",
+    "build": "react-scripts build",
+    "poststart": "echo Server is running at http://localhost:3000"
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.4.23",
+    "postcss-flexbugs-fixes": "^5.0.2",
+    "postcss-normalize": "^13.0.1",
+    "postcss-preset-env": "^10.6.0"
+  }
+}
