@@ -1,0 +1,474 @@
+// Trang danh sách thông báo - hỗ trợ kéo thả để sắp xếp
+import React, { useState, useEffect } from 'react';
+import { toast } from 'react-toastify';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { FiPlus, FiSearch, FiEdit2, FiTrash2, FiCalendar, FiBell, FiInfo, FiRefreshCw, FiInbox, FiMove, FiEye } from 'react-icons/fi';
+import { DndProvider, useDrag, useDrop } from 'react-dnd';
+import { HTML5Backend } from 'react-dnd-html5-backend';
+import { ANNOUNCEMENT_TYPES, ANNOUNCEMENT_TYPE_LABELS } from '../../constants';
+import AnnouncementModal from '../../components/AnnouncementModal/AnnouncementModal';
+import { fetchAnnouncements, createAnnouncement, updateAnnouncement, deleteAnnouncement } from '../../../../services/announcementApi';
+import ConfirmationModal from '../../../../components/common/ConfirmationModal';
+import Pagination from '../../../../components/common/Pagination';
+import './AnnouncementListPage.css';
+
+// Component hàng có thể kéo thả
+const DraggableRow = ({ item, index, moveRow, onDragEnd, children }) => {
+    const ref = React.useRef(null);
+    const [{ handlerId }, drop] = useDrop({
+        accept: 'row',
+        collect(monitor) {
+            return {
+                handlerId: monitor.getHandlerId(),
+            };
+        },
+        hover(item, monitor) {
+            if (!ref.current) return;
+            const dragIndex = item.index;
+            const hoverIndex = index;
+            if (dragIndex === hoverIndex) return;
+            const hoverBoundingRect = ref.current?.getBoundingClientRect();
+            const hoverMiddleY = (hoverBoundingRect.bottom - hoverBoundingRect.top) / 2;
+            const clientOffset = monitor.getClientOffset();
+            const hoverClientY = clientOffset.y - hoverBoundingRect.top;
+            if (dragIndex < hoverIndex && hoverClientY < hoverMiddleY) return;
+            if (dragIndex > hoverIndex && hoverClientY > hoverMiddleY) return;
+            moveRow(dragIndex, hoverIndex);
+            item.index = hoverIndex;
+        },
+    });
+
+    const [{ isDragging }, drag] = useDrag({
+        type: 'row',
+        item: () => {
+            return { id: item.id, index };
+        },
+        collect: (monitor) => ({
+            isDragging: monitor.isDragging(),
+        }),
+        end: (item, monitor) => {
+            if (onDragEnd) onDragEnd();
+        }
+    });
+
+    const opacity = isDragging ? 0 : 1;
+    drag(drop(ref));
+
+    return (
+        <tr ref={ref} className={`draggable-row ${isDragging ? 'dragging' : ''}`} style={{ opacity }} data-handler-id={handlerId}>
+            {children}
+        </tr>
+    );
+};
+
+const AnnouncementListPage = () => {
+    // Lấy danh sách thông báo
+    const { data: announcements = [], isLoading } = useQuery({
+        queryKey: ['announcements'],
+        queryFn: async () => {
+            const response = await fetchAnnouncements();
+            return Array.isArray(response.data) ? response.data : [];
+        },
+        staleTime: 1000 * 60 * 5,
+    });
+
+    const queryClient = useQueryClient();
+
+    // State
+    const [filter, setFilter] = useState('all');
+    const [searchTerm, setSearchTerm] = useState('');
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [selectedItem, setSelectedItem] = useState(null);
+    const [isRefreshing, setIsRefreshing] = useState(false);
+    const [isViewMode, setIsViewMode] = useState(false);
+
+    const [deleteModal, setDeleteModal] = useState({ isOpen: false, item: null });
+    const [isDeleting, setIsDeleting] = useState(false);
+
+    // Phân trang
+    const [currentPage, setCurrentPage] = useState(1);
+    const itemsPerPage = 10;
+
+    // Lọc dữ liệu
+    const filteredAnnouncements = announcements.filter(item => {
+        const matchesSearch = item.title.toLowerCase().includes(searchTerm.toLowerCase());
+        let matchesFilter = true;
+        if (filter === 'active') matchesFilter = item.isActive;
+        else if (filter === 'hidden') matchesFilter = !item.isActive;
+        return matchesSearch && matchesFilter;
+    });
+
+    // Phân trang
+    const paginatedAnnouncements = filteredAnnouncements.slice(
+        (currentPage - 1) * itemsPerPage,
+        currentPage * itemsPerPage
+    );
+
+    // Reset trang khi filter thay đổi
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [filter, searchTerm]);
+
+    // Di chuyển hàng khi kéo thả
+    const moveRow = (dragIndex, hoverIndex) => {
+        if (filter !== 'all' || searchTerm) return;
+
+        queryClient.setQueryData(['announcements'], (oldAnnouncements) => {
+            if (!oldAnnouncements) return [];
+            const newAnnouncements = [...oldAnnouncements];
+            const [draggedItem] = newAnnouncements.splice(dragIndex, 1);
+            newAnnouncements.splice(hoverIndex, 0, draggedItem);
+            return newAnnouncements;
+        });
+    };
+
+    // Lưu thứ tự mới sau khi kéo thả xong
+    const handleDragEnd = async () => {
+        const currentAnnouncements = queryClient.getQueryData(['announcements']);
+        if (!currentAnnouncements) return;
+
+        const updates = [];
+        const newAnnouncements = announcements.map((item, index) => {
+            const newPriority = index + 1;
+            if (item.priority !== newPriority) {
+                updates.push({ id: item.id, priority: newPriority });
+                return { ...item, priority: newPriority };
+            }
+            return item;
+        });
+
+        if (updates.length > 0) {
+            setAnnouncements(newAnnouncements);
+
+            try {
+                await Promise.all(updates.map(u => updateAnnouncement(u.id, { priority: u.priority })));
+                console.log('Đã cập nhật priority cho', updates.length, 'items');
+            } catch (error) {
+                console.error("Lỗi cập nhật priority:", error);
+            }
+        }
+    };
+
+    // Icon theo loại thông báo
+    const getTypeIcon = (type) => {
+        switch (type) {
+            case ANNOUNCEMENT_TYPES.EXAM: return <FiCalendar />;
+            case ANNOUNCEMENT_TYPES.SYSTEM: return <FiBell />;
+            case ANNOUNCEMENT_TYPES.NEWS: return <FiInfo />;
+            default: return <FiInfo />;
+        }
+    };
+
+    // Làm mới danh sách
+    const handleRefresh = async () => {
+        setIsRefreshing(true);
+        await queryClient.invalidateQueries({ queryKey: ['announcements'] });
+        setIsRefreshing(false);
+    };
+
+    // Lưu thông báo
+    const handleSave = async (formData) => {
+        try {
+            if (selectedItem) {
+                await updateAnnouncement(selectedItem.id, formData);
+                toast.success('Cập nhật thông báo thành công! 🎉');
+            } else {
+                await createAnnouncement(formData);
+                toast.success('Tạo thông báo mới thành công! 🚀');
+            }
+            queryClient.invalidateQueries({ queryKey: ['announcements'] });
+            setIsModalOpen(false);
+        } catch (error) {
+            console.error("Lỗi lưu thông báo:", error);
+            toast.error("Có lỗi xảy ra: " + error.message);
+        }
+    };
+
+    // Xóa thông báo
+    const handleDelete = (id) => {
+        const item = announcements.find(a => a.id === id);
+        if (item) {
+            setDeleteModal({ isOpen: true, item });
+        }
+    };
+
+    const onConfirmDelete = async () => {
+        const { item } = deleteModal;
+        if (!item) return;
+
+        setIsDeleting(true);
+        try {
+            await deleteAnnouncement(item.id);
+
+            await queryClient.invalidateQueries({ queryKey: ['announcements'] });
+
+            toast.success('Đã xóa thông báo.');
+            setDeleteModal({ isOpen: false, item: null });
+        } catch (error) {
+            console.error("Lỗi xóa:", error);
+            toast.error("Không thể xóa thông báo: " + error.message);
+            setDeleteModal({ isOpen: false, item: null });
+        } finally {
+            setIsDeleting(false);
+        }
+    };
+
+    // Chỉnh sửa
+    const handleEdit = (item) => {
+        setSelectedItem(item);
+        setIsViewMode(false);
+        setIsModalOpen(true);
+    };
+
+    // Xem chi tiết
+    const handleView = (item) => {
+        setSelectedItem(item);
+        setIsViewMode(true);
+        setIsModalOpen(true);
+    };
+
+    // Bật/tắt trạng thái hiển thị
+    const handleToggleStatus = async (item) => {
+        const newData = { ...item, isActive: !item.isActive };
+        queryClient.setQueryData(['announcements'], (old) =>
+            old ? old.map(a => a.id === item.id ? newData : a) : []
+        );
+
+        try {
+            await updateAnnouncement(item.id, { isActive: newData.isActive });
+            toast.info(`Đã ${newData.isActive ? 'hiển thị' : 'ẩn'} thông báo.`);
+            queryClient.invalidateQueries({ queryKey: ['announcements'] });
+        } catch (error) {
+            console.error("Lỗi cập nhật trạng thái:", error);
+            toast.error("Không thể cập nhật trạng thái: " + error.message);
+            queryClient.invalidateQueries({ queryKey: ['announcements'] });
+        }
+    };
+
+    // Format ngày tháng
+    const formatDate = (dateString) => {
+        if (!dateString) return '---';
+        return new Date(dateString).toLocaleDateString('vi-VN', {
+            day: '2-digit', month: '2-digit', year: 'numeric',
+            hour: '2-digit', minute: '2-digit'
+        });
+    };
+
+    if (isLoading) {
+        return (
+            <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '400px' }}>
+                <div className="spinner-border text-primary" role="status">
+                    <span className="visually-hidden">Đang tải...</span>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="announcement-page">
+            {/* Header */}
+            <div className="announcement-header">
+                <div className="header-content">
+                    <h2>Quản Lý Tin Tức & Thông Báo</h2>
+                    <p>Tạo và quản lý các thông báo hiển thị trên ứng dụng</p>
+                </div>
+                <button className="add-btn" onClick={() => { setSelectedItem(null); setIsViewMode(false); setIsModalOpen(true); }}>
+                    <FiPlus /> Thêm Thông Báo
+                </button>
+            </div>
+
+
+            {/* Thanh điều khiển */}
+            <div className="controls-bar">
+                <div className="tabs">
+                    <button
+                        className={`tab-btn ${filter === 'all' ? 'active' : ''}`}
+                        onClick={() => setFilter('all')}
+                    >
+                        Tất cả
+                    </button>
+                    <button
+                        className={`tab-btn ${filter === 'active' ? 'active' : ''}`}
+                        onClick={() => setFilter('active')}
+                    >
+                        Đang hiển thị
+                    </button>
+                    <button
+                        className={`tab-btn ${filter === 'hidden' ? 'active' : ''}`}
+                        onClick={() => setFilter('hidden')}
+                    >
+                        Đã ẩn
+                    </button>
+                </div>
+
+                <div className="search-box">
+                    <FiSearch className="search-icon" />
+                    <input
+                        type="text"
+                        placeholder="Tìm kiếm thông báo..."
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                    />
+                </div>
+
+                <button
+                    className={`refresh-btn ${isRefreshing ? 'spinning' : ''}`}
+                    onClick={handleRefresh}
+                    title="Làm mới danh sách"
+                >
+                    <FiRefreshCw />
+                </button>
+            </div>
+
+
+            <DndProvider backend={HTML5Backend}>
+                <div className="table-container">
+                    <table className="announcement-table">
+                        <thead>
+                            <tr>
+                                <th style={{ width: '50px' }}></th>
+                                <th style={{ width: '30%' }}>Thông tin</th>
+                                <th className="text-center" style={{ width: '120px' }}>Loại tin</th>
+                                <th style={{ width: '200px' }}>Thời gian hiệu lực</th>
+                                <th className="text-center" style={{ width: '100px' }}>Độ ưu tiên</th>
+                                <th className="text-center" style={{ width: '180px' }}>Trạng thái</th>
+                                <th className="text-center" style={{ width: '120px' }}>Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {paginatedAnnouncements.length > 0 ? (
+                                paginatedAnnouncements.map((item, index) => {
+                                    const realIndex = (currentPage - 1) * itemsPerPage + index;
+                                    const styles = ANNOUNCEMENT_TYPE_LABELS[item.type] || { label: 'Khác', color: '#64748b', bgColor: '#f1f5f9' };
+
+                                    const isDraggable = filter === 'all' && !searchTerm;
+
+                                    const content = (
+                                        <>
+                                            <td>
+                                                {isDraggable && (
+                                                    <div className="drag-handle">
+                                                        <FiMove />
+                                                    </div>
+                                                )}
+                                            </td>
+                                            <td>
+                                                <div className="info-cell">
+                                                    <div className="info-text">
+                                                        <div className="item-title">{item.title}</div>
+                                                        <a href={item.targetUrl} target="_blank" rel="noreferrer" className="item-link">
+                                                            {item.targetUrl}
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td className="text-center">
+                                                <span className="type-badge" style={{ color: styles.color, backgroundColor: styles.bgColor }}>
+                                                    {getTypeIcon(item.type)}
+                                                    {styles.label}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <div className="date-cell">
+                                                    <span className="date-start">Từ: {formatDate(item.startDate)}</span>
+                                                    <span className="date-end">Đến: {formatDate(item.endDate) || 'Vĩnh viễn'}</span>
+                                                </div>
+                                            </td>
+                                            <td className="text-center">
+                                                <span className="priority-badge">{item.priority}</span>
+                                            </td>
+                                            <td className="text-center">
+                                                <div className="status-cell">
+                                                    <span className={`status-label ${item.isActive ? 'active' : 'inactive'}`}>
+                                                        {item.isActive ? 'Đang hiển thị' : 'Đang ẩn'}
+                                                    </span>
+                                                    <label className="toggle-switch-sm">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={item.isActive}
+                                                            onChange={() => handleToggleStatus(item)}
+                                                        />
+                                                        <span className="slider round"></span>
+                                                    </label>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <div className="actions-cell">
+                                                    <button className="action-btn view" title="Xem chi tiết" onClick={() => handleView(item)}>
+                                                        <FiEye />
+                                                    </button>
+                                                    <button className="action-btn edit" title="Chỉnh sửa" onClick={() => handleEdit(item)}>
+                                                        <FiEdit2 />
+                                                    </button>
+                                                    <button className="action-btn delete" title="Xóa" onClick={() => handleDelete(item.id)}>
+                                                        <FiTrash2 />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </>
+                                    );
+
+                                    return isDraggable ? (
+                                        <DraggableRow key={item.id} item={item} index={realIndex} moveRow={moveRow} onDragEnd={handleDragEnd}>
+                                            {content}
+                                        </DraggableRow>
+                                    ) : (
+                                        <tr key={item.id}>
+                                            {content}
+                                        </tr>
+                                    );
+                                })
+                            ) : (
+                                <tr>
+                                    <td colSpan="7">
+                                        <div className="empty-state-container">
+                                            <div className="empty-state-icon">
+                                                <FiInbox />
+                                            </div>
+                                            <h3>Chưa có thông báo nào</h3>
+                                            <p>Danh sách hiện tại đang trống. Hãy tạo thông báo mới ngay!</p>
+                                            <button className="btn-primary empty-action-btn" onClick={() => { setSelectedItem(null); setIsViewMode(false); setIsModalOpen(true); }}>
+                                                <FiPlus /> Tạo Thông Báo Mới
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
+
+                    {/* Phân trang */}
+                    <Pagination
+                        total={filteredAnnouncements.length}
+                        page={currentPage}
+                        limit={itemsPerPage}
+                        onPageChange={(page) => setCurrentPage(page)}
+                    />
+                </div>
+            </DndProvider>
+
+            {/* Modal thêm/sửa */}
+            <AnnouncementModal
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                onSubmit={handleSave}
+                initialData={selectedItem}
+                isViewMode={isViewMode}
+            />
+
+            {/* Modal xác nhận xóa */}
+            <ConfirmationModal
+                isOpen={deleteModal.isOpen}
+                onClose={() => setDeleteModal({ isOpen: false, item: null })}
+                onConfirm={onConfirmDelete}
+                title="Xóa thông báo"
+                message={`Bạn có chắc chắn muốn xóa thông báo "${deleteModal.item?.title}"? Hành động này không thể hoàn tác.`}
+                confirmLabel="Xóa thông báo"
+                isDanger={true}
+                isLoading={isDeleting}
+            />
+        </div>
+    );
+};
+
+export default AnnouncementListPage;

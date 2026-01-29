@@ -1,0 +1,116 @@
+// Component đáp án có thể kéo thả - dùng react-dnd
+import React, { useRef } from 'react';
+import { useDrag, useDrop } from 'react-dnd';
+import { FiGrid } from 'react-icons/fi';
+import { Controller } from 'react-hook-form';
+import AutoResizeTextarea from '../../../../components/common/AutoResizeTextarea';
+
+const DraggableOption = ({
+    field,
+    index,
+    moveOption,
+    control,
+    errors,
+    watchedOptions,
+    handleMarkCorrect,
+    getOptionLabel
+}) => {
+    const ref = useRef(null);
+
+    // Logic thả - xác định vị trí thả
+    const [{ handlerId }, drop] = useDrop({
+        accept: 'OPTION_ROW',
+        collect(monitor) {
+            return {
+                handlerId: monitor.getHandlerId(),
+            };
+        },
+        hover(item, monitor) {
+            if (!ref.current) return;
+
+            const dragIndex = item.index;
+            const hoverIndex = index;
+
+            if (dragIndex === hoverIndex) return;
+
+            const hoverBoundingRect = ref.current?.getBoundingClientRect();
+            const hoverMiddleY = (hoverBoundingRect.bottom - hoverBoundingRect.top) / 2;
+            const clientOffset = monitor.getClientOffset();
+            const hoverClientY = clientOffset.y - hoverBoundingRect.top;
+
+            // Chỉ di chuyển khi vượt quá nửa chiều cao
+            if (dragIndex < hoverIndex && hoverClientY < hoverMiddleY) return;
+            if (dragIndex > hoverIndex && hoverClientY > hoverMiddleY) return;
+
+            moveOption(dragIndex, hoverIndex);
+            item.index = hoverIndex;
+        },
+    });
+
+    // Logic kéo
+    const [{ isDragging }, drag] = useDrag({
+        type: 'OPTION_ROW',
+        item: () => {
+            return { id: field.id, index };
+        },
+        collect: (monitor) => ({
+            isDragging: monitor.isDragging(),
+        }),
+    });
+
+    const opacity = isDragging ? 0.3 : 1;
+    drag(drop(ref));
+
+    const optionError = errors.options?.[index]?.text;
+    const isCorrect = watchedOptions[index]?.isCorrect;
+
+    return (
+        <div
+            ref={ref}
+            style={{ opacity }}
+            className={`option-row-modern draggable-item ${isCorrect ? 'correct' : ''} ${optionError ? 'border-danger' : ''}`}
+            onClick={() => handleMarkCorrect(index)}
+            data-handler-id={handlerId}
+        >
+            {/* Tay cầm kéo */}
+            <div className="drag-handle" title="Kéo để sắp xếp">
+                <FiGrid />
+            </div>
+
+            {/* Label A, B, C, D */}
+            <div className="option-label-modern">{getOptionLabel(index)}</div>
+
+            {/* Input nội dung đáp án */}
+            <div className="option-input-wrap">
+                <Controller
+                    name={`options.${index}.text`}
+                    control={control}
+                    rules={{ required: `Vui lòng nhập nội dung đáp án ${getOptionLabel(index)}` }}
+                    render={({ field: inputField }) => (
+                        <AutoResizeTextarea
+                            {...inputField}
+                            className={`modern-text-input ${optionError ? 'text-danger' : ''}`}
+                            placeholder={`Nhập nội dung đáp án ${getOptionLabel(index)}...`}
+                            rows={1}
+                            onClick={(e) => e.stopPropagation()}
+                        />
+                    )}
+                />
+                {optionError && (
+                    <div className="error-text small mt-1">
+                        {optionError.message}
+                    </div>
+                )}
+            </div>
+
+            {/* Indicator đáp án đúng */}
+            <div className="option-select-indicate">
+                <div className={`radio-circle ${isCorrect ? 'checked' : ''}`}>
+                    {isCorrect && <div className="radio-dot" />}
+                </div>
+            </div>
+        </div>
+    );
+};
+
+export default DraggableOption;

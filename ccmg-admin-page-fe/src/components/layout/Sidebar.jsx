@@ -1,0 +1,160 @@
+// Sidebar điều hướng chính của admin
+import React, { useState } from 'react';
+import { NavLink } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import './Sidebar.css';
+
+// Các icon SVG cho menu
+const IconDashboard = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <rect x="3" y="3" width="7" height="7" rx="1" />
+        <rect x="14" y="3" width="7" height="7" rx="1" />
+        <rect x="3" y="14" width="7" height="7" rx="1" />
+        <rect x="14" y="14" width="7" height="7" rx="1" />
+    </svg>
+);
+
+const IconPlus = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <line x1="12" y1="5" x2="12" y2="19" />
+        <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+);
+
+const IconExam = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+        <line x1="16" y1="13" x2="8" y2="13" />
+        <line x1="16" y1="17" x2="8" y2="17" />
+    </svg>
+);
+
+const IconBanner = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+        <circle cx="8.5" cy="8.5" r="1.5" />
+        <polyline points="21 15 16 10 5 21" />
+    </svg>
+);
+
+const IconUsers = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+);
+
+const IconLogout = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+        <polyline points="16 17 21 12 16 7" />
+        <line x1="21" y1="12" x2="9" y2="12" />
+    </svg>
+);
+
+const IconBell = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+    </svg>
+);
+
+const IconBook = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+    </svg>
+);
+
+const IconChevron = ({ direction = 'left' }) => (
+    <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        style={{ transform: direction === 'right' ? 'rotate(180deg)' : 'none' }}
+    >
+        <polyline points="15 18 9 12 15 6" />
+    </svg>
+);
+
+// Danh sách menu
+const navItems = [
+    { path: '/questions', label: 'Danh sách câu hỏi', icon: <IconDashboard /> },
+    { path: '/questions/new', label: 'Thêm câu hỏi', icon: <IconPlus />, highlight: true },
+    { path: '/exams', label: 'Quản lý bộ đề', icon: <IconExam /> },
+    { path: '/topics', label: 'Quản lý chủ đề', icon: <IconBook /> },
+    { path: '/banners', label: 'Quản lý Ads', icon: <IconBanner /> },
+    { path: '/announcements', label: 'Tin tức & Thông báo', icon: <IconBell /> },
+    { path: '/users', label: 'Quản lý người dùng', icon: <IconUsers /> },
+];
+
+const Sidebar = () => {
+    const { user, logout } = useAuth();
+    const [isCollapsed, setIsCollapsed] = useState(false);
+
+    const handleLogout = async () => {
+        await logout();
+    };
+
+    return (
+        <aside className={`sidebar ${isCollapsed ? 'collapsed' : ''}`}>
+            {/* Logo */}
+            <div className="sidebar-header">
+                <div className="logo-container">
+
+                    <span className="logo-text">CCMG Admin</span>
+                </div>
+            </div>
+
+            {/* Menu điều hướng */}
+            <nav className="sidebar-nav">
+                {navItems.map((item) => (
+                    <NavLink
+                        key={item.path}
+                        to={item.path}
+                        className={({ isActive }) =>
+                            `nav-item ${isActive ? 'active' : ''} ${item.highlight ? 'highlight' : ''}`
+                        }
+                        end={item.path === '/questions'}
+                    >
+                        <span className="nav-icon">{item.icon}</span>
+                        <span className="nav-label">{item.label}</span>
+                    </NavLink>
+                ))}
+            </nav>
+
+            {/* Nút thu gọn/mở rộng */}
+            <button
+                className="collapse-toggle"
+                onClick={() => setIsCollapsed(!isCollapsed)}
+                title={isCollapsed ? 'Mở rộng' : 'Thu gọn'}
+            >
+                <IconChevron direction={isCollapsed ? 'right' : 'left'} />
+            </button>
+
+            {/* Thông tin user và đăng xuất */}
+            <div className="sidebar-footer">
+                <div className="user-profile">
+                    <div className="user-avatar">
+                        {user?.displayName?.[0]?.toUpperCase() || user?.username?.[0]?.toUpperCase() || 'U'}
+                    </div>
+                    <div className="sidebar-user-info">
+                        <span className="sidebar-user-name">{user?.displayName || user?.username || 'User'}</span>
+                        <span className="user-role">ADMIN</span>
+                    </div>
+                </div>
+                <button className="logout-btn" onClick={handleLogout} title="Đăng xuất">
+                    <IconLogout />
+                </button>
+            </div>
+        </aside>
+    );
+};
+
+export default Sidebar;
