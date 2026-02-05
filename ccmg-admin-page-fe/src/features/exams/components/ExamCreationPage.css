@@ -1,17 +1,17 @@
 /* Header Section */
 .exam-creation-page .exam-header {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
     color: white;
     margin: -32px -40px 1.5rem -40px;
     padding: 2.5rem 40px 2rem;
-    box-shadow: 0 4px 20px rgba(102, 126, 234, 0.3);
+    box-shadow: 0 10px 30px -10px rgba(99, 102, 241, 0.4);
 }
 
 /* Responsive */
 @media (max-width: 768px) {
     .exam-creation-page .exam-header {
-        margin: -20px -20px 1.5rem -20px;
-        padding: 2rem 20px;
+        margin: 0 0 1.5rem 0;
+        padding: 2rem 1.5rem;
     }
 }
 
@@ -75,14 +75,11 @@
 
 .exam-creation-page .toggle-btn.active {
     background: white;
-    color: #667eea;
+    color: #6366f1;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
-.exam-creation-page .toggle-btn.active.primary {
-    background: #4f46e5;
-    color: white;
-}
+/* .exam-creation-page .toggle-btn.active.primary removed to standardize style */
 
 /* Main Content */
 .exam-creation-page .exam-content {
@@ -128,54 +125,19 @@
 }
 
 .exam-creation-page .column-title .icon {
-    color: #667eea;
+    color: #6366f1;
 }
 
 /* Search Box */
+/* Search Box - Visual styles inherited from global-search-box */
 .exam-creation-page .exam-search-box {
-    display: flex;
-    align-items: center;
-    background: white;
-    border: 1px solid #c7d2fe;
-    border-radius: 12px;
-    padding: 0.6rem 1rem;
     width: 300px;
     margin-left: auto;
-    transition: all 0.2s;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
-    gap: 0.5rem;
 }
 
-.exam-creation-page .exam-search-box:focus-within {
-    border-color: #6366f1;
-    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
-}
-
-.exam-creation-page .exam-search-box .search-icon {
-    color: #6366f1;
-    font-size: 1.1rem;
-    flex-shrink: 0;
-    position: static;
-    transform: none;
-    pointer-events: none;
-}
-
-.exam-creation-page .exam-search-box input {
-    border: none;
-    background: transparent;
-    flex: 1;
-    width: auto;
-    min-width: 0;
-    outline: none;
-    color: #1e293b;
-    font-size: 0.95rem;
-    font-weight: 500;
-    padding: 0;
+.exam-creation-page .exam-search-box.full-width {
+    width: 100%;
     margin: 0;
-    box-shadow: none !important;
-    appearance: none !important;
-    border-radius: 0 !important;
-    height: auto;
 }
 
 /* Header Actions */
@@ -185,26 +147,55 @@
     gap: 0.75rem;
 }
 
+/* Clean Header Actions in Pool - Updated */
+.exam-creation-page .icon-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border: 1px solid #e2e8f0;
+    background: white;
+    color: #64748b;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.exam-creation-page .icon-btn:hover {
+    background: #f1f5f9;
+    color: #6366f1;
+    border-color: #c7d2fe;
+}
+
+.exam-creation-page .icon-btn.rotate:hover {
+    transform: rotate(180deg);
+}
+
+.exam-creation-page .icon-btn:hover:not(.rotate) {
+    transform: translateY(-1px);
+}
+
 .exam-creation-page .random-btn {
     display: flex;
     align-items: center;
     gap: 0.4rem;
     padding: 0.5rem 1rem;
-    border: none;
-    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-    color: white;
+    border: 1px solid #d1fae5;
+    background: white;
+    color: #10b981;
     font-size: 0.8rem;
     font-weight: 600;
     border-radius: 8px;
     cursor: pointer;
     transition: all 0.2s;
-    box-shadow: 0 2px 8px rgba(16, 185, 129, 0.25);
-    white-space: nowrap;
 }
 
 .exam-creation-page .random-btn:hover:not(:disabled) {
+    background: #ecfdf5;
+    color: #059669;
+    border-color: #a7f3d0;
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
 }
 
 .exam-creation-page .random-btn:disabled {
@@ -235,7 +226,7 @@
 
 .exam-creation-page .question-row.selected {
     background: linear-gradient(135deg, #f0f4ff 0%, #e8f0fe 100%);
-    border-left: 3px solid #667eea;
+    border-left: 3px solid #6366f1;
 }
 
 .exam-creation-page .question-row.header-row {
@@ -324,17 +315,39 @@
 
 .exam-creation-page .form-group input {
     width: 100%;
-    padding: 0.75rem 1rem;
-    border: 1.5px solid #e2e8f0;
-    border-radius: 10px;
-    font-size: 0.95rem;
+    padding: 16px;
+    border: 2px solid #e2e8f0;
+    border-radius: 12px;
+    font-size: 16px;
     transition: all 0.2s;
+    background: #f8fafc;
 }
 
 .exam-creation-page .form-group input:focus {
     outline: none;
-    border-color: #667eea;
-    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.12);
+    background: white;
+    border-color: #6366f1;
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
+}
+
+.exam-creation-page .form-group input.input-error {
+    border-color: #ef4444;
+    background-color: #fef2f2;
+}
+
+.exam-creation-page .form-group input.input-error:focus {
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.1);
+    border-color: #ef4444;
+}
+
+.exam-creation-page .error-message {
+    color: #ef4444;
+    font-size: 0.8rem;
+    margin-top: 0.4rem;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
 }
 
 
@@ -345,10 +358,10 @@
     justify-content: center;
     gap: 0.5rem;
     padding: 0.6rem 1rem;
-    background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+    background: linear-gradient(135deg, #6366f115 0%, #8b5cf615 100%);
     border-radius: 8px;
     font-size: 0.85rem;
-    color: #667eea;
+    color: #6366f1;
     font-weight: 500;
     margin-top: 0.5rem;
 }
@@ -364,8 +377,30 @@
     flex-direction: column;
 }
 
+.exam-creation-page .column-header.selected-header-layout {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+    padding-bottom: 0.75rem;
+}
+
+.exam-creation-page .header-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.exam-creation-page .header-search-row {
+    width: 100%;
+}
+
+.exam-creation-page .exam-search-box.full-width {
+    width: 100%;
+    margin: 0;
+}
+
 .exam-creation-page .count-badge {
-    background: #667eea;
+    background: #6366f1;
     color: white;
     padding: 0.15rem 0.6rem;
     border-radius: 10px;
@@ -374,23 +409,27 @@
     margin-left: 0.5rem;
 }
 
-.exam-creation-page .clear-btn {
+/* .config-clear-btn polished style */
+.exam-creation-page .config-clear-btn {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.4rem 0.75rem;
-    border: none;
-    background: #fee2e2;
-    color: #dc2626;
-    font-size: 0.75rem;
-    font-weight: 500;
-    border-radius: 6px;
+    gap: 0.5rem;
+    padding: 0.4rem 0.8rem;
+    border: 1px solid #fee2e2;
+    background: #fffafa;
+    color: #ef4444;
+    font-size: 0.8rem;
+    font-weight: 600;
+    border-radius: 8px;
     cursor: pointer;
     transition: all 0.2s;
 }
 
-.exam-creation-page .clear-btn:hover {
-    background: #fecaca;
+.exam-creation-page .config-clear-btn:hover {
+    background: #fee2e2;
+    color: #dc2626;
+    border-color: #fecaca;
+    transform: translateY(-1px);
 }
 
 .exam-creation-page .selected-list {
@@ -421,7 +460,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #667eea;
+    background: #6366f1;
     color: white;
     font-size: 0.75rem;
     font-weight: 600;
@@ -437,6 +476,7 @@
     line-height: 1.4;
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
@@ -476,19 +516,20 @@
     gap: 0.5rem;
     padding: 0.875rem 1.5rem;
     border: none;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: #4f46e5;
     color: white;
     font-size: 0.95rem;
     font-weight: 600;
     border-radius: 10px;
     cursor: pointer;
-    transition: all 0.25s;
-    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.35);
+    transition: all 0.2s;
+    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
 }
 
 .exam-creation-page .save-btn:hover:not(:disabled) {
+    background: #4338ca;
     transform: translateY(-1px);
-    box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+    box-shadow: 0 6px 16px rgba(79, 70, 229, 0.4);
 }
 
 .exam-creation-page .save-btn:disabled {
@@ -532,7 +573,7 @@
     width: 32px;
     height: 32px;
     border: 3px solid #e2e8f0;
-    border-top-color: #667eea;
+    border-top-color: #6366f1;
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
     margin-bottom: 1rem;
@@ -553,7 +594,7 @@
 
 /* Utilities */
 .exam-creation-page .text-primary {
-    color: #667eea !important;
+    color: #6366f1 !important;
 }
 
 .exam-creation-page .text-muted {
@@ -605,8 +646,6 @@
     transform: translateX(-3px);
 }
 
-
-
 /* Info Chips for Edit Mode */
 .info-chip {
     display: inline-flex;
@@ -647,7 +686,7 @@
 }
 
 .exam-creation-page .modern-input-group:focus-within {
-    border-color: #667eea;
+    border-color: #6366f1;
     box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.12);
 }
 
@@ -670,6 +709,336 @@
     box-shadow: none !important;
     padding: 0 12px !important;
     height: 42px;
-    width: 100%;
+}
+
+/* Mobile Drawer & Fab Integration */
+@media (max-width: 1024px) {
+
+    /* Hide desktop-only elements */
+    .exam-creation-page .desktop-only {
+        display: none !important;
+    }
+
+    .exam-creation-page .exam-header {
+        padding: 2rem 1.5rem;
+        /* Increased vertical, standard horizontal */
+        margin: 0 0 1.5rem 0;
+        /* Proper mobile reset */
+        border-radius: 0 0 24px 24px;
+        width: 100%;
+        /* Full width */
+    }
+
+    /* Adjust Grid for Mobile */
+    .exam-creation-page .exam-content {
+        display: block;
+        padding: 0 1rem 5rem 1rem;
+        /* Bottom padding for FAB */
+    }
+
+    .exam-creation-page .exam-column {
+        width: 100%;
+        margin-bottom: 1rem;
+    }
+
+    /* Make Question Pool adaptable on mobile */
+    .exam-creation-page .question-pool {
+        height: auto;
+    }
+
+    /* Refine Mobile Column Header */
+    .exam-creation-page .column-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.75rem;
+    }
+
+    .exam-creation-page .column-header .header-actions {
+        width: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        /* Allow wrapping if needed */
+        justify-content: space-between;
+    }
+
+    /* Put search below buttons or vice versa if needed, but flex-wrap handles it. 
+                   Actually let's keep it simple. */
+
+    /* Force Search to Top on Mobile, but allow inline layout if space permits */
+    .exam-creation-page .column-header .header-actions {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .exam-creation-page .exam-search-box {
+        order: -1;
+        /* Visually first */
+        margin: 0;
+        flex: 1 1 220px;
+        /* Take available space, wrap if < 220px */
+        width: auto;
+    }
+
+    /* Style the isolated icon button */
+    .exam-creation-page .icon-btn {
+        width: 40px;
+        height: 40px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid #e2e8f0;
+        background: white;
+        color: #64748b;
+        border-radius: 8px;
+        flex-shrink: 0;
+    }
+
+    .exam-creation-page .random-btn {
+        flex: 0 0 auto;
+        /* Auto width instead of full stretch */
+        width: auto;
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+
+
+    .exam-creation-page .question-list {
+        /* Constrain height on mobile to allow internal list scrolling 
+           instead of making the whole page extremely long */
+        height: calc(100vh - 280px);
+        /* Adjusted for taller header */
+        min-height: 400px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        /* Prevent scroll chaining */
+    }
+}
+
+/* Utilities for Mobile Drawer Content - Global Scope for Drawer */
+/* Fix Scrollbar Position: Remove padding from container so scrollbar hits edge */
+.mobile-drawer-root.exam-config-drawer .drawer-content {
+    padding: 0 !important;
+    display: flex;
+    flex-direction: column;
+}
+
+.mobile-drawer-root.exam-config-drawer .drawer-header {
+    padding: 1.5rem 1.5rem 0 1.5rem;
+    flex-shrink: 0;
+}
+
+.mobile-drawer-root.exam-config-drawer .drawer-body {
+    padding: 0 1.5rem 1.5rem 1.5rem !important;
+    overflow-y: auto;
+    /* Main scroll container */
+}
+
+/* Utilities for Mobile Drawer Content - Global Scope for Drawer */
+.drawer-section label {
+    font-weight: 700;
+    font-size: 0.8rem;
+    color: #475569;
+    margin-bottom: 0.5rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    display: block;
+}
+
+/* Theme the Bootstrap buttons inside drawer - Force Override */
+/* Use .mobile-drawer-root to ensure we catch everything inside the drawer regardless of section */
+.mobile-drawer-root .btn {
+    border-radius: 10px;
+    font-weight: 600;
+    padding: 0.6rem 1rem;
+    transition: all 0.2s;
     font-size: 0.95rem;
+}
+
+.mobile-drawer-root .btn-primary {
+    background-color: #6366f1 !important;
+    border-color: #6366f1 !important;
+    background-image: none !important;
+    color: white !important;
+    box-shadow: 0 4px 6px -1px rgba(99, 102, 241, 0.4) !important;
+}
+
+.mobile-drawer-root .btn-primary:active,
+.mobile-drawer-root .btn-primary:focus,
+.mobile-drawer-root .btn-primary:hover {
+    background-color: #4f46e5 !important;
+    border-color: #4f46e5 !important;
+    box-shadow: 0 4px 8px rgba(79, 70, 229, 0.4) !important;
+}
+
+.mobile-drawer-root .btn-outline-secondary {
+    color: #64748b;
+    border-color: #cbd5e1;
+    background: white;
+}
+
+.mobile-drawer-root .btn-outline-secondary:hover {
+    background: #f8fafc;
+    color: #6366f1;
+    border-color: #6366f1;
+}
+
+/* Theme Inputs inside drawer */
+.drawer-section .form-control {
+    border-radius: 10px;
+    padding: 0.75rem 1rem;
+    border: 1px solid #cbd5e1;
+    background: white;
+    font-size: 0.95rem;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.drawer-section .form-control:focus {
+    border-color: #6366f1;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+}
+
+.drawer-section .input-group {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch !important;
+    width: 100%;
+}
+
+.drawer-section .input-group-text {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+}
+
+/* Selected List Mobile Styling - Card Style */
+.selected-list-mobile {
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 12px !important;
+    padding: 0.5rem !important;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.03);
+    /* Disable internal scroll, let parent drawer scroll */
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+}
+
+/* SEMANTIC ITEM CARDS */
+.selected-item-card {
+    display: flex;
+    align-items: flex-start;
+    /* Important for alignment */
+    gap: 0.75rem;
+    background: white !important;
+    border: 1px solid #f1f5f9 !important;
+    border-radius: 10px !important;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.04) !important;
+    padding: 0.75rem !important;
+    margin-bottom: 0.5rem;
+    transition: all 0.15s;
+}
+
+.selected-item-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.06) !important;
+}
+
+.item-number {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background-color: #6366f1 !important;
+    /* Force Purple */
+    color: white;
+    font-size: 0.75rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 2px;
+    /* Fine-tune specific alignment with line-height */
+}
+
+.item-content {
+    flex-grow: 1;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    color: #0f172a;
+    /* Slate 900 */
+    line-height: normal;
+    font-size: 0.95rem;
+    font-weight: 500;
+    padding-top: 1px;
+    /* Align cap-height with number */
+}
+
+.remove-btn {
+    border: none;
+    background: none;
+    padding: 0;
+    color: #ef4444;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.drawer-actions .btn-primary {
+    background: #4f46e5;
+    border: none;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(79, 70, 229, 0.3);
+}
+
+/* Responsive Header Actions (Mobile) - Added at end for specificity override */
+@media (max-width: 768px) {
+
+    /* Force column layout for header on mobile */
+    .exam-creation-page .column-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 1rem;
+    }
+
+    .exam-creation-page .header-actions {
+        width: 100%;
+        flex-wrap: wrap;
+        /* Allow wrapping */
+        gap: 0.5rem;
+    }
+
+    /* Search takes available space on first row */
+    .exam-creation-page .exam-search-box {
+        width: auto !important;
+        /* Override fixed width */
+        flex: 1;
+        min-width: 180px;
+        /* Ensure it doesn't shrink too much */
+        order: -1;
+        /* Move to start */
+        margin-left: 0;
+    }
+
+    /* Icon button stays on first row */
+    .exam-creation-page .icon-btn {
+        flex: 0 0 auto;
+    }
+
+    /* Random button moves to second row */
+    .exam-creation-page .random-btn {
+        width: 100%;
+        margin-top: 0.25rem;
+        justify-content: center;
+    }
 }

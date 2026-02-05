@@ -41,9 +41,20 @@ export const deleteAnnouncement = async (id) => {
     return handleResponse(response);
 };
 
+// Kiểm tra trùng tiêu đề thông báo
+export const checkDuplicateAnnouncement = async (title, excludeId = null) => {
+    const query = new URLSearchParams({
+        title,
+        ...(excludeId && { excludeId })
+    });
+    const response = await apiFetch(`${BASE_URL}/check-duplicate?${query.toString()}`);
+    return handleResponse(response);
+};
+
 export default {
     fetchAnnouncements,
     createAnnouncement,
     updateAnnouncement,
-    deleteAnnouncement
+    deleteAnnouncement,
+    checkDuplicateAnnouncement
 };

@@ -1,5 +1,24 @@
 // API client - xử lý tất cả các request tới backend
-const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:5000';
+import { toast } from 'react-toastify';
+
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';
+
+// Flag để tránh nhiều toast khi session hết hạn
+let isRedirecting = false;
+
+// Hàm xử lý phiên hết hạn (chỉ chạy 1 lần)
+const handleSessionExpired = () => {
+  // Skip nếu đang ở trang login hoặc đã redirect
+  if (isRedirecting || window.location.pathname === '/login') return;
+  isRedirecting = true;
+
+  toast.error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', {
+    autoClose: 2000,
+    onClose: () => {
+      window.location.href = '/login';
+    }
+  });
+};
 
 // Hàm fetch chính - tự động thêm headers và xử lý refresh token
 export const apiFetch = async (url, options = {}) => {
@@ -33,9 +52,14 @@ export const apiFetch = async (url, options = {}) => {
 
       if (refreshResponse.ok) {
         return apiFetch(url, options);
+      } else {
+        // Refresh thất bại -> phiên hết hạn
+        handleSessionExpired();
+        return response;
       }
     } catch (error) {
       console.error('Refresh token thất bại:', error);
+      handleSessionExpired();
     }
   }
 

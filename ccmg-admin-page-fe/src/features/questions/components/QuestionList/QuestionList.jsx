@@ -4,11 +4,14 @@ import PropTypes from 'prop-types';
 import { useNavigate } from 'react-router-dom';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import { FiSearch, FiRefreshCw } from 'react-icons/fi';
+import SearchInput from '../../../../components/common/SearchInput';
 import './QuestionList.css';
 import QuestionListItem from './QuestionListItem';
 import QuestionPreviewModal from './QuestionPreviewModal';
 import EmptyState from './EmptyState';
 import Pagination from '../../../../components/common/Pagination';
+import MobileDrawer from '../../../../components/common/MobileDrawer';
+import MobileFab from '../../../../components/common/MobileFab';
 
 // Bộ lọc loại câu hỏi
 const QUESTION_TYPE_FILTERS = [
@@ -100,6 +103,9 @@ const QuestionList = ({
         }
     };
 
+    // State cho mobile drawer
+    const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+
     return (
         <div className="question-list-shell container py-4">
             {/* Header */}
@@ -111,7 +117,7 @@ const QuestionList = ({
                     </p>
                 </div>
 
-                {/* Toolbar */}
+                {/* Toolbar - Search visible on mobile now */}
                 <div className="question-list-toolbar">
                     <div className="toolbar-top-row">
                         <div className="filters-group">
@@ -167,18 +173,87 @@ const QuestionList = ({
 
                     {/* Ô tìm kiếm */}
                     <div className="toolbar-bottom-row">
-                        <div className="question-search-box">
-                            <FiSearch className="search-icon" />
-                            <input
-                                type="text"
-                                placeholder="Tìm kiếm nội dung câu hỏi..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                            />
-                        </div>
+                        <SearchInput
+                            className="question-search-box"
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            placeholder="Tìm kiếm nội dung câu hỏi..."
+                        />
                     </div>
                 </div>
             </div>
+
+            {/* Mobile Actions FAB */}
+            <MobileFab
+                onClick={() => setIsMobileFilterOpen(true)}
+                icon={<FiSearch />}
+                title="Menu Quản lý"
+            />
+
+            {/* Mobile Filter Drawer */}
+            <MobileDrawer
+                isOpen={isMobileFilterOpen}
+                onClose={() => setIsMobileFilterOpen(false)}
+                title="Bộ lọc & Tìm kiếm"
+            >
+                <div className="drawer-section">
+                    <label>Tìm kiếm câu hỏi</label>
+                    <SearchInput
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        placeholder="Nội dung câu hỏi..."
+                    />
+                </div>
+
+                <div className="drawer-section">
+                    <label>Loại câu hỏi</label>
+                    <div className="d-flex flex-wrap gap-2">
+                        {QUESTION_TYPE_FILTERS.map((option) => (
+                            <button
+                                key={option.value}
+                                className={`btn btn-sm ${filterType === option.value ? 'btn-primary' : 'btn-outline-secondary'}`}
+                                onClick={() => setFilterType(option.value)}
+                            >
+                                {option.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="drawer-section">
+                    <label>Lĩnh vực / Nhóm</label>
+                    <div className="d-flex flex-wrap gap-2">
+                        {CATEGORY_FILTERS.map((option) => (
+                            <button
+                                key={option.value}
+                                className={`btn btn-sm ${filterCategory === option.value ? 'btn-primary' : 'btn-outline-secondary'}`}
+                                onClick={() => setFilterCategory(option.value)}
+                            >
+                                {option.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="drawer-actions">
+                    <button
+                        className="btn btn-primary w-100 mb-2"
+                        onClick={() => {
+                            navigate('/questions/new');
+                            setIsMobileFilterOpen(false);
+                        }}
+                    >
+                        ➕ Thêm câu hỏi mới
+                    </button>
+
+                    <button className="drawer-btn refresh text-center justify-content-center" onClick={() => {
+                        handleRefreshClick();
+                        setIsMobileFilterOpen(false);
+                    }}>
+                        <FiRefreshCw className={isRefreshing ? 'spin-icon' : ''} /> Làm mới danh sách
+                    </button>
+                </div>
+            </MobileDrawer>
 
             {/* Danh sách câu hỏi */}
             {paginatedQuestions.length === 0 && <EmptyState message="Không tìm thấy câu hỏi nào" />}

@@ -1,6 +1,6 @@
 // Layout chính của admin - gồm sidebar và nội dung
 import React from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import QuestionListPage from '../../features/questions/components/QuestionList/QuestionListPage';
 import QuestionFormPage from '../../features/questions/components/QuestionForm/QuestionFormPage';
@@ -16,10 +16,44 @@ import BannerListPage from '../../features/banners/components/BannerListPage/Ban
 import './AdminLayout.css';
 
 const AdminLayout = () => {
+    const [isMobileSidebarOpen, setIsMobileSidebarOpen] = React.useState(false);
+    const location = useLocation();
+
+    // Close mobile sidebar automatically when route changes
+    React.useEffect(() => {
+        setIsMobileSidebarOpen(false);
+    }, [location.pathname]);
+
     return (
         <div className="admin-layout">
-            <Sidebar />
+            <Sidebar
+                isOpen={isMobileSidebarOpen}
+                onClose={() => setIsMobileSidebarOpen(false)}
+            />
+
+            {/* Overlay for mobile */}
+            <div
+                className={`sidebar-overlay ${isMobileSidebarOpen ? 'visible' : ''}`}
+                onClick={() => setIsMobileSidebarOpen(false)}
+            />
+
             <main className="main-content">
+                {/* Mobile Top Bar */}
+                <div className="mobile-top-bar">
+                    <button
+                        className="mobile-menu-btn"
+                        onClick={() => setIsMobileSidebarOpen(prev => !prev)}
+                        title={isMobileSidebarOpen ? "Đóng menu" : "Mở menu"}
+                    >
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <line x1="3" y1="12" x2="21" y2="12"></line>
+                            <line x1="3" y1="6" x2="21" y2="6"></line>
+                            <line x1="3" y1="18" x2="21" y2="18"></line>
+                        </svg>
+                    </button>
+                    <span className="mobile-app-title">CCMG Admin</span>
+                </div>
+
                 <Routes>
                     {/* Câu hỏi */}
                     <Route path="/questions" element={<QuestionListPage />} />

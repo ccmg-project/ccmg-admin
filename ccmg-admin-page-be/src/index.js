@@ -20,6 +20,8 @@ import { notFoundHandler, errorHandler } from './middlewares/errorHandlers.js';
 import { logRateLimitHit } from './services/securityLogger.js';
 import topicRoutes from './routes/topicRoutes.js';
 import lessonRoutes from './routes/lessonRoutes.js';
+import bannerRoutes from './routes/bannerRoutes.js';
+import { startCronJobs } from './services/cronJobService.js';
 
 const app = express();
 const isProduction = process.env.NODE_ENV === 'production';
@@ -68,7 +70,7 @@ app.use(
 // Giới hạn số request chung: 200 req / 15 phút
 const generalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 200,
+  max: isProduction ? 200 : 20000,
   message: { message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau.' },
   handler: (req, res, next, options) => {
     logRateLimitHit(req);
@@ -81,7 +83,7 @@ const generalLimiter = rateLimit({
 // Giới hạn riêng cho auth: 30 req / 15 phút (chống brute force)
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 30,
+  max: isProduction ? 50 : 10000,
   message: { message: 'Quá nhiều lần thử đăng nhập. Vui lòng thử lại sau.' },
   handler: (req, res, next, options) => {
     logRateLimitHit(req);
@@ -113,6 +115,7 @@ app.use('/api', authenticate, validationRoutes);
 app.use('/api', authenticate, announcementRoutes);
 app.use('/api/courses/:courseId/topics', authenticate, topicRoutes);
 app.use('/api/courses/:courseId/topics/:topicId/lessons', authenticate, lessonRoutes);
+app.use('/api/banners', authenticate, bannerRoutes);
 
 // Xử lý lỗi 404 và lỗi chung
 app.use(notFoundHandler);
@@ -122,6 +125,10 @@ const PORT = process.env.PORT || 4000;
 
 app.listen(PORT, () => {
   console.log(`⚡️ Server đang lắng nghe tại http://localhost:${PORT}`);
+
+  // Khởi động các tác vụ nền (Cron Jobs)
+  startCronJobs();
+
   if (!isProduction) {
     console.log(`🔒 CORS cho phép: ${allowedOrigins.join(', ')}`);
   }

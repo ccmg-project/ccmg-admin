@@ -1,34 +1,20 @@
-// Component bộ lọc và tìm kiếm người dùng
 import React from 'react';
-import { FiSearch, FiFilter, FiRefreshCw } from 'react-icons/fi';
+import { FiRefreshCw } from 'react-icons/fi';
+import SearchInput from '../../../../components/common/SearchInput';
 
-const UserFilter = ({ onRefresh, onSearch }) => {
-    // Handler thay đổi từ khóa tìm kiếm
-    const handleSearchChange = (e) => {
-        if (onSearch) {
-            onSearch(e.target.value);
-        }
-    };
-
+const UserFilter = ({ onRefresh, searchTerm, onSearchChange }) => {
     return (
-        <div className="controls-bar">
-            {/* Ô tìm kiếm */}
-            <div className="search-box">
-                <FiSearch className="search-icon" />
-                <input
-                    type="text"
-                    placeholder="Tìm kiếm theo tên, email, sđt..."
-                    onChange={handleSearchChange}
+        <div className="user-filter-toolbar">
+            <div className="filter-container">
+                <SearchInput
+                    value={searchTerm}
+                    onChange={(e) => onSearchChange(e.target.value)}
+                    placeholder="Tìm kiếm theo tên người dùng..."
+                    className="user-search-box"
                 />
-            </div>
 
-            {/* Các nút điều khiển */}
-            <div className="action-buttons">
-                <button className="btn-filter">
-                    <FiFilter /> Lọc
-                </button>
-                <button className="btn-refresh" onClick={onRefresh}>
-                    <FiRefreshCw /> Làm mới
+                <button className="btn-refresh" onClick={onRefresh} title="Làm mới danh sách">
+                    <FiRefreshCw />
                 </button>
             </div>
         </div>

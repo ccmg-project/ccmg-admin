@@ -7,6 +7,9 @@ import { FiPlus, FiSearch, FiRefreshCw, FiEdit2, FiTrash2, FiClock, FiFileText, 
 import { getAllExams, deleteExam } from '../../../services/examApi';
 import ConfirmationModal from '../../../components/common/ConfirmationModal';
 import Pagination from '../../../components/common/Pagination';
+import SearchInput from '../../../components/common/SearchInput';
+import MobileDrawer from '../../../components/common/MobileDrawer';
+import MobileFab from '../../../components/common/MobileFab';
 import './ExamListPage.css';
 
 const ExamListPage = () => {
@@ -22,6 +25,7 @@ const ExamListPage = () => {
     const itemsPerPage = 10;
 
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, exam: null });
+    const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
     // Lấy danh sách bộ đề
     const { data: exams = [], isLoading, refetch } = useQuery({
@@ -49,6 +53,7 @@ const ExamListPage = () => {
     const handleRefresh = async () => {
         setIsRefreshing(true);
         await refetch();
+        toast.info("Đã làm mới danh sách");
         setTimeout(() => setIsRefreshing(false), 500);
     };
 
@@ -104,13 +109,16 @@ const ExamListPage = () => {
     return (
         <div className="exam-list-page">
             {/* Header */}
+            {/* Header */}
             <div className="exam-header">
-                <div className="header-content">
-                    <h2>Quản Lý Bộ Đề</h2>
-                    <p>Danh sách các bộ đề thi đã tạo trong hệ thống</p>
+                <div className="header-info">
+                    <div className="header-content-wrapper">
+                        <h2>Quản Lý Bộ Đề</h2>
+                        <p>Danh sách các bộ đề thi đã tạo trong hệ thống</p>
+                    </div>
 
-                    {/* Bộ lọc loại và lĩnh vực */}
-                    <div className="exam-toggles">
+                    {/* Bộ lọc loại và lĩnh vực - Desktop Only */}
+                    <div className="exam-toggles desktop-only">
                         <div className="toggle-group">
                             <button
                                 className={`toggle-btn ${filterType === 'all' ? 'active' : ''}`}
@@ -153,32 +161,90 @@ const ExamListPage = () => {
                             </button>
                         </div>
                     </div>
+
+                    {/* Search Box - Desktop Only */}
+                    <div className="desktop-only" style={{ marginTop: '1rem' }}>
+                        <SearchInput
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            placeholder="Tìm kiếm bộ đề..."
+                        />
+                    </div>
                 </div>
-                <button className="add-btn" onClick={() => navigate('/exams/create')}>
-                    <FiPlus /> Tạo Bộ Đề Mới
-                </button>
+
+                <div className="header-actions">
+                    <button
+                        className={`refresh-btn desktop-only ${isRefreshing ? 'spinning' : ''}`}
+                        onClick={handleRefresh}
+                        title="Làm mới danh sách"
+                    >
+                        <FiRefreshCw />
+                    </button>
+                    <button className="add-btn" onClick={() => navigate('/exams/create')}>
+                        <FiPlus /> Tạo Bộ Đề Mới
+                    </button>
+                </div>
             </div>
 
-            {/* Thanh công cụ */}
-            <div className="controls-bar">
-                <div className="exam-search-box">
-                    <FiSearch className="search-icon" />
-                    <input
-                        type="text"
-                        placeholder="Tìm kiếm bộ đề..."
+            {/* Mobile Actions FAB */}
+            <MobileFab
+                onClick={() => setIsMobileFilterOpen(true)}
+                icon={<FiSearch />}
+                title="Menu Quản lý"
+            />
+
+            {/* Mobile Filter Drawer */}
+            <MobileDrawer
+                isOpen={isMobileFilterOpen}
+                onClose={() => setIsMobileFilterOpen(false)}
+                title="Quản lý Bộ đề"
+            >
+                <div className="drawer-section">
+                    <label>Tìm kiếm bộ đề</label>
+                    <SearchInput
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
+                        placeholder="Nhập tên bộ đề..."
                     />
                 </div>
 
-                <button
-                    className={`refresh-btn ${isRefreshing ? 'spinning' : ''}`}
-                    onClick={handleRefresh}
-                    title="Làm mới danh sách"
-                >
-                    <FiRefreshCw />
-                </button>
-            </div>
+                <div className="drawer-section">
+                    <label>Loại đề thi</label>
+                    <div className="d-flex flex-wrap gap-2">
+                        <button className={`btn btn-sm ${filterType === 'all' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setFilterType('all')}>Tất cả</button>
+                        <button className={`btn btn-sm ${filterType === 'multiple-choice' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setFilterType('multiple-choice')}>Trắc nghiệm</button>
+                        <button className={`btn btn-sm ${filterType === 'essay' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setFilterType('essay')}>Tự luận</button>
+                    </div>
+                </div>
+
+                <div className="drawer-section">
+                    <label>Lĩnh vực</label>
+                    <div className="d-flex flex-wrap gap-2">
+                        <button className={`btn btn-sm ${filterCategory === 'all' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setFilterCategory('all')}>Tất cả</button>
+                        <button className={`btn btn-sm ${filterCategory === 'co-so' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setFilterCategory('co-so')}>Cơ sở</button>
+                        <button className={`btn btn-sm ${filterCategory === 'chuyen-mon' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setFilterCategory('chuyen-mon')}>Chuyên môn</button>
+                    </div>
+                </div>
+
+                <div className="drawer-actions">
+                    <button
+                        className="btn btn-primary w-100 mb-2"
+                        onClick={() => {
+                            navigate('/exams/create');
+                            setIsMobileFilterOpen(false);
+                        }}
+                    >
+                        <FiPlus /> Tạo Bộ Đề Mới
+                    </button>
+
+                    <button className="drawer-btn refresh text-center justify-content-center" onClick={() => {
+                        handleRefresh();
+                        setIsMobileFilterOpen(false);
+                    }}>
+                        <FiRefreshCw className={isRefreshing ? 'spin-icon' : ''} /> Làm mới danh sách
+                    </button>
+                </div>
+            </MobileDrawer>
 
             {/* Bảng dữ liệu */}
             <div className="table-container">

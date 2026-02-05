@@ -13,7 +13,7 @@ router.post('/refresh', refresh);
 
 // Routes cần xác thực
 router.get('/me', authenticate, getCurrentUser);
-router.post('/logout', authenticate, logout);
+router.post('/logout', logout); // Logout không cần auth để tránh lỗi 401 khi token hết hạn
 router.post('/logout-all', authenticate, logoutAll);
 
 export default router;

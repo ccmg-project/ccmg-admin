@@ -119,88 +119,50 @@
     backdrop-filter: blur(4px);
 }
 
-/* Controls Bar */
-.controls-bar {
+/* User Filter Toolbar (New Style) */
+.user-filter-toolbar {
+    margin-bottom: 24px;
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 1.5rem;
-    background: white;
-    padding: 0.75rem 1rem;
-    border-radius: 16px;
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-    border: 1px solid rgba(226, 232, 240, 0.8);
+    justify-content: center;
 }
 
-.search-box {
+.filter-container {
     display: flex;
     align-items: center;
-    background: white;
-    border: 1px solid #c7d2fe;
-    border-radius: 12px;
-    padding: 0.6rem 1rem;
-    width: 400px;
-    gap: 0.5rem;
-    flex-grow: 1;
-    margin-right: 1rem;
-}
-
-.search-box:focus-within {
-    border-color: #6366f1;
-    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
-}
-
-.search-icon {
-    color: #6366f1;
-    font-size: 1.1rem;
-}
-
-.search-box input {
-    border: none;
-    outline: none;
+    gap: 12px;
     width: 100%;
-    color: #1e293b;
-    font-weight: 500;
+    max-width: 600px;
+    /* Limit width */
 }
 
-.action-buttons {
-    display: flex;
-    gap: 0.75rem;
-}
-
-.btn-filter,
 .btn-refresh {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    /* Prevent shrinking */
+    border-radius: 12px;
+    background: #e0e7ff;
+    color: #4f46e5;
+    border: none;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.6rem 1.25rem;
-    border-radius: 10px;
-    font-weight: 600;
-    font-size: 0.9rem;
+    justify-content: center;
     cursor: pointer;
-    border: 1px solid transparent;
     transition: all 0.2s;
-}
-
-.btn-filter {
-    background: white;
-    border-color: #e2e8f0;
-    color: #475569;
-}
-
-.btn-filter:hover {
-    border-color: #cbd5e1;
-    background: #f8fafc;
-}
-
-.btn-refresh {
-    background: #e0e7ff;
-    color: #4338ca;
+    font-size: 1.2rem;
+    padding: 0;
 }
 
 .btn-refresh:hover {
-    background: #4338ca;
+    background: #4f46e5;
     color: white;
+    transform: rotate(180deg);
+}
+
+/* Updated Search Box */
+.user-search-box {
+    flex: 1;
+    /* Take remaining space */
 }
 
 /* Table */
@@ -368,14 +330,218 @@
     transform: translateY(-2px);
 }
 
+/* View Button */
+.action-btn.view {
+    background: #f0fdf4;
+    color: #16a34a;
+}
+
+.action-btn.view:hover {
+    background: #f0fdf4;
+    transform: translateY(-2px);
+}
+
 /* Media Queries */
 @media (max-width: 1024px) {
+    .user-filter-toolbar {
+        display: none;
+    }
+
+    /* Horizontal Scroll Stats */
     .stats-container {
-        grid-template-columns: 1fr;
+        display: flex;
+        overflow-x: auto;
+        padding-bottom: 1rem;
+        gap: 1rem;
+        grid-template-columns: none;
+        scroll-snap-type: x mandatory;
+        margin-right: -24px;
+        /* Negate parent padding */
+        padding-right: 24px;
+        /* Add padding for scroll end */
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .stat-card {
+        min-width: 260px;
+        flex-shrink: 0;
+        scroll-snap-align: start;
+        margin-bottom: 0;
     }
 
     .page-header {
-        margin: -24px -24px 1.5rem;
-        padding: 2rem 24px 1.5rem;
+        margin: 0 0 1.5rem 0;
+        padding: 2rem 1.5rem;
+        border-radius: 0 0 24px 24px;
+    }
+
+    /* CARD VIEW FOR USER TABLE */
+    .table-container {
+        border-radius: 20px;
+        background: transparent;
+        border: none;
+        box-shadow: none;
+    }
+
+    .user-table,
+    .user-table tbody,
+    .user-table tr,
+    .user-table td {
+        display: block;
+        width: 100%;
+    }
+
+    .user-table thead {
+        display: none;
+    }
+
+    .user-table tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .user-table tr {
+        background: white;
+        border-radius: 16px;
+        padding: 1.5rem;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        border: 1px solid rgba(226, 232, 240, 0.8);
+        position: relative;
+    }
+
+    .user-table td {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.75rem 0;
+        border-bottom: 1px solid #f1f5f9;
+        text-align: right;
+    }
+
+    .user-table td:last-child {
+        border-bottom: none;
+    }
+
+    /* Add labels */
+    .user-table td::before {
+        content: attr(data-label);
+        font-weight: 600;
+        color: #64748b;
+        font-size: 0.9rem;
+        text-align: left;
+    }
+
+    /* Specific Column Styles */
+
+    /* 1. User Info (Avatar + Name) */
+    .user-table td:nth-child(1) {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.5rem;
+        border-bottom: 2px solid #e2e8f0;
+        padding-bottom: 1rem;
+        margin-bottom: 0.5rem;
+    }
+
+    .user-info {
+        width: 100%;
+    }
+
+    /* 2. Contact */
+    .user-table td:nth-child(2)::before {
+        content: "Liên hệ:";
+        display: block;
+        margin-bottom: 0.5rem;
+    }
+
+    .user-table td:nth-child(2) {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .contact-info {
+        align-items: flex-start;
+        text-align: left;
+        width: 100%;
+        padding-left: 0.5rem;
+    }
+
+    /* 3. Gender */
+    .user-table td:nth-child(3)::before {
+        content: "Giới tính:";
+    }
+
+    /* 4. DOB */
+    .user-table td:nth-child(4)::before {
+        content: "Ngày sinh:";
+    }
+
+    /* 5. Status */
+    .user-table td:nth-child(5)::before {
+        content: "Trạng thái:";
+    }
+
+    /* 6. Actions */
+    .user-table td:nth-child(6) {
+        margin-top: 1rem;
+        padding-top: 1rem;
+        border-top: 1px dashed #e2e8f0;
+        justify-content: flex-end;
+        /* Group actions to right */
+        gap: 0.5rem;
+    }
+
+    .user-table td:nth-child(6)::before {
+        display: none;
+    }
+
+    .actions-cell {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    /* Mobile Drawer Styles */
+    .drawer-section {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        margin-bottom: 2rem;
+    }
+
+    .drawer-section label {
+        font-weight: 600;
+        color: #1e293b;
+        font-size: 0.95rem;
+    }
+
+    .drawer-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .drawer-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        width: 100%;
+        padding: 0.85rem;
+        border-radius: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+        border: none;
+        font-size: 0.95rem;
+    }
+
+    .drawer-btn.refresh {
+        background: #eff6ff;
+        color: #3b82f6;
+    }
+
+    .drawer-btn.refresh:hover {
+        background: #dbeafe;
     }
 }

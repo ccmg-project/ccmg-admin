@@ -4,6 +4,7 @@ import {
   createMultipleChoiceQuestion,
   deleteQuestion,
   listQuestions,
+  checkQuestionsExistence,
 } from '../controllers/questionController.js';
 import validateRequest from '../middlewares/validateRequest.js';
 import { createQuestionSchema } from '../validators/questionValidator.js';
@@ -17,6 +18,8 @@ router.post(
   validateRequest(createQuestionSchema),
   createMultipleChoiceQuestion
 );
+
+router.post('/courses/:courseId/questions/check-existence', checkQuestionsExistence);
 
 router.delete('/courses/:courseId/questions/:questionId', deleteQuestion);
 

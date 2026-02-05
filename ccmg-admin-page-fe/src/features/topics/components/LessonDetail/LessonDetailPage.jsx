@@ -40,7 +40,7 @@ const LessonDetailPage = () => {
         <div className="lesson-detail-page">
             {/* Header */}
             <div className="lesson-detail-header">
-                <div className="container-fluid px-5">
+                <div className="container-fluid px-3 px-lg-5">
                     <Link to={`/topics/${topicId}/lessons?courseId=${courseId}`} className="back-link">
                         <FaArrowLeft /> Quay lại danh sách
                     </Link>
@@ -60,7 +60,7 @@ const LessonDetailPage = () => {
                 </div>
             </div>
 
-            <div className="container-fluid px-5">
+            <div className="container-fluid px-3 px-lg-5">
                 {/* Card thông tin */}
                 <div className="lesson-info-card">
                     {lesson.imageUrl && (

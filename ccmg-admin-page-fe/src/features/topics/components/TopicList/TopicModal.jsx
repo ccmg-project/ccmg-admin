@@ -1,9 +1,65 @@
 // Modal thêm/sửa/xem chủ đề
 import React, { useState, useEffect } from 'react';
+import { toast } from 'react-toastify';
+import { checkDuplicateTopic } from '../../../../services/topicApi';
+import useDebounce from '../../../../hooks/useDebounce';
 import './TopicModal.css';
 
-const TopicModal = ({ show, isEditing, isViewing, topic, onClose, onSubmit }) => {
+const TopicModal = ({ show, isEditing, isViewing, topic, category, courseId, onClose, onSubmit }) => {
     const [formData, setFormData] = useState({ topicName: '', description: '' });
+    const [nameError, setNameError] = useState('');
+    const [isChecking, setIsChecking] = useState(false);
+
+    // Debounce topic name for checking
+    const debouncedName = useDebounce(formData.topicName, 500);
+
+    // Reset error when modal opens/closes or topic changes
+    useEffect(() => {
+        setNameError('');
+        setIsChecking(false);
+    }, [show, topic]);
+
+    // Check duplicate name effect
+    // Check duplicate name effect
+    useEffect(() => {
+        if (isViewing) return;
+
+        let isActive = true;
+
+        const checkName = async () => {
+            if (!debouncedName.trim()) {
+                if (isActive) setNameError('');
+                return;
+            }
+
+            // Skip check if name hasn't changed from original (in edit mode)
+            if (isEditing && topic && debouncedName.trim() === topic.topicName) {
+                return;
+            }
+
+            if (isActive) setIsChecking(true);
+            try {
+                if (courseId) {
+                    const result = await checkDuplicateTopic(courseId, debouncedName, isEditing ? topic?.id : null);
+                    if (isActive) {
+                        if (result.exists) {
+                            setNameError('Tên chủ đề đã tồn tại trong danh mục này.');
+                        } else {
+                            setNameError('');
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error(error);
+            } finally {
+                if (isActive) setIsChecking(false);
+            }
+        };
+
+        checkName();
+
+        return () => { isActive = false; };
+    }, [debouncedName, courseId, isEditing, topic, isViewing]);
 
     // Populate form khi mở modal
     useEffect(() => {
@@ -11,17 +67,53 @@ const TopicModal = ({ show, isEditing, isViewing, topic, onClose, onSubmit }) =>
             setFormData(topic);
         } else if (show && !topic) {
             setFormData({ topicName: '', description: '' });
+        } else if (!show) {
+            setFormData({ topicName: '', description: '' });
+            setNameError('');
         }
     }, [show, topic]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
+        // Clear error immediately when typing starts
+        if (name === 'topicName' && nameError) setNameError('');
     };
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
         if (isViewing) return;
+
+        // Prevent save if checking or error
+        if (isChecking) {
+            toast.warning('Đang kiểm tra tên chủ đề...');
+            return;
+        }
+
+        if (nameError) {
+            toast.warning('Vui lòng sửa lỗi tên chủ đề.');
+            return;
+        }
+
+        // Strict Pre-Save Check
+        if (!isEditing || (topic && formData.topicName.trim() !== topic.topicName)) {
+            try {
+                setIsChecking(true);
+                const result = await checkDuplicateTopic(courseId, formData.topicName, isEditing ? topic?.id : null);
+                if (result.exists) {
+                    setNameError('Tên chủ đề đã tồn tại.');
+                    toast.error('Tên chủ đề đã tồn tại.');
+                    setIsChecking(false);
+                    return;
+                }
+            } catch (err) {
+                console.error(err);
+                setIsChecking(false);
+                return;
+            }
+            setIsChecking(false);
+        }
+
         onSubmit(formData);
     };
 
@@ -34,6 +126,11 @@ const TopicModal = ({ show, isEditing, isViewing, topic, onClose, onSubmit }) =>
                 <div className="modal-header-custom">
                     <h3>
                         {isViewing ? 'Chi tiết Chủ đề' : (isEditing ? 'Cập nhật Chủ đề' : 'Thêm Chủ đề Mới')}
+                        {!isViewing && category && (
+                            <span className="category-badge-small">
+                                {category === 'co-so' ? 'Kiến thức Cơ sở' : 'Kiến thức Chuyên môn'}
+                            </span>
+                        )}
                     </h3>
                     <button type="button" className="close-btn-custom" onClick={onClose}>&times;</button>
                 </div>
@@ -46,7 +143,7 @@ const TopicModal = ({ show, isEditing, isViewing, topic, onClose, onSubmit }) =>
                             <input
                                 type="text"
                                 name="topicName"
-                                className="form-input-custom"
+                                className={`form-input-custom ${nameError ? 'input-error' : ''}`}
                                 value={formData.topicName}
                                 onChange={handleChange}
                                 required={!isViewing}
@@ -54,6 +151,7 @@ const TopicModal = ({ show, isEditing, isViewing, topic, onClose, onSubmit }) =>
                                 readOnly={isViewing}
                                 autoFocus={!isViewing}
                             />
+                            {nameError && <div className="text-danger mt-1 small" style={{ fontSize: '0.85rem' }}>{nameError}</div>}
                         </div>
 
                         {/* Mô tả */}
@@ -78,7 +176,7 @@ const TopicModal = ({ show, isEditing, isViewing, topic, onClose, onSubmit }) =>
                             {isViewing ? 'Đóng' : 'Hủy bỏ'}
                         </button>
                         {!isViewing && (
-                            <button type="submit" className="btn-submit">
+                            <button type="submit" className="btn-submit" disabled={!!nameError}>
                                 {isEditing ? 'Lưu thay đổi' : 'Tạo chủ đề'}
                             </button>
                         )}

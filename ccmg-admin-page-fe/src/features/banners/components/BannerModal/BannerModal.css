@@ -1,4 +1,4 @@
-/* Modal Styles */
+/* Modal style */
 .modal-overlay {
     position: fixed;
     top: 0;
@@ -113,12 +113,14 @@
     flex: 1;
 }
 
-/* Toggle Switch */
+/* Toggle Switch - Based on working AnnouncementModal */
 .toggle-switch {
     position: relative;
-    display: inline-block;
-    width: 60px;
-    height: 34px;
+    display: inline-block !important;
+    width: 44px !important;
+    height: 24px !important;
+    flex-shrink: 0;
+    margin: 0 !important;
 }
 
 .toggle-switch input {
@@ -127,56 +129,58 @@
     height: 0;
 }
 
-.toggle-slider {
+.modal-toggle-slider {
     position: absolute;
     cursor: pointer;
     top: 0;
     left: 0;
     right: 0;
     bottom: 0;
-    background-color: #ccc;
-    -webkit-transition: .4s;
-    transition: .4s;
-    border-radius: 34px;
+    background-color: #cbd5e1;
+    transition: .3s cubic-bezier(0.4, 0.0, 0.2, 1);
+    border-radius: 999px;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.06);
 }
 
-.toggle-slider:before {
+.modal-toggle-slider:before {
     position: absolute;
     content: "";
-    height: 26px;
-    width: 26px;
-    left: 4px;
-    bottom: 4px;
+    height: 20px;
+    width: 20px;
+    left: 2px;
+    bottom: 2px;
     background-color: white;
-    -webkit-transition: .4s;
-    transition: .4s;
+    transition: .3s cubic-bezier(0.4, 0.0, 0.2, 1);
     border-radius: 50%;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
-input:checked+.toggle-slider {
-    background-color: #6366f1;
+input:checked+.modal-toggle-slider {
+    background-color: #10b981;
 }
 
-input:focus+.toggle-slider {
-    box-shadow: 0 0 1px #6366f1;
+input:checked+.modal-toggle-slider:before {
+    transform: translateX(20px);
 }
 
-input:checked+.toggle-slider:before {
-    -webkit-transform: translateX(26px);
-    -ms-transform: translateX(26px);
-    transform: translateX(26px);
-}
-
+/* Status Control Layout */
 .toggle-label {
     display: flex;
     align-items: center;
     gap: 1rem;
+    padding: 0.5rem 0;
 }
 
 .toggle-status-text {
-    font-weight: 600;
     font-size: 0.95rem;
-    color: #475569;
+    font-weight: 500;
+    color: #64748b;
+    transition: color 0.2s;
+}
+
+.toggle-status-text.active {
+    color: #10b981;
+    font-weight: 600;
 }
 
 .preview-image {
@@ -248,5 +252,114 @@ input:checked+.toggle-slider:before {
     to {
         opacity: 1;
         transform: translateY(0);
+    }
+}
+
+/* Upload ảnh */
+.image-upload-container {
+    width: 100%;
+    margin-top: 0.5rem;
+}
+
+.form-group .upload-placeholder {
+    width: 100%;
+    height: 200px;
+    border: 2px dashed #cbd5e1;
+    border-radius: 12px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    background: #f8f9fc;
+    transition: all 0.2s;
+    overflow: hidden;
+    margin: 0;
+    /* Reset inherited margin */
+}
+
+.form-group .upload-placeholder:hover {
+    border-color: #6366f1;
+    background: #f1f5f9;
+}
+
+.upload-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.8rem;
+    color: #64748b;
+    text-align: center;
+    width: 100%;
+}
+
+.upload-content span {
+    font-size: 0.9rem;
+    font-weight: 500;
+}
+
+.preview-image-full {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Error styles */
+.input-error {
+    border-color: #ef4444 !important;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2) !important;
+}
+
+.error-text {
+    color: #ef4444;
+    font-size: 0.85rem;
+    margin: 0.5rem 0 0.5rem 0;
+    font-weight: 500;
+}
+
+.upload-error {
+    border-color: #ef4444 !important;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2) !important;
+}
+
+/* Mobile Responsive */
+@media (max-width: 768px) {
+    .modal-content {
+        width: 95%;
+        height: auto;
+        max-height: 90vh;
+        max-width: none;
+        border-radius: 20px;
+        display: flex;
+        flex-direction: column;
+        margin: 1rem;
+    }
+
+    .modal-header {
+        padding: 1rem 1.25rem;
+    }
+
+    .modal-body {
+        padding: 1.25rem;
+        padding-bottom: 2rem;
+    }
+
+    .form-row {
+        flex-direction: column;
+        gap: 1.25rem;
+    }
+
+    .modal-footer {
+        padding: 1rem 1.25rem;
+        background: white;
+        border-top: 1px solid #f1f5f9;
+    }
+
+    .btn-save,
+    .btn-cancel {
+        flex: 1;
+        display: flex;
+        justify-content: center;
+        align-items: center;
     }
 }

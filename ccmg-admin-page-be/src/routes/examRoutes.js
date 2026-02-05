@@ -9,11 +9,15 @@ import {
   deleteCourseExam,
   updateEssayExamController,
   deleteEssayExamController,
+  checkDuplicateController,
 } from '../controllers/examController.js';
 import validateRequest from '../middlewares/validateRequest.js';
 import { createCourseExamSchema, createEssayExamSchema } from '../validators/examValidator.js';
 
 const router = Router();
+
+// Check trùng tên realtime
+router.get('/check-duplicate', checkDuplicateController);
 
 // Đề thi trắc nghiệm - theo courseId
 router.get('/courses/:courseId/exams', listCourseExams);

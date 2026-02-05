@@ -1,9 +1,11 @@
 // Modal thêm/sửa thông báo
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
 
 import { FiX, FiUpload, FiCalendar, FiLink, FiType } from 'react-icons/fi';
 import { ANNOUNCEMENT_TYPES } from '../../constants';
+import { checkDuplicateAnnouncement } from '../../../../services/announcementApi';
+import useDebounce from '../../../../hooks/useDebounce';
 import './AnnouncementModal.css';
 
 const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode = false }) => {
@@ -17,14 +19,31 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
         type: '',
         isForever: false,
     });
+    const [dateError, setDateError] = useState('');
+    const [titleError, setTitleError] = useState('');
+
+    // Debounce title
+    const debouncedTitle = useDebounce(formData.title, 500);
+
+    // Format Date thành string cho input datetime-local (local timezone)
+    const formatDateTimeLocal = (date) => {
+        if (!date) return '';
+        const d = new Date(date);
+        const year = d.getFullYear();
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        const hours = String(d.getHours()).padStart(2, '0');
+        const minutes = String(d.getMinutes()).padStart(2, '0');
+        return `${year}-${month}-${day}T${hours}:${minutes}`;
+    };
 
     // Khi mở modal thì load dữ liệu
     useEffect(() => {
         if (initialData) {
             setFormData({
                 ...initialData,
-                startDate: initialData.startDate ? initialData.startDate.slice(0, 16) : '',
-                endDate: initialData.endDate ? initialData.endDate.slice(0, 16) : '',
+                startDate: formatDateTimeLocal(initialData.startDate),
+                endDate: formatDateTimeLocal(initialData.endDate),
                 type: initialData.type || '',
                 isForever: !initialData.endDate,
             });
@@ -40,7 +59,37 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
                 isForever: false,
             });
         }
+        setDateError(''); // Reset error when modal opens
+        setTitleError('');
     }, [initialData, isOpen]);
+
+    // Effect kiểm tra trùng tiêu đề realtime
+    useEffect(() => {
+        const checkTitle = async () => {
+            if (!debouncedTitle.trim()) {
+                setTitleError('');
+                return;
+            }
+
+            // Skip check nếu title không đổi so với ban đầu (khi edit)
+            if (initialData && debouncedTitle.trim() === initialData.title) {
+                return;
+            }
+
+            try {
+                const result = await checkDuplicateAnnouncement(debouncedTitle, initialData ? initialData.id : null);
+                if (result.exists) {
+                    setTitleError('Tiêu đề thông báo đã tồn tại');
+                } else {
+                    setTitleError('');
+                }
+            } catch (error) {
+                console.error(error);
+            }
+        };
+
+        checkTitle();
+    }, [debouncedTitle, initialData]);
 
     // Xử lý thay đổi input
     const handleChange = (e) => {
@@ -52,17 +101,40 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
                 isForever: checked,
                 endDate: checked ? '' : prev.endDate
             }));
+            if (checked) setDateError(''); // Clear error if "forever" is checked
         } else {
-            setFormData(prev => ({
-                ...prev,
-                [name]: type === 'checkbox' ? checked : value
-            }));
+            setFormData(prev => {
+                const updated = {
+                    ...prev,
+                    [name]: type === 'checkbox' ? checked : value
+                };
+
+                // Validate ngày realtime
+                if ((name === 'startDate' || name === 'endDate') && !updated.isForever) {
+                    const start = name === 'startDate' ? value : prev.startDate;
+                    const end = name === 'endDate' ? value : prev.endDate;
+
+                    if (start && end && new Date(end) <= new Date(start)) {
+                        setDateError('Ngày kết thúc phải sau ngày bắt đầu');
+                    } else {
+                        setDateError('');
+                    }
+                }
+
+                // Clear title error immediately
+                if (name === 'title' && titleError) setTitleError('');
+
+                return updated;
+            });
         }
     };
 
     // Validate và submit
     const handleSubmit = (e) => {
         e.preventDefault();
+
+        // Block submit if title is duplicate
+        if (titleError) return;
 
         if (!formData.type) {
             toast.warning('Vui lòng chọn loại thông báo!');
@@ -76,14 +148,24 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
         if (!formData.isForever && formData.endDate) {
             const start = new Date(formData.startDate);
             const end = new Date(formData.endDate);
-            if (start > end) {
-                toast.warning('Ngày kết thúc phải sau ngày bắt đầu!');
+            if (start >= end) {
+                setDateError('Ngày kết thúc phải sau ngày bắt đầu');
+                // Scroll đến input ngày
+                setTimeout(() => {
+                    const dateInput = document.querySelector('input[name="startDate"]');
+                    if (dateInput) dateInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 100);
                 return;
             }
         }
+        setDateError('');
 
         const submissionData = {
-            ...formData,
+            title: formData.title,
+            targetUrl: formData.targetUrl,
+            type: formData.type,
+            isActive: formData.isActive,
+            startDate: formData.startDate,
             endDate: formData.isForever ? null : formData.endDate,
             priority: initialData?.priority || 1,
         };
@@ -122,8 +204,10 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
                                             onChange={handleChange}
                                             placeholder="Nhập tiêu đề thông báo..."
                                             required
+                                            className={titleError ? 'input-error' : ''}
                                         />
                                     </div>
+                                    {titleError && <p className="error-text">{titleError}</p>}
                                 </div>
 
                                 {/* Loại thông báo */}
@@ -173,6 +257,7 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
                                                     value={formData.startDate}
                                                     onChange={handleChange}
                                                     required
+                                                    className={dateError ? 'input-error' : ''}
                                                 />
                                             </div>
                                         </div>
@@ -187,10 +272,12 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
                                                     onChange={handleChange}
                                                     disabled={formData.isForever}
                                                     required={!formData.isForever}
+                                                    className={dateError ? 'input-error' : ''}
                                                 />
                                             </div>
                                         </div>
                                     </div>
+                                    {dateError && <p className="error-text">{dateError}</p>}
 
                                     {/* Toggle hiển thị vĩnh viễn */}
                                     <div className="forever-toggle-row">
@@ -234,7 +321,7 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
                     {!isViewMode && (
                         <div className="modal-footer">
                             <button type="button" className="btn-secondary" onClick={onClose}>Hủy bỏ</button>
-                            <button type="submit" className="btn-primary">
+                            <button type="submit" className="btn-primary" disabled={!!titleError}>
                                 {initialData ? 'Cập nhật' : 'Tạo thông báo'}
                             </button>
                         </div>

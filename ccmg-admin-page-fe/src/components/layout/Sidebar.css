@@ -14,6 +14,52 @@
     border-right: 1px solid rgba(255, 255, 255, 0.05);
 }
 
+/* Mobile Styles */
+@media (max-width: 1024px) {
+    .sidebar {
+        transform: translateX(-100%);
+        width: 280px !important;
+        /* Fixed width on mobile */
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .sidebar.mobile-open {
+        transform: translateX(0);
+    }
+
+    .sidebar.collapsed {
+        width: 280px;
+        /* Disable collapse on mobile */
+    }
+}
+
+.mobile-close-btn {
+    display: none;
+}
+
+@media (max-width: 1024px) {
+    .mobile-close-btn {
+        display: flex;
+        position: absolute;
+        top: 20px;
+        right: 16px;
+        background: rgba(255, 255, 255, 0.1);
+        border: none;
+        color: white;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+
+    .collapse-toggle {
+        display: none !important;
+        /* Hide collapse button on mobile */
+    }
+}
+
 .sidebar.collapsed {
     width: 80px;
 }

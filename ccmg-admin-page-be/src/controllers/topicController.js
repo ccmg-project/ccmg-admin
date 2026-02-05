@@ -55,3 +55,28 @@ export const deleteTopic = async (req, res, next) => {
         next(error);
     }
 };
+// Kiểm tra trùng tên chủ đề
+export const checkDuplicateController = async (req, res, next) => {
+    try {
+        const { courseId } = req.params;
+        const { name, excludeId } = req.query;
+
+        if (!name) {
+            return res.status(400).json({ message: 'Missing name parameter' });
+        }
+
+        const exists = await topicService.checkDuplicateTopicName(courseId, name, excludeId);
+        res.json({ exists });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export default {
+    listTopics,
+    getTopic,
+    createTopic,
+    updateTopic,
+    deleteTopic,
+    checkDuplicateController,
+};

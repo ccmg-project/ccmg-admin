@@ -1,7 +1,7 @@
 // Component đáp án có thể kéo thả - dùng react-dnd
 import React, { useRef } from 'react';
 import { useDrag, useDrop } from 'react-dnd';
-import { FiGrid } from 'react-icons/fi';
+import { FiGrid, FiTrash2 } from 'react-icons/fi';
 import { Controller } from 'react-hook-form';
 import AutoResizeTextarea from '../../../../components/common/AutoResizeTextarea';
 
@@ -13,7 +13,9 @@ const DraggableOption = ({
     errors,
     watchedOptions,
     handleMarkCorrect,
-    getOptionLabel
+    getOptionLabel,
+    onRemove,
+    canRemove
 }) => {
     const ref = useRef(null);
 
@@ -102,6 +104,21 @@ const DraggableOption = ({
                     </div>
                 )}
             </div>
+
+            {/* Nút xóa */}
+            {canRemove && (
+                <button
+                    type="button"
+                    className="remove-option-btn"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onRemove(index);
+                    }}
+                    title="Xóa đáp án này"
+                >
+                    <FiTrash2 />
+                </button>
+            )}
 
             {/* Indicator đáp án đúng */}
             <div className="option-select-indicate">

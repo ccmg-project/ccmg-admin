@@ -1,5 +1,5 @@
 // Trang quản lý danh sách người dùng - có tìm kiếm, phân trang
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { FiUsers, FiUserCheck, FiUserX } from 'react-icons/fi';
@@ -11,6 +11,9 @@ import UserFilter from './UserFilter';
 import UserTable from './UserTable';
 import UserModal from '../UserModal/UserModal';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
+import MobileDrawer from '../../../../components/common/MobileDrawer';
+import MobileFab from '../../../../components/common/MobileFab';
+import SearchInput from '../../../../components/common/SearchInput';
 
 // API
 import Pagination from '../../../../components/common/Pagination';
@@ -24,8 +27,11 @@ const UserListPage = () => {
         { label: 'Ngừng hoạt động', value: 0, color: 'secondary', icon: <FiUserX /> },
     ]);
 
-    // Params tìm kiếm & phân trang
-    const [params, setParams] = useState({ page: 1, limit: 10, search: '' });
+    // State cho việc xử lý client-side
+    const [searchTerm, setSearchTerm] = useState('');
+    const [currentPage, setCurrentPage] = useState(1);
+    const ITEMS_PER_PAGE = 10;
+    const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
     // State cho modal
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -36,45 +42,60 @@ const UserListPage = () => {
 
     const queryClient = useQueryClient();
 
-    // Query lấy danh sách
+    // Query lấy TOÀN BỘ danh sách người dùng (đặt limit lớn)
     const { data: responseData, isLoading } = useQuery({
-        queryKey: ['users', params],
+        queryKey: ['users', 'all'],
         queryFn: async () => {
-            const data = await fetchUsers(params);
+            const data = await fetchUsers({ limit: 1000, page: 1 });
             return data;
         },
-        keepPreviousData: true,
         staleTime: 5000,
     });
 
-    const users = responseData?.data || [];
-    const totalUsers = responseData?.pagination?.total || 0;
+    const allUsers = responseData?.data || [];
+
+    // Lọc và Phân trang Client-side (Chỉ theo Tên người dùng)
+    const filteredUsers = useMemo(() => {
+        if (!searchTerm.trim()) return allUsers;
+
+        const lowerSearch = searchTerm.toLowerCase();
+        return allUsers.filter(user =>
+            (user.userName && user.userName.toLowerCase().includes(lowerSearch))
+        );
+    }, [allUsers, searchTerm]);
+
+    const totalPages = Math.ceil(filteredUsers.length / ITEMS_PER_PAGE);
+    const paginatedUsers = filteredUsers.slice(
+        (currentPage - 1) * ITEMS_PER_PAGE,
+        currentPage * ITEMS_PER_PAGE
+    );
+
+    // Reset trang khi tìm kiếm
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [searchTerm]);
 
     // Cập nhật thống kê khi data thay đổi
     useEffect(() => {
         if (responseData?.pagination) {
             setStats(prev => [
-                { ...prev[0], value: responseData.pagination.total },
+                { ...prev[0], value: allUsers.length }, // Tổng số thực tế load về
                 { ...prev[1], value: '-' },
                 { ...prev[2], value: '-' }
             ]);
         }
-    }, [responseData]);
-
-    // Handler tìm kiếm
-    const handleSearch = (term) => {
-        setParams(prev => ({ ...prev, search: term, page: 1 }));
-    };
+    }, [responseData, allUsers.length]);
 
     // Handler chuyển trang
     const handlePageChange = (newPage) => {
-        setParams(prev => ({ ...prev, page: newPage }));
+        setCurrentPage(newPage);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     // Làm mới danh sách
     const handleRefresh = async () => {
-        toast.info('Đang làm mới dữ liệu...');
         await queryClient.invalidateQueries({ queryKey: ['users'] });
+        toast.info("Đã làm mới danh sách");
     };
 
     // Mở modal chỉnh sửa
@@ -132,16 +153,6 @@ const UserListPage = () => {
         }
     };
 
-    if (isLoading) {
-        return (
-            <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '400px' }}>
-                <div className="spinner-border text-primary" role="status">
-                    <span className="visually-hidden">Đang tải...</span>
-                </div>
-            </div>
-        );
-    }
-
     return (
         <div className="user-management-page">
             {/* Header */}
@@ -158,24 +169,67 @@ const UserListPage = () => {
             {/* Bộ lọc & Tìm kiếm */}
             <UserFilter
                 onRefresh={handleRefresh}
-                onSearch={handleSearch}
+                searchTerm={searchTerm}
+                onSearchChange={setSearchTerm}
             />
+
+            {/* Mobile Actions FAB */}
+            <MobileFab
+                onClick={() => setIsMobileFilterOpen(true)}
+                icon={<FiUsers />}
+                title="Menu Quản lý"
+            />
+
+            {/* Mobile Filter Drawer */}
+            <MobileDrawer
+                isOpen={isMobileFilterOpen}
+                onClose={() => setIsMobileFilterOpen(false)}
+                title="Quản lý Người dùng"
+            >
+                <div className="drawer-section">
+                    <label>Tìm kiếm thành viên</label>
+                    <SearchInput
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        placeholder="Nhập tên người dùng..."
+                    />
+                </div>
+
+                <div className="drawer-actions">
+                    <button className="drawer-btn refresh" onClick={() => {
+                        handleRefresh();
+                        setIsMobileFilterOpen(false);
+                    }}>
+                        Làm mới danh sách
+                    </button>
+                </div>
+            </MobileDrawer>
 
             {/* Bảng danh sách */}
-            <UserTable
-                users={users}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-                onView={handleView}
-            />
+            {isLoading ? (
+                <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '400px', background: 'white', borderRadius: '20px', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.05)' }}>
+                    <div className="spinner-border text-primary" role="status">
+                        <span className="visually-hidden">Đang tải...</span>
+                    </div>
+                </div>
+            ) : (
+                <>
+                    <UserTable
+                        users={paginatedUsers}
+                        onEdit={handleEdit}
+                        onDelete={handleDelete}
+                        onView={handleView}
+                    />
 
-            {/* Phân trang */}
-            <Pagination
-                total={totalUsers}
-                page={params.page}
-                limit={params.limit}
-                onPageChange={handlePageChange}
-            />
+                    {/* Phân trang */}
+                    <Pagination
+                        total={filteredUsers.length}
+                        page={currentPage}
+                        limit={ITEMS_PER_PAGE}
+                        onPageChange={handlePageChange}
+                    />
+                </>
+            )}
 
             {/* Modal chỉnh sửa */}
             <UserModal

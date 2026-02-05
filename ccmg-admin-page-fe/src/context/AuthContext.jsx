@@ -78,7 +78,7 @@ export const AuthProvider = ({ children }) => {
         try {
             await logoutApi();
         } catch (error) {
-            console.error('Lỗi đăng xuất:', error);
+            // Không cần log lỗi logout vì mục đích cuối cùng vẫn là xóa state
         } finally {
             setUser(null);
             setIsAuthenticated(false);

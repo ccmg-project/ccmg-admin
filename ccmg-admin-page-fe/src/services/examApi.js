@@ -99,8 +99,33 @@ export const getAllExams = async () => {
     }
 };
 
-// Lấy chi tiết 1 bộ đề
+// Lấy chi tiết 1 bộ đề - Tối ưu hóa API
 export const getExamById = async (id, categoryHint, typeHint) => {
+    // Nếu có đủ thông tin, gọi trực tiếp API chi tiết
+    if (categoryHint && typeHint) {
+        try {
+            let response;
+            if (typeHint === 'essay') {
+                response = await apiFetch(`/api/essay-exams/${categoryHint}/${id}`);
+            } else {
+                const courseId = getCourseIdForCategory(categoryHint);
+                response = await apiFetch(`/api/courses/${courseId}/exams/${id}`);
+            }
+            const data = (await handleResponse(response))?.data;
+            if (data) {
+                return {
+                    ...data,
+                    id: data.id || data._id,
+                    type: typeHint,
+                    category: categoryHint
+                };
+            }
+        } catch (error) {
+            console.warn("Không thể lấy chi tiết bộ đề theo hint, thử tìm kiếm toàn bộ...", error);
+        }
+    }
+
+    // Fallback: Tìm trong toàn bộ danh sách (nếu không có hint hoặc ID sai hint)
     const all = await getAllExams();
     const found = all.find(e => e.id === id);
 
@@ -138,10 +163,32 @@ export const deleteExam = async (payload) => {
     }
 };
 
+// Kiểm tra trùng tên
+export const checkDuplicateName = async (name, category, type = 'multiple-choice', excludeId = null) => {
+    let contextId;
+
+    if (type === 'essay') {
+        contextId = category;
+    } else {
+        contextId = getCourseIdForCategory(category || 'co-so');
+    }
+
+    const query = new URLSearchParams({
+        name,
+        contextId,
+        type,
+        ...(excludeId && { excludeId })
+    });
+
+    const response = await apiFetch(`/api/check-duplicate?${query.toString()}`);
+    return handleResponse(response);
+};
+
 export default {
     createExam,
     getAllExams,
     getExamById,
     updateExam,
-    deleteExam
+    deleteExam,
+    checkDuplicateName
 };

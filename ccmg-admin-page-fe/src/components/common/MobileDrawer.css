@@ -1,0 +1,148 @@
+/* Mobile Drawer Styles */
+.mobile-drawer-root {
+    display: none;
+}
+
+@media (max-width: 1024px) {
+    .mobile-drawer-root {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 2000;
+        visibility: hidden;
+        opacity: 0;
+        transition: all 0.3s ease;
+    }
+
+    .mobile-drawer-root.open {
+        visibility: visible;
+        opacity: 1;
+    }
+
+    .drawer-overlay {
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.5);
+        backdrop-filter: blur(4px);
+    }
+
+    .drawer-content {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: white;
+        border-radius: 24px 24px 0 0;
+        padding: 24px;
+        padding-bottom: max(24px, env(safe-area-inset-bottom));
+        transform: translateY(100%);
+        transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.1);
+        max-height: 85vh;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .mobile-drawer-root.open .drawer-content {
+        transform: translateY(0);
+    }
+
+    .drawer-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 24px;
+        flex-shrink: 0;
+    }
+
+    .drawer-header h3 {
+        margin: 0;
+        font-size: 1.25rem;
+        font-weight: 700;
+        color: #1e293b;
+    }
+
+    .close-drawer-btn {
+        background: #f1f5f9;
+        border: none;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        color: #64748b;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background 0.2s;
+    }
+
+    .close-drawer-btn:active {
+        background: #e2e8f0;
+    }
+
+    .drawer-body {
+        overflow-y: auto;
+    }
+
+    /* Drawer Content Styles */
+    .drawer-section {
+        margin-bottom: 24px;
+    }
+
+    .drawer-section label {
+        display: block;
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: #475569;
+        margin-bottom: 12px;
+    }
+
+    .drawer-toggles {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .drawer-toggle {
+        padding: 8px 16px;
+        border-radius: 8px;
+        border: 1px solid #e2e8f0;
+        background: white;
+        color: #64748b;
+        font-size: 0.9rem;
+        font-weight: 500;
+        transition: all 0.2s;
+    }
+
+    .drawer-toggle.active {
+        background: #eef2ff;
+        border-color: #6366f1;
+        color: #6366f1;
+        font-weight: 600;
+    }
+
+    .drawer-add-btn {
+        width: 100%;
+        background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+        color: white;
+        border: none;
+        padding: 14px;
+        border-radius: 12px;
+        font-weight: 600;
+        font-size: 1rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 12px;
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.2);
+    }
+
+    .drawer-add-btn:active {
+        transform: scale(0.98);
+        box-shadow: 0 2px 6px rgba(79, 70, 229, 0.2);
+    }
+}

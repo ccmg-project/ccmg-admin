@@ -31,7 +31,7 @@ const QuestionFormPage = () => {
         queryFn: async () => {
             if (!questionId) return null;
 
-            console.log("Fetching question details for ID:", questionId);
+            if (!questionId) return null;
             const [coSo, chuyenMon, essays] = await Promise.all([
                 listQuestionsByCategory('co-so'),
                 listQuestionsByCategory('chuyen-mon'),
@@ -39,7 +39,6 @@ const QuestionFormPage = () => {
             ]);
             const allQuestions = [...coSo, ...chuyenMon, ...essays];
             const target = allQuestions.find((q) => q.id === questionId);
-            console.log("Found target:", target);
 
             if (!target) {
                 throw new Error('Question not found');

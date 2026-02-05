@@ -35,6 +35,41 @@ const sortByTimestampDesc = (docs) =>
       return bTime - aTime;
     });
 
+// Kiểm tra trùng tên bộ đề
+export const checkDuplicateExamName = async (name, category, type = 'multiple-choice', excludeId = null) => {
+  const sanitizedName = name.trim();
+  let query;
+
+  if (type === 'essay') {
+    const categoryId = sanitizeId(category);
+    query = firestore
+      .collection(ESSAY_EXAMS_ROOT_COLLECTION)
+      .doc(categoryId)
+      .collection(ESSAY_EXAMS_SUB_COLLECTION)
+      .where('name', '==', sanitizedName);
+  } else {
+    // Với trắc nghiệm, cần tìm trong courseId tương ứng với category
+    // Tuy nhiên, service này nhận courseId chứ không phải category string 'co-so'/'chuyen-mon'
+    // Logic mapping courseId nên nằm ở caller hoặc truyền vào courseId trực tiếp.
+    // Để đơn giản và đúng chuẩn, hàm này sẽ nhận `contextId` (courseId hoặc categoryId)
+    const contextId = sanitizeId(category);
+    query = firestore
+      .collection('courses')
+      .doc(contextId)
+      .collection(EXAMS_COLLECTION)
+      .where('name', '==', sanitizedName);
+  }
+
+  const snapshot = await query.get();
+
+  if (!snapshot.empty) {
+    if (!excludeId) return true;
+    // Nếu có excludeId, kiểm tra xem doc tìm được có phải doc đang sửa không
+    return snapshot.docs.some(doc => doc.id !== excludeId);
+  }
+  return false;
+};
+
 // ========== ĐỀ THI TRẮC NGHIỆM ==========
 
 // Tạo bộ đề trắc nghiệm
@@ -316,4 +351,5 @@ export default {
   listEssayExams,
   updateEssayExam,
   deleteEssayExam,
+  checkDuplicateExamName,
 };
