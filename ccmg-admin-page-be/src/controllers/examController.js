@@ -9,6 +9,7 @@ import {
   listEssayExams,
   updateEssayExam,
   deleteEssayExam,
+  checkDuplicateExamName,
 } from '../services/examService.js';
 
 // ========== ĐỀ THI TRẮC NGHIỆM ==========
@@ -131,6 +132,26 @@ export const deleteEssayExamController = async (req, res, next) => {
   }
 };
 
+// Kiểm tra trùng tên (Realtime check)
+export const checkDuplicateController = async (req, res, next) => {
+  try {
+    const { name, contextId, type, excludeId } = req.query;
+    if (!name || !contextId) {
+      return res.status(httpStatus.BAD_REQUEST).json({ message: 'Missing name or contextId' });
+    }
+
+    // - type='multiple-choice': contextId là courseId
+    // - type='essay': contextId là categoryId
+    // Service hàm checkDuplicateExamName tham số thứ 2 là 'category' (thực chất là contextId)
+
+    const exists = await checkDuplicateExamName(name, contextId, type, excludeId);
+
+    res.json({ exists });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export default {
   createCourseExam,
   listCourseExams,
@@ -140,4 +161,5 @@ export default {
   listEssayExamController,
   updateEssayExamController,
   deleteEssayExamController,
+  checkDuplicateController,
 };

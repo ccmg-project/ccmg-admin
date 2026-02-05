@@ -1,27 +1,72 @@
 // Trang quản lý danh sách chủ đề - phân theo Cơ sở và Chuyên môn
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query'; // Import useQuery
 import { toast } from 'react-toastify';
-import { FiPlus, FiBook, FiZap } from 'react-icons/fi';
+import { FiPlus, FiBook, FiZap, FiRefreshCw, FiSearch } from 'react-icons/fi'; // Import FiRefreshCw
+import SearchInput from '../../../../components/common/SearchInput';
 import topicApi from '../../../../services/topicApi';
 import { getCourseIdForCategory } from '../../../../services/courseCatalog';
+import useDebounce from '../../../../hooks/useDebounce';
 import TopicTable from './TopicTable';
 import TopicModal from './TopicModal';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 import Pagination from '../../../../components/common/Pagination';
+import MobileDrawer from '../../../../components/common/MobileDrawer';
+import MobileFab from '../../../../components/common/MobileFab';
 import './TopicListPage.css';
 
 const TopicListPage = () => {
     const [selectedCategory, setSelectedCategory] = useState('co-so');
-    const [topics, setTopics] = useState([]);
-    const [isLoading, setIsLoading] = useState(false);
+    const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+    // const [topics, setTopics] = useState([]); // Removed
+    // const [isLoading, setIsLoading] = useState(false); // Removed
+
+    const queryClient = useQueryClient();
+
+    // Search State
+    const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearchTerm = useDebounce(searchTerm, 300);
 
     // Phân trang
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 8;
 
-    // Lấy danh sách hiển thị theo trang
-    const paginatedTopics = topics.slice(
+    const navigate = useNavigate();
+    const courseId = getCourseIdForCategory(selectedCategory);
+
+    // Load danh sách khi category thay đổi (reset page & search)
+    useEffect(() => {
+        setCurrentPage(1);
+        setSearchTerm('');
+    }, [selectedCategory]);
+
+    // Use Query để lấy danh sách
+    const { data: topics = [], isLoading, isRefetching } = useQuery({
+        queryKey: ['topics', courseId], // Key phụ thuộc courseId
+        queryFn: () => topicApi.getTopics(courseId),
+        onError: () => toast.error('Không thể tải danh sách chủ đề.'),
+        keepPreviousData: true // Giữ data cũ khi chuyển tab để mượt hơn
+    });
+
+    // Handle Refresh
+    const handleRefresh = async () => {
+        await queryClient.invalidateQueries({ queryKey: ['topics', courseId] });
+        toast.info("Đã làm mới danh sách");
+    };
+
+    // Filter Logic
+    const filteredTopics = React.useMemo(() => {
+        if (!debouncedSearchTerm) return topics;
+        const lowerSearch = debouncedSearchTerm.toLowerCase();
+        return topics.filter(topic =>
+            (topic.topicName && topic.topicName.toLowerCase().includes(lowerSearch)) ||
+            (topic.description && topic.description.toLowerCase().includes(lowerSearch))
+        );
+    }, [topics, debouncedSearchTerm]);
+
+    // Lấy danh sách hiển thị theo trang (dựa trên filteredTopics)
+    const paginatedTopics = filteredTopics.slice(
         (currentPage - 1) * itemsPerPage,
         currentPage * itemsPerPage
     );
@@ -33,29 +78,6 @@ const TopicListPage = () => {
     const [currentTopic, setCurrentTopic] = useState(null);
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, topic: null });
     const [isDeleting, setIsDeleting] = useState(false);
-
-    const navigate = useNavigate();
-    const courseId = getCourseIdForCategory(selectedCategory);
-
-    // Load danh sách khi category thay đổi
-    useEffect(() => {
-        fetchTopics();
-        setCurrentPage(1);
-    }, [selectedCategory]);
-
-    // Lấy danh sách chủ đề từ API
-    const fetchTopics = async () => {
-        setIsLoading(true);
-        try {
-            const data = await topicApi.getTopics(courseId);
-            setTopics(data);
-        } catch (error) {
-            console.error(error);
-            toast.error('Không thể tải danh sách chủ đề.');
-        } finally {
-            setIsLoading(false);
-        }
-    };
 
     // Mở modal thêm/sửa
     const handleOpenModal = (topic = null) => {
@@ -95,7 +117,7 @@ const TopicListPage = () => {
                 await topicApi.createTopic(courseId, formData);
                 toast.success('Tạo chủ đề thành công!');
             }
-            fetchTopics();
+            queryClient.invalidateQueries({ queryKey: ['topics', courseId] }); // Refresh list
             handleCloseModal();
         } catch (error) {
             console.error(error);
@@ -120,7 +142,7 @@ const TopicListPage = () => {
         try {
             await topicApi.deleteTopic(courseId, topic.id);
             toast.success('Xóa chủ đề thành công');
-            fetchTopics();
+            queryClient.invalidateQueries({ queryKey: ['topics', courseId] }); // Refresh list
             setDeleteModal({ isOpen: false, topic: null });
         } catch (error) {
             console.error(error);
@@ -135,9 +157,11 @@ const TopicListPage = () => {
         <div className="topic-list-page">
             {/* Header */}
             <div className="topic-header">
-                <div className="header-content">
-                    <h2>Quản Lý Chủ Đề</h2>
-                    <p>Danh sách các chủ đề và bài học trong hệ thống</p>
+                <div className="header-info">
+                    <div className="header-content-wrapper">
+                        <h2>Quản Lý Chủ Đề</h2>
+                        <p>Danh sách các chủ đề và bài học trong hệ thống</p>
+                    </div>
 
                     {/* Toggle chọn lĩnh vực */}
                     <div className="topic-toggles">
@@ -156,11 +180,79 @@ const TopicListPage = () => {
                             </button>
                         </div>
                     </div>
+
+                    {/* Search Box */}
+                    <div className="topic-search-box" style={{ marginTop: '1rem' }}>
+                        <SearchInput
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            placeholder="Tìm kiếm chủ đề..."
+                        />
+                    </div>
                 </div>
-                <button className="add-btn" onClick={() => handleOpenModal()}>
+
+                <div className="header-actions">
+                    <button
+                        className={`refresh-btn desktop-only ${isRefetching ? 'spinning' : ''}`}
+                        onClick={handleRefresh}
+                        disabled={isRefetching}
+                        title="Làm mới danh sách"
+                    >
+                        <FiRefreshCw />
+                    </button>
+                    <button className="add-btn" onClick={() => handleOpenModal()}>
+                        <FiPlus /> Thêm Chủ đề Mới
+                    </button>
+                </div>
+            </div>
+
+            {/* Mobile Actions FAB */}
+            <MobileFab
+                onClick={() => setIsMobileFilterOpen(true)}
+                icon={<FiSearch />}
+                title="Bộ lọc & Tìm kiếm"
+            />
+
+            {/* Mobile Filter Drawer */}
+            <MobileDrawer
+                isOpen={isMobileFilterOpen}
+                onClose={() => setIsMobileFilterOpen(false)}
+                title="Bộ lọc & Tìm kiếm"
+            >
+                <div className="drawer-section">
+                    <label>Tìm kiếm</label>
+                    <SearchInput
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        placeholder="Tìm kiếm chủ đề..."
+                    />
+                </div>
+
+                <div className="drawer-section">
+                    <label>Lĩnh vực</label>
+                    <div className="drawer-toggles">
+                        <button
+                            className={`drawer-toggle ${selectedCategory === 'co-so' ? 'active' : ''}`}
+                            onClick={() => setSelectedCategory('co-so')}
+                        >
+                            Kiến thức Cơ sở
+                        </button>
+                        <button
+                            className={`drawer-toggle ${selectedCategory === 'chuyen-mon' ? 'active' : ''}`}
+                            onClick={() => setSelectedCategory('chuyen-mon')}
+                        >
+                            Kiến thức Chuyên môn
+                        </button>
+                    </div>
+                </div>
+
+                <button className="drawer-add-btn" onClick={() => {
+                    handleOpenModal();
+                    setIsMobileFilterOpen(false);
+                }}>
                     <FiPlus /> Thêm Chủ đề Mới
                 </button>
-            </div>
+            </MobileDrawer>
 
             {/* Bảng danh sách */}
             <TopicTable
@@ -174,7 +266,7 @@ const TopicListPage = () => {
 
             {/* Phân trang */}
             <Pagination
-                total={topics.length}
+                total={filteredTopics.length}
                 page={currentPage}
                 limit={itemsPerPage}
                 onPageChange={(page) => setCurrentPage(page)}
@@ -186,6 +278,8 @@ const TopicListPage = () => {
                 isEditing={isEditing}
                 isViewing={isViewing}
                 topic={currentTopic}
+                category={selectedCategory}
+                courseId={courseId}
                 onClose={handleCloseModal}
                 onSubmit={handleSubmit}
             />

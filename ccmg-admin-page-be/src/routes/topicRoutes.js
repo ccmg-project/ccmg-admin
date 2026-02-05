@@ -8,11 +8,13 @@ import {
     createTopic,
     updateTopic,
     deleteTopic,
+    checkDuplicateController,
 } from '../controllers/topicController.js';
 
 const router = Router({ mergeParams: true });
 
 router.get('/', listTopics);
+router.get('/check-duplicate', checkDuplicateController);
 router.get('/:topicId', getTopic);
 router.post('/', validateRequest(createTopicSchema), createTopic);
 router.put('/:topicId', validateRequest(updateTopicSchema), updateTopic);

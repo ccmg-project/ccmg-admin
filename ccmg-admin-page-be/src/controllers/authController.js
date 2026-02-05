@@ -21,8 +21,8 @@ const isProduction = process.env.NODE_ENV === 'production';
 // Cấu hình cookie bảo mật
 const COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: isProduction,
-  sameSite: isProduction ? 'strict' : 'lax',
+  secure: isProduction, // Render chạy https 
+  sameSite: isProduction ? 'none' : 'lax', // Quan trọng: 'none' để cho phép cross-site request
   path: '/',
 };
 

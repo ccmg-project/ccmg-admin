@@ -83,10 +83,10 @@ const QuestionListPage = () => {
     };
 
     // Làm mới danh sách
-    const handleRefresh = () => {
-        queryClient.invalidateQueries({ queryKey: ['questions'] });
-        queryClient.invalidateQueries({ queryKey: ['essays'] });
-        toast.info('Đang làm mới danh sách...');
+    const handleRefresh = async () => {
+        await queryClient.invalidateQueries({ queryKey: ['questions'] });
+        await queryClient.invalidateQueries({ queryKey: ['essays'] });
+        toast.info('Đã làm mới danh sách');
     };
 
     if (isLoading) {

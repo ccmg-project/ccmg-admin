@@ -1,20 +1,24 @@
-// Trang danh sách bài học trong 1 chủ đề
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query'; // Import useQuery
 import { toast } from 'react-toastify';
-import { FiPlus, FiEdit2, FiTrash2, FiArrowLeft, FiFileText, FiImage, FiEye } from 'react-icons/fi';
+import { FiPlus, FiEdit2, FiTrash2, FiArrowLeft, FiFileText, FiImage, FiEye, FiRefreshCw, FiSearch } from 'react-icons/fi';
 import topicApi from '../../../../services/topicApi';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
+import SearchInput from '../../../../components/common/SearchInput';
+import MobileDrawer from '../../../../components/common/MobileDrawer';
+import MobileFab from '../../../../components/common/MobileFab';
+import useDebounce from '../../../../hooks/useDebounce';
 import './LessonListPage.css';
 
 // Component hiển thị 1 dòng bài học
 const LessonItem = ({ lesson, index, handleDelete, courseId, topicId }) => {
     return (
         <tr>
-            <td className="text-center" style={{ width: '60px' }}>
+            <td className="text-center" style={{ width: '60px' }} data-label="#">
                 <span className="fw-bold text-muted">{index + 1}</span>
             </td>
-            <td>
+            <td data-label="Tên Bài học">
                 <div className="d-flex align-items-center">
                     {/* Thumbnail */}
                     {lesson.imageUrl ? (
@@ -33,12 +37,12 @@ const LessonItem = ({ lesson, index, handleDelete, courseId, topicId }) => {
                     </div>
                 </div>
             </td>
-            <td>
+            <td data-label="Mô tả">
                 <div className="text-muted text-truncate" style={{ maxWidth: '100%' }} title={lesson.description}>
                     {lesson.description || 'Không có mô tả'}
                 </div>
             </td>
-            <td>
+            <td data-label="Thao tác">
                 {/* Các nút hành động */}
                 <div className="actions-cell">
                     <Link
@@ -73,46 +77,51 @@ const LessonListPage = () => {
     const { topicId } = useParams();
     const [searchParams] = useSearchParams();
     const courseId = searchParams.get('courseId');
-    const [topicName, setTopicName] = useState('...');
-    const [topicDesc, setTopicDesc] = useState('');
 
-    const [lessons, setLessons] = useState([]);
-    const [isLoading, setIsLoading] = useState(false);
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, lessonId: null, lessonName: '' });
     const [isDeleting, setIsDeleting] = useState(false);
+    const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
-    // Load danh sách khi component mount
-    useEffect(() => {
-        if (courseId && topicId) {
-            fetchLessons();
-            fetchTopicDetails();
-        }
-    }, [courseId, topicId]);
+    // Search State
+    const [searchTerm, setSearchTerm] = useState('');
+    const debouncedSearchTerm = useDebounce(searchTerm, 300);
 
-    // Lấy thông tin chủ đề
-    const fetchTopicDetails = async () => {
-        try {
-            const topic = await topicApi.getTopic(courseId, topicId);
-            setTopicName(topic.topicName);
-            setTopicDesc(topic.description || 'Chưa có mô tả cho chủ đề này');
-        } catch (error) {
-            console.error('Error fetching topic details:', error);
-        }
+    const queryClient = useQueryClient();
+
+    // 1. Lấy thông tin chủ đề
+    const { data: topicData = {} } = useQuery({
+        queryKey: ['topic_detail', courseId, topicId],
+        queryFn: () => topicApi.getTopic(courseId, topicId),
+        enabled: !!courseId && !!topicId
+    });
+
+    const topicName = topicData.topicName || '...';
+    const topicDesc = topicData.description || 'Chưa có mô tả cho chủ đề này';
+
+    // 2. Lấy danh sách bài học
+    const { data: lessons = [], isLoading, isRefetching } = useQuery({
+        queryKey: ['lessons', courseId, topicId],
+        queryFn: () => topicApi.getLessons(courseId, topicId),
+        enabled: !!courseId && !!topicId,
+        onError: () => toast.error('Không thể tải danh sách bài học.')
+    });
+
+    // Handle Refresh
+    const handleRefresh = async () => {
+        await queryClient.invalidateQueries({ queryKey: ['lessons', courseId, topicId] });
+        await queryClient.invalidateQueries({ queryKey: ['topic_detail', courseId, topicId] });
+        toast.info("Đã làm mới danh sách");
     };
 
-    // Lấy danh sách bài học
-    const fetchLessons = async () => {
-        setIsLoading(true);
-        try {
-            const data = await topicApi.getLessons(courseId, topicId);
-            setLessons(data);
-        } catch (error) {
-            console.error(error);
-            toast.error('Không thể tải danh sách bài học.');
-        } finally {
-            setIsLoading(false);
-        }
-    };
+    // Filter Logic
+    const filteredLessons = React.useMemo(() => {
+        if (!debouncedSearchTerm) return lessons;
+        const lowerSearch = debouncedSearchTerm.toLowerCase();
+        return lessons.filter(lesson =>
+            (lesson.lessonName && lesson.lessonName.toLowerCase().includes(lowerSearch)) ||
+            (lesson.description && lesson.description.toLowerCase().includes(lowerSearch))
+        );
+    }, [lessons, debouncedSearchTerm]);
 
     // Mở modal xác nhận xóa
     const handleDelete = (lessonId) => {
@@ -131,7 +140,7 @@ const LessonListPage = () => {
         try {
             await topicApi.deleteLesson(courseId, topicId, lessonId);
             toast.success('Xóa bài học thành công');
-            fetchLessons();
+            queryClient.invalidateQueries({ queryKey: ['lessons', courseId, topicId] }); // Refresh
             setDeleteModal({ isOpen: false, lessonId: null, lessonName: '' });
         } catch (error) {
             console.error(error);
@@ -150,16 +159,38 @@ const LessonListPage = () => {
         <div className="lesson-list-page">
             {/* Header */}
             <div className="lesson-header">
-                <div className="header-content">
-                    <Link to="/topics" className="back-link">
-                        <FiArrowLeft /> Quay lại danh sách Chủ đề
-                    </Link>
-                    <h2>{topicName}</h2>
-                    <p style={{ maxWidth: '600px', opacity: 0.9 }}>{topicDesc}</p>
+                <div className="header-info">
+                    <div className="header-content">
+                        <Link to="/topics" className="back-link">
+                            <FiArrowLeft /> Quay lại danh sách Chủ đề
+                        </Link>
+                        <h2>{topicName}</h2>
+                        <p style={{ maxWidth: '600px', opacity: 0.9 }}>{topicDesc}</p>
+                    </div>
+
+                    {/* Search Box */}
+                    <div className="lesson-search-box" style={{ marginTop: '1rem' }}>
+                        <SearchInput
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            placeholder="Tìm kiếm bài học..."
+                        />
+                    </div>
                 </div>
-                <Link to={`/topics/${topicId}/lessons/new?courseId=${courseId}`} className="add-btn text-decoration-none">
-                    <FiPlus /> Thêm Bài học
-                </Link>
+
+                <div className="header-actions">
+                    <button
+                        className={`refresh-btn desktop-only ${isRefetching ? 'spinning' : ''}`}
+                        onClick={handleRefresh}
+                        disabled={isRefetching}
+                        title="Làm mới danh sách"
+                    >
+                        <FiRefreshCw />
+                    </button>
+                    <Link to={`/topics/${topicId}/lessons/new?courseId=${courseId}`} className="add-btn text-decoration-none">
+                        <FiPlus /> Thêm Bài học
+                    </Link>
+                </div>
             </div>
 
             {/* Bảng danh sách */}
@@ -182,17 +213,17 @@ const LessonListPage = () => {
                                     </div>
                                 </td>
                             </tr>
-                        ) : lessons.length === 0 ? (
+                        ) : filteredLessons.length === 0 ? (
                             <tr>
                                 <td colSpan="4" className="text-center empty-cell">
                                     <div className="empty-state">
                                         <FiFileText className="empty-icon" />
-                                        <p>Chưa có bài học nào trong chủ đề này.</p>
+                                        <p>{searchTerm ? 'Không tìm thấy bài học nào phù hợp.' : 'Chưa có bài học nào trong chủ đề này.'}</p>
                                     </div>
                                 </td>
                             </tr>
                         ) : (
-                            lessons.map((lesson, index) => (
+                            filteredLessons.map((lesson, index) => (
                                 <LessonItem
                                     key={lesson.id}
                                     index={index}
@@ -206,6 +237,29 @@ const LessonListPage = () => {
                     </tbody>
                 </table>
             </div>
+
+            {/* Mobile Actions FAB */}
+            <MobileFab
+                onClick={() => setIsMobileFilterOpen(true)}
+                icon={<FiSearch />}
+                title="Tìm kiếm"
+            />
+
+            {/* Mobile Filter Drawer */}
+            <MobileDrawer
+                isOpen={isMobileFilterOpen}
+                onClose={() => setIsMobileFilterOpen(false)}
+                title="Tìm kiếm bài học"
+            >
+                <div className="p-3">
+                    <label className="fw-bold mb-2 d-block">Từ khóa tìm kiếm</label>
+                    <SearchInput
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        placeholder="Nhập tên bài học..."
+                    />
+                </div>
+            </MobileDrawer>
 
             {/* Modal xác nhận xóa */}
             <ConfirmationModal

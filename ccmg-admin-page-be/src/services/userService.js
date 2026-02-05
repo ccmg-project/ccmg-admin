@@ -23,6 +23,7 @@ const mapUserDoc = (doc) => {
     displayName: data.displayName || data.userName,
     email: data.email,
     phone: data.phone,
+    gender: data.gender,
     role: data.role,
     avatar: data.avatar,
     bod: toJsDate(data.bod),
@@ -51,6 +52,8 @@ export const listUsers = async ({ page = 1, limit = 10, search = '' }) => {
       );
     });
   }
+
+
 
   // Phân trang
   const startIndex = (page - 1) * limit;

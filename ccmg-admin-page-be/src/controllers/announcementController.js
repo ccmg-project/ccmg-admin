@@ -5,6 +5,7 @@ import {
     listAnnouncements,
     updateAnnouncement,
     deleteAnnouncement,
+    checkDuplicateTitle,
 } from '../services/announcementService.js';
 
 // Tạo thông báo mới
@@ -62,9 +63,24 @@ export const deleteAnnouncementController = async (req, res, next) => {
     }
 };
 
+// Kiểm tra trùng tiêu đề
+export const checkDuplicateTitleController = async (req, res, next) => {
+    try {
+        const { title, excludeId } = req.query;
+        if (!title) {
+            return res.status(400).json({ message: 'Missing title parameter' });
+        }
+        const exists = await checkDuplicateTitle(title, excludeId);
+        res.json({ exists });
+    } catch (error) {
+        next(error);
+    }
+};
+
 export default {
     createAnnouncementController,
     listAnnouncementController,
     updateAnnouncementController,
     deleteAnnouncementController,
+    checkDuplicateTitleController,
 };

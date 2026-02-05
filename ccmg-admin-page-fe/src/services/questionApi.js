@@ -2,13 +2,14 @@
 import { apiFetch, handleResponse } from './apiClient';
 import { getCourseIdForCategory } from './courseCatalog';
 
-const LABELS = ['A', 'B', 'C', 'D'];
+const getLabel = (index) => String.fromCharCode(65 + index);
 
 // Chuyển đổi dữ liệu đáp án từ Firestore về format FE
 const mapOptionsFromFirestore = (apiQuestion) => {
     // Trường hợp answers là object { A: 'text', B: 'text', ... }
+    // Note: Cách này hơi cũ và fix cứng key, nhưng vẫn hỗ trợ để tương thích ngược
     if (apiQuestion.answers && typeof apiQuestion.answers === 'object' && !Array.isArray(apiQuestion.answers)) {
-        return LABELS.map((label, index) => {
+        return Object.keys(apiQuestion.answers).sort().map((label, index) => {
             const text = apiQuestion.answers[label];
             const isCorrectIndex = String(apiQuestion.correctIndex) === String(index);
             return {
@@ -20,18 +21,23 @@ const mapOptionsFromFirestore = (apiQuestion) => {
         });
     }
 
-    // Trường hợp options là array
+    // Trường hợp options là array (cấu trúc mới chuẩn hơn)
     if (Array.isArray(apiQuestion.options)) {
         return apiQuestion.options.map((opt, idx) => ({
             id: opt._id || opt.id || `opt-${idx}`,
             text: opt.text || '',
-            label: LABELS[idx] || '?',
+            label: getLabel(idx),
             isCorrect: Boolean(opt.isCorrect)
         }));
     }
 
-    // Mặc định trả về 4 options rỗng
-    return LABELS.map(label => ({ id: label, text: '', label, isCorrect: false }));
+    // Mặc định trả về 4 options rỗng nếu không có dữ liệu
+    return Array(4).fill(null).map((_, idx) => ({
+        id: `new-${idx}`,
+        text: '',
+        label: getLabel(idx),
+        isCorrect: false
+    }));
 };
 
 // Map câu hỏi trắc nghiệm từ API
@@ -71,11 +77,11 @@ const mapEssayFromApi = (apiEssay, category) => {
 
 // Chuẩn bị payload tạo câu hỏi trắc nghiệm
 const buildMultipleChoicePayload = (question) => {
-    const answers = LABELS.map((label, index) => {
-        const option = question.options[index];
+    // Map dynamic options từ form
+    const answers = question.options.map((option, index) => {
         return {
-            text: option ? (option.text || '') : '',
-            label: label
+            text: option.text || '',
+            label: getLabel(index)
         };
     });
 
@@ -84,7 +90,17 @@ const buildMultipleChoicePayload = (question) => {
     return {
         id: question.id,
         content: question.content,
-        answers: answers,
+        answers: answers, // Gửi array answers
+        options: question.options.map((opt, idx) => ({ // Gửi cả options đầy đủ nếu backend cần lưu cấu trúc gốc
+            text: opt.text || '',
+            isCorrect: opt.isCorrect,
+            id: opt.id || `opt-${idx}`
+        })),
+        // Note: Backend hiện tại có vẻ dùng 'answers' để hiển thị A,B,C,D. 
+        // Nếu backend đã update để dùng 'options' array thì tốt. 
+        // Giữ cả 2 để an toàn hoặc chỉ modify 'answers' nếu backend map từ đó.
+        // Theo code cũ: `answers` là array object {text, label}.
+
         correctIndex: correctIdx !== -1 ? String(correctIdx) : '0',
         hint: question.hint || '',
         keywords: Array.isArray(question.keywords) ? question.keywords : [],
@@ -199,9 +215,27 @@ export const deleteQuestion = async (category, questionId, type = 'multiple-choi
 
 // Kiểm tra nội dung câu hỏi có trùng không
 export const checkDuplicate = async (content, type, group, excludeId = null) => {
+    // Resolve group alias to actual Course ID if multiple-choice
+    let resolvedGroup = group;
+    if (type === 'multiple-choice') {
+        resolvedGroup = getCourseIdForCategory(group);
+    }
+
     const response = await apiFetch('/api/check-duplicate', {
         method: 'POST',
-        body: JSON.stringify({ content, type, group, excludeId }),
+        body: JSON.stringify({ content, type, group: resolvedGroup, excludeId }),
+    });
+    return handleResponse(response);
+};
+
+// Kiểm tra danh sách câu hỏi import
+export const checkBatchExistence = async (contents, category) => {
+    // Resolve courseId
+    const courseId = getCourseIdForCategory(category);
+
+    const response = await apiFetch(`/api/courses/${courseId}/questions/check-existence`, {
+        method: 'POST',
+        body: JSON.stringify({ contents }),
     });
     return handleResponse(response);
 };
@@ -213,4 +247,5 @@ export default {
     createOrUpdateQuestion,
     deleteQuestion,
     checkDuplicate,
+    checkBatchExistence,
 };

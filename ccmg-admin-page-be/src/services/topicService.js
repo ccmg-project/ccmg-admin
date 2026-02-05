@@ -123,10 +123,36 @@ export const getTopic = async (courseId, topicId) => {
     return mapTopicDoc(snapshot);
 }
 
+// Kiểm tra trùng tên chủ đề
+export const checkDuplicateTopicName = async (courseId, topicName, excludeId = null) => {
+    const sanitizedCourseId = sanitizeId(courseId);
+    if (!sanitizedCourseId) throw new Error('Thiếu ID khóa học.');
+
+    const nameToCheck = (topicName || '').trim();
+    if (!nameToCheck) return false;
+
+    const topicsRef = firestore
+        .collection(COURSES_COLLECTION)
+        .doc(sanitizedCourseId)
+        .collection(TOPICS_COLLECTION)
+        .where('topicName', '==', nameToCheck);
+
+    const snapshot = await topicsRef.get();
+
+    if (!snapshot.empty) {
+        if (!excludeId) return true;
+        // Nếu có excludeId, kiểm tra xem có doc nào KHÁC excludeId mà trùng tên không
+        return snapshot.docs.some(doc => doc.id !== excludeId);
+    }
+
+    return false;
+};
+
 export default {
     createTopic,
     updateTopic,
     deleteTopic,
     listTopics,
-    getTopic
+    getTopic,
+    checkDuplicateTopicName
 };

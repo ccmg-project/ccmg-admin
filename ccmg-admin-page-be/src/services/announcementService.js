@@ -4,17 +4,49 @@ import { getFirestore } from '../config/firebase.js';
 const firestore = getFirestore();
 const ANNOUNCEMENTS_COLLECTION = 'announcements';
 
+
+/** Logic status - startDate & endDate
+ * Tính trạng thái hiệu lực:
+ * - Trước startDate → Hidden (false)
+ * - Trong khoảng startDate-endDate:
+ *   + Nếu status được thay đổi thủ công TRONG khoảng này → Tuân theo manual status (isActive)
+ *   + Nếu không (hoặc thay đổi trước đó) → Mặc định Visible (true)
+ * - Sau endDate → Hidden (false)
+ */
+/**
+ * - isActive = true VÀ trong thời gian hoạt động -> Visible (true)
+ * - isActive = false HOẶC ngoài thời gian -> Hidden (false)
+ */
+const getEffectiveStatus = (isActive, startDate, endDate) => {
+    if (!isActive) return false;
+
+    const now = new Date();
+
+    // Chưa tới giờ bắt đầu
+    if (startDate && now < startDate) return false;
+
+    // Đã qua giờ kết thúc
+    if (endDate && now > endDate) return false;
+
+    return true;
+};
+
 // Map document Firestore thành object announcement
 const mapAnnouncementDoc = (doc) => {
     if (!doc.exists) return null;
     const data = doc.data();
+
+    // Parse dates
+    const startDate = data.startDate?.toDate ? data.startDate.toDate() : (data.startDate ? new Date(data.startDate) : null);
+    const endDate = data.endDate?.toDate ? data.endDate.toDate() : (data.endDate ? new Date(data.endDate) : null);
+
     return {
         id: doc.id,
         ...data,
-        startDate: data.startDate ? data.startDate.toDate() : null,
-        endDate: data.endDate ? data.endDate.toDate() : null,
-        createdAt: data.createdAt ? data.createdAt.toDate() : null,
-        updatedAt: data.updatedAt ? data.updatedAt.toDate() : null,
+        startDate,
+        endDate,
+        // Trạng thái hiệu lực (tính toán động)
+        effectiveStatus: getEffectiveStatus(data.isActive, startDate, endDate)
     };
 };
 
@@ -61,15 +93,11 @@ export const listAnnouncements = async (options = {}) => {
 
     let announcements = snapshot.docs.map(mapAnnouncementDoc);
 
-    const now = new Date();
-
     // Lọc theo trạng thái
     if (status === 'active') {
-        announcements = announcements.filter(a => {
-            const isTimeValid = a.startDate <= now && (!a.endDate || a.endDate >= now);
-            return a.isActive && isTimeValid;
-        });
+        announcements = announcements.filter(a => a.effectiveStatus);
     } else if (status === 'expired') {
+        const now = new Date();
         announcements = announcements.filter(a => {
             return a.endDate && a.endDate < now;
         });
@@ -113,9 +141,28 @@ export const deleteAnnouncement = async (id) => {
     return true;
 };
 
+// Kiểm tra trùng tiêu đề thông báo
+export const checkDuplicateTitle = async (title, excludeId = null) => {
+    const titleToCheck = (title || '').trim();
+    if (!titleToCheck) return false;
+
+    const snapshot = await firestore
+        .collection(ANNOUNCEMENTS_COLLECTION)
+        .where('title', '==', titleToCheck)
+        .get();
+
+    if (!snapshot.empty) {
+        if (!excludeId) return true;
+        return snapshot.docs.some(doc => doc.id !== excludeId);
+    }
+
+    return false;
+};
+
 export default {
     createAnnouncement,
     listAnnouncements,
     updateAnnouncement,
-    deleteAnnouncement
+    deleteAnnouncement,
+    checkDuplicateTitle
 };

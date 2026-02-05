@@ -10,6 +10,7 @@ export const initFirebaseApp = () => {
     FIREBASE_CLIENT_EMAIL,
     FIREBASE_PRIVATE_KEY,
     FIREBASE_DATABASE_URL,
+    FIREBASE_STORAGE_BUCKET,
   } = process.env;
 
   if (!FIREBASE_PROJECT_ID || !FIREBASE_CLIENT_EMAIL || !FIREBASE_PRIVATE_KEY) {
@@ -25,6 +26,7 @@ export const initFirebaseApp = () => {
       privateKey,
     }),
     databaseURL: FIREBASE_DATABASE_URL || undefined,
+    storageBucket: FIREBASE_STORAGE_BUCKET,
   });
 
   return app;
@@ -35,7 +37,13 @@ export const getFirestore = () => {
   return firebaseApp.firestore();
 };
 
+export const getStorage = () => {
+  const firebaseApp = initFirebaseApp();
+  return firebaseApp.storage();
+};
+
 export default {
   initFirebaseApp,
   getFirestore,
+  getStorage,
 };

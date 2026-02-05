@@ -37,6 +37,15 @@ export const deleteTopic = async (courseId, topicId) => {
     return handleResponse(response);
 };
 
+export const checkDuplicateTopic = async (courseId, topicName, excludeId = null) => {
+    const query = new URLSearchParams({
+        name: topicName,
+        ...(excludeId && { excludeId })
+    });
+    const response = await apiFetch(`/api/courses/${courseId}/topics/check-duplicate?${query.toString()}`);
+    return handleResponse(response);
+};
+
 // ========== BÀI HỌC (LESSONS) ==========
 
 export const getLessons = async (courseId, topicId) => {
@@ -84,4 +93,5 @@ export default {
     createLesson,
     updateLesson,
     deleteLesson,
+    checkDuplicateTopic,
 };

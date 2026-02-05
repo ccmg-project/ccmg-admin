@@ -48,9 +48,14 @@ const App = () => {
 
             <ToastContainer
               position="top-right"
-              autoClose={3000}
+              autoClose={2500}
               hideProgressBar={false}
-              newestOnTop
+              newestOnTop={true}
+              closeOnClick
+              rtl={false}
+              pauseOnFocusLoss={false}
+              draggable
+              pauseOnHover={false}
             />
           </AuthProvider>
         </DndProvider>

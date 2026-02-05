@@ -83,18 +83,56 @@ const questionService = {
 
   // Kiểm tra nội dung câu hỏi đã tồn tại chưa
   async checkContentExists(courseId, content, excludeId = null) {
+    if (!courseId) {
+      console.log('checkContentExists: Missing courseId');
+      return false;
+    }
     const collectionRef = firestore
       .collection('courses')
       .doc(courseId)
       .collection('listquestion');
 
     const snapshot = await collectionRef.where('content', '==', content).limit(2).get();
+
     if (snapshot.empty) return false;
 
     if (excludeId) {
       return snapshot.docs.some(doc => doc.id !== excludeId);
     }
     return true;
+  },
+
+  // Kiểm tra danh sách câu hỏi xem đã tồn tại chưa (Batch check)
+  async checkBatchExistence(courseId, contents) {
+    // 1. Lấy toàn bộ câu hỏi của khóa học (để so sánh local - tối ưu hơn query n lần)
+    // Lưu ý: Nếu dữ liệu quá lớn > 10k câu thì cần cách khác (dùng Hash map hoặc query chunk)
+    // Hiện tại với < 2000 câu thì load hết vẫn nhanh.
+    const allQuestions = await this.listQuestions(courseId);
+
+    const dbQuestionMap = new Map();
+    // Normal hóa content (trim) để so sánh chính xác
+    allQuestions.forEach(q => {
+      if (q.content) {
+        dbQuestionMap.set(q.content.trim(), q);
+      }
+    });
+
+    const found = [];
+    const missing = [];
+
+    contents.forEach(inputContent => {
+      if (!inputContent) return;
+      const normalized = inputContent.toString().trim();
+      const matched = dbQuestionMap.get(normalized);
+
+      if (matched) {
+        found.push(matched);
+      } else {
+        missing.push(inputContent); // Trả về nội dung gốc để user biết
+      }
+    });
+
+    return { found, missing };
   },
 };
 

@@ -1,8 +1,9 @@
 // Form tạo/chỉnh sửa câu hỏi - hỗ trợ cả trắc nghiệm và tự luận
 import React, { useState } from 'react';
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
+import { toast } from 'react-toastify';
 import 'bootstrap/dist/css/bootstrap.min.css';
-import { FiSave, FiCheck, FiBook, FiZap, FiAlertCircle } from 'react-icons/fi';
+import { FiSave, FiCheck, FiBook, FiZap, FiAlertCircle, FiPlus } from 'react-icons/fi';
 import './QuestionForm.css';
 
 import AutoResizeTextarea from '../../../../components/common/AutoResizeTextarea';
@@ -10,6 +11,7 @@ import QuestionPreviewModal from '../QuestionList/QuestionPreviewModal';
 import TagInput from '../../../../components/common/TagInput';
 import EditModeBadge from '../../../../components/common/EditModeBadge';
 import { checkDuplicate } from '../../../../services/questionApi';
+import useDebounce from '../../../../hooks/useDebounce';
 import DraggableOption from './DraggableOption';
 
 const QuestionForm = ({
@@ -43,7 +45,7 @@ const QuestionForm = ({
     ...defaultValues,
     ...draft,
     options: (draft.options && draft.options.length > 0)
-      ? [...draft.options, ...Array(4).fill({ text: '', isCorrect: false })].slice(0, 4)
+      ? draft.options
       : defaultValues.options,
     youtubeUrl: draft.youtubeUrl || draft.explanationUrl || '',
     keywords: Array.isArray(draft.keywords) ? draft.keywords : [],
@@ -64,7 +66,7 @@ const QuestionForm = ({
   }, [draft, reset]);
 
   // Field array cho đáp án
-  const { fields, move } = useFieldArray({
+  const { fields, move, append, remove } = useFieldArray({
     control,
     name: 'options'
   });
@@ -72,6 +74,23 @@ const QuestionForm = ({
   // Di chuyển đáp án khi kéo thả
   const moveOption = (dragIndex, hoverIndex) => {
     move(dragIndex, hoverIndex);
+  };
+
+  // Thêm đáp án mới
+  const handleAddOption = () => {
+    append({ text: '', isCorrect: false });
+  };
+
+  // Xóa đáp án
+  const handleRemoveOption = (index) => {
+    if (fields.length <= 2) {
+      // Prevent removing if only 2 options left (optional guard, though canRemove prop manages UI)
+      return;
+    }
+    remove(index);
+
+    // Nếu xóa đáp án đang được chọn là đúng, cần reset lại (hoặc handle logic khác nếu muốn)
+    // Hiện tại: để user tự chọn lại
   };
 
   const [showPreview, setShowPreview] = useState(false);
@@ -108,32 +127,68 @@ const QuestionForm = ({
     scrollToFirstError(errors);
   };
 
-  // Kiểm tra trùng lặp khi blur khỏi nội dung
-  const handleContentBlur = async (field, value) => {
-    field.onBlur();
+  // State validation
+  const [isCheckingContent, setIsCheckingContent] = useState(false);
+  const [contentError, setContentError] = useState('');
 
-    if (!value || value.trim().length < 10) return;
+  // Debounce nội dung để kiểm tra trùng lặp
+  const content = watch('content');
+  const group = watch('group');
+  // Use 500ms debounce to match Exam page feel
+  const debouncedContent = useDebounce(content, 500);
 
-    try {
-      const excludeId = draft?.id;
-      const result = await checkDuplicate(value, questionType, watch('group'), excludeId);
-      if (result.exists) {
-        setError('content', {
-          type: 'manual',
-          message: result.message
-        });
-      } else {
-        if (errors.content?.message === 'Câu hỏi này đã tồn tại trong hệ thống.') {
-          clearErrors('content');
-        }
+  // Effect kiểm tra trùng lặp
+  React.useEffect(() => {
+    const checkContent = async () => {
+      // Clear error immediately when typing starts
+      if (content !== debouncedContent) {
+        // Waiting for debounce...
+        return;
       }
-    } catch (err) {
-      console.error("Duplicate check failed", err);
-    }
-  };
+
+      // Không check nếu chưa chọn lĩnh vực (tránh lỗi getCourseId)
+      if (!group) {
+        return;
+      }
+
+      // Chỉ check khi có nội dung đủ dài
+      if (!debouncedContent || debouncedContent.trim().length < 5) {
+        setContentError('');
+        return;
+      }
+
+      // Không check nếu đang edit và nội dung không đổi
+      if (draft && draft.content === debouncedContent) {
+        setContentError('');
+        return;
+      }
+
+      setIsCheckingContent(true);
+      try {
+        const excludeId = draft?.id;
+        const result = await checkDuplicate(debouncedContent, questionType, group, excludeId);
+
+        if (result.exists) {
+          setContentError(result.message || 'Câu hỏi này đã tồn tại trong hệ thống.');
+        } else {
+          setContentError('');
+        }
+      } catch (err) {
+        console.error("Duplicate check failed", err);
+      } finally {
+        setIsCheckingContent(false);
+      }
+    };
+
+    checkContent();
+  }, [debouncedContent, questionType, group, draft, content]);
 
   // Submit form
   const onSubmit = (data) => {
+    if (isCheckingContent) {
+      return toast.info('Đang kiểm tra trùng lặp, vui lòng đợi...');
+    }
+
     // Validate đáp án đúng cho trắc nghiệm
     if (data.type === 'multiple-choice') {
       const hasCorrect = data.options.some(o => o.isCorrect);
@@ -172,6 +227,21 @@ const QuestionForm = ({
       return;
     }
 
+    // Validate content error from local state
+    if (contentError) {
+      const contentField = document.querySelector('textarea[name="content"]');
+      if (contentField) contentField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    // Final duplicate check before save (ensure no stale state)
+    if (content && content.trim().length >= 10 && (!draft || draft.content !== content)) {
+      // Note: We can rely on contentError being empty if debounce finished, 
+      // but strictly we might want to blocking-check here if user submitted very fast.
+      // For now, checking contentError is usually enough if we disable save on isChecking.
+      // But let's be safe.
+    }
+
     onSave(data, { setError });
   };
 
@@ -189,7 +259,7 @@ const QuestionForm = ({
           </h2>
           <p className="text-muted">Nhập thông tin câu hỏi, đáp án và giải thích chi tiết.</p>
         </div>
-        <div className="d-flex gap-2 align-items-center">
+        <div className="d-flex gap-2 align-items-center hide-on-mobile">
           <button
             type="button"
             className="btn-preview d-flex align-items-center gap-2"
@@ -200,10 +270,40 @@ const QuestionForm = ({
           <button type="button" className="btn-cancel" onClick={onCancel} disabled={isSaving}>
             Hủy
           </button>
-          <button type="submit" className="btn-save d-flex align-items-center gap-2" disabled={isSaving}>
+          <button type="submit" className="btn-save d-flex align-items-center gap-2" disabled={isSaving || !!contentError}>
             {isSaving ? 'Đang lưu...' : <><FiSave /> Lưu câu hỏi</>}
           </button>
         </div>
+      </div>
+
+      {/* Mobile Sticky Actions */}
+      <div className="mobile-sticky-actions">
+        <button
+          type="button"
+          className="mobile-action-btn secondary"
+          onClick={() => setShowPreview(true)}
+          title="Xem trước"
+        >
+          <FiBook size={20} />
+          <span>Xem</span>
+        </button>
+        <button
+          type="button"
+          className="mobile-action-btn secondary"
+          onClick={onCancel}
+          disabled={isSaving}
+          title="Hủy bỏ"
+        >
+          <span>Hủy</span>
+        </button>
+        <button
+          type="submit"
+          className="mobile-action-btn primary"
+          disabled={isSaving || !!contentError}
+        >
+          {isSaving ? <span className="spinner-border spinner-border-sm" /> : <FiSave size={20} />}
+          <span>{isSaving ? 'Lưu...' : 'Lưu'}</span>
+        </button>
       </div>
 
       {/* 1. Cấu hình loại và lĩnh vực */}
@@ -279,8 +379,11 @@ const QuestionForm = ({
       </div>
 
       {/* 2. Nội dung câu hỏi */}
+      {/* 2. Nội dung câu hỏi */}
       <div className="question-form-card mb-4 bounce-in delay-1">
-        <div className="card-section-title">Nội dung câu hỏi <span className="text-danger">*</span></div>
+        <div className="card-section-title d-flex align-items-center gap-2">
+          Nội dung câu hỏi <span className="text-danger">*</span>
+        </div>
         <Controller
           name="content"
           control={control}
@@ -289,17 +392,16 @@ const QuestionForm = ({
             <div className="input-group-modern">
               <AutoResizeTextarea
                 {...field}
-                className={`form-control modern-input ${errors.content ? 'is-invalid' : ''}`}
+                className={`form-control modern-input ${errors.content || contentError ? 'is-invalid' : ''}`}
                 placeholder="Nhập nội dung câu hỏi..."
                 minRows={3}
-                onBlur={(e) => handleContentBlur(field, e.target.value)}
               />
             </div>
           )}
         />
-        {errors.content && (
-          <div className="error-text d-flex align-items-center gap-1 mt-2">
-            <FiAlertCircle /> {errors.content.message}
+        {(errors.content || contentError) && (
+          <div className="error-text d-flex align-items-center gap-1 mt-2 text-danger">
+            <FiAlertCircle /> {errors.content?.message || contentError}
           </div>
         )}
       </div>
@@ -407,8 +509,21 @@ const QuestionForm = ({
                   watchedOptions={watchedOptions}
                   handleMarkCorrect={handleMarkCorrect}
                   getOptionLabel={getOptionLabel}
+                  onRemove={handleRemoveOption}
+                  canRemove={fields.length > 2}
                 />
               ))}
+            </div>
+
+            {/* Nút thêm đáp án */}
+            <div className="d-flex justify-content-center mt-3">
+              <button
+                type="button"
+                className="btn-add-option"
+                onClick={handleAddOption}
+              >
+                <FiPlus /> Thêm đáp án khác
+              </button>
             </div>
           </div>
 

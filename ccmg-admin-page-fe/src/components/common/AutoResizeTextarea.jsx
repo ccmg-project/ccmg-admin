@@ -3,7 +3,7 @@ import React, { useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
 
 const AutoResizeTextarea = React.forwardRef(
-    ({ value, onChange, className, placeholder, rows = 3, disabled, onFocus, onBlur, ...props }, ref) => {
+    ({ value, onChange, className, placeholder, rows = 3, minRows, maxRows, disabled, onFocus, onBlur, ...props }, ref) => {
         const localRef = useRef(null);
 
         // Tự động điều chỉnh chiều cao

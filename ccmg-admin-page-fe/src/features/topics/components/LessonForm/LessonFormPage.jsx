@@ -98,7 +98,7 @@ const LessonFormPage = () => {
         <div className="lesson-form-page">
             {/* Header */}
             <div className="form-header">
-                <div className="container-fluid px-5">
+                <div className="container-fluid px-3 px-lg-5">
                     <Link to={`/topics/${topicId}/lessons?courseId=${courseId}`} className="back-link">
                         <FaArrowLeft /> Quay lại danh sách
                     </Link>
@@ -107,7 +107,7 @@ const LessonFormPage = () => {
                 </div>
             </div>
 
-            <div className="container-fluid px-5">
+            <div className="container-fluid px-3 px-lg-5">
                 <div className="form-card">
                     <form onSubmit={handleSubmit(onSubmit)}>
                         <div className="row g-4">

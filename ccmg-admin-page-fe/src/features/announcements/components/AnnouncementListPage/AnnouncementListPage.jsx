@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FiPlus, FiSearch, FiEdit2, FiTrash2, FiCalendar, FiBell, FiInfo, FiRefreshCw, FiInbox, FiMove, FiEye } from 'react-icons/fi';
+import { FiPlus, FiSearch, FiEdit2, FiTrash2, FiCalendar, FiBell, FiInfo, FiRefreshCw, FiInbox, FiMove, FiEye, FiArrowUp, FiArrowDown } from 'react-icons/fi';
 import { DndProvider, useDrag, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { ANNOUNCEMENT_TYPES, ANNOUNCEMENT_TYPE_LABELS } from '../../constants';
@@ -10,6 +10,9 @@ import AnnouncementModal from '../../components/AnnouncementModal/AnnouncementMo
 import { fetchAnnouncements, createAnnouncement, updateAnnouncement, deleteAnnouncement } from '../../../../services/announcementApi';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 import Pagination from '../../../../components/common/Pagination';
+import SearchInput from '../../../../components/common/SearchInput';
+import MobileDrawer from '../../../../components/common/MobileDrawer';
+import MobileFab from '../../../../components/common/MobileFab';
 import './AnnouncementListPage.css';
 
 // Component hàng có thể kéo thả
@@ -81,6 +84,7 @@ const AnnouncementListPage = () => {
     const [selectedItem, setSelectedItem] = useState(null);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [isViewMode, setIsViewMode] = useState(false);
+    const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, item: null });
     const [isDeleting, setIsDeleting] = useState(false);
@@ -93,8 +97,8 @@ const AnnouncementListPage = () => {
     const filteredAnnouncements = announcements.filter(item => {
         const matchesSearch = item.title.toLowerCase().includes(searchTerm.toLowerCase());
         let matchesFilter = true;
-        if (filter === 'active') matchesFilter = item.isActive;
-        else if (filter === 'hidden') matchesFilter = !item.isActive;
+        if (filter === 'active') matchesFilter = item.effectiveStatus;
+        else if (filter === 'hidden') matchesFilter = !item.effectiveStatus;
         return matchesSearch && matchesFilter;
     });
 
@@ -109,6 +113,11 @@ const AnnouncementListPage = () => {
         setCurrentPage(1);
     }, [filter, searchTerm]);
 
+
+    // ... (imports)
+
+    // ... (inside AnnouncementListPage)
+
     // Di chuyển hàng khi kéo thả
     const moveRow = (dragIndex, hoverIndex) => {
         if (filter !== 'all' || searchTerm) return;
@@ -122,13 +131,31 @@ const AnnouncementListPage = () => {
         });
     };
 
+    // Hàm xử lý di chuyển bằng nút (Mobile)
+    const handleMoveRow = async (index, direction) => {
+        // direction: -1 (Up), 1 (Down)
+        if (filter !== 'all' || searchTerm) return;
+
+        const currentAnnouncements = queryClient.getQueryData(['announcements']);
+        if (!currentAnnouncements) return;
+
+        const newIndex = index + direction;
+        if (newIndex < 0 || newIndex >= currentAnnouncements.length) return;
+
+        // 1. Optimistic Update
+        moveRow(index, newIndex);
+
+        // 2. Save Order
+        await handleDragEnd();
+    };
+
     // Lưu thứ tự mới sau khi kéo thả xong
     const handleDragEnd = async () => {
         const currentAnnouncements = queryClient.getQueryData(['announcements']);
         if (!currentAnnouncements) return;
 
         const updates = [];
-        const newAnnouncements = announcements.map((item, index) => {
+        const newAnnouncements = currentAnnouncements.map((item, index) => {
             const newPriority = index + 1;
             if (item.priority !== newPriority) {
                 updates.push({ id: item.id, priority: newPriority });
@@ -138,13 +165,17 @@ const AnnouncementListPage = () => {
         });
 
         if (updates.length > 0) {
-            setAnnouncements(newAnnouncements);
+            // Update cache ngay lập tức để UI hiển thị priority mới
+            queryClient.setQueryData(['announcements'], newAnnouncements);
 
             try {
+                // Gọi API cập nhật ngầm
                 await Promise.all(updates.map(u => updateAnnouncement(u.id, { priority: u.priority })));
                 console.log('Đã cập nhật priority cho', updates.length, 'items');
             } catch (error) {
                 console.error("Lỗi cập nhật priority:", error);
+                toast.error("Không thể lưu thứ tự mới");
+                queryClient.invalidateQueries({ queryKey: ['announcements'] });
             }
         }
     };
@@ -163,6 +194,7 @@ const AnnouncementListPage = () => {
     const handleRefresh = async () => {
         setIsRefreshing(true);
         await queryClient.invalidateQueries({ queryKey: ['announcements'] });
+        toast.info("Đã làm mới danh sách");
         setIsRefreshing(false);
     };
 
@@ -229,14 +261,33 @@ const AnnouncementListPage = () => {
 
     // Bật/tắt trạng thái hiển thị
     const handleToggleStatus = async (item) => {
-        const newData = { ...item, isActive: !item.isActive };
+        // Logic: Nếu đang hiện (Green) -> Muốn tắt. Nếu đang ẩn (Gray) -> Muốn bật.
+        const desiredActive = !item.effectiveStatus;
+
+        // Optimistic Update: Update ngay cả isActive lẫn effectiveStatus để UI phản hồi tức thì
+        const newData = { ...item, isActive: desiredActive, effectiveStatus: desiredActive };
         queryClient.setQueryData(['announcements'], (old) =>
             old ? old.map(a => a.id === item.id ? newData : a) : []
         );
 
         try {
-            await updateAnnouncement(item.id, { isActive: newData.isActive });
-            toast.info(`Đã ${newData.isActive ? 'hiển thị' : 'ẩn'} thông báo.`);
+            await updateAnnouncement(item.id, { isActive: desiredActive });
+
+            // Thông báo kết quả rõ ràng cho user
+            const now = new Date();
+            const start = item.startDate ? new Date(item.startDate) : null;
+            const end = item.endDate ? new Date(item.endDate) : null;
+            const isFuture = start && start > now;
+            const isExpired = end && end < now;
+
+            if (desiredActive && isFuture) {
+                toast.info('Đã bật thông báo (Đang ở chế độ CHỜ đến giờ bắt đầu).');
+            } else if (desiredActive && isExpired) {
+                toast.warning('Đã bật, nhưng thông báo đã HẾT HẠN (Vui lòng gia hạn nếu muốn hiển thị).');
+            } else {
+                toast.success(`Đã ${desiredActive ? 'hiển thị' : 'ẩn'} thông báo.`);
+            }
+
             queryClient.invalidateQueries({ queryKey: ['announcements'] });
         } catch (error) {
             console.error("Lỗi cập nhật trạng thái:", error);
@@ -279,7 +330,7 @@ const AnnouncementListPage = () => {
 
 
             {/* Thanh điều khiển */}
-            <div className="controls-bar">
+            <div className="controls-bar announcement-desktop-only">
                 <div className="tabs">
                     <button
                         className={`tab-btn ${filter === 'all' ? 'active' : ''}`}
@@ -302,12 +353,11 @@ const AnnouncementListPage = () => {
                 </div>
 
                 <div className="search-box">
-                    <FiSearch className="search-icon" />
-                    <input
-                        type="text"
-                        placeholder="Tìm kiếm thông báo..."
+                    <SearchInput
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
+                        placeholder="Tìm kiếm thông báo..."
+                        className="w-100"
                     />
                 </div>
 
@@ -319,6 +369,62 @@ const AnnouncementListPage = () => {
                     <FiRefreshCw />
                 </button>
             </div>
+
+            {/* Mobile Fab */}
+            <MobileFab
+                onClick={() => setIsMobileFilterOpen(true)}
+                icon={<FiSearch />}
+                title="Bộ lọc & Tìm kiếm"
+            />
+
+            {/* Mobile Drawer */}
+            <MobileDrawer
+                isOpen={isMobileFilterOpen}
+                onClose={() => setIsMobileFilterOpen(false)}
+                title="Bộ lọc & Tìm kiếm"
+            >
+                <div className="drawer-section">
+                    <label>Tìm kiếm</label>
+                    <SearchInput
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        placeholder="Tìm kiếm thông báo..."
+                    />
+                </div>
+
+                <div className="drawer-section">
+                    <label>Trạng thái</label>
+                    <div className="drawer-toggles">
+                        <button
+                            className={`drawer-toggle ${filter === 'all' ? 'active' : ''}`}
+                            onClick={() => setFilter('all')}
+                        >
+                            Tất cả
+                        </button>
+                        <button
+                            className={`drawer-toggle ${filter === 'active' ? 'active' : ''}`}
+                            onClick={() => setFilter('active')}
+                        >
+                            Đang hiển thị
+                        </button>
+                        <button
+                            className={`drawer-toggle ${filter === 'hidden' ? 'active' : ''}`}
+                            onClick={() => setFilter('hidden')}
+                        >
+                            Đã ẩn
+                        </button>
+                    </div>
+                </div>
+
+                <button className="drawer-add-btn" onClick={() => {
+                    setSelectedItem(null);
+                    setIsViewMode(false);
+                    setIsModalOpen(true);
+                    setIsMobileFilterOpen(false);
+                }}>
+                    <FiPlus /> Tạo Thông Báo Mới
+                </button>
+            </MobileDrawer>
 
 
             <DndProvider backend={HTML5Backend}>
@@ -379,13 +485,13 @@ const AnnouncementListPage = () => {
                                             </td>
                                             <td className="text-center">
                                                 <div className="status-cell">
-                                                    <span className={`status-label ${item.isActive ? 'active' : 'inactive'}`}>
-                                                        {item.isActive ? 'Đang hiển thị' : 'Đang ẩn'}
+                                                    <span className={`status-label ${item.effectiveStatus ? 'active' : 'inactive'}`}>
+                                                        {item.effectiveStatus ? 'Đang hiển thị' : 'Đang ẩn'}
                                                     </span>
                                                     <label className="toggle-switch-sm">
                                                         <input
                                                             type="checkbox"
-                                                            checked={item.isActive}
+                                                            checked={!!item.effectiveStatus}
                                                             onChange={() => handleToggleStatus(item)}
                                                         />
                                                         <span className="slider round"></span>
@@ -394,6 +500,26 @@ const AnnouncementListPage = () => {
                                             </td>
                                             <td>
                                                 <div className="actions-cell">
+                                                    {/* Mobile Move Buttons */}
+                                                    <div className="mobile-move-btns">
+                                                        <button
+                                                            className="action-btn move"
+                                                            onClick={() => handleMoveRow(realIndex, -1)}
+                                                            disabled={realIndex === 0}
+                                                            title="Lên trên"
+                                                        >
+                                                            <FiArrowUp />
+                                                        </button>
+                                                        <button
+                                                            className="action-btn move"
+                                                            onClick={() => handleMoveRow(realIndex, 1)}
+                                                            disabled={realIndex === filteredAnnouncements.length - 1}
+                                                            title="Xuống dưới"
+                                                        >
+                                                            <FiArrowDown />
+                                                        </button>
+                                                    </div>
+
                                                     <button className="action-btn view" title="Xem chi tiết" onClick={() => handleView(item)}>
                                                         <FiEye />
                                                     </button>

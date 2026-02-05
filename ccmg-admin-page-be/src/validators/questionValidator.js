@@ -23,9 +23,9 @@ const baseSchema = Joi.object({
     'string.min': 'Nội dung câu hỏi quá ngắn (tối thiểu 5 ký tự).',
     'any.required': 'Vui lòng nhập nội dung câu hỏi.',
   }),
-  answers: Joi.array().items(answerSchema).min(4).max(4).required().messages({
-    'array.min': 'Câu hỏi trắc nghiệm phải có chính xác 4 lựa chọn.',
-    'array.max': 'Câu hỏi trắc nghiệm phải có chính xác 4 lựa chọn.',
+  answers: Joi.array().items(answerSchema).min(2).max(10).required().messages({
+    'array.min': 'Câu hỏi trắc nghiệm phải có ít nhất 2 lựa chọn.',
+    'array.max': 'Câu hỏi trắc nghiệm không được quá 10 lựa chọn.',
     'any.required': 'Danh sách lựa chọn là bắt buộc.',
   }),
   correctLabel: Joi.string()
@@ -107,6 +107,7 @@ const normalizeQuestionPayload = (value, helpers) => {
   const normalizedAnswers = answers.map(({ label, text }) => ({ label, text }));
 
   return {
+    id: value.id,
     content: value.content,
     answers: normalizedAnswers,
     correctLabel,

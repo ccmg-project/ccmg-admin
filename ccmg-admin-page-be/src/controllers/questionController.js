@@ -41,8 +41,27 @@ export const deleteQuestion = async (req, res, next) => {
   }
 };
 
+// Kiểm tra danh sách câu hỏi (Batch Check)
+export const checkQuestionsExistence = async (req, res, next) => {
+  try {
+    const { courseId } = req.params;
+    const { contents } = req.body;
+
+    if (!Array.isArray(contents)) {
+      res.status(400).json({ message: 'Danh sách contents phải là array' });
+      return;
+    }
+
+    const result = await questionService.checkBatchExistence(courseId, contents);
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+};
+
 export default {
   createMultipleChoiceQuestion,
   listQuestions,
   deleteQuestion,
+  checkQuestionsExistence,
 };

@@ -94,7 +94,7 @@ const navItems = [
     { path: '/users', label: 'Quản lý người dùng', icon: <IconUsers /> },
 ];
 
-const Sidebar = () => {
+const Sidebar = ({ isOpen, onClose }) => {
     const { user, logout } = useAuth();
     const [isCollapsed, setIsCollapsed] = useState(false);
 
@@ -103,7 +103,15 @@ const Sidebar = () => {
     };
 
     return (
-        <aside className={`sidebar ${isCollapsed ? 'collapsed' : ''}`}>
+        <aside className={`sidebar ${isCollapsed ? 'collapsed' : ''} ${isOpen ? 'mobile-open' : ''}`}>
+            {/* Mobile Close Button */}
+            <button
+                className="mobile-close-btn"
+                onClick={onClose}
+                type="button"
+            >
+                <IconChevron direction="left" />
+            </button>
             {/* Logo */}
             <div className="sidebar-header">
                 <div className="logo-container">

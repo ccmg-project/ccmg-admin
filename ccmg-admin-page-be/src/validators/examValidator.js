@@ -28,7 +28,7 @@ const toUniqueQuestionList = (questions) => {
 const baseExamSchema = Joi.object({
   name: Joi.string().trim().min(3).max(120).required(),
   durationMinutes: Joi.alternatives()
-    .try(Joi.number().integer().min(1).max(1440), Joi.string().trim())
+    .try(Joi.number().integer().min(1).max(10080), Joi.string().trim())
     .required(),
   category: Joi.string()
     .valid(...CATEGORY_VALUES)
@@ -56,9 +56,9 @@ const baseExamSchema = Joi.object({
 
     const parsedDuration = Number.parseInt(value.durationMinutes, 10);
 
-    if (!Number.isInteger(parsedDuration) || parsedDuration < 1 || parsedDuration > 1440) {
+    if (!Number.isInteger(parsedDuration) || parsedDuration < 1 || parsedDuration > 10080) {
       return helpers.error('any.invalid', {
-        message: 'Thời gian làm bài phải là số phút hợp lệ (1 - 1440).',
+        message: 'Thời gian làm bài phải là số phút hợp lệ (1 - 10080).',
       });
     }
 
@@ -80,11 +80,15 @@ const baseExamSchema = Joi.object({
     'array.max': '{{#label}} không được vượt quá {{#limit}} phần tử.',
   });
 
-// Schema đề trắc nghiệm - yêu cầu đúng 50 câu
+// Schema đề trắc nghiệm - yêu cầu đúng số câu theo lĩnh vực (40 hoặc 30)
 export const createCourseExamSchema = baseExamSchema.custom((value, helpers) => {
-  if ((value.questions ?? []).length !== MAX_QUESTIONS_PER_EXAM) {
+  const isBasis = value.category === 'co-so';
+  const targetCount = isBasis ? 40 : 30;
+  const currentCount = (value.questions ?? []).length;
+
+  if (currentCount !== targetCount) {
     return helpers.error('any.invalid', {
-      message: `Bộ đề trắc nghiệm phải chứa đúng ${MAX_QUESTIONS_PER_EXAM} câu hỏi.`,
+      message: `Bộ đề trắc nghiệm ${isBasis ? 'Cơ sở' : 'Chuyên môn'} phải chứa đúng ${targetCount} câu hỏi (Hiện tại: ${currentCount}).`,
     });
   }
 

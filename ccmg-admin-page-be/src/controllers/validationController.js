@@ -8,15 +8,15 @@ import questionService from '../services/questionService.js';
 const getCourseId = (group) => {
     if (group === 'co-so' || group === 'Kiến thức cơ sở') return 'co-so';
     if (group === 'chuyen-mon' || group === 'Kiến thức chuyên môn') return 'chuyen-mon';
-    return 'co-so';
+    return group;
 };
 
 // Schema validate request kiểm tra trùng
 const duplicateCheckSchema = Joi.object({
     type: Joi.string().valid('multiple-choice', 'essay').required(),
     group: Joi.string().allow('').optional(),
-    content: Joi.string().required(),
-    excludeId: Joi.string().allow(null, '').optional(),
+    content: Joi.string().trim().required(),
+    excludeId: Joi.string().trim().allow(null, '').optional(),
 });
 
 // Kiểm tra nội dung câu hỏi có trùng không

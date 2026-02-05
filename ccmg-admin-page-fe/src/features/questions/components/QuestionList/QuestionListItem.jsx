@@ -1,12 +1,11 @@
 // Component hiển thị 1 câu hỏi trong danh sách
-import React, { useState } from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
 import { FiEye, FiEdit2, FiTrash2 } from 'react-icons/fi';
 import './QuestionListItem.css';
 
 const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy }) => {
-    const [showAllOptions, setShowAllOptions] = useState(false);
-    const MAX_VISIBLE_OPTIONS = 3;
+
 
     // Format ngày giờ
     const formatDate = (date) => {
@@ -98,8 +97,8 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
     };
 
     const options = getOptionsFromData(question);
-    const visibleOptions = showAllOptions ? options : options.slice(0, MAX_VISIBLE_OPTIONS);
-    const hiddenCount = options.length - MAX_VISIBLE_OPTIONS;
+    const visibleOptions = options; // Hiển thị tất cả
+    // const hiddenCount = 0; // Không dùng hiddenCount nữa
 
     return (
         <div className="question-list-item">
@@ -205,14 +204,7 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                             {opt.isCorrect && <span className="option-check">✓</span>}
                         </div>
                     ))}
-                    {!showAllOptions && hiddenCount > 0 && (
-                        <button
-                            className="btn-show-more"
-                            onClick={() => setShowAllOptions(true)}
-                        >
-                            +{hiddenCount} lựa chọn khác
-                        </button>
-                    )}
+
                 </div>
             )}
         </div>
