@@ -7,7 +7,10 @@ import { FiPlus, FiBook, FiZap, FiRefreshCw, FiSearch } from 'react-icons/fi'; /
 import SearchInput from '../../../../components/common/SearchInput';
 import topicApi from '../../../../services/topicApi';
 import { getCourseIdForCategory } from '../../../../services/courseCatalog';
-import useDebounce from '../../../../hooks/useDebounce';
+import useSearch from '../../../../hooks/useSearch';
+import useAppRefresh from '../../../../hooks/useAppRefresh';
+import { QUERY_KEYS } from '../../../../constants/queryKeys';
+import { normalizeSpaces } from '../../../../utils/stringUtils';
 import TopicTable from './TopicTable';
 import TopicModal from './TopicModal';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
@@ -22,11 +25,10 @@ const TopicListPage = () => {
     // const [topics, setTopics] = useState([]); // Removed
     // const [isLoading, setIsLoading] = useState(false); // Removed
 
-    const queryClient = useQueryClient();
+    const { refresh, invalidate } = useAppRefresh();
 
     // Search State
-    const [searchTerm, setSearchTerm] = useState('');
-    const debouncedSearchTerm = useDebounce(searchTerm, 300);
+    const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
 
     // Phân trang
     const [currentPage, setCurrentPage] = useState(1);
@@ -43,25 +45,22 @@ const TopicListPage = () => {
 
     // Use Query để lấy danh sách
     const { data: topics = [], isLoading, isRefetching } = useQuery({
-        queryKey: ['topics', courseId], // Key phụ thuộc courseId
+        queryKey: [QUERY_KEYS.TOPICS, courseId], // Key phụ thuộc courseId
         queryFn: () => topicApi.getTopics(courseId),
         onError: () => toast.error('Không thể tải danh sách chủ đề.'),
         keepPreviousData: true // Giữ data cũ khi chuyển tab để mượt hơn
     });
 
     // Handle Refresh
-    const handleRefresh = async () => {
-        await queryClient.invalidateQueries({ queryKey: ['topics', courseId] });
-        toast.info("Đã làm mới danh sách");
-    };
+    const handleRefresh = () => refresh([QUERY_KEYS.TOPICS, courseId]);
 
     // Filter Logic
     const filteredTopics = React.useMemo(() => {
         if (!debouncedSearchTerm) return topics;
-        const lowerSearch = debouncedSearchTerm.toLowerCase();
+        const lowerSearch = normalizeSpaces(debouncedSearchTerm).toLowerCase();
         return topics.filter(topic =>
-            (topic.topicName && topic.topicName.toLowerCase().includes(lowerSearch)) ||
-            (topic.description && topic.description.toLowerCase().includes(lowerSearch))
+            (topic.topicName && normalizeSpaces(topic.topicName).toLowerCase().includes(lowerSearch)) ||
+            (topic.description && normalizeSpaces(topic.description).toLowerCase().includes(lowerSearch))
         );
     }, [topics, debouncedSearchTerm]);
 
@@ -117,7 +116,7 @@ const TopicListPage = () => {
                 await topicApi.createTopic(courseId, formData);
                 toast.success('Tạo chủ đề thành công!');
             }
-            queryClient.invalidateQueries({ queryKey: ['topics', courseId] }); // Refresh list
+            invalidate([QUERY_KEYS.TOPICS, courseId]); // Refresh list
             handleCloseModal();
         } catch (error) {
             console.error(error);
@@ -142,7 +141,7 @@ const TopicListPage = () => {
         try {
             await topicApi.deleteTopic(courseId, topic.id);
             toast.success('Xóa chủ đề thành công');
-            queryClient.invalidateQueries({ queryKey: ['topics', courseId] }); // Refresh list
+            invalidate([QUERY_KEYS.TOPICS, courseId]); // Refresh list
             setDeleteModal({ isOpen: false, topic: null });
         } catch (error) {
             console.error(error);

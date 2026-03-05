@@ -1,3 +1,7 @@
+export const normalizeSpaces = (str) => {
+    return (str || '').replace(/\s+/g, ' ').trim();
+};
+
 export const toSearchableString = (str) => {
     return (str || '').toLowerCase()
         .normalize('NFD') // Tách dấu
@@ -9,7 +13,11 @@ export const toSearchableString = (str) => {
 
 export const filterQuestionsByTerm = (questions, term) => {
     if (!term || !term.trim()) return questions;
-    const rawTerm = term.toLowerCase().trim();
+
+    // Normalize spaces for flexible search (preserving accents)
+    const rawTerm = normalizeSpaces(term).toLowerCase();
+
+    // Normalize for accent-less search
     const normalizedTerm = toSearchableString(rawTerm);
 
     return questions.filter(q => {
@@ -17,16 +25,15 @@ export const filterQuestionsByTerm = (questions, term) => {
         if (q.id && String(q.id).toLowerCase().includes(rawTerm)) return true;
 
         // Tìm theo Content (có dấu hoặc không dấu)
-        const content = q.content || '';
-        const contentRaw = content.toLowerCase();
+        const content = normalizeSpaces(q.content || '').toLowerCase(); // Normalize content spaces too
 
-        // Nếu term không có dấu, tìm trong chuỗi đã normalize
+        // Nếu term không có dấu (hoặc người dùng nhập không dấu), tìm trong chuỗi đã normalize (không dấu)
         if (rawTerm === normalizedTerm) {
             const contentNormalized = toSearchableString(content);
             if (contentNormalized.includes(normalizedTerm)) return true;
         }
 
-        // Luôn tìm chính xác theo content gốc (hỗ trợ nhập có dấu)
-        return contentRaw.includes(rawTerm);
+        // Luôn tìm theo content gốc (có dấu, đã chuẩn hóa khoảng trắng)
+        return content.includes(rawTerm);
     });
 };

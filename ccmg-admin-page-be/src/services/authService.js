@@ -21,10 +21,15 @@ if (!JWT_SECRET) {
 const normalizeUsername = (value) => value?.toString().trim().toLowerCase() || '';
 
 // Chuyển roles thành mảng hợp lệ
-const parseRoles = (value) =>
-  Array.isArray(value)
-    ? value.map((role) => role?.toString().trim()).filter((role) => role?.length)
-    : [];
+const parseRoles = (value) => {
+  if (Array.isArray(value)) {
+    return value.map((role) => role?.toString().trim()).filter(Boolean);
+  }
+  if (typeof value === 'string' && value.trim()) {
+    return [value.trim()];
+  }
+  return [];
+};
 
 // Lọc bỏ các field nhạy cảm khi trả về client
 const sanitizeAdmin = (doc) => {

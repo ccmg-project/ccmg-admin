@@ -300,3 +300,50 @@
         font-size: 15px;
     }
 }
+
+/* Question Usage Stats Badge */
+.question-usage-stats {
+    margin-bottom: 16px;
+    display: flex;
+}
+
+.usage-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    font-weight: 500;
+    transition: all 0.2s ease;
+}
+
+.usage-badge.active {
+    background: #e0f2fe;
+    color: #0369a1;
+    border: 1px solid #bae6fd;
+}
+
+.usage-badge.active:hover {
+    background: #bae6fd;
+    border-color: #7dd3fc;
+}
+
+.usage-badge.inactive {
+    background: #f8fafc;
+    color: #64748b;
+    border: 1px solid #e2e8f0;
+}
+
+.usage-icon {
+    font-size: 14px;
+}
+
+.usage-badge strong {
+    font-weight: 700;
+    color: #0284c7;
+}
+
+.usage-badge.inactive strong {
+    color: inherit;
+}

@@ -31,7 +31,7 @@ const questionService = {
 
     const { docRef, answersMap, correctIndex } = buildQuestionDocumentPath(
       courseId,
-      payload
+      { ...payload, id: null } // Force generate new ID
     );
 
     const data = {
@@ -40,11 +40,50 @@ const questionService = {
       correctIndex,
       explanation: payload.explanation || '',
       youtubeUrl: payload.youtubeUrl || '',
+      createdAt: new Date(),
+      updatedAt: new Date(),
     };
     await docRef.set(data, { merge: false });
 
     const snapshot = await docRef.get();
     return mapFirestoreDoc(snapshot);
+  },
+
+  // Cập nhật câu hỏi trắc nghiệm
+  async updateMultipleChoiceQuestion(courseId, questionId, payload) {
+    if (payload.content) {
+      const exists = await this.checkContentExists(courseId, payload.content, questionId);
+      if (exists) {
+        const error = new Error('Câu hỏi trắc nghiệm này đã tồn tại.');
+        error.status = 409;
+        throw error;
+      }
+    }
+
+    const { docRef, answersMap, correctIndex } = buildQuestionDocumentPath(
+      courseId,
+      { ...payload, id: questionId }
+    );
+
+    const snapshot = await docRef.get();
+    if (!snapshot.exists) {
+      const error = new Error('Không tìm thấy câu hỏi.');
+      error.status = 404;
+      throw error;
+    }
+
+    const data = {
+      content: payload.content,
+      answers: answersMap,
+      correctIndex,
+      explanation: payload.explanation || '',
+      youtubeUrl: payload.youtubeUrl || '',
+      updatedAt: new Date(),
+    };
+
+    await docRef.update(data);
+    const updatedSnapshot = await docRef.get();
+    return mapFirestoreDoc(updatedSnapshot);
   },
 
   // Lấy danh sách câu hỏi, sắp xếp theo thời gian cập nhật
@@ -63,7 +102,32 @@ const questionService = {
         return bTime - aTime;
       });
 
-    return docs.map(mapFirestoreDoc).filter(Boolean);
+    // Lấy thông tin các bộ đề để đếm số lần xuất hiện của câu hỏi
+    const examsMap = new Map();
+    try {
+      const examsSnapshot = await firestore.collection('courses').doc(courseId).collection('exams').get();
+      examsSnapshot.forEach(doc => {
+        const examData = doc.data();
+        const examName = examData.name || 'Không tên';
+        if (Array.isArray(examData.questions)) {
+          examData.questions.forEach(q => {
+            const qId = (typeof q === 'object' && q !== null) ? (q.id || q._id) : q;
+            const strId = String(qId).trim();
+            if (!examsMap.has(strId)) {
+              examsMap.set(strId, []);
+            }
+            examsMap.get(strId).push(examName);
+          });
+        }
+      });
+    } catch (err) {
+      console.error('Error fetching exams for usage count:', err);
+    }
+
+    return docs.map(mapFirestoreDoc).filter(Boolean).map(question => ({
+      ...question,
+      usedInExams: examsMap.get(question.id) || []
+    }));
   },
 
   // Xóa câu hỏi theo ID
@@ -109,11 +173,24 @@ const questionService = {
     // Hiện tại với < 2000 câu thì load hết vẫn nhanh.
     const allQuestions = await this.listQuestions(courseId);
 
+    // Helper normalize: Lowercase + Remove special chars + Collapse spaces
+    const normalize = (str) => {
+      if (!str) return '';
+      return str.toLowerCase()
+        .replace(/[^\w\s\u00C0-\u1EF9]/g, ' ') // Thay dấu câu bằng khoảng trắng để tránh dính chữ
+        .replace(/\s+/g, ' ')
+        .trim();
+    };
+
     const dbQuestionMap = new Map();
-    // Normal hóa content (trim) để so sánh chính xác
+
     allQuestions.forEach(q => {
       if (q.content) {
-        dbQuestionMap.set(q.content.trim(), q);
+        // Key là nội dung đã chuẩn hóa
+        const key = normalize(q.content);
+        if (key && !dbQuestionMap.has(key)) {
+          dbQuestionMap.set(key, q);
+        }
       }
     });
 
@@ -122,13 +199,14 @@ const questionService = {
 
     contents.forEach(inputContent => {
       if (!inputContent) return;
-      const normalized = inputContent.toString().trim();
-      const matched = dbQuestionMap.get(normalized);
+
+      const searchKey = normalize(inputContent.toString());
+      const matched = dbQuestionMap.get(searchKey);
 
       if (matched) {
         found.push(matched);
       } else {
-        missing.push(inputContent); // Trả về nội dung gốc để user biết
+        missing.push(inputContent);
       }
     });
 

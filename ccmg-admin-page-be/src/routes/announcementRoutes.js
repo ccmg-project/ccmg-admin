@@ -1,6 +1,7 @@
 // Routes quản lý tin tức & thông báo
 import express from 'express';
 import validateRequest from '../middlewares/validateRequest.js';
+import authorize from '../middlewares/authorize.js';
 import { createAnnouncementSchema, updateAnnouncementSchema } from '../validators/announcementValidator.js';
 import {
     createAnnouncementController,
@@ -12,12 +13,14 @@ import {
 
 const router = express.Router();
 
-// GET /api/announcements/check-duplicate - Kiểm tra trùng tiêu đề (Đặt trước các route khác)
-router.get('/announcements/check-duplicate', checkDuplicateTitleController);
+const adminOnly = authorize(['admin']);
 
-router.post('/announcements', validateRequest(createAnnouncementSchema), createAnnouncementController);
-router.get('/announcements', listAnnouncementController);
-router.put('/announcements/:id', validateRequest(updateAnnouncementSchema), updateAnnouncementController);
-router.delete('/announcements/:id', deleteAnnouncementController);
+// GET /api/announcements/check-duplicate - Kiểm tra trùng tiêu đề (Đặt trước các route khác)
+router.get('/announcements/check-duplicate', adminOnly, checkDuplicateTitleController);
+
+router.post('/announcements', adminOnly, validateRequest(createAnnouncementSchema), createAnnouncementController);
+router.get('/announcements', adminOnly, listAnnouncementController);
+router.put('/announcements/:id', adminOnly, validateRequest(updateAnnouncementSchema), updateAnnouncementController);
+router.delete('/announcements/:id', adminOnly, deleteAnnouncementController);
 
 export default router;

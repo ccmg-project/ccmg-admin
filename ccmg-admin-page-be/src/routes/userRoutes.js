@@ -1,5 +1,6 @@
 // Routes quản lý người dùng
 import express from 'express';
+import authorize from '../middlewares/authorize.js';
 import {
   listUsersController,
   getUserController,
@@ -9,9 +10,11 @@ import {
 
 const router = express.Router();
 
-router.get('/users', listUsersController);
-router.get('/users/:id', getUserController);
-router.put('/users/:id', updateUserController);
-router.delete('/users/:id', deleteUserController);
+const adminOnly = authorize(['admin']);
+
+router.get('/users', adminOnly, listUsersController);
+router.get('/users/:id', adminOnly, getUserController);
+router.put('/users/:id', adminOnly, updateUserController);
+router.delete('/users/:id', adminOnly, deleteUserController);
 
 export default router;

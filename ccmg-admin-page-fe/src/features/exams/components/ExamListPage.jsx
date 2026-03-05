@@ -1,6 +1,6 @@
 // Trang danh sách bộ đề thi
 import React, { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { FiPlus, FiSearch, FiRefreshCw, FiEdit2, FiTrash2, FiClock, FiFileText, FiCheckSquare, FiEdit3, FiBook, FiZap, FiEye } from 'react-icons/fi';
@@ -8,14 +8,18 @@ import { getAllExams, deleteExam } from '../../../services/examApi';
 import ConfirmationModal from '../../../components/common/ConfirmationModal';
 import Pagination from '../../../components/common/Pagination';
 import SearchInput from '../../../components/common/SearchInput';
+import useSearch from '../../../hooks/useSearch';
+import useAppRefresh from '../../../hooks/useAppRefresh';
+import { QUERY_KEYS } from '../../../constants/queryKeys';
+import { normalizeSpaces } from '../../../utils/stringUtils';
 import MobileDrawer from '../../../components/common/MobileDrawer';
 import MobileFab from '../../../components/common/MobileFab';
 import './ExamListPage.css';
 
 const ExamListPage = () => {
     const navigate = useNavigate();
-    const queryClient = useQueryClient();
-    const [searchTerm, setSearchTerm] = useState('');
+    const { refresh, invalidate } = useAppRefresh();
+    const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
     const [filterType, setFilterType] = useState('all');
     const [filterCategory, setFilterCategory] = useState('all');
     const [isRefreshing, setIsRefreshing] = useState(false);
@@ -28,17 +32,16 @@ const ExamListPage = () => {
     const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
     // Lấy danh sách bộ đề
-    const { data: exams = [], isLoading, refetch } = useQuery({
-        queryKey: ['exams'],
+    const { data: exams = [], isLoading } = useQuery({
+        queryKey: [QUERY_KEYS.EXAMS],
         queryFn: getAllExams,
-        staleTime: 5 * 60 * 1000,
     });
 
     // Mutation xóa bộ đề
     const deleteMutation = useMutation({
         mutationFn: deleteExam,
         onSuccess: () => {
-            queryClient.invalidateQueries(['exams']);
+            invalidate(QUERY_KEYS.EXAMS);
             toast.success('Đã xóa bộ đề thành công');
             setDeleteModal({ isOpen: false, exam: null });
         },
@@ -52,8 +55,7 @@ const ExamListPage = () => {
     // Làm mới danh sách
     const handleRefresh = async () => {
         setIsRefreshing(true);
-        await refetch();
-        toast.info("Đã làm mới danh sách");
+        await refresh(QUERY_KEYS.EXAMS);
         setTimeout(() => setIsRefreshing(false), 500);
     };
 
@@ -83,8 +85,8 @@ const ExamListPage = () => {
 
     // Lọc dữ liệu
     const filteredExams = exams.filter(exam => {
-        const term = searchTerm.toLowerCase();
-        const matchesSearch = (exam.name || '').toLowerCase().includes(term) || (exam.category || '').toLowerCase().includes(term);
+        const term = normalizeSpaces(debouncedSearchTerm).toLowerCase();
+        const matchesSearch = normalizeSpaces(exam.name || '').toLowerCase().includes(term) || normalizeSpaces(exam.category || '').toLowerCase().includes(term);
         const matchesType = filterType === 'all' || exam.type === filterType;
         const matchesCategory = filterCategory === 'all' || exam.category === filterCategory;
 

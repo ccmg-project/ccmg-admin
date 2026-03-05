@@ -5,6 +5,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { DndProvider, useDrag, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
+import useAppRefresh from '../../../../hooks/useAppRefresh';
+import { QUERY_KEYS } from '../../../../constants/queryKeys';
 import './BannerListPage.css';
 
 import BannerCard from '../BannerCard/BannerCard';
@@ -68,6 +70,7 @@ const DraggableBanner = ({ banner, index, moveBanner, onDragEnd, children }) => 
 
 const BannerListPage = () => {
     const queryClient = useQueryClient();
+    const { refresh, invalidate } = useAppRefresh();
     const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [currentBanner, setCurrentBanner] = useState(null);
@@ -83,16 +86,13 @@ const BannerListPage = () => {
 
     // Lấy data từ API
     const { data: banners = [], isLoading, isError, isRefetching } = useQuery({
-        queryKey: ['banners'],
+        queryKey: [QUERY_KEYS.BANNERS],
         queryFn: bannerApi.getBanners,
         onError: () => toast.error('Không thể tải danh sách banner')
     });
 
     // Handle Refresh
-    const handleRefresh = async () => {
-        await queryClient.invalidateQueries({ queryKey: ['banners'] });
-        toast.info("Đã làm mới danh sách");
-    };
+    const handleRefresh = () => refresh([QUERY_KEYS.BANNERS]);
 
     // Filter Logic
     const filteredBanners = React.useMemo(() => {
@@ -108,7 +108,7 @@ const BannerListPage = () => {
     const deleteMutation = useMutation({
         mutationFn: bannerApi.deleteBanner,
         onSuccess: () => {
-            queryClient.invalidateQueries(['banners']);
+            invalidate([QUERY_KEYS.BANNERS]);
             toast.success('Xóa banner thành công');
             setDeleteModal({ isOpen: false, banner: null });
         },
@@ -122,7 +122,7 @@ const BannerListPage = () => {
             return bannerApi.createBanner(formData);
         },
         onSuccess: () => {
-            queryClient.invalidateQueries(['banners']);
+            invalidate([QUERY_KEYS.BANNERS]);
             toast.success('Lưu banner thành công');
             handleCloseModal();
         },
@@ -131,7 +131,7 @@ const BannerListPage = () => {
 
     // Hàm di chuyển banner trong cache (optimistic UI)
     const moveBanner = (dragIndex, hoverIndex) => {
-        queryClient.setQueryData(['banners'], (oldBanners) => {
+        queryClient.setQueryData([QUERY_KEYS.BANNERS], (oldBanners) => {
             if (!oldBanners) return [];
             const newBanners = [...oldBanners];
             const [draggedItem] = newBanners.splice(dragIndex, 1);
@@ -145,7 +145,7 @@ const BannerListPage = () => {
         // direction: -1 (Up), 1 (Down)
         if (searchTerm) return; // Không cho phép khi đang search
 
-        const currentBanners = queryClient.getQueryData(['banners']);
+        const currentBanners = queryClient.getQueryData([QUERY_KEYS.BANNERS]);
         if (!currentBanners) return;
 
         const newIndex = index + direction;
@@ -163,7 +163,7 @@ const BannerListPage = () => {
 
     // Lưu thứ tự mới sau khi thả chuột
     const handleDragEnd = async () => {
-        const currentBanners = queryClient.getQueryData(['banners']);
+        const currentBanners = queryClient.getQueryData([QUERY_KEYS.BANNERS]);
         if (!currentBanners) return;
 
         const updates = [];
@@ -182,7 +182,7 @@ const BannerListPage = () => {
 
         if (updates.length > 0) {
             // Optimistic update of priority in cache
-            queryClient.setQueryData(['banners'], newBanners);
+            queryClient.setQueryData([QUERY_KEYS.BANNERS], newBanners);
 
             try {
                 await Promise.all(updates.map(u => {
@@ -193,7 +193,7 @@ const BannerListPage = () => {
             } catch (error) {
                 console.error("Lỗi cập nhật thứ tự:", error);
                 toast.error("Lỗi lưu thứ tự sắp xếp");
-                queryClient.invalidateQueries(['banners']); // Revert nếu lỗi
+                invalidate([QUERY_KEYS.BANNERS]); // Revert nếu lỗi
             }
         }
     };
@@ -201,7 +201,7 @@ const BannerListPage = () => {
     const handleToggleStatus = async (banner) => {
         const desiredActive = !banner.isActive;
         const newData = { ...banner, isActive: desiredActive };
-        queryClient.setQueryData(['banners'], (old) =>
+        queryClient.setQueryData([QUERY_KEYS.BANNERS], (old) =>
             old ? old.map(b => b.id === banner.id ? newData : b) : []
         );
 
@@ -212,7 +212,7 @@ const BannerListPage = () => {
         } catch (error) {
             console.error("Lỗi cập nhật trạng thái:", error);
             toast.error("Không thể cập nhật trạng thái");
-            queryClient.invalidateQueries(['banners']); // Revert nếu lỗi
+            invalidate([QUERY_KEYS.BANNERS]); // Revert nếu lỗi
         }
     };
 

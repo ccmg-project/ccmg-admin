@@ -8,7 +8,10 @@ import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 import SearchInput from '../../../../components/common/SearchInput';
 import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
-import useDebounce from '../../../../hooks/useDebounce';
+import useSearch from '../../../../hooks/useSearch';
+import useAppRefresh from '../../../../hooks/useAppRefresh';
+import { QUERY_KEYS } from '../../../../constants/queryKeys';
+import { normalizeSpaces } from '../../../../utils/stringUtils';
 import './LessonListPage.css';
 
 // Component hiển thị 1 dòng bài học
@@ -83,14 +86,12 @@ const LessonListPage = () => {
     const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
     // Search State
-    const [searchTerm, setSearchTerm] = useState('');
-    const debouncedSearchTerm = useDebounce(searchTerm, 300);
-
-    const queryClient = useQueryClient();
+    const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
+    const { refresh, invalidate } = useAppRefresh();
 
     // 1. Lấy thông tin chủ đề
     const { data: topicData = {} } = useQuery({
-        queryKey: ['topic_detail', courseId, topicId],
+        queryKey: [QUERY_KEYS.TOPIC_DETAIL, courseId, topicId],
         queryFn: () => topicApi.getTopic(courseId, topicId),
         enabled: !!courseId && !!topicId
     });
@@ -100,26 +101,25 @@ const LessonListPage = () => {
 
     // 2. Lấy danh sách bài học
     const { data: lessons = [], isLoading, isRefetching } = useQuery({
-        queryKey: ['lessons', courseId, topicId],
+        queryKey: [QUERY_KEYS.LESSONS, courseId, topicId],
         queryFn: () => topicApi.getLessons(courseId, topicId),
         enabled: !!courseId && !!topicId,
         onError: () => toast.error('Không thể tải danh sách bài học.')
     });
 
     // Handle Refresh
-    const handleRefresh = async () => {
-        await queryClient.invalidateQueries({ queryKey: ['lessons', courseId, topicId] });
-        await queryClient.invalidateQueries({ queryKey: ['topic_detail', courseId, topicId] });
-        toast.info("Đã làm mới danh sách");
+    const handleRefresh = () => {
+        refresh([QUERY_KEYS.LESSONS, courseId, topicId]);
+        invalidate([QUERY_KEYS.TOPIC_DETAIL, courseId, topicId]);
     };
 
     // Filter Logic
     const filteredLessons = React.useMemo(() => {
         if (!debouncedSearchTerm) return lessons;
-        const lowerSearch = debouncedSearchTerm.toLowerCase();
+        const lowerSearch = normalizeSpaces(debouncedSearchTerm).toLowerCase();
         return lessons.filter(lesson =>
-            (lesson.lessonName && lesson.lessonName.toLowerCase().includes(lowerSearch)) ||
-            (lesson.description && lesson.description.toLowerCase().includes(lowerSearch))
+            (lesson.lessonName && normalizeSpaces(lesson.lessonName).toLowerCase().includes(lowerSearch)) ||
+            (lesson.description && normalizeSpaces(lesson.description).toLowerCase().includes(lowerSearch))
         );
     }, [lessons, debouncedSearchTerm]);
 
@@ -140,7 +140,7 @@ const LessonListPage = () => {
         try {
             await topicApi.deleteLesson(courseId, topicId, lessonId);
             toast.success('Xóa bài học thành công');
-            queryClient.invalidateQueries({ queryKey: ['lessons', courseId, topicId] }); // Refresh
+            invalidate([QUERY_KEYS.LESSONS, courseId, topicId]); // Refresh
             setDeleteModal({ isOpen: false, lessonId: null, lessonName: '' });
         } catch (error) {
             console.error(error);

@@ -11,6 +11,10 @@ import { checkDuplicateName } from '../../../services/examApi';
 import { parseQuestionsFromDocx } from '../../../utils/docxParser';
 import ImportErrorModal from './ImportErrorModal/ImportErrorModal';
 import useDebounce from '../../../hooks/useDebounce';
+import useSearch from '../../../hooks/useSearch';
+import useAppRefresh from '../../../hooks/useAppRefresh';
+import { QUERY_KEYS } from '../../../constants/queryKeys';
+import { normalizeSpaces } from '../../../utils/stringUtils';
 import {
     FiSearch, FiCheckSquare, FiSquare, FiList, FiClock,
     FiFileText, FiX, FiTrash2, FiShuffle, FiRefreshCw, FiArrowLeft, FiEdit3, FiBook, FiZap, FiAlertCircle, FiUpload
@@ -24,6 +28,7 @@ const ExamCreationPage = () => {
     const { id: examId } = useParams();
     const navigate = useNavigate();
     const location = useLocation();
+    const { invalidate } = useAppRefresh();
     const isEditMode = Boolean(examId) && location.pathname.includes('/edit');
     const isViewMode = Boolean(examId) && !isEditMode;
 
@@ -33,7 +38,7 @@ const ExamCreationPage = () => {
     const [name, setName] = useState('');
     const debouncedName = useDebounce(name, 500);
     const [duration, setDuration] = useState(600);
-    const [searchTerm, setSearchTerm] = useState('');
+    const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
     const [selectedQuestions, setSelectedQuestions] = useState([]);
     const [nameError, setNameError] = useState('');
     const [isCheckingName, setIsCheckingName] = useState(false);
@@ -120,11 +125,11 @@ const ExamCreationPage = () => {
         return () => window.removeEventListener('resize', handleResize);
     }, [isMobileConfigOpen]);
 
-    const [selectedSearchTerm, setSelectedSearchTerm] = useState('');
-
-    // Debounce search terms to improve performance
-    const debouncedSearchTerm = useDebounce(searchTerm, 300);
-    const debouncedSelectedSearchTerm = useDebounce(selectedSearchTerm, 300);
+    const {
+        searchTerm: selectedSearchTerm,
+        setSearchTerm: setSelectedSearchTerm,
+        debouncedSearchTerm: debouncedSelectedSearchTerm
+    } = useSearch();
 
     // Filter questions based on search term
     const filteredQuestions = useMemo(() => {
@@ -294,6 +299,7 @@ const ExamCreationPage = () => {
         mutationFn: (payload) => isEditMode ? updateExam(payload) : createExam(payload),
         onSuccess: () => {
             toast.success(isEditMode ? `Đã cập nhật bộ đề "${name}"` : `Đã tạo bộ đề "${name}"`);
+            invalidate(QUERY_KEYS.EXAMS);
             navigate('/exams');
         },
         onError: (error) => {

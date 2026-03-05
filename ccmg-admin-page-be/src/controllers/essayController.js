@@ -2,9 +2,11 @@
 import httpStatus from 'http-status';
 import {
   createEssayQuestion,
+  updateEssayQuestion,
   listEssayQuestions,
   deleteEssayQuestion,
 } from '../services/essayService.js';
+import examService from '../services/examService.js';
 import { queryEssaySchema } from '../validators/essayValidator.js';
 
 // Tạo câu hỏi tự luận mới
@@ -14,6 +16,21 @@ export const createEssay = async (req, res, next) => {
     const essay = await createEssayQuestion(payload);
     res.status(httpStatus.CREATED).json({
       message: 'Tạo câu hỏi tự luận thành công',
+      data: essay,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Cập nhật câu hỏi tự luận
+export const updateEssay = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const payload = req.validatedBody;
+    const essay = await updateEssayQuestion(id, payload);
+    res.status(httpStatus.OK).json({
+      message: 'Cập nhật câu hỏi tự luận thành công',
       data: essay,
     });
   } catch (error) {
@@ -59,8 +76,27 @@ export const deleteEssay = async (req, res, next) => {
   }
 };
 
+// Kiểm tra câu hỏi tự luận có đang được sử dụng không
+export const checkUsage = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { category } = req.query;
+
+    if (!category) {
+      return res.json({ data: { isUsed: false } });
+    }
+
+    const result = await examService.isQuestionUsed(category, id, 'essay');
+    res.json({ data: result });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export default {
   createEssay,
+  updateEssay,
   listEssays,
   deleteEssay,
+  checkUsage,
 };

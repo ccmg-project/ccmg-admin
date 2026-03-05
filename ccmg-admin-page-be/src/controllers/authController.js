@@ -160,8 +160,16 @@ export const logoutAll = async (req, res, next) => {
 };
 
 // Lấy thông tin user hiện tại
-export const getCurrentUser = (req, res) => {
-  return res.json(req.user);
+export const getCurrentUser = async (req, res, next) => {
+  try {
+    const admin = await findAdminById(req.user.id);
+    if (!admin) {
+      return res.status(401).json({ message: 'Người dùng không tồn tại' });
+    }
+    return res.json(sanitizeAdminForResponse(admin));
+  } catch (error) {
+    return next(error);
+  }
 };
 
 export default { login, refresh, logout, logoutAll, getCurrentUser };

@@ -2,25 +2,39 @@
 import { Router } from 'express';
 import {
   createMultipleChoiceQuestion,
+  updateMultipleChoiceQuestion,
   deleteQuestion,
   listQuestions,
   checkQuestionsExistence,
+  checkUsage,
 } from '../controllers/questionController.js';
 import validateRequest from '../middlewares/validateRequest.js';
+import authorize from '../middlewares/authorize.js';
 import { createQuestionSchema } from '../validators/questionValidator.js';
 
 const router = Router();
 
-router.get('/courses/:courseId/questions', listQuestions);
+const authLaw = authorize(['admin', 'law']);
+
+router.get('/courses/:courseId/questions', authLaw, listQuestions);
 
 router.post(
   '/courses/:courseId/questions',
+  authLaw,
   validateRequest(createQuestionSchema),
   createMultipleChoiceQuestion
 );
 
-router.post('/courses/:courseId/questions/check-existence', checkQuestionsExistence);
+router.put(
+  '/courses/:courseId/questions/:questionId',
+  authLaw,
+  validateRequest(createQuestionSchema),
+  updateMultipleChoiceQuestion
+);
 
-router.delete('/courses/:courseId/questions/:questionId', deleteQuestion);
+router.post('/courses/:courseId/questions/check-existence', authLaw, checkQuestionsExistence);
+
+router.get('/courses/:courseId/questions/:questionId/usage', authLaw, checkUsage);
+router.delete('/courses/:courseId/questions/:questionId', authLaw, deleteQuestion);
 
 export default router;

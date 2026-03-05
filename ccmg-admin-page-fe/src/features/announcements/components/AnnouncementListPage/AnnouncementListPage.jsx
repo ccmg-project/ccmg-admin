@@ -13,6 +13,10 @@ import Pagination from '../../../../components/common/Pagination';
 import SearchInput from '../../../../components/common/SearchInput';
 import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
+import useSearch from '../../../../hooks/useSearch';
+import useAppRefresh from '../../../../hooks/useAppRefresh';
+import { QUERY_KEYS } from '../../../../constants/queryKeys';
+import { normalizeSpaces } from '../../../../utils/stringUtils';
 import './AnnouncementListPage.css';
 
 // Component hàng có thể kéo thả
@@ -67,19 +71,19 @@ const DraggableRow = ({ item, index, moveRow, onDragEnd, children }) => {
 const AnnouncementListPage = () => {
     // Lấy danh sách thông báo
     const { data: announcements = [], isLoading } = useQuery({
-        queryKey: ['announcements'],
+        queryKey: [QUERY_KEYS.ANNOUNCEMENTS],
         queryFn: async () => {
             const response = await fetchAnnouncements();
             return Array.isArray(response.data) ? response.data : [];
         },
-        staleTime: 1000 * 60 * 5,
     });
 
-    const queryClient = useQueryClient();
+    const queryClient = useQueryClient(); // Keep for setQueryData (optimistic updates)
+    const { refresh, invalidate } = useAppRefresh();
 
     // State
     const [filter, setFilter] = useState('all');
-    const [searchTerm, setSearchTerm] = useState('');
+    const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedItem, setSelectedItem] = useState(null);
     const [isRefreshing, setIsRefreshing] = useState(false);
@@ -95,7 +99,7 @@ const AnnouncementListPage = () => {
 
     // Lọc dữ liệu
     const filteredAnnouncements = announcements.filter(item => {
-        const matchesSearch = item.title.toLowerCase().includes(searchTerm.toLowerCase());
+        const matchesSearch = normalizeSpaces(item.title).toLowerCase().includes(normalizeSpaces(debouncedSearchTerm).toLowerCase());
         let matchesFilter = true;
         if (filter === 'active') matchesFilter = item.effectiveStatus;
         else if (filter === 'hidden') matchesFilter = !item.effectiveStatus;
@@ -111,7 +115,7 @@ const AnnouncementListPage = () => {
     // Reset trang khi filter thay đổi
     useEffect(() => {
         setCurrentPage(1);
-    }, [filter, searchTerm]);
+    }, [filter, debouncedSearchTerm]);
 
 
     // ... (imports)
@@ -120,9 +124,9 @@ const AnnouncementListPage = () => {
 
     // Di chuyển hàng khi kéo thả
     const moveRow = (dragIndex, hoverIndex) => {
-        if (filter !== 'all' || searchTerm) return;
+        if (filter !== 'all' || debouncedSearchTerm) return;
 
-        queryClient.setQueryData(['announcements'], (oldAnnouncements) => {
+        queryClient.setQueryData([QUERY_KEYS.ANNOUNCEMENTS], (oldAnnouncements) => {
             if (!oldAnnouncements) return [];
             const newAnnouncements = [...oldAnnouncements];
             const [draggedItem] = newAnnouncements.splice(dragIndex, 1);
@@ -134,9 +138,9 @@ const AnnouncementListPage = () => {
     // Hàm xử lý di chuyển bằng nút (Mobile)
     const handleMoveRow = async (index, direction) => {
         // direction: -1 (Up), 1 (Down)
-        if (filter !== 'all' || searchTerm) return;
+        if (filter !== 'all' || debouncedSearchTerm) return;
 
-        const currentAnnouncements = queryClient.getQueryData(['announcements']);
+        const currentAnnouncements = queryClient.getQueryData([QUERY_KEYS.ANNOUNCEMENTS]);
         if (!currentAnnouncements) return;
 
         const newIndex = index + direction;
@@ -150,8 +154,9 @@ const AnnouncementListPage = () => {
     };
 
     // Lưu thứ tự mới sau khi kéo thả xong
+    // Lưu thứ tự mới sau khi kéo thả xong
     const handleDragEnd = async () => {
-        const currentAnnouncements = queryClient.getQueryData(['announcements']);
+        const currentAnnouncements = queryClient.getQueryData([QUERY_KEYS.ANNOUNCEMENTS]);
         if (!currentAnnouncements) return;
 
         const updates = [];
@@ -166,7 +171,7 @@ const AnnouncementListPage = () => {
 
         if (updates.length > 0) {
             // Update cache ngay lập tức để UI hiển thị priority mới
-            queryClient.setQueryData(['announcements'], newAnnouncements);
+            queryClient.setQueryData([QUERY_KEYS.ANNOUNCEMENTS], newAnnouncements);
 
             try {
                 // Gọi API cập nhật ngầm
@@ -175,7 +180,7 @@ const AnnouncementListPage = () => {
             } catch (error) {
                 console.error("Lỗi cập nhật priority:", error);
                 toast.error("Không thể lưu thứ tự mới");
-                queryClient.invalidateQueries({ queryKey: ['announcements'] });
+                invalidate([QUERY_KEYS.ANNOUNCEMENTS]);
             }
         }
     };
@@ -193,8 +198,7 @@ const AnnouncementListPage = () => {
     // Làm mới danh sách
     const handleRefresh = async () => {
         setIsRefreshing(true);
-        await queryClient.invalidateQueries({ queryKey: ['announcements'] });
-        toast.info("Đã làm mới danh sách");
+        await refresh([QUERY_KEYS.ANNOUNCEMENTS]);
         setIsRefreshing(false);
     };
 
@@ -208,7 +212,7 @@ const AnnouncementListPage = () => {
                 await createAnnouncement(formData);
                 toast.success('Tạo thông báo mới thành công! 🚀');
             }
-            queryClient.invalidateQueries({ queryKey: ['announcements'] });
+            invalidate([QUERY_KEYS.ANNOUNCEMENTS]);
             setIsModalOpen(false);
         } catch (error) {
             console.error("Lỗi lưu thông báo:", error);
@@ -232,7 +236,7 @@ const AnnouncementListPage = () => {
         try {
             await deleteAnnouncement(item.id);
 
-            await queryClient.invalidateQueries({ queryKey: ['announcements'] });
+            invalidate([QUERY_KEYS.ANNOUNCEMENTS]);
 
             toast.success('Đã xóa thông báo.');
             setDeleteModal({ isOpen: false, item: null });
