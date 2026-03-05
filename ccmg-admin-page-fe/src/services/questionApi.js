@@ -54,6 +54,7 @@ const mapQuestionFromApi = (apiQuestion, category) => {
         isVerified: Boolean(apiQuestion.isVerified),
         explanation: apiQuestion.explanation || '',
         youtubeUrl: apiQuestion.youtubeUrl || '',
+        usedInExams: Array.isArray(apiQuestion.usedInExams) ? apiQuestion.usedInExams : [],
         createdAt: apiQuestion.createdAt ? new Date(apiQuestion.createdAt) : new Date(),
         updatedAt: apiQuestion.updatedAt ? new Date(apiQuestion.updatedAt) : new Date(),
     };
@@ -182,10 +183,15 @@ export const getQuestionById = async (questionId, category, type = 'multiple-cho
 
 // Tạo hoặc cập nhật câu hỏi
 export const createOrUpdateQuestion = async (question) => {
+    const isUpdate = Boolean(question.id);
+
     if (question.type === 'essay') {
         const body = buildEssayPayload(question);
-        const response = await apiFetch('/api/essays', {
-            method: 'POST',
+        const url = isUpdate ? `/api/essays/${question.id}` : '/api/essays';
+        const method = isUpdate ? 'PUT' : 'POST';
+
+        const response = await apiFetch(url, {
+            method,
             body: JSON.stringify(body),
         });
         const payload = await handleResponse(response);
@@ -194,8 +200,11 @@ export const createOrUpdateQuestion = async (question) => {
 
     const courseId = getCourseIdForCategory(question.group);
     const body = buildMultipleChoicePayload(question);
-    const response = await apiFetch(`/api/courses/${courseId}/questions`, {
-        method: 'POST',
+    const url = isUpdate ? `/api/courses/${courseId}/questions/${question.id}` : `/api/courses/${courseId}/questions`;
+    const method = isUpdate ? 'PUT' : 'POST';
+
+    const response = await apiFetch(url, {
+        method,
         body: JSON.stringify(body),
     });
     const payload = await handleResponse(response);
@@ -228,6 +237,17 @@ export const checkDuplicate = async (content, type, group, excludeId = null) => 
     return handleResponse(response);
 };
 
+// Kiểm tra câu hỏi có đang được sử dụng không
+export const checkQuestionUsage = async (category, questionId, type = 'multiple-choice') => {
+    if (type === 'essay') {
+        const response = await apiFetch(`/api/essays/${questionId}/usage?category=${encodeURIComponent(category)}`);
+        return handleResponse(response);
+    }
+    const courseId = getCourseIdForCategory(category);
+    const response = await apiFetch(`/api/courses/${courseId}/questions/${questionId}/usage`);
+    return handleResponse(response);
+};
+
 // Kiểm tra danh sách câu hỏi import
 export const checkBatchExistence = async (contents, category) => {
     // Resolve courseId
@@ -248,4 +268,5 @@ export default {
     deleteQuestion,
     checkDuplicate,
     checkBatchExistence,
+    checkQuestionUsage,
 };

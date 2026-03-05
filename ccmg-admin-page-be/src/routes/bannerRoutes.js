@@ -1,6 +1,7 @@
 // Routes quản lý banner
 import express from 'express';
 import upload from '../middlewares/uploadMiddleware.js';
+import authorize from '../middlewares/authorize.js';
 import {
     createBannerController,
     listBannerController,
@@ -11,6 +12,9 @@ import {
 } from '../controllers/bannerController.js';
 
 const router = express.Router();
+
+// Tất cả các route Banner đều yêu cầu quyền admin
+router.use(authorize(['admin']));
 
 // GET /api/banners/check-duplicate - Kiểm tra trùng tiêu đề (Đặt trước /:id)
 router.get('/check-duplicate', checkDuplicateTitleController);

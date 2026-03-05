@@ -1,6 +1,6 @@
 // Trang quản lý danh sách người dùng - có tìm kiếm, phân trang
 import React, { useState, useEffect, useMemo } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { FiUsers, FiUserCheck, FiUserX } from 'react-icons/fi';
 import './UserListPage.css';
@@ -14,6 +14,10 @@ import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
 import SearchInput from '../../../../components/common/SearchInput';
+import useSearch from '../../../../hooks/useSearch';
+import useAppRefresh from '../../../../hooks/useAppRefresh';
+import { QUERY_KEYS } from '../../../../constants/queryKeys';
+import { normalizeSpaces } from '../../../../utils/stringUtils';
 
 // API
 import Pagination from '../../../../components/common/Pagination';
@@ -28,7 +32,7 @@ const UserListPage = () => {
     ]);
 
     // State cho việc xử lý client-side
-    const [searchTerm, setSearchTerm] = useState('');
+    const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
     const [currentPage, setCurrentPage] = useState(1);
     const ITEMS_PER_PAGE = 10;
     const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
@@ -40,29 +44,28 @@ const UserListPage = () => {
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, user: null });
     const [isDeleting, setIsDeleting] = useState(false);
 
-    const queryClient = useQueryClient();
+    const { refresh, invalidate } = useAppRefresh();
 
     // Query lấy TOÀN BỘ danh sách người dùng (đặt limit lớn)
     const { data: responseData, isLoading } = useQuery({
-        queryKey: ['users', 'all'],
+        queryKey: [QUERY_KEYS.USERS, 'all'],
         queryFn: async () => {
             const data = await fetchUsers({ limit: 1000, page: 1 });
             return data;
         },
-        staleTime: 5000,
     });
 
     const allUsers = responseData?.data || [];
 
     // Lọc và Phân trang Client-side (Chỉ theo Tên người dùng)
     const filteredUsers = useMemo(() => {
-        if (!searchTerm.trim()) return allUsers;
+        if (!debouncedSearchTerm.trim()) return allUsers;
 
-        const lowerSearch = searchTerm.toLowerCase();
+        const lowerSearch = normalizeSpaces(debouncedSearchTerm).toLowerCase();
         return allUsers.filter(user =>
-            (user.userName && user.userName.toLowerCase().includes(lowerSearch))
+            (user.userName && normalizeSpaces(user.userName).toLowerCase().includes(lowerSearch))
         );
-    }, [allUsers, searchTerm]);
+    }, [allUsers, debouncedSearchTerm]);
 
     const totalPages = Math.ceil(filteredUsers.length / ITEMS_PER_PAGE);
     const paginatedUsers = filteredUsers.slice(
@@ -73,7 +76,7 @@ const UserListPage = () => {
     // Reset trang khi tìm kiếm
     useEffect(() => {
         setCurrentPage(1);
-    }, [searchTerm]);
+    }, [debouncedSearchTerm]);
 
     // Cập nhật thống kê khi data thay đổi
     useEffect(() => {
@@ -93,10 +96,7 @@ const UserListPage = () => {
     };
 
     // Làm mới danh sách
-    const handleRefresh = async () => {
-        await queryClient.invalidateQueries({ queryKey: ['users'] });
-        toast.info("Đã làm mới danh sách");
-    };
+    const handleRefresh = () => refresh([QUERY_KEYS.USERS]);
 
     // Mở modal chỉnh sửa
     const handleEdit = (user) => {
@@ -121,7 +121,7 @@ const UserListPage = () => {
             }
             setIsModalOpen(false);
             setSelectedUser(null);
-            queryClient.invalidateQueries({ queryKey: ['users'] });
+            invalidate([QUERY_KEYS.USERS]);
         } catch (error) {
             console.error(error);
             toast.error('Có lỗi xảy ra: ' + error.message);
@@ -142,7 +142,7 @@ const UserListPage = () => {
         try {
             await deleteUser(user.id);
             toast.success('Xóa người dùng thành công');
-            queryClient.invalidateQueries({ queryKey: ['users'] });
+            invalidate([QUERY_KEYS.USERS]);
             setDeleteModal({ isOpen: false, user: null });
         } catch (error) {
             console.error(error);

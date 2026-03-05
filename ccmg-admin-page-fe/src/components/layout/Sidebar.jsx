@@ -85,8 +85,7 @@ const IconChevron = ({ direction = 'left' }) => (
 
 // Danh sách menu
 const navItems = [
-    { path: '/questions', label: 'Danh sách câu hỏi', icon: <IconDashboard /> },
-    { path: '/questions/new', label: 'Thêm câu hỏi', icon: <IconPlus />, highlight: true },
+    { path: '/questions', label: 'Quản lý câu hỏi', icon: <IconDashboard /> },
     { path: '/exams', label: 'Quản lý bộ đề', icon: <IconExam /> },
     { path: '/topics', label: 'Quản lý chủ đề', icon: <IconBook /> },
     { path: '/banners', label: 'Quản lý Ads', icon: <IconBanner /> },
@@ -122,19 +121,34 @@ const Sidebar = ({ isOpen, onClose }) => {
 
             {/* Menu điều hướng */}
             <nav className="sidebar-nav">
-                {navItems.map((item) => (
-                    <NavLink
-                        key={item.path}
-                        to={item.path}
-                        className={({ isActive }) =>
-                            `nav-item ${isActive ? 'active' : ''} ${item.highlight ? 'highlight' : ''}`
+                {navItems
+                    .filter((item) => {
+                        const userRoles = user?.roles || [];
+                        const isAdmin = userRoles.includes('admin');
+                        // Nếu là admin, thấy tất cả
+                        if (isAdmin) return true;
+
+                        // Nếu là law, chỉ thấy questions, exams, topics
+                        const isLaw = userRoles.includes('law');
+                        if (isLaw) {
+                            return ['/questions', '/exams', '/topics'].includes(item.path);
                         }
-                        end={item.path === '/questions'}
-                    >
-                        <span className="nav-icon">{item.icon}</span>
-                        <span className="nav-label">{item.label}</span>
-                    </NavLink>
-                ))}
+
+                        return false;
+                    })
+                    .map((item) => (
+                        <NavLink
+                            key={item.path}
+                            to={item.path}
+                            className={({ isActive }) =>
+                                `nav-item ${isActive ? 'active' : ''} ${item.highlight ? 'highlight' : ''}`
+                            }
+                            end={item.path === '/questions'}
+                        >
+                            <span className="nav-icon">{item.icon}</span>
+                            <span className="nav-label">{item.label}</span>
+                        </NavLink>
+                    ))}
             </nav>
 
             {/* Nút thu gọn/mở rộng */}
@@ -154,7 +168,9 @@ const Sidebar = ({ isOpen, onClose }) => {
                     </div>
                     <div className="sidebar-user-info">
                         <span className="sidebar-user-name">{user?.displayName || user?.username || 'User'}</span>
-                        <span className="user-role">ADMIN</span>
+                        <span className="user-role">
+                            {user?.roles?.includes('admin') ? 'ADMIN' : user?.roles?.includes('law') ? 'LAW' : 'USER'}
+                        </span>
                     </div>
                 </div>
                 <button className="logout-btn" onClick={handleLogout} title="Đăng xuất">

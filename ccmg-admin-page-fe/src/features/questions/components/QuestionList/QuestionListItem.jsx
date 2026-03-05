@@ -179,6 +179,26 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                 )}
             </div>
 
+            {/* Thống kê sử dụng */}
+            <div className="question-usage-stats">
+                {Array.isArray(question.usedInExams) && question.usedInExams.length > 0 ? (
+                    <div
+                        className="usage-badge active"
+                        title={`Sử dụng trong: ${question.usedInExams.join(', ')}`}
+                    >
+                        <span className="usage-icon">📄</span>
+                        <span className="usage-text">
+                            Đã xuất hiện trong <strong>{question.usedInExams.length}</strong> bộ đề
+                        </span>
+                    </div>
+                ) : (
+                    <div className="usage-badge inactive">
+                        <span className="usage-icon">ℹ️</span>
+                        <span className="usage-text">Chưa được sử dụng trong bộ đề nào</span>
+                    </div>
+                )}
+            </div>
+
             {/* Thời gian tạo/cập nhật */}
             {(formatDate(question.createdAt) || formatDate(question.updatedAt)) && (
                 <div className="question-item-meta">

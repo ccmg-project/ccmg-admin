@@ -35,6 +35,52 @@ const sortByTimestampDesc = (docs) =>
       return bTime - aTime;
     });
 
+// Kiểm tra câu hỏi có đang được sử dụng không
+export const isQuestionUsed = async (contextId, questionId, type = 'multiple-choice') => {
+  const sanitizedContextId = sanitizeId(contextId);
+  const sanitizedQuestionId = sanitizeId(questionId);
+
+  if (!sanitizedContextId || !sanitizedQuestionId) return { isUsed: false, exams: [] };
+
+  let query;
+  if (type === 'essay') {
+    // Essay exams are stored by category
+    query = firestore
+      .collection(ESSAY_EXAMS_ROOT_COLLECTION)
+      .doc(sanitizedContextId)
+      .collection(ESSAY_EXAMS_SUB_COLLECTION);
+  } else {
+    // MCQ exams are stored by course
+    query = firestore
+      .collection('courses')
+      .doc(sanitizedContextId)
+      .collection(EXAMS_COLLECTION);
+  }
+
+  const snapshot = await query.get();
+  const usedExams = [];
+
+  snapshot.forEach(doc => {
+    const data = doc.data();
+    if (Array.isArray(data.questions)) {
+      // Check if questionId exists in the questions array (handling both object with id or simple string id)
+      const found = data.questions.some(q => {
+        const qId = (typeof q === 'object' && q !== null) ? (q.id || q._id) : q;
+        return String(qId).trim() === String(sanitizedQuestionId).trim();
+      });
+
+      if (found) {
+        usedExams.push(data.name || 'Không tên');
+      }
+    }
+  });
+
+  return {
+    isUsed: usedExams.length > 0,
+    exams: usedExams
+  };
+};
+
 // Kiểm tra trùng tên bộ đề
 export const checkDuplicateExamName = async (name, category, type = 'multiple-choice', excludeId = null) => {
   const sanitizedName = name.trim();
@@ -352,4 +398,5 @@ export default {
   updateEssayExam,
   deleteEssayExam,
   checkDuplicateExamName,
+  isQuestionUsed,
 };

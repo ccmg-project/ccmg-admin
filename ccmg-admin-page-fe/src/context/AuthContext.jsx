@@ -67,7 +67,8 @@ export const AuthProvider = ({ children }) => {
 
     // Đăng nhập
     const login = async (username, password) => {
-        const userData = await loginApi(username, password);
+        const response = await loginApi(username, password);
+        const userData = response?.data?.user || response;
         setUser(userData);
         setIsAuthenticated(true);
         return userData;

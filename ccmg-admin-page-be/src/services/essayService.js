@@ -33,11 +33,9 @@ const buildQuery = ({ group, category }) => {
 
 // Tạo câu hỏi tự luận mới
 export const createEssayQuestion = async (payload) => {
-  const sanitizedId = payload.id?.trim?.() || null;
-
   // Kiểm tra trùng nội dung
   if (payload.content) {
-    const exists = await checkContentExists(payload.content, sanitizedId);
+    const exists = await checkContentExists(payload.content, null);
     if (exists) {
       const error = new Error('Câu hỏi tự luận này đã tồn tại.');
       error.status = 409;
@@ -45,7 +43,7 @@ export const createEssayQuestion = async (payload) => {
     }
   }
 
-  const docRef = sanitizedId ? collectionRef.doc(sanitizedId) : collectionRef.doc();
+  const docRef = collectionRef.doc(); // Always create a new ID
 
   // Xử lý keywords: loại bỏ trùng lặp, giới hạn 20 keywords
   const normalizedGroup = payload.group?.trim?.() ?? '';
@@ -74,12 +72,69 @@ export const createEssayQuestion = async (payload) => {
       keywords: dedupedKeywords,
       isVerified: Boolean(payload.isVerified),
       hint,
+      createdAt: new Date(),
+      updatedAt: new Date(),
     },
     { merge: false }
   );
 
   const snapshot = await docRef.get();
   return mapSnapshot(snapshot);
+};
+
+// Cập nhật câu hỏi tự luận
+export const updateEssayQuestion = async (id, payload) => {
+  if (!id) throw new Error('Cần có ID để cập nhật câu hỏi tự luận.');
+  const docRef = collectionRef.doc(id);
+
+  const snapshot = await docRef.get();
+  if (!snapshot.exists) {
+    const error = new Error('Không tìm thấy câu hỏi tự luận.');
+    error.status = 404;
+    throw error;
+  }
+
+  // Kiểm tra trùng nội dung
+  if (payload.content) {
+    const exists = await checkContentExists(payload.content, id);
+    if (exists) {
+      const error = new Error('Câu hỏi tự luận này đã tồn tại.');
+      error.status = 409;
+      throw error;
+    }
+  }
+
+  const normalizedGroup = payload.group?.trim?.() ?? '';
+  const rawKeywords = Array.isArray(payload.keywords) ? payload.keywords : [];
+  const dedupedKeywords = [];
+  const keywordSet = new Set();
+
+  rawKeywords
+    .map((keyword) => (typeof keyword === 'string' ? keyword.trim() : ''))
+    .filter((keyword) => keyword.length > 0)
+    .slice(0, 20)
+    .forEach((keyword) => {
+      const key = keyword.toLowerCase();
+      if (!keywordSet.has(key)) {
+        keywordSet.add(key);
+        dedupedKeywords.push(keyword);
+      }
+    });
+
+  const hint = payload.hint?.trim?.() ?? '';
+
+  await docRef.update({
+    content: payload.content,
+    group: normalizedGroup,
+    category: payload.category,
+    keywords: dedupedKeywords,
+    isVerified: Boolean(payload.isVerified),
+    hint,
+    updatedAt: new Date()
+  });
+
+  const updatedSnapshot = await docRef.get();
+  return mapSnapshot(updatedSnapshot);
 };
 
 // Lấy danh sách câu hỏi tự luận

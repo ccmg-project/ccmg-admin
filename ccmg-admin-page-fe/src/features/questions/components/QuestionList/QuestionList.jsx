@@ -5,6 +5,8 @@ import { useNavigate } from 'react-router-dom';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import { FiSearch, FiRefreshCw } from 'react-icons/fi';
 import SearchInput from '../../../../components/common/SearchInput';
+import useSearch from '../../../../hooks/useSearch';
+import { normalizeSpaces } from '../../../../utils/stringUtils';
 import './QuestionList.css';
 import QuestionListItem from './QuestionListItem';
 import QuestionPreviewModal from './QuestionPreviewModal';
@@ -27,6 +29,13 @@ const CATEGORY_FILTERS = [
     { value: 'chuyen-mon', label: 'Chuyên môn' },
 ];
 
+// Bộ lọc sắp xếp
+const SORT_OPTIONS = [
+    { value: 'newest', label: 'Mới nhất' },
+    { value: 'most_used', label: '🔥 Dùng nhiều' },
+    { value: 'least_used', label: '⚠️ Chưa dùng' },
+];
+
 const QuestionList = ({
     questions,
     onEdit,
@@ -38,12 +47,13 @@ const QuestionList = ({
     const navigate = useNavigate();
     const [filterType, setFilterType] = useState('all');
     const [filterCategory, setFilterCategory] = useState('all');
-    const [searchTerm, setSearchTerm] = useState('');
+    const [sortBy, setSortBy] = useState('newest');
+    const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
     const [selectedQuestion, setSelectedQuestion] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);
     const ITEMS_PER_PAGE = 15;
 
-    const normalizedSearch = searchTerm.trim().toLowerCase();
+    const normalizedSearch = normalizeSpaces(debouncedSearchTerm).toLowerCase();
 
     // Chuẩn hóa group để so sánh
     const normalizeGroup = (groupValue) => {
@@ -68,18 +78,31 @@ const QuestionList = ({
 
             // Lọc theo từ khóa tìm kiếm
             if (normalizedSearch) {
-                const content = question.content || '';
-                if (!content.toLowerCase().includes(normalizedSearch)) return false;
+                const content = normalizeSpaces(question.content || '').toLowerCase();
+                if (!content.includes(normalizedSearch)) return false;
             }
 
             return true;
+        }).sort((a, b) => {
+            if (sortBy === 'newest') return 0; // Backend API đã tự xếp theo Mới Nhất
+
+            const countA = Array.isArray(a.usedInExams) ? a.usedInExams.length : 0;
+            const countB = Array.isArray(b.usedInExams) ? b.usedInExams.length : 0;
+
+            if (sortBy === 'most_used') {
+                return countB - countA;
+            }
+            if (sortBy === 'least_used') {
+                return countA - countB;
+            }
+            return 0;
         });
-    }, [questions, filterType, filterCategory, normalizedSearch]);
+    }, [questions, filterType, filterCategory, sortBy, normalizedSearch]);
 
     // Reset trang khi filter thay đổi
     React.useEffect(() => {
         setCurrentPage(1);
-    }, [filterType, filterCategory, searchTerm, questions]);
+    }, [filterType, filterCategory, sortBy, debouncedSearchTerm, questions]);
 
     // Phân trang
     const totalPages = Math.ceil(filteredQuestions.length / ITEMS_PER_PAGE);
@@ -164,14 +187,30 @@ const QuestionList = ({
                             <button
                                 type="button"
                                 className="btn btn-primary"
-                                onClick={() => navigate('/questions/new')}
+                                onClick={() => navigate('/questions/create')}
                             >
                                 ➕ Thêm câu hỏi
                             </button>
                         </div>
                     </div>
 
-                    {/* Ô tìm kiếm */}
+                    {/* Hàng giữa: Sắp xếp */}
+                    <div className="toolbar-middle-row">
+                        <div className="sort-filter-group" role="group">
+                            {SORT_OPTIONS.map((option) => (
+                                <button
+                                    key={option.value}
+                                    type="button"
+                                    className={`sort-filter__btn ${sortBy === option.value ? 'is-active' : ''}`}
+                                    onClick={() => setSortBy(option.value)}
+                                >
+                                    {option.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Hàng dưới: Ô tìm kiếm */}
                     <div className="toolbar-bottom-row">
                         <SearchInput
                             className="question-search-box"
@@ -235,11 +274,26 @@ const QuestionList = ({
                     </div>
                 </div>
 
+                <div className="drawer-section">
+                    <label>Sắp xếp danh sách</label>
+                    <div className="d-flex flex-wrap gap-2">
+                        {SORT_OPTIONS.map((option) => (
+                            <button
+                                key={option.value}
+                                className={`btn btn-sm ${sortBy === option.value ? 'btn-primary' : 'btn-outline-secondary'}`}
+                                onClick={() => setSortBy(option.value)}
+                            >
+                                {option.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
                 <div className="drawer-actions">
                     <button
                         className="btn btn-primary w-100 mb-2"
                         onClick={() => {
-                            navigate('/questions/new');
+                            navigate('/questions/create');
                             setIsMobileFilterOpen(false);
                         }}
                     >

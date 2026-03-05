@@ -13,6 +13,7 @@ import LessonFormPage from '../../features/topics/components/LessonForm/LessonFo
 import LessonDetailPage from '../../features/topics/components/LessonDetail/LessonDetailPage';
 import AnnouncementListPage from '../../features/announcements/components/AnnouncementListPage/AnnouncementListPage';
 import BannerListPage from '../../features/banners/components/BannerListPage/BannerListPage';
+import RoleBasedRoute from '../RoleBasedRoute';
 import './AdminLayout.css';
 
 const AdminLayout = () => {
@@ -56,28 +57,28 @@ const AdminLayout = () => {
 
                 <Routes>
                     {/* Câu hỏi */}
-                    <Route path="/questions" element={<QuestionListPage />} />
-                    <Route path="/questions/new" element={<QuestionFormPage />} />
-                    <Route path="/questions/:id/edit" element={<QuestionFormPage />} />
+                    <Route path="/questions" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><QuestionListPage /></RoleBasedRoute>} />
+                    <Route path="/questions/create" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><QuestionFormPage /></RoleBasedRoute>} />
+                    <Route path="/questions/:id/edit" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><QuestionFormPage /></RoleBasedRoute>} />
 
                     {/* Bộ đề */}
-                    <Route path="/exams" element={<ExamListPage />} />
-                    <Route path="/exams/create" element={<ExamCreationPage />} />
-                    <Route path="/exams/:id" element={<ExamCreationPage />} />
-                    <Route path="/exams/:id/edit" element={<ExamCreationPage />} />
+                    <Route path="/exams" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><ExamListPage /></RoleBasedRoute>} />
+                    <Route path="/exams/create" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><ExamCreationPage /></RoleBasedRoute>} />
+                    <Route path="/exams/:id" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><ExamCreationPage /></RoleBasedRoute>} />
+                    <Route path="/exams/:id/edit" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><ExamCreationPage /></RoleBasedRoute>} />
 
                     {/* Chủ đề & Bài học */}
-                    <Route path="/topics" element={<TopicListPage />} />
-                    <Route path="/topics/:topicId/lessons" element={<LessonListPage />} />
-                    <Route path="/topics/:topicId/lessons/new" element={<LessonFormPage />} />
-                    <Route path="/topics/:topicId/lessons/:lessonId" element={<LessonDetailPage />} />
-                    <Route path="/topics/:topicId/lessons/:lessonId/edit" element={<LessonFormPage />} />
+                    <Route path="/topics" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><TopicListPage /></RoleBasedRoute>} />
+                    <Route path="/topics/:topicId/lessons" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><LessonListPage /></RoleBasedRoute>} />
+                    <Route path="/topics/:topicId/lessons/new" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><LessonFormPage /></RoleBasedRoute>} />
+                    <Route path="/topics/:topicId/lessons/:lessonId" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><LessonDetailPage /></RoleBasedRoute>} />
+                    <Route path="/topics/:topicId/lessons/:lessonId/edit" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><LessonFormPage /></RoleBasedRoute>} />
 
-                    {/* Khác */}
-                    <Route path="/banners" element={<BannerListPage />} />
-                    <Route path="/announcements" element={<AnnouncementListPage />} />
-                    <Route path="/users" element={<UserListPage />} />
-                    <Route path="/" element={<QuestionListPage />} />
+                    {/* Khác (Chỉ admin) */}
+                    <Route path="/banners" element={<RoleBasedRoute allowedRoles={['admin']}><BannerListPage /></RoleBasedRoute>} />
+                    <Route path="/announcements" element={<RoleBasedRoute allowedRoles={['admin']}><AnnouncementListPage /></RoleBasedRoute>} />
+                    <Route path="/users" element={<RoleBasedRoute allowedRoles={['admin']}><UserListPage /></RoleBasedRoute>} />
+                    <Route path="/" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><QuestionListPage /></RoleBasedRoute>} />
                 </Routes>
             </main>
         </div>

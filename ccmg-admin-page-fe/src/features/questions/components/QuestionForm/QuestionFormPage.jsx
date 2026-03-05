@@ -3,6 +3,8 @@ import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
+import useAppRefresh from '../../../../hooks/useAppRefresh';
+import { QUERY_KEYS } from '../../../../constants/queryKeys';
 import QuestionForm from './QuestionForm';
 import useQuestionState from '../../../../hooks/useQuestionState';
 import {
@@ -23,6 +25,7 @@ const QuestionFormPage = () => {
         helpers,
     } = useQuestionState();
 
+    const { invalidate } = useAppRefresh();
     const [isSaving, setSaving] = useState(false);
 
     // Load câu hỏi khi chỉnh sửa
@@ -78,6 +81,8 @@ const QuestionFormPage = () => {
         try {
             await createOrUpdateQuestion(question);
             toast.success(isEditing ? 'Đã cập nhật câu hỏi.' : 'Đã tạo câu hỏi mới.');
+            invalidate([QUERY_KEYS.QUESTIONS]);
+            invalidate([QUERY_KEYS.ESSAYS]);
             navigate('/questions');
         } catch (error) {
             console.error("Save error:", error);

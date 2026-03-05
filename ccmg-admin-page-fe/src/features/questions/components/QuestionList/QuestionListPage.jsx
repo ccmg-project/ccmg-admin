@@ -1,38 +1,43 @@
 // Trang quản lý danh sách câu hỏi - wrapper cho QuestionList
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
+import useAppRefresh from '../../../../hooks/useAppRefresh';
+import { QUERY_KEYS } from '../../../../constants/queryKeys';
 import QuestionList from './QuestionList';
 import {
     listQuestionsByCategory,
     listEssayQuestions,
     deleteQuestion,
+    checkQuestionUsage,
 } from '../../../../services/questionApi';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 
 const QuestionListPage = () => {
     const navigate = useNavigate();
-    const queryClient = useQueryClient();
+    const { refresh, invalidate } = useAppRefresh();
     const [busyQuestionId, setBusyQuestionId] = useState(null);
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, question: null });
+    const [warningModal, setWarningModal] = useState({ isOpen: false, exams: [] });
     const [isDeleting, setIsDeleting] = useState(false);
+    const [isCheckingUsage, setIsCheckingUsage] = useState(false);
 
     // Lấy câu hỏi trắc nghiệm Cơ sở
     const { data: coSoQuestions = [], isLoading: isLoadingCoSo } = useQuery({
-        queryKey: ['questions', 'co-so'],
+        queryKey: [QUERY_KEYS.QUESTIONS, 'co-so'],
         queryFn: () => listQuestionsByCategory('co-so'),
     });
 
     // Lấy câu hỏi trắc nghiệm Chuyên môn
     const { data: chuyenMonQuestions = [], isLoading: isLoadingChuyenMon } = useQuery({
-        queryKey: ['questions', 'chuyen-mon'],
+        queryKey: [QUERY_KEYS.QUESTIONS, 'chuyen-mon'],
         queryFn: () => listQuestionsByCategory('chuyen-mon'),
     });
 
     // Lấy câu hỏi tự luận
     const { data: essayQuestions = [], isLoading: isLoadingEssay } = useQuery({
-        queryKey: ['essays'],
+        queryKey: [QUERY_KEYS.ESSAYS],
         queryFn: listEssayQuestions,
     });
 
@@ -44,14 +49,37 @@ const QuestionListPage = () => {
         navigate(`/questions/${questionId}/edit`);
     };
 
-    // Mở modal xác nhận xóa
-    const handleDelete = (questionId) => {
+    // Mở modal xác nhận xóa (có kiểm tra usage)
+    const handleDelete = async (questionId) => {
         const question = allQuestions.find((q) => q.id === questionId);
-        if (!question) {
-            toast.error('Không tìm thấy câu hỏi');
-            return;
+        if (!question) return;
+
+        // Check usage before opening delete modal
+        setIsCheckingUsage(true);
+        setBusyQuestionId(questionId);
+        try {
+            const category = question.type === 'essay' ? question.category : (question.group || question.category);
+            const response = await checkQuestionUsage(category, question.id, question.type);
+
+            if (response.data?.isUsed) {
+                // Show Warning
+                setWarningModal({
+                    isOpen: true,
+                    exams: response.data.exams || [],
+                    questionName: question.content
+                });
+            } else {
+                // Safe to delete
+                setDeleteModal({ isOpen: true, question });
+            }
+        } catch (error) {
+            console.error("Check usage error:", error);
+            // Fallback to delete modal if check fails
+            setDeleteModal({ isOpen: true, question });
+        } finally {
+            setIsCheckingUsage(false);
+            setBusyQuestionId(null);
         }
-        setDeleteModal({ isOpen: true, question });
     };
 
     // Xác nhận xóa
@@ -66,9 +94,9 @@ const QuestionListPage = () => {
 
             // Refresh lại danh sách
             if (question.type === 'essay') {
-                queryClient.invalidateQueries({ queryKey: ['essays'] });
+                invalidate([QUERY_KEYS.ESSAYS]);
             } else {
-                queryClient.invalidateQueries({ queryKey: ['questions', category] });
+                invalidate([QUERY_KEYS.QUESTIONS, category]);
             }
 
             toast.success('Đã xóa câu hỏi thành công');
@@ -84,9 +112,8 @@ const QuestionListPage = () => {
 
     // Làm mới danh sách
     const handleRefresh = async () => {
-        await queryClient.invalidateQueries({ queryKey: ['questions'] });
-        await queryClient.invalidateQueries({ queryKey: ['essays'] });
-        toast.info('Đã làm mới danh sách');
+        refresh([QUERY_KEYS.QUESTIONS]);
+        invalidate([QUERY_KEYS.ESSAYS]); // Silent update for essays to avoid double toast
     };
 
     if (isLoading) {
@@ -109,6 +136,34 @@ const QuestionListPage = () => {
                 busyQuestionId={busyQuestionId}
                 isRefreshing={isLoading}
             />
+            {/* Modal Cảnh báo (Không thể xóa) */}
+            <ConfirmationModal
+                isOpen={warningModal.isOpen}
+                onClose={() => setWarningModal({ isOpen: false, exams: [] })}
+                onConfirm={() => setWarningModal({ isOpen: false, exams: [] })}
+                title="Không thể xóa câu hỏi"
+                message={
+                    <div className="text-start">
+                        <p className="mb-2 text-secondary">Câu hỏi này đang được sử dụng trong các bộ đề sau:</p>
+                        <ul className="list-unstyled ms-2 mb-3" style={{ maxHeight: '150px', overflowY: 'auto' }}>
+                            {warningModal.exams?.map((name, idx) => (
+                                <li key={idx} className="mb-1 text-dark">
+                                    <span className="me-2 text-muted">{idx + 1}.</span>
+                                    <span className="fw-bold">{name}</span>
+                                </li>
+                            ))}
+                        </ul>
+                        <p className="text-danger small fst-italic mt-3 border-top pt-2">
+                            * Vui lòng gỡ bỏ câu hỏi khỏi các bộ đề trên trước khi xóa.
+                        </p>
+                    </div>
+                }
+                confirmLabel="Đã hiểu"
+                isDanger={false}
+                showCancel={false}
+            />
+
+            {/* Modal xác nhận xóa */}
             <ConfirmationModal
                 isOpen={deleteModal.isOpen}
                 onClose={() => setDeleteModal({ isOpen: false, question: null })}

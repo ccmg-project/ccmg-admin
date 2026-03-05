@@ -4,6 +4,8 @@ import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import { FaArrowLeft, FaSave, FaPen, FaImage, FaListOl, FaMarkdown } from 'react-icons/fa';
+import useAppRefresh from '../../../../hooks/useAppRefresh';
+import { QUERY_KEYS } from '../../../../constants/queryKeys';
 import topicApi from '../../../../services/topicApi';
 import './LessonFormPage.css';
 
@@ -13,6 +15,7 @@ const LessonFormPage = () => {
     const [searchParams] = useSearchParams();
     const courseId = searchParams.get('courseId');
     const isEditMode = !!lessonId;
+    const { invalidate } = useAppRefresh();
 
     const { register, handleSubmit, setValue, getValues, formState: { errors } } = useForm({ mode: 'onChange' });
     const [isLoading, setIsLoading] = useState(false);
@@ -81,6 +84,7 @@ const LessonFormPage = () => {
                 await topicApi.createLesson(courseId, topicId, payload);
                 toast.success('Tạo bài học thành công!');
             }
+            invalidate([QUERY_KEYS.LESSONS, courseId, topicId]);
             navigate(`/topics/${topicId}/lessons?courseId=${courseId}`);
         } catch (error) {
             console.error(error);
