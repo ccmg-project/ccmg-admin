@@ -288,7 +288,6 @@
     .question-item-actions {
         grid-area: actions;
         margin-top: -4px;
-        /* Align nicer with number */
     }
 
     .badge {
@@ -301,7 +300,6 @@
     }
 }
 
-/* Question Usage Stats Badge */
 .question-usage-stats {
     margin-bottom: 16px;
     display: flex;

@@ -23,23 +23,11 @@ const baseSchema = Joi.object({
     'string.min': 'Nội dung câu hỏi quá ngắn (tối thiểu 5 ký tự).',
     'any.required': 'Vui lòng nhập nội dung câu hỏi.',
   }),
-  answers: Joi.array().items(answerSchema).min(2).max(10).required().messages({
+  options: Joi.array().items(answerSchema).min(2).max(10).required().messages({
     'array.min': 'Câu hỏi trắc nghiệm phải có ít nhất 2 lựa chọn.',
     'array.max': 'Câu hỏi trắc nghiệm không được quá 10 lựa chọn.',
     'any.required': 'Danh sách lựa chọn là bắt buộc.',
   }),
-  correctLabel: Joi.string()
-    .trim()
-    .pattern(/^[A-Z]$/)
-    .optional(),
-  correctIndex: Joi.alternatives()
-    .try(
-      Joi.number().integer().min(0).max(9),
-      Joi.string()
-        .trim()
-        .pattern(/^[0-9]$/)
-    )
-    .optional(),
   explanation: Joi.string().trim().allow('').default(''),
   youtubeUrl: Joi.string().trim().uri().allow('').default('').messages({
     'string.uri': 'Đường dẫn Youtube không hợp lệ.',
@@ -52,15 +40,15 @@ const letterFromIndex = (index) => String.fromCharCode(65 + index);
 // Chuẩn hóa dữ liệu câu hỏi
 const normalizeQuestionPayload = (value, helpers) => {
   // Chuẩn hóa các đáp án
-  const answers = value.answers.map((answer, index) => ({
-    label: answer.label?.toUpperCase() || letterFromIndex(index),
+  const options = (value.options || value.answers || []).map((answer, index) => ({
+    key: answer.label?.toUpperCase() || answer.key?.toUpperCase() || letterFromIndex(index),
     text: answer.text.trim(),
     isCorrect: Boolean(answer.isCorrect),
   }));
 
   // Kiểm tra label trùng
-  const duplicateLabels = answers.reduce((acc, answer) => {
-    acc[answer.label] = (acc[answer.label] || 0) + 1;
+  const duplicateLabels = options.reduce((acc, answer) => {
+    acc[answer.key] = (acc[answer.key] || 0) + 1;
     return acc;
   }, {});
 
@@ -72,46 +60,18 @@ const normalizeQuestionPayload = (value, helpers) => {
   }
 
   // Xác định đáp án đúng
-  let correctLabel = value.correctLabel?.toUpperCase();
+  const correctOptions = options.filter((answer) => answer.isCorrect);
 
-  const providedCorrectIndex =
-    typeof value.correctIndex === 'string'
-      ? Number.parseInt(value.correctIndex, 10)
-      : value.correctIndex;
-
-  if (!correctLabel && Number.isInteger(providedCorrectIndex)) {
-    correctLabel = answers[providedCorrectIndex]?.label;
-  }
-
-  if (!correctLabel) {
-    const flagged = answers.filter((answer) => answer.isCorrect);
-    if (flagged.length === 1) {
-      correctLabel = flagged[0].label;
-    }
-  }
-
-  if (!correctLabel) {
+  if (correctOptions.length !== 1) {
     return helpers.error('any.invalid', {
-      message:
-        'Cần xác định một đáp án đúng. Sử dụng "correctLabel", "correctIndex" hoặc đánh dấu isCorrect = true ở một tùy chọn.',
+      message: 'Cần xác định chính xác một đáp án đúng (đánh dấu isCorrect = true ở một tùy chọn).',
     });
   }
-
-  const correctIndex = answers.findIndex((answer) => answer.label === correctLabel);
-  if (correctIndex === -1) {
-    return helpers.error('any.invalid', {
-      message: 'Nhãn đáp án đúng không tồn tại trong danh sách tùy chọn.',
-    });
-  }
-
-  const normalizedAnswers = answers.map(({ label, text }) => ({ label, text }));
 
   return {
     id: value.id,
     content: value.content,
-    answers: normalizedAnswers,
-    correctLabel,
-    correctIndex: String(correctIndex),
+    options: options,
     explanation: value.explanation?.trim() || '',
     youtubeUrl: value.youtubeUrl?.trim() || '',
   };

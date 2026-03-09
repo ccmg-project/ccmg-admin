@@ -119,7 +119,6 @@
     backdrop-filter: blur(4px);
 }
 
-/* User Filter Toolbar (New Style) */
 .user-filter-toolbar {
     margin-bottom: 24px;
     display: flex;
@@ -132,14 +131,12 @@
     gap: 12px;
     width: 100%;
     max-width: 600px;
-    /* Limit width */
 }
 
 .btn-refresh {
     width: 44px;
     height: 44px;
     flex-shrink: 0;
-    /* Prevent shrinking */
     border-radius: 12px;
     background: #e0e7ff;
     color: #4f46e5;
@@ -159,10 +156,8 @@
     transform: rotate(180deg);
 }
 
-/* Updated Search Box */
 .user-search-box {
     flex: 1;
-    /* Take remaining space */
 }
 
 /* Table */
@@ -347,7 +342,6 @@
         display: none;
     }
 
-    /* Horizontal Scroll Stats */
     .stats-container {
         display: flex;
         overflow-x: auto;
@@ -356,9 +350,7 @@
         grid-template-columns: none;
         scroll-snap-type: x mandatory;
         margin-right: -24px;
-        /* Negate parent padding */
         padding-right: 24px;
-        /* Add padding for scroll end */
         -webkit-overflow-scrolling: touch;
     }
 
@@ -375,7 +367,6 @@
         border-radius: 0 0 24px 24px;
     }
 
-    /* CARD VIEW FOR USER TABLE */
     .table-container {
         border-radius: 20px;
         background: transparent;
@@ -432,9 +423,6 @@
         text-align: left;
     }
 
-    /* Specific Column Styles */
-
-    /* 1. User Info (Avatar + Name) */
     .user-table td:nth-child(1) {
         flex-direction: column;
         align-items: flex-start;
@@ -448,7 +436,6 @@
         width: 100%;
     }
 
-    /* 2. Contact */
     .user-table td:nth-child(2)::before {
         content: "Liên hệ:";
         display: block;
@@ -467,28 +454,23 @@
         padding-left: 0.5rem;
     }
 
-    /* 3. Gender */
     .user-table td:nth-child(3)::before {
         content: "Giới tính:";
     }
 
-    /* 4. DOB */
     .user-table td:nth-child(4)::before {
         content: "Ngày sinh:";
     }
 
-    /* 5. Status */
     .user-table td:nth-child(5)::before {
         content: "Trạng thái:";
     }
 
-    /* 6. Actions */
     .user-table td:nth-child(6) {
         margin-top: 1rem;
         padding-top: 1rem;
         border-top: 1px dashed #e2e8f0;
         justify-content: flex-end;
-        /* Group actions to right */
         gap: 0.5rem;
     }
 

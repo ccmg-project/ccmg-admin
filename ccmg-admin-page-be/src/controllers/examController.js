@@ -10,6 +10,7 @@ import {
   updateEssayExam,
   deleteEssayExam,
   checkDuplicateExamName,
+  getExamById,
 } from '../services/examService.js';
 
 // ========== ĐỀ THI TRẮC NGHIỆM ==========
@@ -17,9 +18,9 @@ import {
 // Tạo bộ đề trắc nghiệm
 export const createCourseExam = async (req, res, next) => {
   try {
-    const { courseId } = req.params;
+    const { category } = req.params;
     const payload = req.validatedBody;
-    const exam = await createMultipleChoiceExam(courseId, payload);
+    const exam = await createMultipleChoiceExam(category, payload);
 
     res.status(httpStatus.CREATED).json({
       message: 'Tạo bộ đề trắc nghiệm thành công.',
@@ -30,12 +31,22 @@ export const createCourseExam = async (req, res, next) => {
   }
 };
 
+// Lấy chi tiết bộ đề trắc nghiệm
+export const getCourseExamById = async (req, res, next) => {
+  try {
+    const { category, examId } = req.params;
+    const exam = await getExamById(category, examId, 'multiple-choice');
+    res.json({ data: exam });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Lấy danh sách bộ đề trắc nghiệm
 export const listCourseExams = async (req, res, next) => {
   try {
-    const { courseId } = req.params;
-    const { category } = req.query ?? {};
-    const exams = await listMultipleChoiceExams(courseId, { category });
+    const { category } = req.params;
+    const exams = await listMultipleChoiceExams(category);
 
     res.json({ data: exams });
   } catch (error) {
@@ -46,9 +57,9 @@ export const listCourseExams = async (req, res, next) => {
 // Cập nhật bộ đề trắc nghiệm
 export const updateCourseExam = async (req, res, next) => {
   try {
-    const { courseId, examId } = req.params;
+    const { category, examId } = req.params;
     const payload = req.validatedBody;
-    const exam = await updateMultipleChoiceExam(courseId, examId, payload);
+    const exam = await updateMultipleChoiceExam(category, examId, payload);
 
     res.json({
       message: 'Cập nhật bộ đề trắc nghiệm thành công.',
@@ -62,8 +73,8 @@ export const updateCourseExam = async (req, res, next) => {
 // Xóa bộ đề trắc nghiệm
 export const deleteCourseExam = async (req, res, next) => {
   try {
-    const { courseId, examId } = req.params;
-    await deleteMultipleChoiceExam(courseId, examId);
+    const { category, examId } = req.params;
+    await deleteMultipleChoiceExam(category, examId);
 
     res.status(httpStatus.NO_CONTENT).send();
   } catch (error) {
@@ -83,6 +94,17 @@ export const createEssayExamController = async (req, res, next) => {
       message: 'Tạo bộ đề tự luận thành công.',
       data: exam,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Lấy chi tiết bộ đề tự luận
+export const getEssayExamByIdController = async (req, res, next) => {
+  try {
+    const { category, examId } = req.params;
+    const exam = await getExamById(category, examId, 'essay');
+    res.json({ data: exam });
   } catch (error) {
     next(error);
   }
@@ -140,10 +162,6 @@ export const checkDuplicateController = async (req, res, next) => {
       return res.status(httpStatus.BAD_REQUEST).json({ message: 'Missing name or contextId' });
     }
 
-    // - type='multiple-choice': contextId là courseId
-    // - type='essay': contextId là categoryId
-    // Service hàm checkDuplicateExamName tham số thứ 2 là 'category' (thực chất là contextId)
-
     const exists = await checkDuplicateExamName(name, contextId, type, excludeId);
 
     res.json({ exists });
@@ -154,10 +172,12 @@ export const checkDuplicateController = async (req, res, next) => {
 
 export default {
   createCourseExam,
+  getCourseExamById,
   listCourseExams,
   updateCourseExam,
   deleteCourseExam,
   createEssayExamController,
+  getEssayExamByIdController,
   listEssayExamController,
   updateEssayExamController,
   deleteEssayExamController,

@@ -1,4 +1,4 @@
-// Routes quản lý chủ đề (topics) - kế thừa courseId từ parent route
+// Routes quản lý chủ đề (topics)
 import { Router } from 'express';
 import validateRequest from '../middlewares/validateRequest.js';
 import authorize from '../middlewares/authorize.js';

@@ -88,7 +88,6 @@ code {
   }
 }
 
-/* Global Search Box styles moved to components/common/SearchInput.css */
 
 /* Global Responsive Table */
 .table-responsive {
@@ -105,7 +104,6 @@ code {
 
   .data-table {
     min-width: 800px;
-    /* Force scroll if table is too wide */
   }
 
   .data-table th,

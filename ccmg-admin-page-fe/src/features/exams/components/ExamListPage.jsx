@@ -105,7 +105,7 @@ const ExamListPage = () => {
     }, [searchTerm, filterType, filterCategory]);
 
     // Label hiển thị
-    const categoryLabel = (cat) => cat === 'co-so' ? 'Kiến thức Cơ sở' : (cat === 'chuyen-mon' ? 'Kiến thức Chuyên môn' : cat);
+    const categoryLabel = (cat) => cat === 'CO_SO' ? 'Kiến thức Cơ sở' : (cat === 'CHUYEN_MON' ? 'Kiến thức Chuyên môn' : cat);
     const typeLabel = (type) => type === 'multiple-choice' ? 'Trắc nghiệm' : 'Tự luận';
 
     return (
@@ -150,14 +150,14 @@ const ExamListPage = () => {
                                 Tất cả lĩnh vực
                             </button>
                             <button
-                                className={`toggle-btn ${filterCategory === 'co-so' ? 'active' : ''}`}
-                                onClick={() => setFilterCategory('co-so')}
+                                className={`toggle-btn ${filterCategory === 'CO_SO' ? 'active' : ''}`}
+                                onClick={() => setFilterCategory('CO_SO')}
                             >
                                 <FiBook /> Cơ sở
                             </button>
                             <button
-                                className={`toggle-btn ${filterCategory === 'chuyen-mon' ? 'active' : ''}`}
-                                onClick={() => setFilterCategory('chuyen-mon')}
+                                className={`toggle-btn ${filterCategory === 'CHUYEN_MON' ? 'active' : ''}`}
+                                onClick={() => setFilterCategory('CHUYEN_MON')}
                             >
                                 <FiZap /> Chuyên môn
                             </button>
@@ -223,8 +223,8 @@ const ExamListPage = () => {
                     <label>Lĩnh vực</label>
                     <div className="d-flex flex-wrap gap-2">
                         <button className={`btn btn-sm ${filterCategory === 'all' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setFilterCategory('all')}>Tất cả</button>
-                        <button className={`btn btn-sm ${filterCategory === 'co-so' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setFilterCategory('co-so')}>Cơ sở</button>
-                        <button className={`btn btn-sm ${filterCategory === 'chuyen-mon' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setFilterCategory('chuyen-mon')}>Chuyên môn</button>
+                        <button className={`btn btn-sm ${filterCategory === 'CO_SO' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setFilterCategory('CO_SO')}>Cơ sở</button>
+                        <button className={`btn btn-sm ${filterCategory === 'CHUYEN_MON' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setFilterCategory('CHUYEN_MON')}>Chuyên môn</button>
                     </div>
                 </div>
 
@@ -296,7 +296,7 @@ const ExamListPage = () => {
                                     <td className="text-center">
                                         <div className="d-flex align-items-center justify-content-center gap-1">
                                             <FiClock className="text-muted" size={14} />
-                                            {exam.durationMinutes} giây
+                                            {exam.time || exam.durationMinutes} giây
                                         </div>
                                     </td>
                                     <td className="text-center">

@@ -20,7 +20,6 @@ const AdminLayout = () => {
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = React.useState(false);
     const location = useLocation();
 
-    // Close mobile sidebar automatically when route changes
     React.useEffect(() => {
         setIsMobileSidebarOpen(false);
     }, [location.pathname]);
@@ -32,7 +31,7 @@ const AdminLayout = () => {
                 onClose={() => setIsMobileSidebarOpen(false)}
             />
 
-            {/* Overlay for mobile */}
+            {/* Overlay mobile */}
             <div
                 className={`sidebar-overlay ${isMobileSidebarOpen ? 'visible' : ''}`}
                 onClick={() => setIsMobileSidebarOpen(false)}

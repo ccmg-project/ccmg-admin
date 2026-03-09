@@ -36,8 +36,8 @@ const QuestionFormPage = () => {
 
             if (!questionId) return null;
             const [coSo, chuyenMon, essays] = await Promise.all([
-                listQuestionsByCategory('co-so'),
-                listQuestionsByCategory('chuyen-mon'),
+                listQuestionsByCategory('CO_SO'),
+                listQuestionsByCategory('CHUYEN_MON'),
                 listEssayQuestions()
             ]);
             const allQuestions = [...coSo, ...chuyenMon, ...essays];

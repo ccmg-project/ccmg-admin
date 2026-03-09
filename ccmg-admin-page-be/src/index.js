@@ -8,6 +8,8 @@ import rateLimit from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
 
 // Import các routes
+import connectDB from './config/database.js';
+
 import authRoutes from './routes/authRoutes.js';
 import questionRoutes from './routes/questionRoutes.js';
 import essayRoutes from './routes/essayRoutes.js';
@@ -21,6 +23,7 @@ import { logRateLimitHit } from './services/securityLogger.js';
 import topicRoutes from './routes/topicRoutes.js';
 import lessonRoutes from './routes/lessonRoutes.js';
 import bannerRoutes from './routes/bannerRoutes.js';
+import uploadRoutes from './routes/uploadRoutes.js';
 import { startCronJobs } from './services/cronJobService.js';
 
 const app = express();
@@ -113,9 +116,10 @@ app.use('/api', authenticate, examRoutes);
 app.use('/api', authenticate, userRoutes);
 app.use('/api', authenticate, validationRoutes);
 app.use('/api', authenticate, announcementRoutes);
-app.use('/api/courses/:courseId/topics', authenticate, topicRoutes);
-app.use('/api/courses/:courseId/topics/:topicId/lessons', authenticate, lessonRoutes);
+app.use('/api/categories/:category/topics', authenticate, topicRoutes);
+app.use('/api/categories/:category/topics/:topicId/lessons', authenticate, lessonRoutes);
 app.use('/api/banners', authenticate, bannerRoutes);
+app.use('/api/upload', authenticate, uploadRoutes);
 
 // Xử lý lỗi 404 và lỗi chung
 app.use(notFoundHandler);
@@ -123,7 +127,10 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 4000;
 
-app.listen(PORT, () => {
+app.listen(PORT, async () => {
+  // Connect dataabse
+  await connectDB();
+
   console.log(`⚡️ Server đang lắng nghe tại http://localhost:${PORT}`);
 
   // Khởi động các tác vụ nền (Cron Jobs)

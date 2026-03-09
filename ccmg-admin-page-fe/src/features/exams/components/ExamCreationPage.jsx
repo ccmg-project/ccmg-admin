@@ -34,7 +34,7 @@ const ExamCreationPage = () => {
 
     // State chính
     const [questionType, setQuestionType] = useState('multiple-choice');
-    const [category, setCategory] = useState('co-so');
+    const [category, setCategory] = useState('CO_SO');
     const [name, setName] = useState('');
     const debouncedName = useDebounce(name, 500);
     const [duration, setDuration] = useState(600);
@@ -64,14 +64,16 @@ const ExamCreationPage = () => {
     useEffect(() => {
         if (existingExam) {
             setName(existingExam.name);
-            setDuration(existingExam.durationMinutes);
-            setCategory(existingExam.category || 'co-so');
+            setDuration(existingExam.time || existingExam.durationMinutes || 600); // Tương thích ngược lấy info
+            setCategory(existingExam.category || 'CO_SO');
             setQuestionType(existingExam.type || 'multiple-choice');
 
             if (Array.isArray(existingExam.questions)) {
-                const mapped = existingExam.questions.map(q => {
-                    if (typeof q === 'object') return q;
-                    return { id: q, content: 'Đang tải nội dung...' };
+                // chắc chắn sắp xếp theo thứ tự
+                const sortedQuestions = [...existingExam.questions].sort((a, b) => (a.order || 0) - (b.order || 0));
+                const mapped = sortedQuestions.map(q => {
+                    const extractedId = typeof q === 'object' ? (q.questionId?._id || q.questionId || q.id) : q;
+                    return { id: extractedId, content: 'Đang tải nội dung...' };
                 });
                 setSelectedQuestions(mapped);
             }
@@ -131,12 +133,12 @@ const ExamCreationPage = () => {
         debouncedSearchTerm: debouncedSelectedSearchTerm
     } = useSearch();
 
-    // Filter questions based on search term
+    // Lọc câu hỏi dựa trên tìm kiếm
     const filteredQuestions = useMemo(() => {
         return filterQuestionsByTerm(questions, debouncedSearchTerm);
     }, [questions, debouncedSearchTerm]);
 
-    // Filter selected questions based on search term
+    // Lọc câu hỏi đã chọn dựa trên tìm kiếm
     const filteredSelectedQuestions = useMemo(() => {
         return filterQuestionsByTerm(selectedQuestions, debouncedSelectedSearchTerm);
     }, [selectedQuestions, debouncedSelectedSearchTerm]);
@@ -175,7 +177,7 @@ const ExamCreationPage = () => {
             return;
         }
 
-        const targetLimit = category === 'co-so' ? 40 : 30;
+        const targetLimit = category === 'CO_SO' ? 40 : 30;
 
         // Shuffle all questions
         const shuffled = [...questions];
@@ -185,11 +187,11 @@ const ExamCreationPage = () => {
         }
 
         setSelectedQuestions(prev => {
-            // Deduplicate existing
+            // Xóa câu hỏi trùng lặp
             const uniqueMap = new Map();
             prev.forEach(q => uniqueMap.set(q.id, q));
 
-            // Add random questions until we hit targetLimit
+            // Thêm câu hỏi ngẫu nhiên cho đến khi đạt targetLimit
             for (const q of shuffled) {
                 if (uniqueMap.size >= targetLimit) break;
                 if (!uniqueMap.has(q.id)) {
@@ -308,7 +310,7 @@ const ExamCreationPage = () => {
         }
     });
 
-    // Validated name automatically (Debounce + Context Change)
+    // Kiểm tra tên tự động (Debounce + Context Change)
     useEffect(() => {
         const checkName = async () => {
             if (!debouncedName.trim()) return;
@@ -321,7 +323,7 @@ const ExamCreationPage = () => {
                 if (result.exists) {
                     setNameError('Tên bộ đề đã tồn tại trong hệ thống.');
                 } else {
-                    setNameError(''); // Clear error if valid
+                    setNameError(''); // Xóa lỗi nếu hợp lệ
                 }
             } catch (error) {
                 console.error("Lỗi check trùng tên:", error);
@@ -343,17 +345,16 @@ const ExamCreationPage = () => {
         if (!name.trim()) return toast.warning('Vui lòng nhập tên bộ đề');
         if (selectedQuestions.length === 0) return toast.warning('Vui lòng chọn câu hỏi');
 
-        // Prevent if currently checking
+        // Ngăn nếu đang kiểm tra
         if (isCheckingName) return toast.warning('Đang kiểm tra tên bộ đề, vui lòng đợi...');
 
         // Validate số lượng câu hỏi
-        // Validate số lượng câu hỏi
-        const targetLimit = category === 'co-so' ? 40 : 30;
+        const targetLimit = category === 'CO_SO' ? 40 : 30;
         if (questionType === 'multiple-choice' && selectedQuestions.length !== targetLimit) {
-            return toast.warning(`Bộ đề trắc nghiệm ${category === 'co-so' ? 'Cơ sở' : 'Chuyên môn'} yêu cầu đúng ${targetLimit} câu hỏi (Hiện tại: ${selectedQuestions.length})`);
+            return toast.warning(`Bộ đề trắc nghiệm ${category === 'CO_SO' ? 'Cơ sở' : 'Chuyên môn'} yêu cầu đúng ${targetLimit} câu hỏi (Hiện tại: ${selectedQuestions.length})`);
         }
 
-        // Final duplicate check (ignore debounce)
+        // Kiểm tra trùng lặp lần cuối (ignore debounce)
         setIsCheckingName(true);
         try {
             // Check nếu tên thay đổi hoặc là tạo mới
@@ -379,15 +380,15 @@ const ExamCreationPage = () => {
             id: examId,
             category,
             name: name.trim(),
-            durationMinutes: Number(duration),
-            questions: selectedQuestions.map(q => q.id),
+            time: Number(duration),
+            questions: selectedQuestions.map((q, idx) => ({ order: idx + 1, questionId: q.id })),
             type: questionType
         };
         mutation.mutate(payload);
     };
 
     const currentCount = selectedQuestions.length;
-    const categoryLabel = category === 'co-so' ? 'Cơ sở' : 'Chuyên môn';
+    const categoryLabel = category === 'CO_SO' ? 'Cơ sở' : 'Chuyên môn';
     const typeLabel = questionType === 'multiple-choice' ? 'Trắc nghiệm' : 'Tự luận';
 
     if (isLoadingExam) return (
@@ -428,7 +429,7 @@ const ExamCreationPage = () => {
                                     {typeLabel}
                                 </div>
                                 <div className="info-chip primary">
-                                    {category === 'co-so' ? <FiBook /> : <FiZap />}
+                                    {category === 'CO_SO' ? <FiBook /> : <FiZap />}
                                     {categoryLabel}
                                 </div>
                             </div>
@@ -451,14 +452,14 @@ const ExamCreationPage = () => {
 
                                 <div className="toggle-group category-toggle">
                                     <button
-                                        className={`toggle-btn ${category === 'co-so' ? 'active primary' : ''}`}
-                                        onClick={() => handleCategoryChange('co-so')}
+                                        className={`toggle-btn ${category === 'CO_SO' ? 'active primary' : ''}`}
+                                        onClick={() => handleCategoryChange('CO_SO')}
                                     >
                                         <FiBook /> Cơ sở
                                     </button>
                                     <button
-                                        className={`toggle-btn ${category === 'chuyen-mon' ? 'active primary' : ''}`}
-                                        onClick={() => handleCategoryChange('chuyen-mon')}
+                                        className={`toggle-btn ${category === 'CHUYEN_MON' ? 'active primary' : ''}`}
+                                        onClick={() => handleCategoryChange('CHUYEN_MON')}
                                     >
                                         <FiZap /> Chuyên môn
                                     </button>
@@ -494,8 +495,8 @@ const ExamCreationPage = () => {
                                 <button className={`btn btn-sm flex-fill ${questionType === 'essay' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => handleTypeChange('essay')}>Tự luận</button>
                             </div>
                             <div className="d-flex gap-2">
-                                <button className={`btn btn-sm flex-fill ${category === 'co-so' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => handleCategoryChange('co-so')}>Cơ sở</button>
-                                <button className={`btn btn-sm flex-fill ${category === 'chuyen-mon' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => handleCategoryChange('chuyen-mon')}>Chuyên môn</button>
+                                <button className={`btn btn-sm flex-fill ${category === 'CO_SO' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => handleCategoryChange('CO_SO')}>Cơ sở</button>
+                                <button className={`btn btn-sm flex-fill ${category === 'CHUYEN_MON' ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => handleCategoryChange('CHUYEN_MON')}>Chuyên môn</button>
                             </div>
                         </div>
                     </div>
@@ -567,7 +568,7 @@ const ExamCreationPage = () => {
                         className="btn btn-primary w-100 py-2 fw-bold"
                         onClick={() => {
                             handleSave();
-                            // Don't close immediately if error, but handleSave handles validation
+                            // Đừng đóng ngay nếu có lỗi, nhưng handleSave xử lý validation
                         }}
                         disabled={mutation.isPending || currentCount === 0 || isViewMode || !!nameError}
                     >
@@ -604,7 +605,7 @@ const ExamCreationPage = () => {
                                             <FiRefreshCw size={18} />
                                         </button>
                                         <button className="random-btn" onClick={handleRandomSelect}>
-                                            <FiShuffle /> Random {category === 'co-so' ? 40 : 30}
+                                            <FiShuffle /> Random {category === 'CO_SO' ? 40 : 30}
                                         </button>
                                     </>
                                 )}

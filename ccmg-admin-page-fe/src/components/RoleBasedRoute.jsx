@@ -6,7 +6,7 @@ const RoleBasedRoute = ({ children, allowedRoles }) => {
     const { user, isAuthenticated, isLoading } = useAuth();
     const location = useLocation();
 
-    // Check auth logic as per ProtectedRoute
+    // Check auth logic
     if (isLoading) {
         return (
             <div className="d-flex justify-content-center align-items-center min-vh-100">
@@ -26,8 +26,7 @@ const RoleBasedRoute = ({ children, allowedRoles }) => {
     const hasPermission = userRoles.some((role) => allowedRoles.includes(role));
 
     if (!hasPermission) {
-        // Redirect to a safe default page if unauthorized
-        // If they are just 'law', send them back to the questions page (unless they are already there to avoid loop)
+        // nếu là law thì chuyển về trang questions (trừ khi đang ở trang questions)
         if (userRoles.includes('law') && location.pathname !== '/questions') {
             return <Navigate to="/questions" replace />;
         }

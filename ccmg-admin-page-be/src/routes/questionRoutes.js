@@ -16,25 +16,25 @@ const router = Router();
 
 const authLaw = authorize(['admin', 'law']);
 
-router.get('/courses/:courseId/questions', authLaw, listQuestions);
+router.get('/categories/:category/questions', authLaw, listQuestions);
 
 router.post(
-  '/courses/:courseId/questions',
+  '/categories/:category/questions',
   authLaw,
   validateRequest(createQuestionSchema),
   createMultipleChoiceQuestion
 );
 
 router.put(
-  '/courses/:courseId/questions/:questionId',
+  '/categories/:category/questions/:questionId',
   authLaw,
   validateRequest(createQuestionSchema),
   updateMultipleChoiceQuestion
 );
 
-router.post('/courses/:courseId/questions/check-existence', authLaw, checkQuestionsExistence);
+router.post('/categories/:category/questions/check-existence', authLaw, checkQuestionsExistence);
 
-router.get('/courses/:courseId/questions/:questionId/usage', authLaw, checkUsage);
-router.delete('/courses/:courseId/questions/:questionId', authLaw, deleteQuestion);
+router.get('/categories/:category/questions/:questionId/usage', authLaw, checkUsage);
+router.delete('/categories/:category/questions/:questionId', authLaw, deleteQuestion);
 
 export default router;

@@ -1,5 +1,6 @@
-#!/usr/bin/env node
 import 'dotenv/config';
+import connectDB from '../config/database.js';
+import mongoose from 'mongoose';
 import { createAdminAccount } from '../services/authService.js';
 
 const [usernameArg, passwordArg, displayNameArg, roleArg] = process.argv.slice(2);
@@ -12,8 +13,9 @@ const run = async () => {
   }
 
   // Nếu người dùng không nhập tham số thứ 4 (role), mặc định sẽ sử dụng logic cũ dưới DB (DEFAULT_ROLES=['admin']) 
-  // hoặc có thể quy định luôn mặc định là 'admin'
   const roles = roleArg ? [roleArg] : ['admin'];
+
+  await connectDB();
 
   try {
     const admin = await createAdminAccount({
@@ -31,6 +33,9 @@ const run = async () => {
   } catch (error) {
     console.error('❌ Không thể tạo tài khoản quản trị:', error.message);
     process.exitCode = 1;
+  } finally {
+    await mongoose.disconnect();
+    console.log('🔌 Đã ngắt kết nối database.');
   }
 };
 

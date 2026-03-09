@@ -2,9 +2,9 @@ import { useState, useCallback } from 'react';
 import useDebounce from './useDebounce';
 
 /**
- * Custom hook for search functionality with debounce
- * @param {string} initialValue - Initial search term
- * @param {number} delay - Debounce delay in ms
+ * Hook tùy chỉnh để xử lý chức năng tìm kiếm có độ trễ (debounce)
+ * @param {string} initialValue - Từ khóa tìm kiếm ban đầu
+ * @param {number} delay - Thời gian trễ (debounce) tính bằng ms
  * @returns {object} { searchTerm, debouncedSearchTerm, setSearchTerm, handleSearchChange, clearSearch }
  */
 const useSearch = (initialValue = '', delay = 300) => {

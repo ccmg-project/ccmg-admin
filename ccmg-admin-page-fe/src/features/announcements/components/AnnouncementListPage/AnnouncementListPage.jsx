@@ -78,7 +78,7 @@ const AnnouncementListPage = () => {
         },
     });
 
-    const queryClient = useQueryClient(); // Keep for setQueryData (optimistic updates)
+    const queryClient = useQueryClient(); // Giữ để setQueryData (cập nhật dữ liệu)
     const { refresh, invalidate } = useAppRefresh();
 
     // State
@@ -117,11 +117,6 @@ const AnnouncementListPage = () => {
         setCurrentPage(1);
     }, [filter, debouncedSearchTerm]);
 
-
-    // ... (imports)
-
-    // ... (inside AnnouncementListPage)
-
     // Di chuyển hàng khi kéo thả
     const moveRow = (dragIndex, hoverIndex) => {
         if (filter !== 'all' || debouncedSearchTerm) return;
@@ -137,7 +132,7 @@ const AnnouncementListPage = () => {
 
     // Hàm xử lý di chuyển bằng nút (Mobile)
     const handleMoveRow = async (index, direction) => {
-        // direction: -1 (Up), 1 (Down)
+        // direction: -1 (Lên), 1 (Xuống)
         if (filter !== 'all' || debouncedSearchTerm) return;
 
         const currentAnnouncements = queryClient.getQueryData([QUERY_KEYS.ANNOUNCEMENTS]);
@@ -146,14 +141,13 @@ const AnnouncementListPage = () => {
         const newIndex = index + direction;
         if (newIndex < 0 || newIndex >= currentAnnouncements.length) return;
 
-        // 1. Optimistic Update
+        // 1. Cập nhật dữ liệu
         moveRow(index, newIndex);
 
-        // 2. Save Order
+        // 2. Lưu thứ tự
         await handleDragEnd();
     };
 
-    // Lưu thứ tự mới sau khi kéo thả xong
     // Lưu thứ tự mới sau khi kéo thả xong
     const handleDragEnd = async () => {
         const currentAnnouncements = queryClient.getQueryData([QUERY_KEYS.ANNOUNCEMENTS]);
@@ -268,7 +262,7 @@ const AnnouncementListPage = () => {
         // Logic: Nếu đang hiện (Green) -> Muốn tắt. Nếu đang ẩn (Gray) -> Muốn bật.
         const desiredActive = !item.effectiveStatus;
 
-        // Optimistic Update: Update ngay cả isActive lẫn effectiveStatus để UI phản hồi tức thì
+        // Cập nhật dữ liệu: Update ngay cả isActive lẫn effectiveStatus để UI phản hồi tức thì
         const newData = { ...item, isActive: desiredActive, effectiveStatus: desiredActive };
         queryClient.setQueryData(['announcements'], (old) =>
             old ? old.map(a => a.id === item.id ? newData : a) : []

@@ -123,7 +123,6 @@
     font-size: 13px;
     font-weight: 800;
     color: #334155;
-    /* Slate 700 */
     margin-bottom: 16px;
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -140,7 +139,6 @@
     overflow-wrap: anywhere;
 }
 
-/* Meta Info Grid */
 .meta-info-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -449,7 +447,6 @@
     .modal-content {
         max-height: 85vh;
         width: 98%;
-        /* Nearly full width */
         margin: 8px;
     }
 
@@ -488,7 +485,6 @@
         font-size: 14px;
     }
 
-    /* Stack meta info on mobile */
     .meta-info-grid {
         grid-template-columns: 1fr;
         gap: 16px;

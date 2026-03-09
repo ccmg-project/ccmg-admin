@@ -4,8 +4,8 @@ import lessonService from '../services/lessonService.js';
 // Lấy danh sách bài học
 export const listLessons = async (req, res, next) => {
     try {
-        const { courseId, topicId } = req.params;
-        const lessons = await lessonService.listLessons(courseId, topicId);
+        const { category, topicId } = req.params;
+        const lessons = await lessonService.listLessons(category, topicId);
         res.json(lessons);
     } catch (error) {
         next(error);
@@ -15,8 +15,8 @@ export const listLessons = async (req, res, next) => {
 // Lấy thông tin 1 bài học
 export const getLesson = async (req, res, next) => {
     try {
-        const { courseId, topicId, lessonId } = req.params;
-        const lesson = await lessonService.getLesson(courseId, topicId, lessonId);
+        const { category, topicId, lessonId } = req.params;
+        const lesson = await lessonService.getLesson(category, topicId, lessonId);
         res.json(lesson);
     } catch (error) {
         next(error);
@@ -26,8 +26,8 @@ export const getLesson = async (req, res, next) => {
 // Tạo bài học mới
 export const createLesson = async (req, res, next) => {
     try {
-        const { courseId, topicId } = req.params;
-        const lesson = await lessonService.createLesson(courseId, topicId, req.validatedBody);
+        const { category, topicId } = req.params;
+        const lesson = await lessonService.createLesson(category, topicId, req.validatedBody);
         res.status(201).json(lesson);
     } catch (error) {
         next(error);
@@ -37,8 +37,8 @@ export const createLesson = async (req, res, next) => {
 // Cập nhật bài học
 export const updateLesson = async (req, res, next) => {
     try {
-        const { courseId, topicId, lessonId } = req.params;
-        const lesson = await lessonService.updateLesson(courseId, topicId, lessonId, req.validatedBody);
+        const { category, topicId, lessonId } = req.params;
+        const lesson = await lessonService.updateLesson(category, topicId, lessonId, req.validatedBody);
         res.json(lesson);
     } catch (error) {
         next(error);
@@ -48,8 +48,8 @@ export const updateLesson = async (req, res, next) => {
 // Xóa bài học
 export const deleteLesson = async (req, res, next) => {
     try {
-        const { courseId, topicId, lessonId } = req.params;
-        await lessonService.deleteLesson(courseId, topicId, lessonId);
+        const { category, topicId, lessonId } = req.params;
+        await lessonService.deleteLesson(category, topicId, lessonId);
         res.status(204).send();
     } catch (error) {
         next(error);

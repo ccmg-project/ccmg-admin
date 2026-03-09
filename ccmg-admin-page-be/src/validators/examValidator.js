@@ -1,7 +1,7 @@
 // Validator cho bộ đề thi (trắc nghiệm và tự luận)
 import Joi from 'joi';
 
-const CATEGORY_VALUES = ['co-so', 'chuyen-mon'];
+const CATEGORY_VALUES = ['CO_SO', 'CHUYEN_MON'];
 const MAX_QUESTIONS_PER_EXAM = 50;
 
 // Loại bỏ câu hỏi trùng lặp
@@ -9,15 +9,15 @@ const toUniqueQuestionList = (questions) => {
   const unique = [];
   const seen = new Set();
 
-  questions.forEach((questionId) => {
-    const trimmed = questionId?.toString().trim();
-    if (!trimmed) {
+  questions.forEach((q) => {
+    const qId = q?.questionId?.toString().trim();
+    if (!qId) {
       return;
     }
 
-    if (!seen.has(trimmed)) {
-      seen.add(trimmed);
-      unique.push(trimmed);
+    if (!seen.has(qId)) {
+      seen.add(qId);
+      unique.push({ ...q, questionId: qId });
     }
   });
 
@@ -27,14 +27,17 @@ const toUniqueQuestionList = (questions) => {
 // Schema cơ bản cho bộ đề
 const baseExamSchema = Joi.object({
   name: Joi.string().trim().min(3).max(120).required(),
-  durationMinutes: Joi.alternatives()
+  time: Joi.alternatives()
     .try(Joi.number().integer().min(1).max(10080), Joi.string().trim())
     .required(),
   category: Joi.string()
     .valid(...CATEGORY_VALUES)
     .required(),
   questions: Joi.array()
-    .items(Joi.string().trim().min(1).max(120))
+    .items(Joi.object({
+      order: Joi.number().integer().min(1).required(),
+      questionId: Joi.string().trim().required()
+    }))
     .min(1)
     .max(MAX_QUESTIONS_PER_EXAM)
     .required(),
@@ -54,9 +57,9 @@ const baseExamSchema = Joi.object({
       });
     }
 
-    const parsedDuration = Number.parseInt(value.durationMinutes, 10);
+    const parsedTime = Number.parseInt(value.time, 10);
 
-    if (!Number.isInteger(parsedDuration) || parsedDuration < 1 || parsedDuration > 10080) {
+    if (!Number.isInteger(parsedTime) || parsedTime < 1 || parsedTime > 10080) {
       return helpers.error('any.invalid', {
         message: 'Thời gian làm bài phải là số phút hợp lệ (1 - 10080).',
       });
@@ -64,7 +67,7 @@ const baseExamSchema = Joi.object({
 
     return {
       name: value.name.trim(),
-      durationMinutes: parsedDuration,
+      time: parsedTime,
       category: value.category,
       questions: unique,
     };
@@ -82,7 +85,7 @@ const baseExamSchema = Joi.object({
 
 // Schema đề trắc nghiệm - yêu cầu đúng số câu theo lĩnh vực (40 hoặc 30)
 export const createCourseExamSchema = baseExamSchema.custom((value, helpers) => {
-  const isBasis = value.category === 'co-so';
+  const isBasis = value.category === 'CO_SO';
   const targetCount = isBasis ? 40 : 30;
   const currentCount = (value.questions ?? []).length;
 

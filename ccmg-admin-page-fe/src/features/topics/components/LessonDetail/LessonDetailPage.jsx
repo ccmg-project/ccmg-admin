@@ -82,8 +82,10 @@ const LessonDetailPage = () => {
                         <FaFileAlt className="text-primary" />
                         Nội dung chi tiết
                     </div>
-                    <div className="markdown-body">
-                        {lesson.content ? lesson.content : (
+                    <div className="markdown-body quill-content">
+                        {lesson.content ? (
+                            <div dangerouslySetInnerHTML={{ __html: lesson.content }} />
+                        ) : (
                             <div className="text-center py-5 text-muted fst-italic">
                                 Bài học này chưa có nội dung chi tiết.
                             </div>

@@ -8,8 +8,8 @@ export const QUESTION_TYPES = {
 
 // Lĩnh vực câu hỏi
 export const QUESTION_CATEGORIES = {
-    CO_SO: 'co-so',             // Kiến thức cơ sở
-    CHUYEN_MON: 'chuyen-mon',   // Kiến thức chuyên môn
+    CO_SO: 'CO_SO',             // Kiến thức cơ sở
+    CHUYEN_MON: 'CHUYEN_MON',   // Kiến thức chuyên môn
 };
 
 // Nhóm câu hỏi tự luận

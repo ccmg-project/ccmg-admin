@@ -113,7 +113,6 @@
     flex: 1;
 }
 
-/* Toggle Switch - Based on working AnnouncementModal */
 .toggle-switch {
     position: relative;
     display: inline-block !important;
@@ -163,7 +162,6 @@ input:checked+.modal-toggle-slider:before {
     transform: translateX(20px);
 }
 
-/* Status Control Layout */
 .toggle-label {
     display: flex;
     align-items: center;
@@ -274,7 +272,6 @@ input:checked+.modal-toggle-slider:before {
     transition: all 0.2s;
     overflow: hidden;
     margin: 0;
-    /* Reset inherited margin */
 }
 
 .form-group .upload-placeholder:hover {

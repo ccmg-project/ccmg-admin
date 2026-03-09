@@ -103,14 +103,12 @@
 
 @media (max-width: 1024px) {
 
-    /* Hide desktop controls */
     .topic-list-page .topic-toggles,
     .topic-list-page .topic-search-box,
     .desktop-only {
         display: none !important;
     }
 
-    /* Adjust header layout */
     .topic-header {
         flex-direction: column;
         align-items: stretch;
@@ -140,7 +138,6 @@
         display: flex !important;
     }
 
-    /* CARD VIEW FOR TOPIC TABLE */
     .topic-list-page .data-table {
         display: block;
         width: 100%;
@@ -195,8 +192,6 @@
         margin-right: 1rem;
     }
 
-    /* Column Specific Styles for Mobile - WITH CORRECT LABELS */
-    /* 1. Topic Name */
     .topic-list-page .data-table td:nth-child(1) {
         flex-direction: column;
         align-items: flex-start;
@@ -210,12 +205,10 @@
         display: none;
     }
 
-    /* 2. Description */
     .topic-list-page .data-table td:nth-child(2)::before {
         content: "Mô tả:";
     }
 
-    /* 3. Actions */
     .topic-list-page .data-table td:nth-child(3) {
         margin-top: 1rem;
         padding-top: 1rem;
@@ -226,6 +219,5 @@
     .topic-list-page .data-table td:nth-child(3)::before {
         content: "Thao tác:";
         display: none;
-        /* Hide label for actions row if preferred, or keep it */
     }
 }

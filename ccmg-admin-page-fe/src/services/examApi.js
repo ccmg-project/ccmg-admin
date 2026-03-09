@@ -1,14 +1,14 @@
 // API quản lý bộ đề thi
 import { apiFetch, handleResponse } from './apiClient';
-import { getCourseIdForCategory } from './courseCatalog';
 
 // Tạo bộ đề mới
 export const createExam = async (payload) => {
-    const { category, name, durationMinutes, questions, type = 'multiple-choice' } = payload;
+    const { category, name, time, durationMinutes, questions, type = 'multiple-choice' } = payload;
+    const finalTime = time !== undefined ? time : durationMinutes;
 
     const body = {
         name,
-        durationMinutes,
+        time: finalTime,
         questions,
         category
     };
@@ -21,8 +21,8 @@ export const createExam = async (payload) => {
             body: JSON.stringify(body)
         });
     } else {
-        const courseId = getCourseIdForCategory(category);
-        response = await apiFetch(`/api/courses/${courseId}/exams`, {
+        const resolvedCategory = category;
+        response = await apiFetch(`/api/categories/${resolvedCategory}/exams`, {
             method: 'POST',
             body: JSON.stringify(body)
         });
@@ -33,11 +33,12 @@ export const createExam = async (payload) => {
 
 // Cập nhật bộ đề
 export const updateExam = async (payload) => {
-    const { id, category, name, durationMinutes, questions, type = 'multiple-choice' } = payload;
+    const { id, category, name, time, durationMinutes, questions, type = 'multiple-choice' } = payload;
+    const finalTime = time !== undefined ? time : durationMinutes;
 
     const body = {
         name,
-        durationMinutes,
+        time: finalTime,
         questions,
         category
     };
@@ -51,8 +52,8 @@ export const updateExam = async (payload) => {
             body: JSON.stringify(body)
         });
     } else {
-        const courseId = getCourseIdForCategory(category);
-        response = await apiFetch(`/api/courses/${courseId}/exams/${id}`, {
+        const resolvedCategory = category;
+        response = await apiFetch(`/api/categories/${resolvedCategory}/exams/${id}`, {
             method: 'PUT',
             body: JSON.stringify(body)
         });
@@ -64,13 +65,13 @@ export const updateExam = async (payload) => {
 // Lấy tất cả bộ đề - gộp từ nhiều nguồn
 export const getAllExams = async () => {
     try {
-        const coSoId = getCourseIdForCategory('co-so');
-        const chuyenMonId = getCourseIdForCategory('chuyen-mon');
+        const coSoId = 'CO_SO';
+        const chuyenMonId = 'CHUYEN_MON';
 
         // Gọi song song 3 API
         const [coSoRes, chuyenMonRes, essayRes] = await Promise.all([
-            apiFetch(`/api/courses/${coSoId}/exams`),
-            apiFetch(`/api/courses/${chuyenMonId}/exams`),
+            apiFetch(`/api/categories/${coSoId}/exams`),
+            apiFetch(`/api/categories/${chuyenMonId}/exams`),
             apiFetch('/api/essay-exams')
         ]);
 
@@ -86,8 +87,8 @@ export const getAllExams = async () => {
             category
         });
 
-        const coSoExams = Array.isArray(coSoData) ? coSoData.map(e => norm(e, 'multiple-choice', 'co-so')) : [];
-        const chuyenMonExams = Array.isArray(chuyenMonData) ? chuyenMonData.map(e => norm(e, 'multiple-choice', 'chuyen-mon')) : [];
+        const coSoExams = Array.isArray(coSoData) ? coSoData.map(e => norm(e, 'multiple-choice', 'CO_SO')) : [];
+        const chuyenMonExams = Array.isArray(chuyenMonData) ? chuyenMonData.map(e => norm(e, 'multiple-choice', 'CHUYEN_MON')) : [];
         const essays = Array.isArray(essayData) ? essayData.map(e => norm(e, 'essay', e.category || 'unknown')) : [];
 
         // Gộp và sắp xếp mới nhất lên trước
@@ -108,8 +109,8 @@ export const getExamById = async (id, categoryHint, typeHint) => {
             if (typeHint === 'essay') {
                 response = await apiFetch(`/api/essay-exams/${categoryHint}/${id}`);
             } else {
-                const courseId = getCourseIdForCategory(categoryHint);
-                response = await apiFetch(`/api/courses/${courseId}/exams/${id}`);
+                const resolvedCategory = categoryHint;
+                response = await apiFetch(`/api/categories/${resolvedCategory}/exams/${id}`);
             }
             const data = (await handleResponse(response))?.data;
             if (data) {
@@ -147,7 +148,7 @@ export const deleteExam = async (payload) => {
     } else {
         id = payload;
         type = 'multiple-choice';
-        category = 'co-so';
+        category = 'CO_SO';
     }
 
     if (!id) throw new Error("Thiếu ID bộ đề");
@@ -157,8 +158,8 @@ export const deleteExam = async (payload) => {
         const response = await apiFetch(`/api/essay-exams/${cat}/${id}`, { method: 'DELETE' });
         return handleResponse(response);
     } else {
-        const courseId = getCourseIdForCategory(category || 'co-so');
-        const response = await apiFetch(`/api/courses/${courseId}/exams/${id}`, { method: 'DELETE' });
+        const resolvedCategory = category || 'CO_SO';
+        const response = await apiFetch(`/api/categories/${resolvedCategory}/exams/${id}`, { method: 'DELETE' });
         return handleResponse(response);
     }
 };
@@ -170,7 +171,7 @@ export const checkDuplicateName = async (name, category, type = 'multiple-choice
     if (type === 'essay') {
         contextId = category;
     } else {
-        contextId = getCourseIdForCategory(category || 'co-so');
+        contextId = category || 'CO_SO';
     }
 
     const query = new URLSearchParams({

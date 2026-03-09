@@ -159,3 +159,22 @@
         margin-top: -3rem;
     }
 }
+
+/* Quill Editor Overrides */
+.editor-container .ql-editor {
+    font-size: 1.05rem;
+    line-height: 1.7;
+    color: #334155;
+    font-family: inherit;
+}
+
+.editor-container .ql-editor p {
+    margin-bottom: 0.75em;
+}
+
+.editor-container .ql-editor img {
+    border-radius: 8px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    margin: 1rem auto;
+    display: block;
+}

@@ -1,93 +1,58 @@
-import { getFirestore, getStorage } from '../config/firebase.js';
+import fs from 'fs';
+import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
+import { fileURLToPath } from 'url';
+import Banner from '../models/Banner.js';
+import { getStorage } from '../config/firebase.js';
 
-const db = getFirestore();
-const storage = getStorage();
-const bannersCollection = db.collection('banners');
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
-/**
- * Logic status - startDate & endDate
- * - Trước startDate → Hidden (false)
- * - Trong khoảng startDate-endDate:
- *   + isActive = true → Visible (true)
- *   + isActive = false → Hidden (false)
- * - Sau endDate → Hidden (false)
- */
-const getEffectiveStatus = (isActive, startDate, endDate) => {
-    const now = new Date();
-
-    // 1. Kiểm tra isActive (Manual Switch)
-    if (!isActive) return false; // Nếu tắt thủ công thì tắt luôn
-
-    // 2. Kiểm tra khoảng thời gian
-    if (startDate && now < startDate) return false; // Chưa tới giờ
-    if (endDate && now > endDate) return false;     // Quá giờ
-
-    // 3. Đủ điều kiện
-    return true;
-};
-
-// Helper map document
 const mapBannerDoc = (doc) => {
-    const data = doc.data();
-    const startDate = data.startDate?.toDate ? data.startDate.toDate() : (data.startDate ? new Date(data.startDate) : null);
-    const endDate = data.endDate?.toDate ? data.endDate.toDate() : (data.endDate ? new Date(data.endDate) : null);
-
-    // Fallback cho data cũ: nếu không có isActive, dùng status='active' để set true
-    const isActive = data.isActive !== undefined ? data.isActive : (data.status === 'active');
-
+    if (!doc) return null;
     return {
         id: doc.id,
-        ...data,
-        startDate,
-        endDate,
-        isActive,
-        // Trạng thái hiệu lực (tính toán động)
-        effectiveStatus: getEffectiveStatus(isActive, startDate, endDate)
+        title: doc.title,
+        description: doc.description,
+        imageUrl: doc.imageUrl,
+        linkUrl: doc.linkUrl,
+        isActive: doc.isActive,
+        priority: doc.priority,
+        startDate: doc.startDate,
+        endDate: doc.endDate,
+        effectiveStatus: doc.effectiveStatus
     };
 };
 
 /**
- * Upload file lên Storage, trả về URL public
+ * Upload file lên Firebase Storage, trả về public URL
  */
 export const uploadImageToStorage = async (file) => {
     if (!file) return null;
 
-    const fileName = `banners/${uuidv4()}_${file.originalname}`;
-    const bucket = storage.bucket();
+    const bucket = getStorage().bucket();
+    const ext = path.extname(file.originalname);
+    const fileName = `banners/banner_${uuidv4()}${ext}`;
     const fileUpload = bucket.file(fileName);
+    // Tạo token để truy cập file
+    const token = uuidv4();
 
-    const stream = fileUpload.createWriteStream({
+    await fileUpload.save(file.buffer, {
         metadata: {
             contentType: file.mimetype,
+            metadata: {
+                firebaseStorageDownloadTokens: token,
+            },
         },
+        public: true,
     });
 
-    return new Promise((resolve, reject) => {
-        stream.on('error', (error) => {
-            reject(error);
-        });
-
-        stream.on('finish', async () => {
-            try {
-                // Public file và tạo URL
-                await fileUpload.makePublic();
-                const publicUrl = `https://storage.googleapis.com/${bucket.name}/${fileName}`;
-                resolve(publicUrl);
-            } catch (error) {
-                reject(error);
-            }
-        });
-
-        stream.end(file.buffer);
-    });
+    // Trả về định dạng link Firebase chuẩn
+    return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(fileName)}?alt=media&token=${token}`;
 };
 
-/**
- * Tạo banner mới
- */
+// Tạo banner
 export const createBanner = async (data, file) => {
-    // Validate required fields
     const requiredFields = ['title', 'description', 'linkUrl', 'startDate', 'endDate'];
     for (const field of requiredFields) {
         if (!data[field]) {
@@ -99,52 +64,36 @@ export const createBanner = async (data, file) => {
     }
 
     let imageUrl = data.imageUrl || '';
-
-    // Ưu tiên dùng file upload nếu có
     if (file) {
         imageUrl = await uploadImageToStorage(file);
     }
 
-    // Tự động tính priority: max(priority) + 1
-    const snapshot = await bannersCollection.orderBy('priority', 'desc').limit(1).get();
-    let nextPriority = 1;
-    if (!snapshot.empty) {
-        const lastBanner = snapshot.docs[0].data();
-        nextPriority = (lastBanner.priority || 0) + 1;
-    }
+    // Tạo banner
+    const lastItem = await Banner.findOne().sort({ priority: -1 });
+    // Tăng priority
+    let nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
 
-    const newBanner = {
+    const banner = await Banner.create({
         title: data.title,
         description: data.description,
         imageUrl: imageUrl,
         linkUrl: data.linkUrl,
-        isActive: data.isActive !== undefined ? (String(data.isActive) === 'true') : true, // Mặc định bật
+        isActive: data.isActive !== undefined ? (String(data.isActive) === 'true') : true,
         startDate: new Date(data.startDate),
         endDate: new Date(data.endDate),
         priority: nextPriority
-    };
+    });
 
-    const docRef = await bannersCollection.add(newBanner);
-    const newDoc = await docRef.get();
-    return mapBannerDoc(newDoc);
+    return mapBannerDoc(banner);
 };
 
-/**
- * Lấy danh sách banners
- */
 export const getBanners = async () => {
-    // Sắp xếp theo priority giảm dần
-    const snapshot = await bannersCollection.orderBy('priority', 'desc').get();
-    return snapshot.docs.map(mapBannerDoc);
+    const banners = await Banner.find().sort({ priority: -1 });
+    return banners.map(mapBannerDoc);
 };
 
-/**
- * Cập nhật banner
- */
 export const updateBanner = async (id, data, file) => {
-    let updates = {
-        ...data
-    };
+    let updates = { ...data };
 
     if (file) {
         updates.imageUrl = await uploadImageToStorage(file);
@@ -154,78 +103,79 @@ export const updateBanner = async (id, data, file) => {
         updates.priority = parseInt(updates.priority);
     }
 
-    // Convert dates
     if (updates.startDate) updates.startDate = new Date(updates.startDate);
     if (updates.endDate) updates.endDate = new Date(updates.endDate);
 
-    // Xử lý isActive
     if (updates.isActive !== undefined) {
         updates.isActive = String(updates.isActive) === 'true';
     }
 
-    // Xử lý status
     if (updates.status !== undefined && updates.isActive === undefined) {
         updates.isActive = updates.status === 'active';
         delete updates.status;
     }
 
-    // Xóa trường undefined
     Object.keys(updates).forEach(key => updates[key] === undefined && delete updates[key]);
-
-    // Clean legacy fields
     delete updates.statusChangedAt;
 
-    await bannersCollection.doc(id).update(updates);
+    const banner = await Banner.findByIdAndUpdate(id, updates, { new: true });
 
-    // Trả về dữ liệu mới nhất
-    const doc = await bannersCollection.doc(id).get();
-    return mapBannerDoc(doc);
+    if (!banner) throw new Error('Banner không tồn tại');
+    return mapBannerDoc(banner);
 };
 
-/**
- * Xóa banner và ảnh trong Storage
- */
 export const deleteBanner = async (id) => {
-    // Lấy banner để có URL ảnh
-    const doc = await bannersCollection.doc(id).get();
-    if (!doc.exists) {
+    const doc = await Banner.findById(id);
+    if (!doc) {
         throw new Error('Banner không tồn tại');
     }
 
-    const bannerData = doc.data();
-
-    // Xóa ảnh trong Storage nếu có
-    if (bannerData.imageUrl && bannerData.imageUrl.includes('storage.googleapis.com')) {
+    // Xóa ảnh nếu có
+    if (doc.imageUrl && doc.imageUrl.startsWith('/uploads/')) {
         try {
-            // Lấy path từ URL: https://storage.googleapis.com/bucket-name/banners/xxx.jpg
-            const url = new URL(bannerData.imageUrl);
-            const filePath = url.pathname.split('/').slice(2).join('/'); // Bỏ bucket name
-            const bucket = storage.bucket();
-            await bucket.file(filePath).delete();
+            const fileName = doc.imageUrl.replace('/uploads/', '');
+            const filePath = path.join(__dirname, '../../public/uploads', fileName);
+            if (fs.existsSync(filePath)) {
+                fs.unlinkSync(filePath);
+            }
         } catch (error) {
-            console.error('Lỗi xóa ảnh trong Storage:', error.message);
+            console.error('Lỗi xóa ảnh local:', error.message);
+        }
+    } else if (doc.imageUrl && doc.imageUrl.includes('firebasestorage.googleapis.com')) {
+        try {
+            const bucket = getStorage().bucket();
+            // Trích xuất path từ Firebase URL (vd: banners/banner_xyz.png)
+            const regex = /\/o\/(.*?)\?alt=media/;
+            const match = doc.imageUrl.match(regex);
+            if (match && match[1]) {
+                const filePath = decodeURIComponent(match[1]);
+                await bucket.file(filePath).delete();
+            }
+        } catch (error) {
+            console.error('Lỗi xóa ảnh firebase:', error.message);
         }
     }
 
-    // Xóa banner trong Firestore
-    await bannersCollection.doc(id).delete();
+    await Banner.findByIdAndDelete(id);
     return { id };
 };
 
-/**
- * Kiểm tra trùng tiêu đề banner
- */
 export const checkDuplicateTitle = async (title, excludeId = null) => {
     const titleToCheck = (title || '').trim();
     if (!titleToCheck) return false;
 
-    const snapshot = await bannersCollection.where('title', '==', titleToCheck).get();
+    const query = { title: titleToCheck };
+    if (excludeId) query._id = { $ne: excludeId };
 
-    if (!snapshot.empty) {
-        if (!excludeId) return true;
-        // Nếu có excludeId, kiểm tra xem có doc nào KHÁC excludeId mà trùng title không
-        return snapshot.docs.some(doc => doc.id !== excludeId);
-    }
+    const exists = await Banner.exists(query);
+    return !!exists;
+};
 
-    return false;
+export default {
+    createBanner,
+    getBanners,
+    updateBanner,
+    deleteBanner,
+    uploadImageToStorage,
+    checkDuplicateTitle
 };

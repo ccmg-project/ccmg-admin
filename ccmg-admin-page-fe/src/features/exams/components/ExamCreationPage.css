@@ -79,8 +79,6 @@
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
-/* .exam-creation-page .toggle-btn.active.primary removed to standardize style */
-
 /* Main Content */
 .exam-creation-page .exam-content {
     display: grid;
@@ -129,7 +127,6 @@
 }
 
 /* Search Box */
-/* Search Box - Visual styles inherited from global-search-box */
 .exam-creation-page .exam-search-box {
     width: 300px;
     margin-left: auto;
@@ -147,7 +144,6 @@
     gap: 0.75rem;
 }
 
-/* Clean Header Actions in Pool - Updated */
 .exam-creation-page .icon-btn {
     display: flex;
     align-items: center;
@@ -409,7 +405,6 @@
     margin-left: 0.5rem;
 }
 
-/* .config-clear-btn polished style */
 .exam-creation-page .config-clear-btn {
     display: flex;
     align-items: center;
@@ -714,26 +709,20 @@
 /* Mobile Drawer & Fab Integration */
 @media (max-width: 1024px) {
 
-    /* Hide desktop-only elements */
     .exam-creation-page .desktop-only {
         display: none !important;
     }
 
     .exam-creation-page .exam-header {
         padding: 2rem 1.5rem;
-        /* Increased vertical, standard horizontal */
         margin: 0 0 1.5rem 0;
-        /* Proper mobile reset */
         border-radius: 0 0 24px 24px;
         width: 100%;
-        /* Full width */
     }
 
-    /* Adjust Grid for Mobile */
     .exam-creation-page .exam-content {
         display: block;
         padding: 0 1rem 5rem 1rem;
-        /* Bottom padding for FAB */
     }
 
     .exam-creation-page .exam-column {
@@ -741,12 +730,10 @@
         margin-bottom: 1rem;
     }
 
-    /* Make Question Pool adaptable on mobile */
     .exam-creation-page .question-pool {
         height: auto;
     }
 
-    /* Refine Mobile Column Header */
     .exam-creation-page .column-header {
         flex-direction: column;
         align-items: flex-start;
@@ -757,14 +744,9 @@
         width: 100%;
         display: flex;
         flex-wrap: wrap;
-        /* Allow wrapping if needed */
         justify-content: space-between;
     }
 
-    /* Put search below buttons or vice versa if needed, but flex-wrap handles it. 
-                   Actually let's keep it simple. */
-
-    /* Force Search to Top on Mobile, but allow inline layout if space permits */
     .exam-creation-page .column-header .header-actions {
         flex-direction: row;
         flex-wrap: wrap;
@@ -774,14 +756,11 @@
 
     .exam-creation-page .exam-search-box {
         order: -1;
-        /* Visually first */
         margin: 0;
         flex: 1 1 220px;
-        /* Take available space, wrap if < 220px */
         width: auto;
     }
 
-    /* Style the isolated icon button */
     .exam-creation-page .icon-btn {
         width: 40px;
         height: 40px;
@@ -797,7 +776,6 @@
 
     .exam-creation-page .random-btn {
         flex: 0 0 auto;
-        /* Auto width instead of full stretch */
         width: auto;
         padding-left: 1rem;
         padding-right: 1rem;
@@ -805,19 +783,13 @@
 
 
     .exam-creation-page .question-list {
-        /* Constrain height on mobile to allow internal list scrolling 
-           instead of making the whole page extremely long */
         height: calc(100vh - 280px);
-        /* Adjusted for taller header */
         min-height: 400px;
         overflow-y: auto;
         overscroll-behavior: contain;
-        /* Prevent scroll chaining */
     }
 }
 
-/* Utilities for Mobile Drawer Content - Global Scope for Drawer */
-/* Fix Scrollbar Position: Remove padding from container so scrollbar hits edge */
 .mobile-drawer-root.exam-config-drawer .drawer-content {
     padding: 0 !important;
     display: flex;
@@ -832,10 +804,8 @@
 .mobile-drawer-root.exam-config-drawer .drawer-body {
     padding: 0 1.5rem 1.5rem 1.5rem !important;
     overflow-y: auto;
-    /* Main scroll container */
 }
 
-/* Utilities for Mobile Drawer Content - Global Scope for Drawer */
 .drawer-section label {
     font-weight: 700;
     font-size: 0.8rem;
@@ -846,8 +816,6 @@
     display: block;
 }
 
-/* Theme the Bootstrap buttons inside drawer - Force Override */
-/* Use .mobile-drawer-root to ensure we catch everything inside the drawer regardless of section */
 .mobile-drawer-root .btn {
     border-radius: 10px;
     font-weight: 600;
@@ -884,7 +852,6 @@
     border-color: #6366f1;
 }
 
-/* Theme Inputs inside drawer */
 .drawer-section .form-control {
     border-radius: 10px;
     padding: 0.75rem 1rem;
@@ -923,7 +890,6 @@
     border-radius: 12px !important;
     padding: 0.5rem !important;
     box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.03);
-    /* Disable internal scroll, let parent drawer scroll */
     overflow: visible !important;
     height: auto !important;
     max-height: none !important;
@@ -933,7 +899,6 @@
 .selected-item-card {
     display: flex;
     align-items: flex-start;
-    /* Important for alignment */
     gap: 0.75rem;
     background: white !important;
     border: 1px solid #f1f5f9 !important;
@@ -955,7 +920,6 @@
     height: 24px;
     border-radius: 50%;
     background-color: #6366f1 !important;
-    /* Force Purple */
     color: white;
     font-size: 0.75rem;
     font-weight: 700;
@@ -963,7 +927,6 @@
     align-items: center;
     justify-content: center;
     margin-top: 2px;
-    /* Fine-tune specific alignment with line-height */
 }
 
 .item-content {
@@ -974,12 +937,10 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
     color: #0f172a;
-    /* Slate 900 */
     line-height: normal;
     font-size: 0.95rem;
     font-weight: 500;
     padding-top: 1px;
-    /* Align cap-height with number */
 }
 
 .remove-btn {
@@ -1001,10 +962,8 @@
     box-shadow: 0 4px 15px rgba(79, 70, 229, 0.3);
 }
 
-/* Responsive Header Actions (Mobile) - Added at end for specificity override */
 @media (max-width: 768px) {
 
-    /* Force column layout for header on mobile */
     .exam-creation-page .column-header {
         flex-direction: column;
         align-items: stretch;
@@ -1014,28 +973,21 @@
     .exam-creation-page .header-actions {
         width: 100%;
         flex-wrap: wrap;
-        /* Allow wrapping */
         gap: 0.5rem;
     }
 
-    /* Search takes available space on first row */
     .exam-creation-page .exam-search-box {
         width: auto !important;
-        /* Override fixed width */
         flex: 1;
         min-width: 180px;
-        /* Ensure it doesn't shrink too much */
         order: -1;
-        /* Move to start */
         margin-left: 0;
     }
 
-    /* Icon button stays on first row */
     .exam-creation-page .icon-btn {
         flex: 0 0 auto;
     }
 
-    /* Random button moves to second row */
     .exam-creation-page .random-btn {
         width: 100%;
         margin-top: 0.25rem;

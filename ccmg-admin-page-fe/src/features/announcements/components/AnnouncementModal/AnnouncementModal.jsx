@@ -59,8 +59,8 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
                 isForever: false,
             });
         }
-        setDateError(''); // Reset error when modal opens
-        setTitleError('');
+        setDateError(''); // làm mới lỗi ngày
+        setTitleError(''); // làm mới lỗi tiêu đề
     }, [initialData, isOpen]);
 
     // Effect kiểm tra trùng tiêu đề realtime
@@ -101,7 +101,7 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
                 isForever: checked,
                 endDate: checked ? '' : prev.endDate
             }));
-            if (checked) setDateError(''); // Clear error if "forever" is checked
+            if (checked) setDateError(''); // Clear error nếu "forever" được chọn
         } else {
             setFormData(prev => {
                 const updated = {
@@ -121,7 +121,7 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
                     }
                 }
 
-                // Clear title error immediately
+                // Xóa lỗi tiêu đề ngay lập tức
                 if (name === 'title' && titleError) setTitleError('');
 
                 return updated;
@@ -133,7 +133,7 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
     const handleSubmit = (e) => {
         e.preventDefault();
 
-        // Block submit if title is duplicate
+        // Block submit nếu tiêu đề bị trùng
         if (titleError) return;
 
         if (!formData.type) {

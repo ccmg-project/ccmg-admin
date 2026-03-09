@@ -170,7 +170,7 @@ const BannerListPage = () => {
         // Priority cao nhất lên đầu
         const maxPriority = currentBanners.length;
 
-        // Calculate new priorities and update cache immediately
+        // Tính toán lại priority và cập nhật cache ngay lập tức
         const newBanners = currentBanners.map((banner, index) => {
             const newPriority = maxPriority - index;
             if (banner.priority !== newPriority) {
@@ -181,7 +181,7 @@ const BannerListPage = () => {
         });
 
         if (updates.length > 0) {
-            // Optimistic update of priority in cache
+            // Cập nhật dữ liệu trong cache
             queryClient.setQueryData([QUERY_KEYS.BANNERS], newBanners);
 
             try {

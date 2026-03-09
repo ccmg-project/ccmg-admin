@@ -59,19 +59,16 @@
 
 @media (max-width: 1024px) {
 
-    /* Hide desktop controls */
     .banner-desktop-only {
         display: none !important;
     }
 
-    /* Adjust header layout */
     .banner-header {
         flex-direction: column;
         align-items: flex-start;
         padding: 1.5rem;
         margin: 0 0 1.5rem 0;
         border-radius: 0 0 24px 24px;
-        /* Match other pages */
     }
 
     .banner-header .header-info {
@@ -94,10 +91,8 @@
         justify-content: center;
     }
 
-    /* Adjust Grid for Mobile */
     .banner-grid {
         grid-template-columns: 1fr;
-        /* Full width on mobile */
         gap: 1rem;
     }
 }

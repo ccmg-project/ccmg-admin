@@ -35,8 +35,8 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
 
     // Label cho lĩnh vực
     const getCategoryLabel = (category) => {
-        if (category === 'co-so') return 'Cơ sở';
-        if (category === 'chuyen-mon') return 'Chuyên môn';
+        if (category === 'CO_SO') return 'Cơ sở';
+        if (category === 'CHUYEN_MON') return 'Chuyên môn';
         return category || '';
     };
 
@@ -98,7 +98,6 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
 
     const options = getOptionsFromData(question);
     const visibleOptions = options; // Hiển thị tất cả
-    // const hiddenCount = 0; // Không dùng hiddenCount nữa
 
     return (
         <div className="question-list-item">
@@ -112,14 +111,14 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                         <span className={`badge badge-type ${question.type}`}>
                             {getTypeLabel(question.type)}
                         </span>
-                        {question.group && (
+                        {question.category && (
                             <span className="badge badge-group">
-                                {getCategoryLabel(question.group)}
+                                {getCategoryLabel(question.category)}
                             </span>
                         )}
-                        {question.type === 'essay' && question.category && (
+                        {question.type === 'essay' && question.tag && (
                             <span className="badge badge-category">
-                                {question.category}
+                                {question.tag}
                             </span>
                         )}
                         {question.isVerified && (

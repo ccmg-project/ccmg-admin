@@ -11,10 +11,8 @@
     transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     min-height: 100vh;
     width: 100%;
-    /* Ensure full width */
     max-width: 100%;
     overflow-x: hidden;
-    /* Prevent horizontal scroll triggers */
     box-sizing: border-box;
 }
 
@@ -28,7 +26,6 @@
 /* Mobile Top Bar - Container */
 .mobile-top-bar {
     display: none;
-    /* Hidden on desktop */
     position: fixed;
     top: 0;
     left: 0;
@@ -50,7 +47,7 @@
     margin-left: 12px;
 }
 
-/* Mobile Menu Button - Reset to fit in bar */
+/* Mobile Menu Button */
 .mobile-menu-btn {
     display: flex;
     background: white;
@@ -94,19 +91,14 @@
 @media (max-width: 1024px) {
     .main-content {
         margin-left: 0 !important;
-        /* Override desktop margin */
         padding: 0 !important;
-        /* Full bleed for mobile */
         padding-top: 60px !important;
-        /* Space for mobile top bar */
     }
 
     .mobile-top-bar {
         display: flex !important;
-        /* Force show on mobile */
     }
 
-    /* Keep mobile menu button visible if previously hidden */
     .mobile-menu-btn {
         display: flex !important;
     }
