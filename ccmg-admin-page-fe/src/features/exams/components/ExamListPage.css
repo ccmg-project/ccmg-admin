@@ -27,7 +27,6 @@
     font-size: 0.95rem;
 }
 
-/* Page Content Padding fix for mobile full-bleed */
 @media (max-width: 1024px) {
     .exam-list-page {
         padding-bottom: 2rem;
@@ -105,8 +104,6 @@
     transform: translateY(-2px);
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
 }
-
-/* Removed .controls-bar and local .refresh-btn to use global styles */
 
 /* Table */
 .table-container {
@@ -261,14 +258,11 @@
         align-items: stretch;
         gap: 1.5rem;
         padding: 1.5rem;
-        /* Top padding clears the menu button */
         margin: 0;
-        /* No negative margin needed for full bleed */
         border-radius: 0 0 24px 24px;
         width: 100%;
     }
 
-    /* Hide desktop controls */
     .desktop-only {
         display: none !important;
     }
@@ -288,13 +282,11 @@
         width: 100%;
         display: flex;
         flex-direction: column-reverse;
-        /* Put refresh btn below or aside */
         gap: 10px;
     }
 
     .refresh-btn {
         width: 100%;
-        /* Full width refresh button on mobile for easier tapping */
     }
 
     .exam-toggles {
@@ -310,8 +302,6 @@
         justify-content: center;
     }
 
-    /* CARD VIEW FOR MOBILE TABLE */
-    /* CARD VIEW FOR MOBILE TABLE */
     .exam-list-page .data-table {
         display: block;
         width: 100%;
@@ -366,8 +356,6 @@
         margin-right: 1rem;
     }
 
-    /* Column Specific Styles for Mobile - WITH LABELS */
-    /* 1. Exam Name */
     .exam-list-page .data-table td:nth-child(1) {
         flex-direction: column;
         align-items: flex-start;
@@ -381,27 +369,22 @@
         display: none;
     }
 
-    /* 2. Category */
     .exam-list-page .data-table td:nth-child(2)::before {
         content: "Phân loại:";
     }
 
-    /* 3. Type */
     .exam-list-page .data-table td:nth-child(3)::before {
         content: "Hình thức:";
     }
 
-    /* 4. Duration */
     .exam-list-page .data-table td:nth-child(4)::before {
         content: "Thời gian:";
     }
 
-    /* 5. Question Count */
     .exam-list-page .data-table td:nth-child(5)::before {
         content: "Số câu hỏi:";
     }
 
-    /* 6. Actions */
     .exam-list-page .data-table td:nth-child(6) {
         margin-top: 1rem;
         padding-top: 1rem;

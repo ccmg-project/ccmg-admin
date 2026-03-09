@@ -14,10 +14,8 @@ export const toSearchableString = (str) => {
 export const filterQuestionsByTerm = (questions, term) => {
     if (!term || !term.trim()) return questions;
 
-    // Normalize spaces for flexible search (preserving accents)
     const rawTerm = normalizeSpaces(term).toLowerCase();
 
-    // Normalize for accent-less search
     const normalizedTerm = toSearchableString(rawTerm);
 
     return questions.filter(q => {
@@ -25,7 +23,7 @@ export const filterQuestionsByTerm = (questions, term) => {
         if (q.id && String(q.id).toLowerCase().includes(rawTerm)) return true;
 
         // Tìm theo Content (có dấu hoặc không dấu)
-        const content = normalizeSpaces(q.content || '').toLowerCase(); // Normalize content spaces too
+        const content = normalizeSpaces(q.content || '').toLowerCase(); // Normalize content spaces
 
         // Nếu term không có dấu (hoặc người dùng nhập không dấu), tìm trong chuỗi đã normalize (không dấu)
         if (rawTerm === normalizedTerm) {

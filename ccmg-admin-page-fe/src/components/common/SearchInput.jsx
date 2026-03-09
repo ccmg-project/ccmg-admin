@@ -16,8 +16,6 @@ const SearchInput = ({
         onChange(event);
     };
 
-    // Use "global-search-box" as the base class to inherit global styles
-    // Allow className prop to override or append (e.g., width adjustments)
     const containerClass = `global-search-box ${className}`;
 
     return (

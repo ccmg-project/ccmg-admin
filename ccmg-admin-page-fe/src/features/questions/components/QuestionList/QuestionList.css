@@ -36,7 +36,6 @@
         margin-right: 1rem;
     }
 
-    /* Toolbar Layout Mobile: Row with [Search] [Refresh] */
     .question-list-toolbar {
         flex-direction: row !important;
         align-items: center;
@@ -44,7 +43,6 @@
         margin-top: 1rem;
     }
 
-    /* Top Row: Contains Refresh (order 2) */
     .toolbar-top-row {
         display: block !important;
         width: auto;
@@ -52,14 +50,12 @@
         margin: 0;
     }
 
-    /* Hide Filters & Add Button on Mobile (moved to Drawer) */
     .toolbar-top-row .filters-group,
     .toolbar-top-row .actions-group .btn-primary,
     .toolbar-middle-row {
         display: none !important;
     }
 
-    /* Bottom Row: Contains Search (order 1) */
     .toolbar-bottom-row {
         margin: 0 !important;
         flex: 1;
@@ -130,16 +126,13 @@
     align-items: center;
 }
 
-/* Filter Groups */
 .question-type-filter,
 .category-filter,
 .sort-filter-group {
     display: flex;
     gap: 4px;
-    /* RESTORED */
     background: #f1f5f9;
     padding: 4px;
-    /* RESTORED */
     border-radius: 10px;
     border: 1px solid #e2e8f0;
 }
@@ -148,12 +141,10 @@
 .category-filter__btn,
 .sort-filter__btn {
     padding: 6px 14px;
-    /* RESTORED */
     border: none;
     background: transparent;
     border-radius: 6px;
     font-size: 13px;
-    /* RESTORED */
     font-weight: 600;
     color: #64748b;
     cursor: pointer;
@@ -176,7 +167,6 @@
     box-shadow: 0 4px 12px rgba(79, 70, 229, 0.4);
 }
 
-/* Middle Row: Sort Filter */
 .toolbar-middle-row {
     width: 100%;
     margin-top: 12px;
@@ -184,7 +174,6 @@
     justify-content: flex-start;
 }
 
-/* Search Box & Bottom Row PORTED & IMPROVED */
 .toolbar-bottom-row {
     width: 100%;
     margin-top: 16px;

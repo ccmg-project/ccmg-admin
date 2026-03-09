@@ -25,8 +25,8 @@ const QUESTION_TYPE_FILTERS = [
 // Bộ lọc lĩnh vực
 const CATEGORY_FILTERS = [
     { value: 'all', label: 'Tất cả khối' },
-    { value: 'co-so', label: 'Cơ sở' },
-    { value: 'chuyen-mon', label: 'Chuyên môn' },
+    { value: 'CO_SO', label: 'Cơ sở' },
+    { value: 'CHUYEN_MON', label: 'Chuyên môn' },
 ];
 
 // Bộ lọc sắp xếp
@@ -55,12 +55,12 @@ const QuestionList = ({
 
     const normalizedSearch = normalizeSpaces(debouncedSearchTerm).toLowerCase();
 
-    // Chuẩn hóa group để so sánh
-    const normalizeGroup = (groupValue) => {
-        if (!groupValue) return '';
-        const lower = groupValue.toLowerCase();
-        if (lower.includes('cơ sở') || lower === 'co-so') return 'co-so';
-        if (lower.includes('chuyên môn') || lower === 'chuyen-mon') return 'chuyen-mon';
+    // Chuẩn hóa category để so sánh
+    const normalizeCategory = (catValue) => {
+        if (!catValue) return '';
+        const lower = catValue.toLowerCase();
+        if (lower.includes('cơ sở') || lower === 'co-so' || lower === 'co_so') return 'CO_SO';
+        if (lower.includes('chuyên môn') || lower === 'chuyen-mon' || lower === 'chuyen_mon') return 'CHUYEN_MON';
         return lower;
     };
 
@@ -70,10 +70,10 @@ const QuestionList = ({
             // Lọc theo loại
             if (filterType !== 'all' && question.type !== filterType) return false;
 
-            // Lọc theo lĩnh vực
+            // Lọc theo lĩnh vực (Bây giờ lưu trong trường category)
             if (filterCategory !== 'all') {
-                const qGroup = normalizeGroup(question.group);
-                if (qGroup !== filterCategory) return false;
+                const qCategory = normalizeCategory(question.category);
+                if (qCategory !== filterCategory) return false;
             }
 
             // Lọc theo từ khóa tìm kiếm
@@ -140,7 +140,7 @@ const QuestionList = ({
                     </p>
                 </div>
 
-                {/* Toolbar - Search visible on mobile now */}
+                {/* thanh công cụ - tìm kiếm hiển thị trên di động bây giờ */}
                 <div className="question-list-toolbar">
                     <div className="toolbar-top-row">
                         <div className="filters-group">

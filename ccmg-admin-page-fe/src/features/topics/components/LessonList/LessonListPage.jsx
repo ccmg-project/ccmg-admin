@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query'; // Import useQuery
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { FiPlus, FiEdit2, FiTrash2, FiArrowLeft, FiFileText, FiImage, FiEye, FiRefreshCw, FiSearch } from 'react-icons/fi';
 import topicApi from '../../../../services/topicApi';
@@ -85,7 +85,6 @@ const LessonListPage = () => {
     const [isDeleting, setIsDeleting] = useState(false);
     const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
-    // Search State
     const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
     const { refresh, invalidate } = useAppRefresh();
 

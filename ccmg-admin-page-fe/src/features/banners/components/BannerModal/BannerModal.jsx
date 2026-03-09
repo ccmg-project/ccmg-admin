@@ -20,7 +20,7 @@ const BannerModal = ({ banner, onClose, onSubmit, isLoading, mode = 'create' }) 
     const [previewUrl, setPreviewUrl] = useState('');
     const [imageError, setImageError] = useState('');
     const [dateError, setDateError] = useState('');
-    const [titleError, setTitleError] = useState(''); // State duplicate error
+    const [titleError, setTitleError] = useState(''); // State lỗi trùng tên
     const dateRowRef = useRef(null);
     const imageUploadRef = useRef(null);
 
@@ -128,7 +128,7 @@ const BannerModal = ({ banner, onClose, onSubmit, isLoading, mode = 'create' }) 
                 }
             }
 
-            // Clear title error immediately
+            // Xóa lỗi tiêu đề ngay lập tức
             if (name === 'title' && titleError) setTitleError('');
 
             return updated;
@@ -149,7 +149,7 @@ const BannerModal = ({ banner, onClose, onSubmit, isLoading, mode = 'create' }) 
     const handleSubmit = (e) => {
         e.preventDefault();
 
-        // Validate duplicates
+        // Validate trùng tên
         if (titleError) return;
 
         // Validate: Phải có ảnh cho banner mới

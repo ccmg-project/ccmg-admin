@@ -10,6 +10,8 @@ import {
   updateEssayExamController,
   deleteEssayExamController,
   checkDuplicateController,
+  getCourseExamById,
+  getEssayExamByIdController,
 } from '../controllers/examController.js';
 import validateRequest from '../middlewares/validateRequest.js';
 import authorize from '../middlewares/authorize.js';
@@ -22,14 +24,16 @@ const authLaw = authorize(['admin', 'law']);
 // Check trùng tên realtime
 router.get('/check-duplicate', authLaw, checkDuplicateController);
 
-// Đề thi trắc nghiệm - theo courseId
-router.get('/courses/:courseId/exams', authLaw, listCourseExams);
-router.post('/courses/:courseId/exams', authLaw, validateRequest(createCourseExamSchema), createCourseExam);
-router.put('/courses/:courseId/exams/:examId', authLaw, validateRequest(createCourseExamSchema), updateCourseExam);
-router.delete('/courses/:courseId/exams/:examId', authLaw, deleteCourseExam);
+// Đề thi trắc nghiệm - theo category
+router.get('/categories/:category/exams', authLaw, listCourseExams);
+router.get('/categories/:category/exams/:examId', authLaw, getCourseExamById);
+router.post('/categories/:category/exams', authLaw, validateRequest(createCourseExamSchema), createCourseExam);
+router.put('/categories/:category/exams/:examId', authLaw, validateRequest(createCourseExamSchema), updateCourseExam);
+router.delete('/categories/:category/exams/:examId', authLaw, deleteCourseExam);
 
 // Đề thi tự luận - theo category
 router.get('/essay-exams', authLaw, listEssayExamController);
+router.get('/essay-exams/:category/:examId', authLaw, getEssayExamByIdController);
 router.post('/essay-exams', authLaw, validateRequest(createEssayExamSchema), createEssayExamController);
 router.put('/essay-exams/:category/:examId', authLaw, validateRequest(createEssayExamSchema), updateEssayExamController);
 router.delete('/essay-exams/:category/:examId', authLaw, deleteEssayExamController);

@@ -6,9 +6,9 @@ import examService from '../services/examService.js';
 // Tạo câu hỏi trắc nghiệm mới
 export const createMultipleChoiceQuestion = async (req, res, next) => {
   try {
-    const { courseId } = req.params;
+    const { category } = req.params;
     const payload = req.validatedBody;
-    const question = await questionService.createMultipleChoiceQuestion(courseId, payload);
+    const question = await questionService.createMultipleChoiceQuestion(category, payload);
     res.status(httpStatus.CREATED).json({
       message: 'Tạo câu hỏi thành công',
       data: question,
@@ -21,9 +21,9 @@ export const createMultipleChoiceQuestion = async (req, res, next) => {
 // Cập nhật câu hỏi trắc nghiệm
 export const updateMultipleChoiceQuestion = async (req, res, next) => {
   try {
-    const { courseId, questionId } = req.params;
+    const { category, questionId } = req.params;
     const payload = req.validatedBody;
-    const question = await questionService.updateMultipleChoiceQuestion(courseId, questionId, payload);
+    const question = await questionService.updateMultipleChoiceQuestion(category, questionId, payload);
     res.status(httpStatus.OK).json({
       message: 'Cập nhật câu hỏi thành công',
       data: question,
@@ -36,8 +36,8 @@ export const updateMultipleChoiceQuestion = async (req, res, next) => {
 // Lấy danh sách câu hỏi
 export const listQuestions = async (req, res, next) => {
   try {
-    const { courseId } = req.params;
-    const questions = await questionService.listQuestions(courseId);
+    const { category } = req.params;
+    const questions = await questionService.listQuestions(category);
     res.json({
       data: questions,
     });
@@ -49,8 +49,8 @@ export const listQuestions = async (req, res, next) => {
 // Xóa câu hỏi
 export const deleteQuestion = async (req, res, next) => {
   try {
-    const { courseId, questionId } = req.params;
-    await questionService.deleteQuestion(courseId, questionId);
+    const { category, questionId } = req.params;
+    await questionService.deleteQuestion(category, questionId);
     res.status(httpStatus.NO_CONTENT).send();
   } catch (error) {
     next(error);
@@ -60,8 +60,8 @@ export const deleteQuestion = async (req, res, next) => {
 // Kiểm tra câu hỏi có đang được sử dụng trong bộ đề nào không
 export const checkUsage = async (req, res, next) => {
   try {
-    const { courseId, questionId } = req.params;
-    const result = await examService.isQuestionUsed(courseId, questionId, 'multiple-choice');
+    const { category, questionId } = req.params;
+    const result = await examService.isQuestionUsed(category, questionId, 'multiple-choice');
     res.json({ data: result });
   } catch (error) {
     next(error);
@@ -71,7 +71,7 @@ export const checkUsage = async (req, res, next) => {
 // Kiểm tra danh sách câu hỏi (Batch Check)
 export const checkQuestionsExistence = async (req, res, next) => {
   try {
-    const { courseId } = req.params;
+    const { category } = req.params;
     const { contents } = req.body;
 
     if (!Array.isArray(contents)) {
@@ -79,7 +79,7 @@ export const checkQuestionsExistence = async (req, res, next) => {
       return;
     }
 
-    const result = await questionService.checkBatchExistence(courseId, contents);
+    const result = await questionService.checkBatchExistence(category, contents);
     res.json(result);
   } catch (error) {
     next(error);

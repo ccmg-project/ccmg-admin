@@ -25,20 +25,20 @@ const QuestionListPage = () => {
 
     // Lấy câu hỏi trắc nghiệm Cơ sở
     const { data: coSoQuestions = [], isLoading: isLoadingCoSo } = useQuery({
-        queryKey: [QUERY_KEYS.QUESTIONS, 'co-so'],
-        queryFn: () => listQuestionsByCategory('co-so'),
+        queryKey: [QUERY_KEYS.QUESTIONS, 'CO_SO'],
+        queryFn: () => listQuestionsByCategory('CO_SO'),
     });
 
     // Lấy câu hỏi trắc nghiệm Chuyên môn
     const { data: chuyenMonQuestions = [], isLoading: isLoadingChuyenMon } = useQuery({
-        queryKey: [QUERY_KEYS.QUESTIONS, 'chuyen-mon'],
-        queryFn: () => listQuestionsByCategory('chuyen-mon'),
+        queryKey: [QUERY_KEYS.QUESTIONS, 'CHUYEN_MON'],
+        queryFn: () => listQuestionsByCategory('CHUYEN_MON'),
     });
 
     // Lấy câu hỏi tự luận
     const { data: essayQuestions = [], isLoading: isLoadingEssay } = useQuery({
         queryKey: [QUERY_KEYS.ESSAYS],
-        queryFn: listEssayQuestions,
+        queryFn: () => listEssayQuestions(),
     });
 
     // Gộp tất cả câu hỏi
@@ -54,7 +54,7 @@ const QuestionListPage = () => {
         const question = allQuestions.find((q) => q.id === questionId);
         if (!question) return;
 
-        // Check usage before opening delete modal
+        // Kiểm tra việc sử dụng trước khi mở modal xóa
         setIsCheckingUsage(true);
         setBusyQuestionId(questionId);
         try {
@@ -69,12 +69,11 @@ const QuestionListPage = () => {
                     questionName: question.content
                 });
             } else {
-                // Safe to delete
+                // An toàn để xóa
                 setDeleteModal({ isOpen: true, question });
             }
         } catch (error) {
             console.error("Check usage error:", error);
-            // Fallback to delete modal if check fails
             setDeleteModal({ isOpen: true, question });
         } finally {
             setIsCheckingUsage(false);
@@ -113,7 +112,7 @@ const QuestionListPage = () => {
     // Làm mới danh sách
     const handleRefresh = async () => {
         refresh([QUERY_KEYS.QUESTIONS]);
-        invalidate([QUERY_KEYS.ESSAYS]); // Silent update for essays to avoid double toast
+        invalidate([QUERY_KEYS.ESSAYS]); // Cập  nhật im lặng cho các câu hỏi tự luận để tránh thông báo kép
     };
 
     if (isLoading) {

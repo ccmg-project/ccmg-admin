@@ -4,8 +4,8 @@ import topicService from '../services/topicService.js';
 // Lấy danh sách chủ đề
 export const listTopics = async (req, res, next) => {
     try {
-        const { courseId } = req.params;
-        const topics = await topicService.listTopics(courseId);
+        const { category } = req.params;
+        const topics = await topicService.listTopics(category);
         res.json(topics);
     } catch (error) {
         next(error);
@@ -15,8 +15,8 @@ export const listTopics = async (req, res, next) => {
 // Lấy thông tin 1 chủ đề
 export const getTopic = async (req, res, next) => {
     try {
-        const { courseId, topicId } = req.params;
-        const topic = await topicService.getTopic(courseId, topicId);
+        const { category, topicId } = req.params;
+        const topic = await topicService.getTopic(category, topicId);
         res.json(topic);
     } catch (error) {
         next(error);
@@ -26,8 +26,8 @@ export const getTopic = async (req, res, next) => {
 // Tạo chủ đề mới
 export const createTopic = async (req, res, next) => {
     try {
-        const { courseId } = req.params;
-        const topic = await topicService.createTopic(courseId, req.validatedBody);
+        const { category } = req.params;
+        const topic = await topicService.createTopic(category, req.validatedBody);
         res.status(201).json(topic);
     } catch (error) {
         next(error);
@@ -37,8 +37,8 @@ export const createTopic = async (req, res, next) => {
 // Cập nhật chủ đề
 export const updateTopic = async (req, res, next) => {
     try {
-        const { courseId, topicId } = req.params;
-        const topic = await topicService.updateTopic(courseId, topicId, req.validatedBody);
+        const { category, topicId } = req.params;
+        const topic = await topicService.updateTopic(category, topicId, req.validatedBody);
         res.json(topic);
     } catch (error) {
         next(error);
@@ -48,8 +48,8 @@ export const updateTopic = async (req, res, next) => {
 // Xóa chủ đề
 export const deleteTopic = async (req, res, next) => {
     try {
-        const { courseId, topicId } = req.params;
-        await topicService.deleteTopic(courseId, topicId);
+        const { category, topicId } = req.params;
+        await topicService.deleteTopic(category, topicId);
         res.status(204).send();
     } catch (error) {
         next(error);
@@ -58,14 +58,14 @@ export const deleteTopic = async (req, res, next) => {
 // Kiểm tra trùng tên chủ đề
 export const checkDuplicateController = async (req, res, next) => {
     try {
-        const { courseId } = req.params;
+        const { category } = req.params;
         const { name, excludeId } = req.query;
 
         if (!name) {
             return res.status(400).json({ message: 'Missing name parameter' });
         }
 
-        const exists = await topicService.checkDuplicateTopicName(courseId, name, excludeId);
+        const exists = await topicService.checkDuplicateTopicName(category, name, excludeId);
         res.json({ exists });
     } catch (error) {
         next(error);

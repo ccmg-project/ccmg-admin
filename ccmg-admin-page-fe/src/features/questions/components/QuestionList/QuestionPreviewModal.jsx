@@ -67,8 +67,8 @@ const QuestionPreviewModal = ({ question, onClose }) => {
                                     <span className="meta-value fw-bold text-primary">{question.category || '---'}</span>
                                 </div>
                                 <div className="meta-row">
-                                    <span className="meta-label">Nhóm:</span>
-                                    <span className="meta-value">{question.group || '---'}</span>
+                                    <span className="meta-label">Nhóm (Tag):</span>
+                                    <span className="meta-value">{question.tag || '---'}</span>
                                 </div>
                                 <div className="meta-row">
                                     <span className="meta-label">Từ khóa:</span>

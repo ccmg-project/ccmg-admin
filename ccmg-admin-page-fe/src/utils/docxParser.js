@@ -34,7 +34,6 @@ export const parseQuestionsFromDocx = async (file) => {
                 const contents = [];
 
                 // Duyệt qua từng block text
-                // Duyệt qua từng block text
                 questionBlocks.forEach((block, index) => {
                     if (!block.trim()) return;
 

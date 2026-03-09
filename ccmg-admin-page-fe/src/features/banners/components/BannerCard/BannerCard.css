@@ -102,12 +102,10 @@
 
 .date-tag.start {
     color: #059669;
-    /* Green */
 }
 
 .date-tag.end {
     color: #dc2626;
-    /* Red */
 }
 
 .date-separator {
@@ -148,7 +146,6 @@
     color: #ef4444;
 }
 
-/* Toggle Switch SM (Copied from Announcements for consistency) */
 .status-badge-container {
     position: absolute;
     top: 1rem;
@@ -204,7 +201,6 @@ input:checked+.slider:before {
     transform: translateX(18px);
 }
 
-/* Default: Hide mobile move buttons */
 .mobile-move-btns {
     display: none;
 }
@@ -214,7 +210,6 @@ input:checked+.slider:before {
         display: flex;
         gap: 0.5rem;
         margin-right: auto;
-        /* Push other buttons to the right if needed, or keep grouped */
         padding-right: 0.5rem;
         border-right: 1px solid #f1f5f9;
         margin-left: -0.5rem;
@@ -235,7 +230,6 @@ input:checked+.slider:before {
         cursor: not-allowed;
     }
 
-    /* Stack meta info on mobile to prevent crowding */
     .banner-meta {
         flex-direction: column;
         align-items: flex-start;
@@ -259,7 +253,6 @@ input:checked+.slider:before {
         margin-right: auto;
         border-right: none;
         padding-right: 0;
-        /* Separate move buttons from edit/delete */
         background: #f8fafc;
         padding: 4px;
         border-radius: 8px;

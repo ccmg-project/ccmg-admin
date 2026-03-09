@@ -31,10 +31,9 @@ const QuestionForm = ({
       { text: '', isCorrect: false },
       { text: '', isCorrect: false }
     ],
-    hint: '',
     explanation: '',
     youtubeUrl: '',
-    group: '',
+    tag: '',
     category: '',
     keywords: [],
     isVerified: false,
@@ -84,13 +83,11 @@ const QuestionForm = ({
   // Xóa đáp án
   const handleRemoveOption = (index) => {
     if (fields.length <= 2) {
-      // Prevent removing if only 2 options left (optional guard, though canRemove prop manages UI)
+      // ngăn chặn xóa nếu chỉ còn 2 đáp án
       return;
     }
     remove(index);
 
-    // Nếu xóa đáp án đang được chọn là đúng, cần reset lại (hoặc handle logic khác nếu muốn)
-    // Hiện tại: để user tự chọn lại
   };
 
   const [showPreview, setShowPreview] = useState(false);
@@ -133,21 +130,22 @@ const QuestionForm = ({
 
   // Debounce nội dung để kiểm tra trùng lặp
   const content = watch('content');
-  const group = watch('group');
-  // Use 500ms debounce to match Exam page feel
+  const category = watch('category');
+  const tag = watch('tag');
+  // sử dụng debounce 500ms để kiểm tra trùng lặp
   const debouncedContent = useDebounce(content, 500);
 
   // Effect kiểm tra trùng lặp
   React.useEffect(() => {
     const checkContent = async () => {
-      // Clear error immediately when typing starts
+      // xóa lỗi ngay lập tức khi bắt đầu gõ
       if (content !== debouncedContent) {
-        // Waiting for debounce...
+        // chờ debounce...
         return;
       }
 
       // Không check nếu chưa chọn lĩnh vực (tránh lỗi getCourseId)
-      if (!group) {
+      if (!category) {
         return;
       }
 
@@ -166,7 +164,7 @@ const QuestionForm = ({
       setIsCheckingContent(true);
       try {
         const excludeId = draft?.id;
-        const result = await checkDuplicate(debouncedContent, questionType, group, excludeId);
+        const result = await checkDuplicate(debouncedContent, questionType, category, excludeId);
 
         if (result.exists) {
           setContentError(result.message || 'Câu hỏi này đã tồn tại trong hệ thống.');
@@ -181,7 +179,7 @@ const QuestionForm = ({
     };
 
     checkContent();
-  }, [debouncedContent, questionType, group, draft, content]);
+  }, [debouncedContent, questionType, category, draft, content]);
 
   // Submit form
   const onSubmit = (data) => {
@@ -227,19 +225,16 @@ const QuestionForm = ({
       return;
     }
 
-    // Validate content error from local state
+    // kiểm tra lỗi nội dung từ trạng thái cục bộ
     if (contentError) {
       const contentField = document.querySelector('textarea[name="content"]');
       if (contentField) contentField.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
-    // Final duplicate check before save (ensure no stale state)
+    // kiểm tra trùng lặp lần cuối trước khi lưu (đảm bảo không có trạng thái cũ)
     if (content && content.trim().length >= 10 && (!draft || draft.content !== content)) {
-      // Note: We can rely on contentError being empty if debounce finished, 
-      // but strictly we might want to blocking-check here if user submitted very fast.
-      // For now, checking contentError is usually enough if we disable save on isChecking.
-      // But let's be safe.
+
     }
 
     onSave(data, { setError });
@@ -332,15 +327,15 @@ const QuestionForm = ({
           <div className="col-md-7">
             <label className="form-label small fw-bold text-uppercase text-secondary">Lĩnh vực kiến thức <span className="text-danger">*</span></label>
             <Controller
-              name="group"
+              name="category"
               control={control}
               rules={{ required: 'Vui lòng chọn lĩnh vực kiến thức' }}
               render={({ field }) => (
-                <div className={`category-select-group ${errors.group ? 'group-error-target' : ''}`}>
+                <div className={`category-select-group ${errors.category ? 'group-error-target' : ''}`}>
                   <button
                     type="button"
-                    className={`category-card ${field.value === 'co-so' ? 'active' : ''} ${errors.group ? 'border-danger' : ''}`}
-                    onClick={() => field.onChange('co-so')}
+                    className={`category-card ${field.value === 'CO_SO' ? 'active' : ''} ${errors.category ? 'border-danger' : ''}`}
+                    onClick={() => field.onChange('CO_SO')}
                   >
                     <div className="cat-icon-box bg-blue-100 text-blue-600">
                       <FiBook />
@@ -349,13 +344,13 @@ const QuestionForm = ({
                       <span className="cat-title">Cơ sở</span>
                       <span className="cat-desc">Lý thuyết nền tảng</span>
                     </div>
-                    {field.value === 'co-so' && <div className="check-circle"><FiCheck /></div>}
+                    {field.value === 'CO_SO' && <div className="check-circle"><FiCheck /></div>}
                   </button>
 
                   <button
                     type="button"
-                    className={`category-card ${field.value === 'chuyen-mon' ? 'active' : ''} ${errors.group ? 'border-danger' : ''}`}
-                    onClick={() => field.onChange('chuyen-mon')}
+                    className={`category-card ${field.value === 'CHUYEN_MON' ? 'active' : ''} ${errors.category ? 'border-danger' : ''}`}
+                    onClick={() => field.onChange('CHUYEN_MON')}
                   >
                     <div className="cat-icon-box bg-orange-100 text-orange-600">
                       <FiZap />
@@ -364,21 +359,20 @@ const QuestionForm = ({
                       <span className="cat-title">Chuyên môn</span>
                       <span className="cat-desc">Kỹ năng nâng cao</span>
                     </div>
-                    {field.value === 'chuyen-mon' && <div className="check-circle"><FiCheck /></div>}
+                    {field.value === 'CHUYEN_MON' && <div className="check-circle"><FiCheck /></div>}
                   </button>
                 </div>
               )}
             />
-            {errors.group && (
+            {errors.category && (
               <div className="error-text d-flex align-items-center gap-1 mt-2">
-                <FiAlertCircle /> {errors.group.message}
+                <FiAlertCircle /> {errors.category.message}
               </div>
             )}
           </div>
         </div>
       </div>
 
-      {/* 2. Nội dung câu hỏi */}
       {/* 2. Nội dung câu hỏi */}
       <div className="question-form-card mb-4 bounce-in delay-1">
         <div className="card-section-title d-flex align-items-center gap-2">
@@ -412,21 +406,21 @@ const QuestionForm = ({
           <div className="card-section-title">Thông tin chi tiết</div>
           <div className="row g-4">
             <div className="col-md-6">
-              <label className="form-label small fw-bold text-uppercase text-secondary">Chủ đề <span className="text-danger">*</span></label>
+              <label className="form-label small fw-bold text-uppercase text-secondary">Chủ đề (Tag)<span className="text-danger">*</span></label>
               <Controller
-                name="category"
+                name="tag"
                 control={control}
                 rules={{ required: 'Vui lòng nhập chủ đề câu hỏi' }}
                 render={({ field }) => (
                   <input
                     {...field}
                     type="text"
-                    className={`form-control modern-input ${errors.category ? 'is-invalid' : ''}`}
+                    className={`form-control modern-input ${errors.tag ? 'is-invalid' : ''}`}
                     placeholder='Ví dụ: "Sàn giao dịch BĐS"'
                   />
                 )}
               />
-              {errors.category && <div className="text-danger small mt-1">{errors.category.message}</div>}
+              {errors.tag && <div className="text-danger small mt-1">{errors.tag.message}</div>}
             </div>
 
             <div className="col-md-6">

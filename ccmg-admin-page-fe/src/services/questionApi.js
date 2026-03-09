@@ -1,32 +1,15 @@
 // API quản lý câu hỏi - trắc nghiệm và tự luận
 import { apiFetch, handleResponse } from './apiClient';
-import { getCourseIdForCategory } from './courseCatalog';
 
 const getLabel = (index) => String.fromCharCode(65 + index);
 
-// Chuyển đổi dữ liệu đáp án từ Firestore về format FE
+// Chuyển đổi dữ liệu đáp án từ API về format FE
 const mapOptionsFromFirestore = (apiQuestion) => {
-    // Trường hợp answers là object { A: 'text', B: 'text', ... }
-    // Note: Cách này hơi cũ và fix cứng key, nhưng vẫn hỗ trợ để tương thích ngược
-    if (apiQuestion.answers && typeof apiQuestion.answers === 'object' && !Array.isArray(apiQuestion.answers)) {
-        return Object.keys(apiQuestion.answers).sort().map((label, index) => {
-            const text = apiQuestion.answers[label];
-            const isCorrectIndex = String(apiQuestion.correctIndex) === String(index);
-            return {
-                id: label,
-                text: text || '',
-                label: label,
-                isCorrect: isCorrectIndex
-            };
-        });
-    }
-
-    // Trường hợp options là array (cấu trúc mới chuẩn hơn)
-    if (Array.isArray(apiQuestion.options)) {
+    if (Array.isArray(apiQuestion.options) && apiQuestion.options.length > 0) {
         return apiQuestion.options.map((opt, idx) => ({
             id: opt._id || opt.id || `opt-${idx}`,
             text: opt.text || '',
-            label: getLabel(idx),
+            label: opt.key || getLabel(idx),
             isCorrect: Boolean(opt.isCorrect)
         }));
     }
@@ -47,10 +30,9 @@ const mapQuestionFromApi = (apiQuestion, category) => {
         type: 'multiple-choice',
         content: apiQuestion.content || '',
         options: mapOptionsFromFirestore(apiQuestion),
-        hint: apiQuestion.hint || '',
         keywords: Array.isArray(apiQuestion.keywords) ? apiQuestion.keywords : [],
-        category: category || apiQuestion.group || 'co-so',
-        group: apiQuestion.group || category || 'co-so',
+        category: apiQuestion.category || category || 'CO_SO',
+        group: apiQuestion.group || '',
         isVerified: Boolean(apiQuestion.isVerified),
         explanation: apiQuestion.explanation || '',
         youtubeUrl: apiQuestion.youtubeUrl || '',
@@ -66,11 +48,11 @@ const mapEssayFromApi = (apiEssay, category) => {
         id: apiEssay._id || apiEssay.id,
         type: 'essay',
         content: apiEssay.content || '',
-        hint: apiEssay.hint || '',
-        category: category || apiEssay.category || '',
-        group: apiEssay.group || '',
+        category: apiEssay.category || category || 'CO_SO',
+        tag: apiEssay.tag || '',
         keywords: Array.isArray(apiEssay.keywords) ? apiEssay.keywords : [],
         isVerified: Boolean(apiEssay.isVerified),
+        usedInExams: Array.isArray(apiEssay.usedInExams) ? apiEssay.usedInExams : [],
         createdAt: apiEssay.createdAt ? new Date(apiEssay.createdAt) : new Date(),
         updatedAt: apiEssay.updatedAt ? new Date(apiEssay.updatedAt) : new Date(),
     };
@@ -78,53 +60,30 @@ const mapEssayFromApi = (apiEssay, category) => {
 
 // Chuẩn bị payload tạo câu hỏi trắc nghiệm
 const buildMultipleChoicePayload = (question) => {
-    // Map dynamic options từ form
-    const answers = question.options.map((option, index) => {
-        return {
-            text: option.text || '',
-            label: getLabel(index)
-        };
-    });
-
-    const correctIdx = question.options.findIndex(opt => opt.isCorrect);
-
     return {
         id: question.id,
         content: question.content,
-        answers: answers, // Gửi array answers
-        options: question.options.map((opt, idx) => ({ // Gửi cả options đầy đủ nếu backend cần lưu cấu trúc gốc
+        options: question.options.map((opt, idx) => ({
             text: opt.text || '',
             isCorrect: opt.isCorrect,
-            id: opt.id || `opt-${idx}`
+            key: opt.label || getLabel(idx)
         })),
-        // Note: Backend hiện tại có vẻ dùng 'answers' để hiển thị A,B,C,D. 
-        // Nếu backend đã update để dùng 'options' array thì tốt. 
-        // Giữ cả 2 để an toàn hoặc chỉ modify 'answers' nếu backend map từ đó.
-        // Theo code cũ: `answers` là array object {text, label}.
-
-        correctIndex: correctIdx !== -1 ? String(correctIdx) : '0',
-        hint: question.hint || '',
         keywords: Array.isArray(question.keywords) ? question.keywords : [],
         isVerified: Boolean(question.isVerified),
         explanation: question.explanation || '',
-        explanationUrl: question.explanationUrl || '',
-        group: question.group || 'co-so',
-        category: question.group || 'co-so'
+        youtubeUrl: question.youtubeUrl || question.explanationUrl || '', // Fallback từ explanationUrl
+        category: question.category || 'CO_SO',
+        group: question.group || '',
     };
 };
 
 // Chuẩn bị payload tạo câu hỏi tự luận
 const buildEssayPayload = (question) => {
-    let groupName = '';
-    if (question.group === 'co-so') groupName = 'Kiến thức cơ sở';
-    else if (question.group === 'chuyen-mon') groupName = 'Kiến thức chuyên môn';
-    else groupName = question.group || 'Kiến thức cơ sở';
-
     return {
         id: question.id,
         content: question.content,
-        group: groupName,
-        category: question.category || '',
+        tag: question.tag || '',
+        category: question.category || 'CO_SO',
         keywords: Array.isArray(question.keywords) ? question.keywords : [],
         isVerified: Boolean(question.isVerified),
         createdAt: question.createdAt || new Date(),
@@ -132,11 +91,10 @@ const buildEssayPayload = (question) => {
     };
 };
 
-// Lấy danh sách câu hỏi trắc nghiệm theo nhóm
 export const listQuestionsByCategory = async (category) => {
     try {
-        const courseId = getCourseIdForCategory(category);
-        const response = await apiFetch(`/api/courses/${courseId}/questions`);
+        const resolvedCategory = category;
+        const response = await apiFetch(`/api/categories/${resolvedCategory}/questions`);
         const payload = await handleResponse(response);
         const questions = Array.isArray(payload?.data) ? payload.data : [];
         return questions.map((q) => mapQuestionFromApi(q, category));
@@ -149,12 +107,8 @@ export const listQuestionsByCategory = async (category) => {
 // Lấy danh sách câu hỏi tự luận
 export const listEssayQuestions = async (category) => {
     try {
-        let groupParam = '';
-        if (category === 'co-so') groupParam = 'Kiến thức cơ sở';
-        else if (category === 'chuyen-mon') groupParam = 'Kiến thức chuyên môn';
-
-        const url = groupParam
-            ? `/api/essays?group=${encodeURIComponent(groupParam)}`
+        const url = category && category !== 'all'
+            ? `/api/essays?category=${encodeURIComponent(category)}`
             : '/api/essays';
 
         const response = await apiFetch(url);
@@ -175,8 +129,8 @@ export const getQuestionById = async (questionId, category, type = 'multiple-cho
         return mapEssayFromApi(payload?.data ?? {}, payload?.data?.category);
     }
 
-    const courseId = getCourseIdForCategory(category);
-    const response = await apiFetch(`/api/courses/${courseId}/questions/${questionId}`);
+    const resolvedCategory = category;
+    const response = await apiFetch(`/api/categories/${resolvedCategory}/questions/${questionId}`);
     const payload = await handleResponse(response);
     return mapQuestionFromApi(payload?.data ?? {}, category);
 };
@@ -198,9 +152,9 @@ export const createOrUpdateQuestion = async (question) => {
         return mapEssayFromApi(payload?.data ?? {}, question.category);
     }
 
-    const courseId = getCourseIdForCategory(question.group);
+    const resolvedCategory = question.category || 'CO_SO';
     const body = buildMultipleChoicePayload(question);
-    const url = isUpdate ? `/api/courses/${courseId}/questions/${question.id}` : `/api/courses/${courseId}/questions`;
+    const url = isUpdate ? `/api/categories/${resolvedCategory}/questions/${question.id}` : `/api/categories/${resolvedCategory}/questions`;
     const method = isUpdate ? 'PUT' : 'POST';
 
     const response = await apiFetch(url, {
@@ -208,7 +162,7 @@ export const createOrUpdateQuestion = async (question) => {
         body: JSON.stringify(body),
     });
     const payload = await handleResponse(response);
-    return mapQuestionFromApi(payload?.data ?? {}, question.group);
+    return mapQuestionFromApi(payload?.data ?? {}, resolvedCategory);
 };
 
 // Xóa câu hỏi
@@ -217,17 +171,16 @@ export const deleteQuestion = async (category, questionId, type = 'multiple-choi
         const response = await apiFetch(`/api/essays/${questionId}`, { method: 'DELETE' });
         return handleResponse(response);
     }
-    const courseId = getCourseIdForCategory(category);
-    const response = await apiFetch(`/api/courses/${courseId}/questions/${questionId}`, { method: 'DELETE' });
+    const resolvedCategory = category;
+    const response = await apiFetch(`/api/categories/${resolvedCategory}/questions/${questionId}`, { method: 'DELETE' });
     return handleResponse(response);
 };
 
 // Kiểm tra nội dung câu hỏi có trùng không
 export const checkDuplicate = async (content, type, group, excludeId = null) => {
-    // Resolve group alias to actual Course ID if multiple-choice
     let resolvedGroup = group;
     if (type === 'multiple-choice') {
-        resolvedGroup = getCourseIdForCategory(group);
+        resolvedGroup = group;
     }
 
     const response = await apiFetch('/api/check-duplicate', {
@@ -243,17 +196,16 @@ export const checkQuestionUsage = async (category, questionId, type = 'multiple-
         const response = await apiFetch(`/api/essays/${questionId}/usage?category=${encodeURIComponent(category)}`);
         return handleResponse(response);
     }
-    const courseId = getCourseIdForCategory(category);
-    const response = await apiFetch(`/api/courses/${courseId}/questions/${questionId}/usage`);
+    const resolvedCategory = category;
+    const response = await apiFetch(`/api/categories/${resolvedCategory}/questions/${questionId}/usage`);
     return handleResponse(response);
 };
 
 // Kiểm tra danh sách câu hỏi import
 export const checkBatchExistence = async (contents, category) => {
-    // Resolve courseId
-    const courseId = getCourseIdForCategory(category);
+    const resolvedCategory = category;
 
-    const response = await apiFetch(`/api/courses/${courseId}/questions/check-existence`, {
+    const response = await apiFetch(`/api/categories/${resolvedCategory}/questions/check-existence`, {
         method: 'POST',
         body: JSON.stringify({ contents }),
     });

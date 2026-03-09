@@ -46,13 +46,7 @@ const QuestionPreview = ({ question }) => {
                     </div>
                 )}
 
-                {/* Gợi ý */}
-                {question.hint && (
-                    <div className="question-hint">
-                        <strong>💡 Gợi ý:</strong>
-                        <p>{question.hint}</p>
-                    </div>
-                )}
+
 
                 {/* Giải thích */}
                 {question.explanation && (

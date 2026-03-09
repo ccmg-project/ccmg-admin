@@ -3,10 +3,11 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { toast } from 'react-toastify';
-import { FaArrowLeft, FaSave, FaPen, FaImage, FaListOl, FaMarkdown } from 'react-icons/fa';
+import { FaArrowLeft, FaSave, FaPen, FaImage, FaListOl } from 'react-icons/fa';
+import RichTextEditor from '../../../../components/common/RichTextEditor';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
-import { QUERY_KEYS } from '../../../../constants/queryKeys';
 import topicApi from '../../../../services/topicApi';
+import { QUERY_KEYS } from '../../../../constants/queryKeys';
 import './LessonFormPage.css';
 
 const LessonFormPage = () => {
@@ -17,9 +18,12 @@ const LessonFormPage = () => {
     const isEditMode = !!lessonId;
     const { invalidate } = useAppRefresh();
 
-    const { register, handleSubmit, setValue, getValues, formState: { errors } } = useForm({ mode: 'onChange' });
+    const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm({ mode: 'onChange' });
     const [isLoading, setIsLoading] = useState(false);
     const [existingLessons, setExistingLessons] = useState([]);
+
+    // Theo dõi giá trị nội dung content 
+    const editorContent = watch('content', '');
 
     // Load danh sách bài học để validate trùng tên/thứ tự
     useEffect(() => {
@@ -67,6 +71,8 @@ const LessonFormPage = () => {
             toast.error('Không thể tải thông tin bài học.');
         }
     };
+
+
 
     // Submit form
     const onSubmit = async (data) => {
@@ -152,20 +158,7 @@ const LessonFormPage = () => {
                                     {errors.description && <div className="invalid-feedback">{errors.description.message}</div>}
                                 </div>
 
-                                {/* Nội dung markdown */}
-                                <div className="mb-3">
-                                    <div className="d-flex justify-content-between align-items-center mb-2">
-                                        <label className="form-label mb-0">Nội dung (Markdown) <span className="text-danger">*</span></label>
-                                        <span className="badge bg-light text-secondary border"><FaMarkdown /> Markdown Supported</span>
-                                    </div>
-                                    <textarea
-                                        className={`form-control markdown-editor ${errors.content ? 'is-invalid' : ''}`}
-                                        rows="15"
-                                        placeholder="# Tiêu đề bài học&#10;&#10;Nội dung chi tiết..."
-                                        {...register('content', { required: 'Nội dung bài học là bắt buộc' })}
-                                    ></textarea>
-                                    {errors.content && <div className="invalid-feedback">{errors.content.message}</div>}
-                                </div>
+
                             </div>
 
                             {/* Cột phụ - cấu hình */}
@@ -222,6 +215,38 @@ const LessonFormPage = () => {
                                         </div>
                                         {errors.imageUrl && <div className="text-danger mt-1 small">{errors.imageUrl.message}</div>}
                                     </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Hàng 2: Nội dung chi tiết full width */}
+                        <div className="row mt-4">
+                            <div className="col-12">
+                                <div className="section-title">
+                                    <FaPen className="text-primary" /> Soạn thảo nội dung
+                                </div>
+
+                                <div className="mb-3">
+                                    <div className="d-flex justify-content-between align-items-center mb-2">
+                                        <label className="form-label mb-0">Nội dung chi tiết <span className="text-danger">*</span></label>
+                                        <span className="badge bg-light text-primary border">Rich Text Editor</span>
+                                    </div>
+
+                                    <div className={`editor-container ${errors.content ? 'border border-danger rounded' : ''}`}>
+                                        <RichTextEditor
+                                            value={editorContent}
+                                            onChange={(val) => setValue('content', val, { shouldValidate: true, shouldDirty: true })}
+                                            placeholder="Viết nội dung bài học tại đây (Hỗ trợ chèn ảnh, bảng...)"
+                                            height={600}
+                                        />
+                                    </div>
+
+                                    {/* Input ẩn để react-hook-form có thể validate */}
+                                    <input
+                                        type="hidden"
+                                        {...register('content', { required: 'Nội dung bài học là bắt buộc' })}
+                                    />
+                                    {errors.content && <div className="text-danger small mt-1">{errors.content.message}</div>}
                                 </div>
                             </div>
                         </div>

@@ -10,16 +10,15 @@ const TopicModal = ({ show, isEditing, isViewing, topic, category, courseId, onC
     const [nameError, setNameError] = useState('');
     const [isChecking, setIsChecking] = useState(false);
 
-    // Debounce topic name for checking
+    // debounce tên chủ đề để kiểm tra trùng lặp
     const debouncedName = useDebounce(formData.topicName, 500);
 
-    // Reset error when modal opens/closes or topic changes
+    // Reset error khi modal mở/đóng hoặc topic thay đổi
     useEffect(() => {
         setNameError('');
         setIsChecking(false);
     }, [show, topic]);
 
-    // Check duplicate name effect
     // Check duplicate name effect
     useEffect(() => {
         if (isViewing) return;
@@ -32,7 +31,7 @@ const TopicModal = ({ show, isEditing, isViewing, topic, category, courseId, onC
                 return;
             }
 
-            // Skip check if name hasn't changed from original (in edit mode)
+            // Bỏ qua kiểm tra nếu tên không thay đổi từ ban đầu (trong chế độ chỉnh sửa)
             if (isEditing && topic && debouncedName.trim() === topic.topicName) {
                 return;
             }
@@ -61,7 +60,7 @@ const TopicModal = ({ show, isEditing, isViewing, topic, category, courseId, onC
         return () => { isActive = false; };
     }, [debouncedName, courseId, isEditing, topic, isViewing]);
 
-    // Populate form khi mở modal
+    // Điền form khi mở modal
     useEffect(() => {
         if (show && topic) {
             setFormData(topic);
@@ -76,7 +75,7 @@ const TopicModal = ({ show, isEditing, isViewing, topic, category, courseId, onC
     const handleChange = (e) => {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
-        // Clear error immediately when typing starts
+        // Xóa lỗi ngay lập tức khi bắt đầu nhập
         if (name === 'topicName' && nameError) setNameError('');
     };
 
@@ -84,7 +83,7 @@ const TopicModal = ({ show, isEditing, isViewing, topic, category, courseId, onC
         e.preventDefault();
         if (isViewing) return;
 
-        // Prevent save if checking or error
+        // Ngăn lưu nếu đang kiểm tra hoặc có lỗi
         if (isChecking) {
             toast.warning('Đang kiểm tra tên chủ đề...');
             return;
@@ -95,7 +94,7 @@ const TopicModal = ({ show, isEditing, isViewing, topic, category, courseId, onC
             return;
         }
 
-        // Strict Pre-Save Check
+        // Kiểm tra lại trước khi lưu
         if (!isEditing || (topic && formData.topicName.trim() !== topic.topicName)) {
             try {
                 setIsChecking(true);
@@ -128,7 +127,7 @@ const TopicModal = ({ show, isEditing, isViewing, topic, category, courseId, onC
                         {isViewing ? 'Chi tiết Chủ đề' : (isEditing ? 'Cập nhật Chủ đề' : 'Thêm Chủ đề Mới')}
                         {!isViewing && category && (
                             <span className="category-badge-small">
-                                {category === 'co-so' ? 'Kiến thức Cơ sở' : 'Kiến thức Chuyên môn'}
+                                {category === 'CO_SO' ? 'Kiến thức Cơ sở' : 'Kiến thức Chuyên môn'}
                             </span>
                         )}
                     </h3>

@@ -4,7 +4,6 @@ import { FiX } from 'react-icons/fi';
 import './MobileDrawer.css';
 
 const MobileDrawer = ({ isOpen, onClose, title, children, className = '' }) => {
-    // Prevent body scroll when drawer is open
     useEffect(() => {
         if (isOpen) {
             document.body.style.overflow = 'hidden';

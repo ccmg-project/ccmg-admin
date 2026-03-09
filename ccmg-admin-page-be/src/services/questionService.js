@@ -1,27 +1,31 @@
-// Service quản lý câu hỏi trắc nghiệm
-import { getFirestore } from '../config/firebase.js';
-import { buildQuestionDocumentPath, getQuestionDocumentRef } from '../utils/firestorePaths.js';
+import Question from '../models/Question.js';
+import Exam from '../models/Exam.js';
 
-const firestore = getFirestore();
+const sanitizeId = (value) => (typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '');
 
-// Map document Firestore thành object câu hỏi
 const mapFirestoreDoc = (doc) => {
-  if (!doc.exists) return null;
-  const { createdAt: storedCreatedAt, updatedAt: storedUpdatedAt, ...data } = doc.data();
+  if (!doc) return null;
+
   return {
-    id: doc.id,
-    ...data,
-    createdAt: doc.createTime ?? storedCreatedAt ?? null,
-    updatedAt: doc.updateTime ?? storedUpdatedAt ?? null,
+    id: doc.id || doc._id,
+    content: doc.content,
+    options: doc.options,
+    explanation: doc.explanation || '',
+    youtubeUrl: doc.youtubeUrl || '',
+    category: doc.category,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
   };
 };
 
+// Tạo câu hỏi trắc nghiệm
 const questionService = {
-  // Tạo câu hỏi trắc nghiệm mới
-  async createMultipleChoiceQuestion(courseId, payload) {
-    // Kiểm tra trùng nội dung
+
+  async createMultipleChoiceQuestion(category, payload) {
+    const sanitizedCategory = sanitizeId(category);
+
     if (payload.content) {
-      const exists = await this.checkContentExists(courseId, payload.content, payload.id);
+      const exists = await this.checkContentExists(sanitizedCategory, payload.content);
       if (exists) {
         const error = new Error('Câu hỏi trắc nghiệm này đã tồn tại.');
         error.status = 409;
@@ -29,30 +33,24 @@ const questionService = {
       }
     }
 
-    const { docRef, answersMap, correctIndex } = buildQuestionDocumentPath(
-      courseId,
-      { ...payload, id: null } // Force generate new ID
-    );
-
-    const data = {
+    const question = await Question.create({
       content: payload.content,
-      answers: answersMap,
-      correctIndex,
+      options: payload.options,
       explanation: payload.explanation || '',
       youtubeUrl: payload.youtubeUrl || '',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    await docRef.set(data, { merge: false });
+      category: sanitizedCategory
+    });
 
-    const snapshot = await docRef.get();
-    return mapFirestoreDoc(snapshot);
+    return mapFirestoreDoc(question);
   },
 
   // Cập nhật câu hỏi trắc nghiệm
-  async updateMultipleChoiceQuestion(courseId, questionId, payload) {
+  async updateMultipleChoiceQuestion(category, questionId, payload) {
+    const sanitizedCategory = sanitizeId(category);
+    const sanitizedQuestionId = sanitizeId(questionId);
+
     if (payload.content) {
-      const exists = await this.checkContentExists(courseId, payload.content, questionId);
+      const exists = await this.checkContentExists(sanitizedCategory, payload.content, sanitizedQuestionId);
       if (exists) {
         const error = new Error('Câu hỏi trắc nghiệm này đã tồn tại.');
         error.status = 409;
@@ -60,63 +58,45 @@ const questionService = {
       }
     }
 
-    const { docRef, answersMap, correctIndex } = buildQuestionDocumentPath(
-      courseId,
-      { ...payload, id: questionId }
+    const question = await Question.findOneAndUpdate(
+      { _id: sanitizedQuestionId },
+      {
+        content: payload.content,
+        options: payload.options,
+        explanation: payload.explanation || '',
+        youtubeUrl: payload.youtubeUrl || '',
+        category: sanitizedCategory
+      },
+      { new: true }
     );
 
-    const snapshot = await docRef.get();
-    if (!snapshot.exists) {
+    if (!question) {
       const error = new Error('Không tìm thấy câu hỏi.');
       error.status = 404;
       throw error;
     }
 
-    const data = {
-      content: payload.content,
-      answers: answersMap,
-      correctIndex,
-      explanation: payload.explanation || '',
-      youtubeUrl: payload.youtubeUrl || '',
-      updatedAt: new Date(),
-    };
-
-    await docRef.update(data);
-    const updatedSnapshot = await docRef.get();
-    return mapFirestoreDoc(updatedSnapshot);
+    return mapFirestoreDoc(question);
   },
 
-  // Lấy danh sách câu hỏi, sắp xếp theo thời gian cập nhật
-  async listQuestions(courseId) {
-    const collectionRef = firestore
-      .collection('courses')
-      .doc(courseId)
-      .collection('listquestion');
+  // Danh sách câu hỏi trắc nghiệm
+  async listQuestions(category) {
+    const sanitizedCategory = sanitizeId(category);
 
-    const snaps = await collectionRef.get();
-    const docs = snaps.docs
-      .slice()
-      .sort((a, b) => {
-        const aTime = a.updateTime?.toMillis?.() ?? a.createTime?.toMillis?.() ?? 0;
-        const bTime = b.updateTime?.toMillis?.() ?? b.createTime?.toMillis?.() ?? 0;
-        return bTime - aTime;
-      });
+    const questions = await Question.find({ category: sanitizedCategory }).sort({ updatedAt: -1 });
 
-    // Lấy thông tin các bộ đề để đếm số lần xuất hiện của câu hỏi
     const examsMap = new Map();
     try {
-      const examsSnapshot = await firestore.collection('courses').doc(courseId).collection('exams').get();
-      examsSnapshot.forEach(doc => {
-        const examData = doc.data();
-        const examName = examData.name || 'Không tên';
-        if (Array.isArray(examData.questions)) {
-          examData.questions.forEach(q => {
-            const qId = (typeof q === 'object' && q !== null) ? (q.id || q._id) : q;
-            const strId = String(qId).trim();
-            if (!examsMap.has(strId)) {
-              examsMap.set(strId, []);
+      const exams = await Exam.find({ category: sanitizedCategory }, 'name questions');
+      exams.forEach(exam => {
+        const examName = exam.name || 'Không tên';
+        if (Array.isArray(exam.questions)) {
+          exam.questions.forEach(q => {
+            const qId = q.questionId ? q.questionId.toString() : (q._id ? q._id.toString() : '');
+            if (qId) {
+              if (!examsMap.has(qId)) examsMap.set(qId, []);
+              examsMap.get(qId).push(examName);
             }
-            examsMap.get(strId).push(examName);
           });
         }
       });
@@ -124,72 +104,59 @@ const questionService = {
       console.error('Error fetching exams for usage count:', err);
     }
 
-    return docs.map(mapFirestoreDoc).filter(Boolean).map(question => ({
-      ...question,
-      usedInExams: examsMap.get(question.id) || []
-    }));
+    return questions.map(q => {
+      const mapped = mapFirestoreDoc(q);
+      mapped.usedInExams = examsMap.get(q.id) || [];
+      return mapped;
+    });
   },
 
-  // Xóa câu hỏi theo ID
-  async deleteQuestion(courseId, questionId) {
-    const docRef = getQuestionDocumentRef(courseId, questionId);
-    const snapshot = await docRef.get();
+  // Xóa câu hỏi trắc nghiệm
+  async deleteQuestion(category, questionId) {
+    const sanitizedCategory = sanitizeId(category);
+    const sanitizedQuestionId = sanitizeId(questionId);
 
-    if (!snapshot.exists) {
+    const question = await Question.findOneAndDelete({ _id: sanitizedQuestionId });
+    if (!question) {
       const error = new Error('Không tìm thấy câu hỏi.');
       error.status = 404;
       throw error;
     }
 
-    await docRef.delete();
     return { id: questionId };
   },
 
-  // Kiểm tra nội dung câu hỏi đã tồn tại chưa
-  async checkContentExists(courseId, content, excludeId = null) {
-    if (!courseId) {
-      console.log('checkContentExists: Missing courseId');
-      return false;
-    }
-    const collectionRef = firestore
-      .collection('courses')
-      .doc(courseId)
-      .collection('listquestion');
+  // Kiểm tra xem nội dung có tồn tại trong danh mục hay không
+  async checkContentExists(category, content, excludeId = null) {
+    const sanitizedCategory = sanitizeId(category);
+    if (!sanitizedCategory) return false;
 
-    const snapshot = await collectionRef.where('content', '==', content).limit(2).get();
+    const query = { category: sanitizedCategory, content: content };
+    if (excludeId) query._id = { $ne: excludeId };
 
-    if (snapshot.empty) return false;
-
-    if (excludeId) {
-      return snapshot.docs.some(doc => doc.id !== excludeId);
-    }
-    return true;
+    const exists = await Question.exists(query);
+    return !!exists;
   },
 
-  // Kiểm tra danh sách câu hỏi xem đã tồn tại chưa (Batch check)
-  async checkBatchExistence(courseId, contents) {
-    // 1. Lấy toàn bộ câu hỏi của khóa học (để so sánh local - tối ưu hơn query n lần)
-    // Lưu ý: Nếu dữ liệu quá lớn > 10k câu thì cần cách khác (dùng Hash map hoặc query chunk)
-    // Hiện tại với < 2000 câu thì load hết vẫn nhanh.
-    const allQuestions = await this.listQuestions(courseId);
+  // Kiểm tra xem nội dung có tồn tại trong danh mục hay không
+  async checkBatchExistence(category, contents) {
+    const sanitizedCategory = sanitizeId(category);
+    const questions = await Question.find({ category: sanitizedCategory });
 
-    // Helper normalize: Lowercase + Remove special chars + Collapse spaces
     const normalize = (str) => {
       if (!str) return '';
       return str.toLowerCase()
-        .replace(/[^\w\s\u00C0-\u1EF9]/g, ' ') // Thay dấu câu bằng khoảng trắng để tránh dính chữ
+        .replace(/[^\w\s\u00C0-\u1EF9]/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
     };
 
     const dbQuestionMap = new Map();
-
-    allQuestions.forEach(q => {
+    questions.forEach(q => {
       if (q.content) {
-        // Key là nội dung đã chuẩn hóa
         const key = normalize(q.content);
         if (key && !dbQuestionMap.has(key)) {
-          dbQuestionMap.set(key, q);
+          dbQuestionMap.set(key, mapFirestoreDoc(q));
         }
       }
     });
@@ -199,7 +166,6 @@ const questionService = {
 
     contents.forEach(inputContent => {
       if (!inputContent) return;
-
       const searchKey = normalize(inputContent.toString());
       const matched = dbQuestionMap.get(searchKey);
 
@@ -211,7 +177,7 @@ const questionService = {
     });
 
     return { found, missing };
-  },
+  }
 };
 
 export default questionService;

@@ -1,12 +1,11 @@
 // Trang quản lý danh sách chủ đề - phân theo Cơ sở và Chuyên môn
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query'; // Import useQuery
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
-import { FiPlus, FiBook, FiZap, FiRefreshCw, FiSearch } from 'react-icons/fi'; // Import FiRefreshCw
+import { FiPlus, FiBook, FiZap, FiRefreshCw, FiSearch } from 'react-icons/fi';
 import SearchInput from '../../../../components/common/SearchInput';
 import topicApi from '../../../../services/topicApi';
-import { getCourseIdForCategory } from '../../../../services/courseCatalog';
 import useSearch from '../../../../hooks/useSearch';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
@@ -20,14 +19,11 @@ import MobileFab from '../../../../components/common/MobileFab';
 import './TopicListPage.css';
 
 const TopicListPage = () => {
-    const [selectedCategory, setSelectedCategory] = useState('co-so');
+    const [selectedCategory, setSelectedCategory] = useState('CO_SO');
     const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
-    // const [topics, setTopics] = useState([]); // Removed
-    // const [isLoading, setIsLoading] = useState(false); // Removed
 
     const { refresh, invalidate } = useAppRefresh();
 
-    // Search State
     const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
 
     // Phân trang
@@ -35,7 +31,7 @@ const TopicListPage = () => {
     const itemsPerPage = 8;
 
     const navigate = useNavigate();
-    const courseId = getCourseIdForCategory(selectedCategory);
+    const courseId = selectedCategory;
 
     // Load danh sách khi category thay đổi (reset page & search)
     useEffect(() => {
@@ -166,14 +162,14 @@ const TopicListPage = () => {
                     <div className="topic-toggles">
                         <div className="toggle-group">
                             <button
-                                className={`toggle-btn ${selectedCategory === 'co-so' ? 'active' : ''}`}
-                                onClick={() => setSelectedCategory('co-so')}
+                                className={`toggle-btn ${selectedCategory === 'CO_SO' ? 'active' : ''}`}
+                                onClick={() => setSelectedCategory('CO_SO')}
                             >
                                 <FiBook /> Kiến thức Cơ sở
                             </button>
                             <button
-                                className={`toggle-btn ${selectedCategory === 'chuyen-mon' ? 'active' : ''}`}
-                                onClick={() => setSelectedCategory('chuyen-mon')}
+                                className={`toggle-btn ${selectedCategory === 'CHUYEN_MON' ? 'active' : ''}`}
+                                onClick={() => setSelectedCategory('CHUYEN_MON')}
                             >
                                 <FiZap /> Kiến thức Chuyên môn
                             </button>
@@ -231,14 +227,14 @@ const TopicListPage = () => {
                     <label>Lĩnh vực</label>
                     <div className="drawer-toggles">
                         <button
-                            className={`drawer-toggle ${selectedCategory === 'co-so' ? 'active' : ''}`}
-                            onClick={() => setSelectedCategory('co-so')}
+                            className={`drawer-toggle ${selectedCategory === 'CO_SO' ? 'active' : ''}`}
+                            onClick={() => setSelectedCategory('CO_SO')}
                         >
                             Kiến thức Cơ sở
                         </button>
                         <button
-                            className={`drawer-toggle ${selectedCategory === 'chuyen-mon' ? 'active' : ''}`}
-                            onClick={() => setSelectedCategory('chuyen-mon')}
+                            className={`drawer-toggle ${selectedCategory === 'CHUYEN_MON' ? 'active' : ''}`}
+                            onClick={() => setSelectedCategory('CHUYEN_MON')}
                         >
                             Kiến thức Chuyên môn
                         </button>

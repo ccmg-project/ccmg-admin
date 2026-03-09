@@ -1,0 +1,40 @@
+import mongoose from 'mongoose';
+
+const essaySchema = new mongoose.Schema(
+    {
+        content: {
+            type: String,
+            required: true,
+        },
+        tag: {
+            type: String,
+            default: '',
+        },
+        category: {
+            type: String,
+            required: true,
+            index: true,
+        },
+        keywords: {
+            type: [String],
+            default: [],
+        },
+        isVerified: {
+            type: Boolean,
+            default: false,
+        },
+    },
+    {
+        timestamps: true,
+        toJSON: { virtuals: true },
+        toObject: { virtuals: true },
+    }
+);
+
+// Virtual id
+essaySchema.virtual('id').get(function () {
+    return this._id.toHexString();
+});
+
+const Essay = mongoose.model('Essay', essaySchema, 'essays');
+export default Essay;

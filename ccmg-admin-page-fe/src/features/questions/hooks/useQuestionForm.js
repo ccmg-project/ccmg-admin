@@ -21,7 +21,6 @@ const useQuestionForm = (draft, onDraftChange) => {
                     type: 'multiple-choice',
                     content: '',
                     options: [createEmptyOption(), createEmptyOption(), createEmptyOption(), createEmptyOption()],
-                    hint: '',
                     group: '',
                     category: '',
                     keywords: [],
@@ -52,7 +51,6 @@ const useQuestionForm = (draft, onDraftChange) => {
                         }));
                     })()
                     : [],
-                hint: sourceDraft.hint ?? '',
                 keywords: Array.isArray(sourceDraft.keywords)
                     ? sourceDraft.keywords.filter((keyword) => typeof keyword === 'string')
                     : [],
@@ -132,10 +130,10 @@ const useQuestionForm = (draft, onDraftChange) => {
             let convertedGroup = '';
             if (currentValues.group) {
                 if (currentValues.group === 'Kiến thức chuyên môn') {
-                    convertedGroup = 'chuyen-mon';
+                    convertedGroup = 'CHUYEN_MON';
                 } else if (currentValues.group === 'Kiến thức cơ sở') {
-                    convertedGroup = 'co-so';
-                } else if (currentValues.group === 'chuyen-mon' || currentValues.group === 'co-so') {
+                    convertedGroup = 'CO_SO';
+                } else if (currentValues.group === 'CHUYEN_MON' || currentValues.group === 'CO_SO') {
                     convertedGroup = currentValues.group;
                 }
             }
@@ -169,9 +167,9 @@ const useQuestionForm = (draft, onDraftChange) => {
             // Chuyển đổi group
             let convertedGroup = '';
             if (currentValues.group) {
-                if (currentValues.group === 'chuyen-mon') {
+                if (currentValues.group === 'CHUYEN_MON') {
                     convertedGroup = 'Kiến thức chuyên môn';
-                } else if (currentValues.group === 'co-so') {
+                } else if (currentValues.group === 'CO_SO') {
                     convertedGroup = 'Kiến thức cơ sở';
                 } else if (currentValues.group === 'Kiến thức chuyên môn' || currentValues.group === 'Kiến thức cơ sở') {
                     convertedGroup = currentValues.group;

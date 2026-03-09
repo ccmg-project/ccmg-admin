@@ -1,0 +1,43 @@
+import mongoose from 'mongoose';
+
+const optionSchema = new mongoose.Schema({
+    key: { type: String, required: true }, // "A", "B", "C", "D"
+    text: { type: String, required: true },
+    isCorrect: { type: Boolean, default: false }
+});
+
+const questionSchema = new mongoose.Schema(
+    {
+        content: {
+            type: String,
+            required: true,
+        },
+        options: [optionSchema],
+        category: {
+            type: String, // VD: "CO_SO"
+            required: true,
+            index: true
+        },
+        explanation: {
+            type: String,
+            default: '',
+        },
+        youtubeUrl: {
+            type: String,
+            default: '',
+        }
+    },
+    {
+        timestamps: true,
+        toJSON: { virtuals: true },
+        toObject: { virtuals: true },
+    }
+);
+
+// Virtual id 
+questionSchema.virtual('id').get(function () {
+    return this._id.toHexString();
+});
+
+const Question = mongoose.model('Question', questionSchema, 'questions');
+export default Question;
