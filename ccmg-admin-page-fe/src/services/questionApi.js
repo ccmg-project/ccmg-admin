@@ -37,6 +37,7 @@ const mapQuestionFromApi = (apiQuestion, category) => {
         explanation: apiQuestion.explanation || '',
         youtubeUrl: apiQuestion.youtubeUrl || '',
         usedInExams: Array.isArray(apiQuestion.usedInExams) ? apiQuestion.usedInExams : [],
+        isLawUpdating: Boolean(apiQuestion.isLawUpdating),
         createdAt: apiQuestion.createdAt ? new Date(apiQuestion.createdAt) : new Date(),
         updatedAt: apiQuestion.updatedAt ? new Date(apiQuestion.updatedAt) : new Date(),
     };
@@ -53,6 +54,7 @@ const mapEssayFromApi = (apiEssay, category) => {
         keywords: Array.isArray(apiEssay.keywords) ? apiEssay.keywords : [],
         isVerified: Boolean(apiEssay.isVerified),
         usedInExams: Array.isArray(apiEssay.usedInExams) ? apiEssay.usedInExams : [],
+        isLawUpdating: Boolean(apiEssay.isLawUpdating),
         createdAt: apiEssay.createdAt ? new Date(apiEssay.createdAt) : new Date(),
         updatedAt: apiEssay.updatedAt ? new Date(apiEssay.updatedAt) : new Date(),
     };
@@ -70,6 +72,7 @@ const buildMultipleChoicePayload = (question) => {
         })),
         keywords: Array.isArray(question.keywords) ? question.keywords : [],
         isVerified: Boolean(question.isVerified),
+        isLawUpdating: Boolean(question.isLawUpdating),
         explanation: question.explanation || '',
         youtubeUrl: question.youtubeUrl || question.explanationUrl || '', // Fallback từ explanationUrl
         category: question.category || 'CO_SO',
@@ -86,6 +89,7 @@ const buildEssayPayload = (question) => {
         category: question.category || 'CO_SO',
         keywords: Array.isArray(question.keywords) ? question.keywords : [],
         isVerified: Boolean(question.isVerified),
+        isLawUpdating: Boolean(question.isLawUpdating),
         createdAt: question.createdAt || new Date(),
         updatedAt: new Date()
     };

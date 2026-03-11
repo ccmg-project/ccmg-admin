@@ -34,6 +34,7 @@ const SORT_OPTIONS = [
     { value: 'newest', label: 'Mới nhất' },
     { value: 'most_used', label: '🔥 Dùng nhiều' },
     { value: 'least_used', label: '⚠️ Chưa dùng' },
+    { value: 'law_updating', label: '⚠ Sắp cập nhật' },
 ];
 
 const QuestionList = ({
@@ -82,9 +83,14 @@ const QuestionList = ({
                 if (!content.includes(normalizedSearch)) return false;
             }
 
+            // Lọc theo luật cập nhật (khi người dùng chọn sort option này)
+            if (sortBy === 'law_updating' && !question.isLawUpdating) return false;
+
             return true;
         }).sort((a, b) => {
-            if (sortBy === 'newest') return 0; // Backend API đã tự xếp theo Mới Nhất
+            if (sortBy === 'newest' || sortBy === 'law_updating') {
+                return new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt);
+            }
 
             const countA = Array.isArray(a.usedInExams) ? a.usedInExams.length : 0;
             const countB = Array.isArray(b.usedInExams) ? b.usedInExams.length : 0;
@@ -171,6 +177,7 @@ const QuestionList = ({
                                     </button>
                                 ))}
                             </div>
+
                         </div>
 
                         <div className="actions-group">
@@ -201,7 +208,7 @@ const QuestionList = ({
                                 <button
                                     key={option.value}
                                     type="button"
-                                    className={`sort-filter__btn ${sortBy === option.value ? 'is-active' : ''}`}
+                                    className={`sort-filter__btn ${sortBy === option.value ? (option.value === 'law_updating' ? 'is-active text-warning border-warning fw-bold' : 'is-active') : ''}`}
                                     onClick={() => setSortBy(option.value)}
                                 >
                                     {option.label}
@@ -275,12 +282,12 @@ const QuestionList = ({
                 </div>
 
                 <div className="drawer-section">
-                    <label>Sắp xếp danh sách</label>
+                    <label>Sắp xếp & Bộ lọc khác</label>
                     <div className="d-flex flex-wrap gap-2">
                         {SORT_OPTIONS.map((option) => (
                             <button
                                 key={option.value}
-                                className={`btn btn-sm ${sortBy === option.value ? 'btn-primary' : 'btn-outline-secondary'}`}
+                                className={`btn btn-sm ${sortBy === option.value ? (option.value === 'law_updating' ? 'btn-warning text-dark border-warning' : 'btn-primary') : (option.value === 'law_updating' ? 'btn-outline-warning text-dark' : 'btn-outline-secondary')}`}
                                 onClick={() => setSortBy(option.value)}
                             >
                                 {option.label}

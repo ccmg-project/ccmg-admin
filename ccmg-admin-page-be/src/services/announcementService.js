@@ -1,5 +1,15 @@
 import Announcement from '../models/Announcement.js';
 
+const escapeRegex = (str) => {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+};
+
+const createFlexibleRegex = (str) => {
+    const escaped = escapeRegex(str.trim());
+    const flexibleSpaces = escaped.replace(/\s+/g, '\\s+');
+    return new RegExp(`^${flexibleSpaces}$`, 'i');
+};
+
 const mapAnnouncementDoc = (doc) => {
     if (!doc) return null;
     return {
@@ -20,7 +30,8 @@ export const createAnnouncement = async (payload) => {
     const lastItem = await Announcement.findOne().sort({ priority: -1 });
     const nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
 
-    const { title, targetUrl, type, isActive, startDate, endDate } = payload;
+    let { title, targetUrl, type, isActive, startDate, endDate } = payload;
+    if (title) title = title.trim().replace(/\s+/g, ' ');
 
     const announcement = await Announcement.create({
         title,
@@ -54,6 +65,7 @@ export const listAnnouncements = async (options = {}) => {
 
 export const updateAnnouncement = async (id, payload) => {
     const updateData = { ...payload };
+    if (updateData.title) updateData.title = updateData.title.trim().replace(/\s+/g, ' ');
 
     if (payload.startDate) updateData.startDate = new Date(payload.startDate);
     if (payload.endDate !== undefined) {
@@ -78,10 +90,10 @@ export const deleteAnnouncement = async (id) => {
 };
 
 export const checkDuplicateTitle = async (title, excludeId = null) => {
-    const titleToCheck = (title || '').trim();
-    if (!titleToCheck) return false;
+    if (!title) return false;
+    const regex = createFlexibleRegex(title);
 
-    const query = { title: titleToCheck };
+    const query = { title: { $regex: regex } };
     if (excludeId) query._id = { $ne: excludeId };
 
     const exists = await Announcement.exists(query);

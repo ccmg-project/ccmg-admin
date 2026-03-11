@@ -126,6 +126,11 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                                 ✓ Đã duyệt
                             </span>
                         )}
+                        {question.isLawUpdating && (
+                            <span className="badge badge-law-updating text-warning border-warning" title="Luật sắp thay đổi">
+                                ⚠ Sắp cập nhật
+                            </span>
+                        )}
                     </div>
                 </div>
 

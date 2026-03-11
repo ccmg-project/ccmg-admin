@@ -28,6 +28,7 @@ const baseSchema = Joi.object({
     'array.max': 'Câu hỏi trắc nghiệm không được quá 10 lựa chọn.',
     'any.required': 'Danh sách lựa chọn là bắt buộc.',
   }),
+  isLawUpdating: Joi.boolean().optional().default(false),
   explanation: Joi.string().trim().allow('').default(''),
   youtubeUrl: Joi.string().trim().uri().allow('').default('').messages({
     'string.uri': 'Đường dẫn Youtube không hợp lệ.',
@@ -72,6 +73,7 @@ const normalizeQuestionPayload = (value, helpers) => {
     id: value.id,
     content: value.content,
     options: options,
+    isLawUpdating: Boolean(value.isLawUpdating),
     explanation: value.explanation?.trim() || '',
     youtubeUrl: value.youtubeUrl?.trim() || '',
   };

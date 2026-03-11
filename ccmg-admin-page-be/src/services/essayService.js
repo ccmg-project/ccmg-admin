@@ -1,5 +1,15 @@
 import Essay from '../models/Essay.js';
 
+const escapeRegex = (str) => {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+};
+
+const createFlexibleRegex = (str) => {
+  const escaped = escapeRegex(str.trim());
+  const flexibleSpaces = escaped.replace(/\s+/g, '\\s+');
+  return new RegExp(`^${flexibleSpaces}$`, 'i');
+};
+
 // Tạo EssayDoc
 const mapEssayDoc = (doc) => {
   if (!doc) return null;
@@ -10,6 +20,7 @@ const mapEssayDoc = (doc) => {
     category: doc.category,
     keywords: doc.keywords,
     isVerified: doc.isVerified,
+    isLawUpdating: Boolean(doc.isLawUpdating),
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };
@@ -17,6 +28,7 @@ const mapEssayDoc = (doc) => {
 
 export const createEssayQuestion = async (payload) => {
   if (payload.content) {
+    payload.content = payload.content.trim().replace(/\s+/g, ' ');
     const exists = await checkContentExists(payload.content, null);
     if (exists) {
       const error = new Error('Câu hỏi tự luận này đã tồn tại.');
@@ -41,7 +53,8 @@ export const createEssayQuestion = async (payload) => {
     tag: normalizedTag,
     category: payload.category,
     keywords: dedupedKeywords,
-    isVerified: Boolean(payload.isVerified)
+    isVerified: Boolean(payload.isVerified),
+    isLawUpdating: Boolean(payload.isLawUpdating)
   });
 
   return mapEssayDoc(essay);
@@ -52,6 +65,7 @@ export const updateEssayQuestion = async (id, payload) => {
   if (!id) throw new Error('Cần có ID để cập nhật câu hỏi tự luận.');
 
   if (payload.content) {
+    payload.content = payload.content.trim().replace(/\s+/g, ' ');
     const exists = await checkContentExists(payload.content, id);
     if (exists) {
       const error = new Error('Câu hỏi tự luận này đã tồn tại.');
@@ -78,6 +92,10 @@ export const updateEssayQuestion = async (id, payload) => {
 
   if (payload.isVerified !== undefined) {
     updateData.isVerified = Boolean(payload.isVerified);
+  }
+
+  if (payload.isLawUpdating !== undefined) {
+    updateData.isLawUpdating = Boolean(payload.isLawUpdating);
   }
 
   // Cập nhật EssayQuestion
@@ -140,7 +158,10 @@ export const deleteEssayQuestion = async (id) => {
 
 // Kiểm tra xem câu hỏi tự luận có tồn tại hay không
 export const checkContentExists = async (content, excludeId = null) => {
-  const query = { content };
+  if (!content) return false;
+
+  const regex = createFlexibleRegex(content);
+  const query = { content: { $regex: regex } };
   if (excludeId) query._id = { $ne: excludeId };
   const exists = await Essay.exists(query);
   return !!exists;
