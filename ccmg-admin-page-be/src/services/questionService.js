@@ -11,11 +11,22 @@ const mapFirestoreDoc = (doc) => {
     content: doc.content,
     options: doc.options,
     explanation: doc.explanation || '',
+    isLawUpdating: Boolean(doc.isLawUpdating),
     youtubeUrl: doc.youtubeUrl || '',
     category: doc.category,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };
+};
+
+const escapeRegex = (str) => {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+};
+
+const createFlexibleRegex = (str) => {
+  const escaped = escapeRegex(str.trim());
+  const flexibleSpaces = escaped.replace(/\s+/g, '\\s+');
+  return new RegExp(`^${flexibleSpaces}$`, 'i');
 };
 
 // Tạo câu hỏi trắc nghiệm
@@ -25,6 +36,7 @@ const questionService = {
     const sanitizedCategory = sanitizeId(category);
 
     if (payload.content) {
+      payload.content = payload.content.trim().replace(/\s+/g, ' ');
       const exists = await this.checkContentExists(sanitizedCategory, payload.content);
       if (exists) {
         const error = new Error('Câu hỏi trắc nghiệm này đã tồn tại.');
@@ -37,6 +49,7 @@ const questionService = {
       content: payload.content,
       options: payload.options,
       explanation: payload.explanation || '',
+      isLawUpdating: Boolean(payload.isLawUpdating),
       youtubeUrl: payload.youtubeUrl || '',
       category: sanitizedCategory
     });
@@ -50,6 +63,7 @@ const questionService = {
     const sanitizedQuestionId = sanitizeId(questionId);
 
     if (payload.content) {
+      payload.content = payload.content.trim().replace(/\s+/g, ' ');
       const exists = await this.checkContentExists(sanitizedCategory, payload.content, sanitizedQuestionId);
       if (exists) {
         const error = new Error('Câu hỏi trắc nghiệm này đã tồn tại.');
@@ -64,6 +78,7 @@ const questionService = {
         content: payload.content,
         options: payload.options,
         explanation: payload.explanation || '',
+        isLawUpdating: Boolean(payload.isLawUpdating),
         youtubeUrl: payload.youtubeUrl || '',
         category: sanitizedCategory
       },
@@ -129,9 +144,10 @@ const questionService = {
   // Kiểm tra xem nội dung có tồn tại trong danh mục hay không
   async checkContentExists(category, content, excludeId = null) {
     const sanitizedCategory = sanitizeId(category);
-    if (!sanitizedCategory) return false;
+    if (!sanitizedCategory || !content) return false;
 
-    const query = { category: sanitizedCategory, content: content };
+    const regex = createFlexibleRegex(content);
+    const query = { category: sanitizedCategory, content: { $regex: regex } };
     if (excludeId) query._id = { $ne: excludeId };
 
     const exists = await Question.exists(query);

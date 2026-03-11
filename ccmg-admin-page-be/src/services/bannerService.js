@@ -8,6 +8,16 @@ import { getStorage } from '../config/firebase.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const escapeRegex = (str) => {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+};
+
+const createFlexibleRegex = (str) => {
+    const escaped = escapeRegex(str.trim());
+    const flexibleSpaces = escaped.replace(/\s+/g, '\\s+');
+    return new RegExp(`^${flexibleSpaces}$`, 'i');
+};
+
 const mapBannerDoc = (doc) => {
     if (!doc) return null;
     return {
@@ -73,9 +83,12 @@ export const createBanner = async (data, file) => {
     // Tăng priority
     let nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
 
+    let { title, description, linkUrl, isActive, startDate, endDate } = data;
+    if (title) title = title.trim().replace(/\s+/g, ' ');
+
     const banner = await Banner.create({
-        title: data.title,
-        description: data.description,
+        title: title,
+        description: description,
         imageUrl: imageUrl,
         linkUrl: data.linkUrl,
         isActive: data.isActive !== undefined ? (String(data.isActive) === 'true') : true,
@@ -94,6 +107,7 @@ export const getBanners = async () => {
 
 export const updateBanner = async (id, data, file) => {
     let updates = { ...data };
+    if (updates.title) updates.title = updates.title.trim().replace(/\s+/g, ' ');
 
     if (file) {
         updates.imageUrl = await uploadImageToStorage(file);
@@ -161,10 +175,10 @@ export const deleteBanner = async (id) => {
 };
 
 export const checkDuplicateTitle = async (title, excludeId = null) => {
-    const titleToCheck = (title || '').trim();
-    if (!titleToCheck) return false;
+    if (!title) return false;
+    const regex = createFlexibleRegex(title);
 
-    const query = { title: titleToCheck };
+    const query = { title: { $regex: regex } };
     if (excludeId) query._id = { $ne: excludeId };
 
     const exists = await Banner.exists(query);

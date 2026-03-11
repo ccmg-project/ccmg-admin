@@ -76,14 +76,20 @@ const QuestionFormPage = () => {
     }, [isEditing, dispatch]);
 
     // Lưu câu hỏi
-    const handleSave = async (question, { setError }) => {
+    const handleSave = async (question, { setError, resetForm }) => {
         setSaving(true);
         try {
             await createOrUpdateQuestion(question);
             toast.success(isEditing ? 'Đã cập nhật câu hỏi.' : 'Đã tạo câu hỏi mới.');
             invalidate([QUERY_KEYS.QUESTIONS]);
             invalidate([QUERY_KEYS.ESSAYS]);
-            navigate('/questions');
+
+            if (isEditing) {
+                navigate('/questions');
+            } else {
+                if (resetForm) resetForm();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
         } catch (error) {
             console.error("Save error:", error);
 

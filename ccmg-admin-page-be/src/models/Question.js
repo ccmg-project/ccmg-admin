@@ -22,6 +22,10 @@ const questionSchema = new mongoose.Schema(
             type: String,
             default: '',
         },
+        isLawUpdating: {
+            type: Boolean,
+            default: false,
+        },
         youtubeUrl: {
             type: String,
             default: '',

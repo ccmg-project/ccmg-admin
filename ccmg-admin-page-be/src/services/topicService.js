@@ -3,6 +3,16 @@ import Topic from '../models/Topic.js';
 // Làm sạch ID
 const sanitizeId = (value) => (typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '');
 
+const escapeRegex = (str) => {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+};
+
+const createFlexibleRegex = (str) => {
+    const escaped = escapeRegex(str.trim());
+    const flexibleSpaces = escaped.replace(/\s+/g, '\\s+');
+    return new RegExp(`^${flexibleSpaces}$`, 'i');
+};
+
 const mapTopicDoc = (doc) => {
     if (!doc) return null;
     return {
@@ -20,6 +30,10 @@ export const createTopic = async (category, payload) => {
     const sanitizedCategory = sanitizeId(category);
     if (!sanitizedCategory) throw new Error('Thiếu ID khóa học.');
 
+    if (payload.topicName) {
+        payload.topicName = payload.topicName.trim().replace(/\s+/g, ' ');
+    }
+
     const topic = await Topic.create({
         ...payload,
         category: sanitizedCategory
@@ -32,6 +46,10 @@ export const createTopic = async (category, payload) => {
 export const updateTopic = async (category, topicId, payload) => {
     const sanitizedTopicId = sanitizeId(topicId);
     if (!sanitizedTopicId) throw new Error('Thiếu ID khóa học hoặc ID chủ đề.');
+
+    if (payload.topicName) {
+        payload.topicName = payload.topicName.trim().replace(/\s+/g, ' ');
+    }
 
     const topic = await Topic.findByIdAndUpdate(sanitizedTopicId, payload, { new: true });
 
@@ -82,15 +100,15 @@ export const checkDuplicateTopicName = async (category, topicName, excludeId = n
     const sanitizedCategory = sanitizeId(category);
     if (!sanitizedCategory) throw new Error('Thiếu ID khóa học.');
 
-    const nameToCheck = (topicName || '').trim();
-    if (!nameToCheck) return false;
+    if (!topicName) return false;
+    const regex = createFlexibleRegex(topicName);
 
-    const query = { category: sanitizedCategory, topicName: nameToCheck };
+    const query = { category: sanitizedCategory, topicName: { $regex: regex } };
     if (excludeId) {
         query._id = { $ne: excludeId };
     }
 
-    const topic = await Topic.findOne(query);
+    const exists = await Topic.exists(query);
     return !!topic;
 };
 

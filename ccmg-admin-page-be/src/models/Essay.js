@@ -23,6 +23,10 @@ const essaySchema = new mongoose.Schema(
             type: Boolean,
             default: false,
         },
+        isLawUpdating: {
+            type: Boolean,
+            default: false,
+        },
     },
     {
         timestamps: true,

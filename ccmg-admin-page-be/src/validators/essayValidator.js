@@ -16,6 +16,7 @@ export const createEssaySchema = Joi.object({
     .messages({
       'array.min': 'Cần ít nhất một từ khóa cho câu hỏi tự luận.',
     }),
+  isLawUpdating: Joi.boolean().optional().default(false),
   isVerified: Joi.boolean().default(false),
 });
 

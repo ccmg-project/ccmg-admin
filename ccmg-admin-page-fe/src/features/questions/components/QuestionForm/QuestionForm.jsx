@@ -37,6 +37,7 @@ const QuestionForm = ({
     category: '',
     keywords: [],
     isVerified: false,
+    isLawUpdating: false,
   };
 
   // Merge draft với default values
@@ -48,7 +49,8 @@ const QuestionForm = ({
       : defaultValues.options,
     youtubeUrl: draft.youtubeUrl || draft.explanationUrl || '',
     keywords: Array.isArray(draft.keywords) ? draft.keywords : [],
-    isVerified: draft.isVerified || false
+    isVerified: draft.isVerified || false,
+    isLawUpdating: draft.isLawUpdating || false
   } : defaultValues;
 
   const { control, handleSubmit, watch, setValue, setError, clearErrors, reset, formState: { errors } } = useForm({
@@ -237,7 +239,17 @@ const QuestionForm = ({
 
     }
 
-    onSave(data, { setError });
+    onSave(data, {
+      setError,
+      resetForm: () => {
+        reset({
+          ...defaultValues,
+          type: data.type,
+          category: data.category,
+          isLawUpdating: data.isLawUpdating
+        });
+      }
+    });
   };
 
   // Label cho đáp án A, B, C, D
@@ -369,6 +381,33 @@ const QuestionForm = ({
                 <FiAlertCircle /> {errors.category.message}
               </div>
             )}
+          </div>
+
+          {/* Cờ đánh dấu câu hỏi Luật Sắp Cập Nhật */}
+          <div className="col-12 mt-3 pt-3 border-top">
+            <div className="form-check form-switch d-flex align-items-center gap-2 ps-0">
+              <label className="form-check-label small fw-bold text-uppercase text-secondary mb-0 me-3" htmlFor="isLawUpdatingSwitch">
+                Đánh dấu câu hỏi Luật sắp thay đổi
+              </label>
+              <Controller
+                name="isLawUpdating"
+                control={control}
+                render={({ field }) => (
+                  <input
+                    className="form-check-input ms-0"
+                    type="checkbox"
+                    role="switch"
+                    id="isLawUpdatingSwitch"
+                    checked={field.value}
+                    onChange={(e) => field.onChange(e.target.checked)}
+                    style={{ width: '3em', height: '1.5em', cursor: 'pointer' }}
+                  />
+                )}
+              />
+              <span className={`ms-2 fw-bold ${watch('isLawUpdating') ? 'text-warning' : 'text-muted'}`}>
+                {watch('isLawUpdating') ? 'Sắp thay đổi/cập nhật' : 'Bình thường'}
+              </span>
+            </div>
           </div>
         </div>
       </div>

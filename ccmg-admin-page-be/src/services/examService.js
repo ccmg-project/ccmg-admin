@@ -4,6 +4,18 @@ import mongoose from 'mongoose';
 
 const sanitizeId = (value) => (typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '');
 
+// Hàm escape regex
+const escapeRegex = (str) => {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+};
+
+// Hàm tạo regex linh hoạt
+const createFlexibleRegex = (str) => {
+  const escaped = escapeRegex(str.trim());
+  const flexibleSpaces = escaped.replace(/\s+/g, '\\s+');
+  return new RegExp(`^${flexibleSpaces}$`, 'i');
+};
+
 const mapExamDoc = (doc, defaults = {}) => {
   if (!doc) return null;
 
@@ -47,11 +59,12 @@ export const isQuestionUsed = async (category, questionId, type = 'multiple-choi
 };
 
 export const checkDuplicateExamName = async (name, category, type = 'multiple-choice', excludeId = null) => {
-  const sanitizedName = name.trim();
+  if (!name) return false;
+  const regex = createFlexibleRegex(name);
   const contextId = sanitizeId(category);
 
   // Kiểm tra xem tên đề có tồn tại trong khóa học hay không
-  const query = { name: sanitizedName, category: contextId, type };
+  const query = { name: { $regex: regex }, category: contextId, type };
   if (excludeId) query._id = { $ne: excludeId };
 
   const exists = await Exam.exists(query);
@@ -61,6 +74,7 @@ export const checkDuplicateExamName = async (name, category, type = 'multiple-ch
 // ========== ĐỀ THI TRẮC NGHIỆM TỰ LUẬN ========== 
 
 const buildExamPayload = (name, time, category, questions, type) => {
+  const normalizedName = name ? name.trim().replace(/\s+/g, ' ') : name;
   // Chuyển đổi questionId thành ObjectId nếu cần
   const formattedQuestions = (questions || []).map(q => {
     let qId = q.questionId;
@@ -75,7 +89,7 @@ const buildExamPayload = (name, time, category, questions, type) => {
   });
 
   return {
-    name,
+    name: normalizedName,
     category,
     type,
     time,
