@@ -67,10 +67,6 @@ const QuestionPreviewModal = ({ question, onClose }) => {
                                     <span className="meta-value fw-bold text-primary">{question.category || '---'}</span>
                                 </div>
                                 <div className="meta-row">
-                                    <span className="meta-label">Nhóm (Tag):</span>
-                                    <span className="meta-value">{question.tag || '---'}</span>
-                                </div>
-                                <div className="meta-row">
                                     <span className="meta-label">Từ khóa:</span>
                                     <div className="meta-value d-flex flex-wrap gap-1">
                                         {Array.isArray(question.keywords) && question.keywords.length > 0 ? (

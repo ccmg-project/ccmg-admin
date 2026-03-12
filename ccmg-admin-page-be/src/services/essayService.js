@@ -16,7 +16,6 @@ const mapEssayDoc = (doc) => {
   return {
     id: doc.id,
     content: doc.content,
-    tag: doc.tag,
     category: doc.category,
     keywords: doc.keywords,
     isVerified: doc.isVerified,
@@ -37,20 +36,15 @@ export const createEssayQuestion = async (payload) => {
     }
   }
 
-  const normalizedTag = payload.tag?.trim() ?? '';
-  // Tạo tag
   const rawKeywords = Array.isArray(payload.keywords) ? payload.keywords : [];
-  // Tạo keywords
   const dedupedKeywords = [...new Set(
     rawKeywords
       .map((k) => (typeof k === 'string' ? k.trim() : ''))
       .filter((k) => k.length > 0)
-      .map(k => k.toLowerCase())
   )].slice(0, 20);
 
   const essay = await Essay.create({
     content: payload.content,
-    tag: normalizedTag,
     category: payload.category,
     keywords: dedupedKeywords,
     isVerified: Boolean(payload.isVerified),
@@ -76,17 +70,12 @@ export const updateEssayQuestion = async (id, payload) => {
 
   const updateData = { ...payload };
 
-  if (payload.tag !== undefined) {
-    updateData.tag = payload.tag?.trim() ?? '';
-  }
-
   if (payload.keywords !== undefined) {
     const rawKeywords = Array.isArray(payload.keywords) ? payload.keywords : [];
     updateData.keywords = [...new Set(
       rawKeywords
         .map((k) => (typeof k === 'string' ? k.trim() : ''))
         .filter((k) => k.length > 0)
-        .map(k => k.toLowerCase())
     )].slice(0, 20);
   }
 
@@ -112,7 +101,6 @@ export const updateEssayQuestion = async (id, payload) => {
 // Danh sách EssayQuestions
 export const listEssayQuestions = async (filters = {}) => {
   const query = {};
-  if (filters.tag) query.tag = filters.tag;
   if (filters.category) query.category = filters.category;
 
   const essays = await Essay.find(query).sort({ updatedAt: -1 });

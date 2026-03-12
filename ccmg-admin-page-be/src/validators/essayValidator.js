@@ -7,7 +7,6 @@ export const createEssaySchema = Joi.object({
   content: Joi.string().trim().min(10).required().messages({
     'string.min': 'Nội dung câu hỏi tự luận phải có ít nhất 10 ký tự.',
   }),
-  tag: Joi.string().trim().allow('', null),
   category: Joi.string().trim().valid('CO_SO', 'CHUYEN_MON').required(),
   keywords: Joi.array()
     .items(Joi.string().trim().min(1))
@@ -22,7 +21,6 @@ export const createEssaySchema = Joi.object({
 
 // Schema query tìm kiếm câu hỏi tự luận
 export const queryEssaySchema = Joi.object({
-  tag: Joi.string().trim().allow('', null),
   category: Joi.string().trim().allow('', null),
 }).unknown(false);
 
