@@ -116,11 +116,6 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                                 {getCategoryLabel(question.category)}
                             </span>
                         )}
-                        {question.type === 'essay' && question.tag && (
-                            <span className="badge badge-category">
-                                {question.tag}
-                            </span>
-                        )}
                         {question.isVerified && (
                             <span className="badge badge-verified text-success border-success" title="Đã kiểm duyệt">
                                 ✓ Đã duyệt
@@ -174,7 +169,7 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                 {question.type === 'essay' && Array.isArray(question.keywords) && question.keywords.length > 0 && (
                     <div className="question-keywords">
                         {question.keywords.slice(0, 5).map((kw, idx) => (
-                            <span key={idx} className="badge-keyword">#{kw}</span>
+                            <span key={idx} className="badge-keyword">{kw}</span>
                         ))}
                         {question.keywords.length > 5 && (
                             <span className="badge-keyword">+{question.keywords.length - 5}</span>

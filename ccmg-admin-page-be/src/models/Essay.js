@@ -6,10 +6,7 @@ const essaySchema = new mongoose.Schema(
             type: String,
             required: true,
         },
-        tag: {
-            type: String,
-            default: '',
-        },
+
         category: {
             type: String,
             required: true,

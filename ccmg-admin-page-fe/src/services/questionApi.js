@@ -50,7 +50,6 @@ const mapEssayFromApi = (apiEssay, category) => {
         type: 'essay',
         content: apiEssay.content || '',
         category: apiEssay.category || category || 'CO_SO',
-        tag: apiEssay.tag || '',
         keywords: Array.isArray(apiEssay.keywords) ? apiEssay.keywords : [],
         isVerified: Boolean(apiEssay.isVerified),
         usedInExams: Array.isArray(apiEssay.usedInExams) ? apiEssay.usedInExams : [],
@@ -85,7 +84,6 @@ const buildEssayPayload = (question) => {
     return {
         id: question.id,
         content: question.content,
-        tag: question.tag || '',
         category: question.category || 'CO_SO',
         keywords: Array.isArray(question.keywords) ? question.keywords : [],
         isVerified: Boolean(question.isVerified),

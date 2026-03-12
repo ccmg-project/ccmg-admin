@@ -33,7 +33,6 @@ const QuestionForm = ({
     ],
     explanation: '',
     youtubeUrl: '',
-    tag: '',
     category: '',
     keywords: [],
     isVerified: false,
@@ -133,7 +132,6 @@ const QuestionForm = ({
   // Debounce nội dung để kiểm tra trùng lặp
   const content = watch('content');
   const category = watch('category');
-  const tag = watch('tag');
   // sử dụng debounce 500ms để kiểm tra trùng lặp
   const debouncedContent = useDebounce(content, 500);
 
@@ -445,25 +443,7 @@ const QuestionForm = ({
           <div className="card-section-title">Thông tin chi tiết</div>
           <div className="row g-4">
             <div className="col-md-6">
-              <label className="form-label small fw-bold text-uppercase text-secondary">Chủ đề (Tag)<span className="text-danger">*</span></label>
-              <Controller
-                name="tag"
-                control={control}
-                rules={{ required: 'Vui lòng nhập chủ đề câu hỏi' }}
-                render={({ field }) => (
-                  <input
-                    {...field}
-                    type="text"
-                    className={`form-control modern-input ${errors.tag ? 'is-invalid' : ''}`}
-                    placeholder='Ví dụ: "Sàn giao dịch BĐS"'
-                  />
-                )}
-              />
-              {errors.tag && <div className="text-danger small mt-1">{errors.tag.message}</div>}
-            </div>
-
-            <div className="col-md-6">
-              <label className="form-label small fw-bold text-uppercase text-secondary">Từ khóa (Keywords)</label>
+              <label className="form-label small fw-bold text-uppercase text-secondary">Từ khóa (Keywords)<span className="text-danger">*</span></label>
               <Controller
                 name="keywords"
                 control={control}
