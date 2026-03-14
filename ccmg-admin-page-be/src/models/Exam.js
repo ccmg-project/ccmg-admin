@@ -24,6 +24,7 @@ const examSchema = new mongoose.Schema(
         },
         time: {
             type: Number,
+            default: 7200,
         },
         questions: [examQuestionSchema],
     },
