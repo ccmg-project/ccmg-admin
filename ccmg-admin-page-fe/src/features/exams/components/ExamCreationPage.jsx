@@ -29,6 +29,8 @@ import MobileDrawer from '../../../components/common/MobileDrawer';
 import MobileFab from '../../../components/common/MobileFab';
 import './ExamCreationPage.css';
 
+const DEFAULT_EXAM_DURATION_SECONDS = 7200;
+
 const ExamCreationPage = () => {
     const { id: examId } = useParams();
     const navigate = useNavigate();
@@ -42,7 +44,7 @@ const ExamCreationPage = () => {
     const [category, setCategory] = useState('CO_SO');
     const [name, setName] = useState('');
     const debouncedName = useDebounce(name, 500);
-    const [duration, setDuration] = useState(600);
+    const [duration, setDuration] = useState(DEFAULT_EXAM_DURATION_SECONDS);
     const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
     const [selectedQuestions, setSelectedQuestions] = useState([]);
     const [nameError, setNameError] = useState('');
@@ -70,7 +72,7 @@ const ExamCreationPage = () => {
     useEffect(() => {
         if (existingExam) {
             setName(existingExam.name);
-            setDuration(existingExam.time || existingExam.durationMinutes || 600); // Tương thích ngược lấy info
+            setDuration(existingExam.time || existingExam.durationMinutes || DEFAULT_EXAM_DURATION_SECONDS); // Tương thích ngược lấy info
             setCategory(existingExam.category || 'CO_SO');
             setQuestionType(existingExam.type || 'multiple-choice');
 
