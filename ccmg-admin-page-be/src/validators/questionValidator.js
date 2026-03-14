@@ -1,5 +1,6 @@
 // Validator cho câu hỏi trắc nghiệm
 import Joi from 'joi';
+import { normalizeQuestionContent } from '../utils/textSanitizer.js';
 
 // Schema cho mỗi đáp án
 const answerSchema = Joi.object({
@@ -18,7 +19,13 @@ const answerSchema = Joi.object({
 // Schema cơ bản cho câu hỏi
 const baseSchema = Joi.object({
   id: Joi.string().trim().allow('', null),
-  content: Joi.string().trim().min(5).required().messages({
+  content: Joi.string().required().custom((value, helpers) => {
+    const normalized = normalizeQuestionContent(value);
+    if (normalized.length < 5) {
+      return helpers.error('string.min');
+    }
+    return normalized;
+  }).messages({
     'string.empty': 'Nội dung câu hỏi không được để trống.',
     'string.min': 'Nội dung câu hỏi quá ngắn (tối thiểu 5 ký tự).',
     'any.required': 'Vui lòng nhập nội dung câu hỏi.',
@@ -29,6 +36,7 @@ const baseSchema = Joi.object({
     'any.required': 'Danh sách lựa chọn là bắt buộc.',
   }),
   isLawUpdating: Joi.boolean().optional().default(false),
+  isPriority: Joi.boolean().optional().default(false),
   explanation: Joi.string().trim().allow('').default(''),
   youtubeUrl: Joi.string().trim().uri().allow('').default('').messages({
     'string.uri': 'Đường dẫn Youtube không hợp lệ.',
@@ -71,9 +79,10 @@ const normalizeQuestionPayload = (value, helpers) => {
 
   return {
     id: value.id,
-    content: value.content,
+    content: normalizeQuestionContent(value.content),
     options: options,
     isLawUpdating: Boolean(value.isLawUpdating),
+    isPriority: Boolean(value.isPriority),
     explanation: value.explanation?.trim() || '',
     youtubeUrl: value.youtubeUrl?.trim() || '',
   };

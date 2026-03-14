@@ -24,6 +24,10 @@ const essaySchema = new mongoose.Schema(
             type: Boolean,
             default: false,
         },
+        isPriority: {
+            type: Boolean,
+            default: false,
+        },
     },
     {
         timestamps: true,

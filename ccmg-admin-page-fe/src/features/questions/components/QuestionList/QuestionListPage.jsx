@@ -45,8 +45,14 @@ const QuestionListPage = () => {
     const allQuestions = [...coSoQuestions, ...chuyenMonQuestions, ...essayQuestions];
     const isLoading = isLoadingCoSo || isLoadingChuyenMon || isLoadingEssay;
 
-    const handleEdit = (questionId) => {
-        navigate(`/questions/${questionId}/edit`);
+    const handleEdit = (question) => {
+        if (!question?.id) return;
+        navigate(`/questions/${question.id}/edit`, {
+            state: {
+                category: question.category,
+                type: question.type,
+            },
+        });
     };
 
     // Mở modal xác nhận xóa (có kiểm tra usage)

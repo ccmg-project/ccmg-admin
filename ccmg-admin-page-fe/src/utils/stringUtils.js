@@ -2,6 +2,17 @@ export const normalizeSpaces = (str) => {
     return (str || '').replace(/\s+/g, ' ').trim();
 };
 
+export const normalizeQuestionContent = (value) => {
+    const raw = value == null ? '' : String(value);
+    return normalizeSpaces(
+        raw
+            // Handle escaped sequences from imported/raw text (e.g. "\n", "\t")
+            .replace(/\\[nrt]/gi, ' ')
+            // Remove invisible characters that can break duplicate checks
+            .replace(/[\u200B-\u200D\uFEFF]/g, ' ')
+    );
+};
+
 export const toSearchableString = (str) => {
     return (str || '').toLowerCase()
         .normalize('NFD') // Tách dấu

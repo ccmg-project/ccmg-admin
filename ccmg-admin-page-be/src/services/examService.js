@@ -1,8 +1,45 @@
 import Exam from '../models/Exam.js';
 import Essay from '../models/Essay.js';
+import Question from '../models/Question.js';
 import mongoose from 'mongoose';
 
 const sanitizeId = (value) => (typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '');
+
+const RANDOM_MULTIPLE_CHOICE_RULES = Object.freeze({
+  CO_SO: Object.freeze({ total: 40, priorityRatio: 0.3 }),
+  CHUYEN_MON: Object.freeze({ total: 30, priorityRatio: 0.3 }),
+});
+
+const shuffleList = (items) => {
+  const cloned = Array.isArray(items) ? [...items] : [];
+  for (let i = cloned.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [cloned[i], cloned[j]] = [cloned[j], cloned[i]];
+  }
+  return cloned;
+};
+
+const splitByPriorityRatio = (total, priorityRatio) => {
+  const priorityCount = Math.round(total * priorityRatio);
+  const nonPriorityCount = total - priorityCount;
+  return { priorityCount, nonPriorityCount };
+};
+
+const buildQuestionPriorityFilter = (category, isPriority) => {
+  if (isPriority) {
+    return { category, isPriority: true };
+  }
+
+  // Không ưu tiên bao gồm: false, null, thiếu field (dữ liệu cũ)
+  return {
+    category,
+    $or: [
+      { isPriority: false },
+      { isPriority: null },
+      { isPriority: { $exists: false } },
+    ],
+  };
+};
 
 // Hàm escape regex
 const escapeRegex = (str) => {
@@ -69,6 +106,48 @@ export const checkDuplicateExamName = async (name, category, type = 'multiple-ch
 
   const exists = await Exam.exists(query);
   return !!exists;
+};
+
+export const randomMultipleChoiceQuestionsByPriority = async (category) => {
+  const sanitizedCategory = sanitizeId(category);
+  const rule = RANDOM_MULTIPLE_CHOICE_RULES[sanitizedCategory];
+
+  if (!rule) {
+    throw Object.assign(new Error('Danh mục không hợp lệ để random đề trắc nghiệm.'), { status: 400 });
+  }
+
+  const { priorityCount, nonPriorityCount } = splitByPriorityRatio(rule.total, rule.priorityRatio);
+
+  const [priorityPool, nonPriorityPool] = await Promise.all([
+    Question.find(buildQuestionPriorityFilter(sanitizedCategory, true), '_id'),
+    Question.find(buildQuestionPriorityFilter(sanitizedCategory, false), '_id'),
+  ]);
+
+  if (priorityPool.length < priorityCount) {
+    throw Object.assign(
+      new Error(`Không đủ câu hỏi ưu tiên cho danh mục ${sanitizedCategory}. Cần ${priorityCount}, hiện có ${priorityPool.length}.`),
+      { status: 400 }
+    );
+  }
+
+  if (nonPriorityPool.length < nonPriorityCount) {
+    throw Object.assign(
+      new Error(`Không đủ câu hỏi không ưu tiên cho danh mục ${sanitizedCategory}. Cần ${nonPriorityCount}, hiện có ${nonPriorityPool.length}.`),
+      { status: 400 }
+    );
+  }
+
+  const selectedPriority = shuffleList(priorityPool).slice(0, priorityCount);
+  const selectedNonPriority = shuffleList(nonPriorityPool).slice(0, nonPriorityCount);
+  const questionIds = shuffleList([...selectedPriority, ...selectedNonPriority]).map((q) => q._id.toString());
+
+  return {
+    category: sanitizedCategory,
+    total: rule.total,
+    priorityCount,
+    nonPriorityCount,
+    questionIds,
+  };
 };
 
 // ========== ĐỀ THI TRẮC NGHIỆM TỰ LUẬN ========== 
@@ -204,4 +283,5 @@ export default {
   deleteEssayExam,
   checkDuplicateExamName,
   isQuestionUsed,
+  randomMultipleChoiceQuestionsByPriority,
 };

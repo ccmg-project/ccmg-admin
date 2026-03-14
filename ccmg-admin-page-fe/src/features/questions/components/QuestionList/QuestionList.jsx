@@ -1,4 +1,4 @@
-// Component danh sách câu hỏi - có filter, search và phân trang
+﻿// Component danh sách câu hỏi - có lọc, tìm kiếm và phân trang
 import React, { useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useNavigate } from 'react-router-dom';
@@ -33,8 +33,9 @@ const CATEGORY_FILTERS = [
 const SORT_OPTIONS = [
     { value: 'newest', label: 'Mới nhất' },
     { value: 'most_used', label: '🔥 Dùng nhiều' },
-    { value: 'least_used', label: '⚠️ Chưa dùng' },
+    { value: 'least_used', label: '⚠ Chưa dùng' },
     { value: 'law_updating', label: '⚠ Sắp cập nhật' },
+    { value: 'priority', label: '★ Ưu tiên' },
 ];
 
 const QuestionList = ({
@@ -55,6 +56,14 @@ const QuestionList = ({
     const ITEMS_PER_PAGE = 15;
 
     const normalizedSearch = normalizeSpaces(debouncedSearchTerm).toLowerCase();
+    const getSortButtonClass = (option) => {
+        if (sortBy !== option.value) return '';
+        return ['is-active', option.desktopActiveClass || ''].join(' ').trim();
+    };
+    const getMobileSortButtonClass = (option) => {
+        if (sortBy === option.value) return option.mobileActiveClass || 'btn-primary';
+        return option.mobileInactiveClass || 'btn-outline-secondary';
+    };
 
     // Chuẩn hóa category để so sánh
     const normalizeCategory = (catValue) => {
@@ -68,10 +77,12 @@ const QuestionList = ({
     // Lọc câu hỏi theo các điều kiện
     const filteredQuestions = useMemo(() => {
         return questions.filter((question) => {
+            const usageCount = Array.isArray(question.usedInExams) ? question.usedInExams.length : 0;
+
             // Lọc theo loại
             if (filterType !== 'all' && question.type !== filterType) return false;
 
-            // Lọc theo lĩnh vực (Bây giờ lưu trong trường category)
+            // Lọc theo lĩnh vực
             if (filterCategory !== 'all') {
                 const qCategory = normalizeCategory(question.category);
                 if (qCategory !== filterCategory) return false;
@@ -83,12 +94,15 @@ const QuestionList = ({
                 if (!content.includes(normalizedSearch)) return false;
             }
 
-            // Lọc theo luật cập nhật (khi người dùng chọn sort option này)
+            // Lọc theo trạng thái đặc biệt
             if (sortBy === 'law_updating' && !question.isLawUpdating) return false;
+            if (sortBy === 'priority' && !question.isPriority) return false;
+            if (sortBy === 'most_used' && usageCount === 0) return false;
+            if (sortBy === 'least_used' && usageCount > 0) return false;
 
             return true;
         }).sort((a, b) => {
-            if (sortBy === 'newest' || sortBy === 'law_updating') {
+            if (sortBy === 'newest' || sortBy === 'law_updating' || sortBy === 'priority') {
                 return new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt);
             }
 
@@ -96,10 +110,14 @@ const QuestionList = ({
             const countB = Array.isArray(b.usedInExams) ? b.usedInExams.length : 0;
 
             if (sortBy === 'most_used') {
-                return countB - countA;
+                const usageDelta = countB - countA;
+                if (usageDelta !== 0) return usageDelta;
+                return new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt);
             }
             if (sortBy === 'least_used') {
-                return countA - countB;
+                const usageDelta = countA - countB;
+                if (usageDelta !== 0) return usageDelta;
+                return new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt);
             }
             return 0;
         });
@@ -116,6 +134,8 @@ const QuestionList = ({
         (currentPage - 1) * ITEMS_PER_PAGE,
         currentPage * ITEMS_PER_PAGE
     );
+    const totalQuestionsCount = Array.isArray(questions) ? questions.length : 0;
+    const filteredQuestionsCount = filteredQuestions.length;
 
     const handlePageChange = (page) => {
         if (page >= 1 && page <= totalPages) {
@@ -146,7 +166,7 @@ const QuestionList = ({
                     </p>
                 </div>
 
-                {/* thanh công cụ - tìm kiếm hiển thị trên di động bây giờ */}
+                {/* Thanh công cụ */}
                 <div className="question-list-toolbar">
                     <div className="toolbar-top-row">
                         <div className="filters-group">
@@ -196,7 +216,7 @@ const QuestionList = ({
                                 className="btn btn-primary"
                                 onClick={() => navigate('/questions/create')}
                             >
-                                ➕ Thêm câu hỏi
+                                + Thêm câu hỏi
                             </button>
                         </div>
                     </div>
@@ -208,7 +228,7 @@ const QuestionList = ({
                                 <button
                                     key={option.value}
                                     type="button"
-                                    className={`sort-filter__btn ${sortBy === option.value ? (option.value === 'law_updating' ? 'is-active text-warning border-warning fw-bold' : 'is-active') : ''}`}
+                                    className={`sort-filter__btn ${getSortButtonClass(option)}`}
                                     onClick={() => setSortBy(option.value)}
                                 >
                                     {option.label}
@@ -226,6 +246,12 @@ const QuestionList = ({
                             placeholder="Tìm kiếm nội dung câu hỏi..."
                         />
                     </div>
+
+                    <div className="toolbar-count-row">
+                        <div className="question-count-label" aria-live="polite">
+                            Kết quả lọc: <strong>{filteredQuestionsCount}</strong> / {totalQuestionsCount} câu hỏi
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -233,7 +259,7 @@ const QuestionList = ({
             <MobileFab
                 onClick={() => setIsMobileFilterOpen(true)}
                 icon={<FiSearch />}
-                title="Menu Quản lý"
+                title="Menu quản lý"
             />
 
             {/* Mobile Filter Drawer */}
@@ -287,7 +313,7 @@ const QuestionList = ({
                         {SORT_OPTIONS.map((option) => (
                             <button
                                 key={option.value}
-                                className={`btn btn-sm ${sortBy === option.value ? (option.value === 'law_updating' ? 'btn-warning text-dark border-warning' : 'btn-primary') : (option.value === 'law_updating' ? 'btn-outline-warning text-dark' : 'btn-outline-secondary')}`}
+                                className={`btn btn-sm ${getMobileSortButtonClass(option)}`}
                                 onClick={() => setSortBy(option.value)}
                             >
                                 {option.label}
@@ -304,7 +330,7 @@ const QuestionList = ({
                             setIsMobileFilterOpen(false);
                         }}
                     >
-                        ➕ Thêm câu hỏi mới
+                        + Thêm câu hỏi mới
                     </button>
 
                     <button className="drawer-btn refresh text-center justify-content-center" onClick={() => {
@@ -360,3 +386,4 @@ QuestionList.propTypes = {
 };
 
 export default QuestionList;
+

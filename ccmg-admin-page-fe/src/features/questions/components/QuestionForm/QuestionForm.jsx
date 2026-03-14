@@ -13,6 +13,7 @@ import EditModeBadge from '../../../../components/common/EditModeBadge';
 import { checkDuplicate } from '../../../../services/questionApi';
 import useDebounce from '../../../../hooks/useDebounce';
 import DraggableOption from './DraggableOption';
+import { normalizeQuestionContent } from '../../../../utils/stringUtils';
 
 const QuestionForm = ({
   draft,
@@ -37,6 +38,7 @@ const QuestionForm = ({
     keywords: [],
     isVerified: false,
     isLawUpdating: false,
+    isPriority: false,
   };
 
   // Merge draft với default values
@@ -48,8 +50,9 @@ const QuestionForm = ({
       : defaultValues.options,
     youtubeUrl: draft.youtubeUrl || draft.explanationUrl || '',
     keywords: Array.isArray(draft.keywords) ? draft.keywords : [],
-    isVerified: draft.isVerified || false,
-    isLawUpdating: draft.isLawUpdating || false
+    isVerified: Boolean(draft.isVerified),
+    isLawUpdating: Boolean(draft.isLawUpdating),
+    isPriority: Boolean(draft.isPriority)
   } : defaultValues;
 
   const { control, handleSubmit, watch, setValue, setError, clearErrors, reset, formState: { errors } } = useForm({
@@ -94,6 +97,26 @@ const QuestionForm = ({
   const [showPreview, setShowPreview] = useState(false);
   const questionType = watch('type');
   const watchedOptions = watch('options');
+  const isLawUpdating = watch('isLawUpdating');
+  const isPriority = watch('isPriority');
+  const questionFlags = [
+    {
+      name: 'isLawUpdating',
+      id: 'isLawUpdatingSwitch',
+      label: 'Đánh dấu câu hỏi Luật sắp thay đổi',
+      isActive: isLawUpdating,
+      activeText: 'Sắp thay đổi/cập nhật',
+      activeClass: 'text-warning',
+    },
+    {
+      name: 'isPriority',
+      id: 'isPrioritySwitch',
+      label: 'Đánh dấu câu hỏi ưu tiên',
+      isActive: isPriority,
+      activeText: 'Ưu tiên',
+      activeClass: 'text-primary',
+    },
+  ];
 
   // Đánh dấu đáp án đúng
   const handleMarkCorrect = (index) => {
@@ -138,6 +161,8 @@ const QuestionForm = ({
   // Effect kiểm tra trùng lặp
   React.useEffect(() => {
     const checkContent = async () => {
+      const normalizedContent = normalizeQuestionContent(debouncedContent);
+
       // xóa lỗi ngay lập tức khi bắt đầu gõ
       if (content !== debouncedContent) {
         // chờ debounce...
@@ -150,13 +175,13 @@ const QuestionForm = ({
       }
 
       // Chỉ check khi có nội dung đủ dài
-      if (!debouncedContent || debouncedContent.trim().length < 5) {
+      if (!normalizedContent || normalizedContent.length < 5) {
         setContentError('');
         return;
       }
 
       // Không check nếu đang edit và nội dung không đổi
-      if (draft && draft.content === debouncedContent) {
+      if (draft && normalizeQuestionContent(draft.content) === normalizedContent) {
         setContentError('');
         return;
       }
@@ -164,7 +189,7 @@ const QuestionForm = ({
       setIsCheckingContent(true);
       try {
         const excludeId = draft?.id;
-        const result = await checkDuplicate(debouncedContent, questionType, category, excludeId);
+        const result = await checkDuplicate(normalizedContent, questionType, category, excludeId);
 
         if (result.exists) {
           setContentError(result.message || 'Câu hỏi này đã tồn tại trong hệ thống.');
@@ -183,6 +208,8 @@ const QuestionForm = ({
 
   // Submit form
   const onSubmit = (data) => {
+    const normalizedContent = normalizeQuestionContent(data.content);
+
     if (isCheckingContent) {
       return toast.info('Đang kiểm tra trùng lặp, vui lòng đợi...');
     }
@@ -215,7 +242,7 @@ const QuestionForm = ({
     }
 
     // Validate nội dung
-    if (!data.content || data.content.trim().length < 10) {
+    if (!normalizedContent || normalizedContent.length < 10) {
       setError('content', {
         type: 'manual',
         message: 'Nội dung câu hỏi phải có ít nhất 10 ký tự.'
@@ -232,19 +259,15 @@ const QuestionForm = ({
       return;
     }
 
-    // kiểm tra trùng lặp lần cuối trước khi lưu (đảm bảo không có trạng thái cũ)
-    if (content && content.trim().length >= 10 && (!draft || draft.content !== content)) {
-
-    }
-
-    onSave(data, {
+    onSave({ ...data, content: normalizedContent }, {
       setError,
       resetForm: () => {
         reset({
           ...defaultValues,
           type: data.type,
           category: data.category,
-          isLawUpdating: data.isLawUpdating
+          isLawUpdating: data.isLawUpdating,
+          isPriority: data.isPriority
         });
       }
     });
@@ -383,28 +406,31 @@ const QuestionForm = ({
 
           {/* Cờ đánh dấu câu hỏi Luật Sắp Cập Nhật */}
           <div className="col-12 mt-3 pt-3 border-top">
-            <div className="form-check form-switch d-flex align-items-center gap-2 ps-0">
-              <label className="form-check-label small fw-bold text-uppercase text-secondary mb-0 me-3" htmlFor="isLawUpdatingSwitch">
-                Đánh dấu câu hỏi Luật sắp thay đổi
-              </label>
-              <Controller
-                name="isLawUpdating"
-                control={control}
-                render={({ field }) => (
-                  <input
-                    className="form-check-input ms-0"
-                    type="checkbox"
-                    role="switch"
-                    id="isLawUpdatingSwitch"
-                    checked={field.value}
-                    onChange={(e) => field.onChange(e.target.checked)}
-                    style={{ width: '3em', height: '1.5em', cursor: 'pointer' }}
+            <div className="question-flag-list">
+              {questionFlags.map((flag) => (
+                <div className="question-flag-row" key={flag.name}>
+                  <label className="question-flag-label" htmlFor={flag.id}>
+                    {flag.label}
+                  </label>
+                  <Controller
+                    name={flag.name}
+                    control={control}
+                    render={({ field }) => (
+                      <input
+                        className="question-flag-switch form-check-input ms-0"
+                        type="checkbox"
+                        role="switch"
+                        id={flag.id}
+                        checked={Boolean(field.value)}
+                        onChange={(e) => field.onChange(e.target.checked)}
+                      />
+                    )}
                   />
-                )}
-              />
-              <span className={`ms-2 fw-bold ${watch('isLawUpdating') ? 'text-warning' : 'text-muted'}`}>
-                {watch('isLawUpdating') ? 'Sắp thay đổi/cập nhật' : 'Bình thường'}
-              </span>
+                  <span className={`question-flag-state ${flag.isActive ? flag.activeClass : 'text-muted'}`}>
+                    {flag.isActive ? flag.activeText : 'Bình thường'}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         </div>

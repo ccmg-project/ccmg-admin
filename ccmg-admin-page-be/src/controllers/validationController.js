@@ -3,6 +3,7 @@ import httpStatus from 'http-status';
 import Joi from 'joi';
 import essayService from '../services/essayService.js';
 import questionService from '../services/questionService.js';
+import { normalizeQuestionContent } from '../utils/textSanitizer.js';
 
 // Xác định courseId từ group
 const getCourseId = (group) => {
@@ -23,7 +24,8 @@ const duplicateCheckSchema = Joi.object({
 export const checkDuplicate = async (req, res, next) => {
     try {
         const value = await duplicateCheckSchema.validateAsync(req.body);
-        const { type, group, content, excludeId } = value;
+        const { type, group, excludeId } = value;
+        const content = normalizeQuestionContent(value.content);
 
         let exists = false;
 

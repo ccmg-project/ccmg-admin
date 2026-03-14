@@ -4,6 +4,7 @@ import {
   createEssayQuestion,
   updateEssayQuestion,
   listEssayQuestions,
+  getEssayQuestionById,
   deleteEssayQuestion,
 } from '../services/essayService.js';
 import examService from '../services/examService.js';
@@ -65,6 +66,17 @@ export const listEssays = async (req, res, next) => {
   }
 };
 
+// Lấy chi tiết câu hỏi tự luận
+export const getEssayById = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const essay = await getEssayQuestionById(id);
+    res.json({ data: essay });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Xóa câu hỏi tự luận
 export const deleteEssay = async (req, res, next) => {
   try {
@@ -97,6 +109,7 @@ export default {
   createEssay,
   updateEssay,
   listEssays,
+  getEssayById,
   deleteEssay,
   checkUsage,
 };

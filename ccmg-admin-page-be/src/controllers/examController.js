@@ -11,6 +11,7 @@ import {
   deleteEssayExam,
   checkDuplicateExamName,
   getExamById,
+  randomMultipleChoiceQuestionsByPriority,
 } from '../services/examService.js';
 
 // ========== ĐỀ THI TRẮC NGHIỆM ==========
@@ -49,6 +50,17 @@ export const listCourseExams = async (req, res, next) => {
     const exams = await listMultipleChoiceExams(category);
 
     res.json({ data: exams });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Random câu hỏi trắc nghiệm theo tỷ lệ ưu tiên
+export const randomCourseQuestionsByPriority = async (req, res, next) => {
+  try {
+    const { category } = req.params;
+    const result = await randomMultipleChoiceQuestionsByPriority(category);
+    res.json({ data: result });
   } catch (error) {
     next(error);
   }
@@ -174,6 +186,7 @@ export default {
   createCourseExam,
   getCourseExamById,
   listCourseExams,
+  randomCourseQuestionsByPriority,
   updateCourseExam,
   deleteCourseExam,
   createEssayExamController,

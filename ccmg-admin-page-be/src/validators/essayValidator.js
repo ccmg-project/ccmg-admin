@@ -1,10 +1,17 @@
 // Validator cho câu hỏi tự luận
 import Joi from 'joi';
+import { normalizeQuestionContent } from '../utils/textSanitizer.js';
 
 // Schema tạo câu hỏi tự luận
 export const createEssaySchema = Joi.object({
   id: Joi.string().trim().allow('', null),
-  content: Joi.string().trim().min(10).required().messages({
+  content: Joi.string().required().custom((value, helpers) => {
+    const normalized = normalizeQuestionContent(value);
+    if (normalized.length < 10) {
+      return helpers.error('string.min');
+    }
+    return normalized;
+  }).messages({
     'string.min': 'Nội dung câu hỏi tự luận phải có ít nhất 10 ký tự.',
   }),
   category: Joi.string().trim().valid('CO_SO', 'CHUYEN_MON').required(),
@@ -16,6 +23,7 @@ export const createEssaySchema = Joi.object({
       'array.min': 'Cần ít nhất một từ khóa cho câu hỏi tự luận.',
     }),
   isLawUpdating: Joi.boolean().optional().default(false),
+  isPriority: Joi.boolean().optional().default(false),
   isVerified: Joi.boolean().default(false),
 });
 
