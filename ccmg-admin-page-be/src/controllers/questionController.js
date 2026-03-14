@@ -46,6 +46,17 @@ export const listQuestions = async (req, res, next) => {
   }
 };
 
+// Lấy chi tiết câu hỏi
+export const getQuestionById = async (req, res, next) => {
+  try {
+    const { category, questionId } = req.params;
+    const question = await questionService.getQuestionById(category, questionId);
+    res.json({ data: question });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Xóa câu hỏi
 export const deleteQuestion = async (req, res, next) => {
   try {
@@ -90,6 +101,7 @@ export default {
   createMultipleChoiceQuestion,
   updateMultipleChoiceQuestion,
   listQuestions,
+  getQuestionById,
   deleteQuestion,
   checkQuestionsExistence,
   checkUsage,

@@ -12,6 +12,7 @@ import {
   checkDuplicateController,
   getCourseExamById,
   getEssayExamByIdController,
+  randomCourseQuestionsByPriority,
 } from '../controllers/examController.js';
 import validateRequest from '../middlewares/validateRequest.js';
 import authorize from '../middlewares/authorize.js';
@@ -26,6 +27,7 @@ router.get('/check-duplicate', authLaw, checkDuplicateController);
 
 // Đề thi trắc nghiệm - theo category
 router.get('/categories/:category/exams', authLaw, listCourseExams);
+router.get('/categories/:category/exams/random-questions', authLaw, randomCourseQuestionsByPriority);
 router.get('/categories/:category/exams/:examId', authLaw, getCourseExamById);
 router.post('/categories/:category/exams', authLaw, validateRequest(createCourseExamSchema), createCourseExam);
 router.put('/categories/:category/exams/:examId', authLaw, validateRequest(createCourseExamSchema), updateCourseExam);

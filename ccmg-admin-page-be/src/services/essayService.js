@@ -1,4 +1,5 @@
 import Essay from '../models/Essay.js';
+import { normalizeQuestionContent } from '../utils/textSanitizer.js';
 
 const escapeRegex = (str) => {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -20,15 +21,22 @@ const mapEssayDoc = (doc) => {
     keywords: doc.keywords,
     isVerified: doc.isVerified,
     isLawUpdating: Boolean(doc.isLawUpdating),
+    isPriority: Boolean(doc.isPriority),
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };
 };
 
 export const createEssayQuestion = async (payload) => {
-  if (payload.content) {
-    payload.content = payload.content.trim().replace(/\s+/g, ' ');
-    const exists = await checkContentExists(payload.content, null);
+  const normalizedContent = normalizeQuestionContent(payload.content);
+  if (!normalizedContent || normalizedContent.length < 10) {
+    const error = new Error('Nội dung câu hỏi tự luận phải có ít nhất 10 ký tự.');
+    error.status = 400;
+    throw error;
+  }
+
+  if (normalizedContent) {
+    const exists = await checkContentExists(normalizedContent, null);
     if (exists) {
       const error = new Error('Câu hỏi tự luận này đã tồn tại.');
       error.status = 409;
@@ -44,11 +52,12 @@ export const createEssayQuestion = async (payload) => {
   )].slice(0, 20);
 
   const essay = await Essay.create({
-    content: payload.content,
+    content: normalizedContent,
     category: payload.category,
     keywords: dedupedKeywords,
     isVerified: Boolean(payload.isVerified),
-    isLawUpdating: Boolean(payload.isLawUpdating)
+    isLawUpdating: Boolean(payload.isLawUpdating),
+    isPriority: Boolean(payload.isPriority),
   });
 
   return mapEssayDoc(essay);
@@ -57,10 +66,16 @@ export const createEssayQuestion = async (payload) => {
 // Cập nhật EssayQuestion
 export const updateEssayQuestion = async (id, payload) => {
   if (!id) throw new Error('Cần có ID để cập nhật câu hỏi tự luận.');
+  const normalizedContent = normalizeQuestionContent(payload.content);
 
-  if (payload.content) {
-    payload.content = payload.content.trim().replace(/\s+/g, ' ');
-    const exists = await checkContentExists(payload.content, id);
+  if (!normalizedContent || normalizedContent.length < 10) {
+    const error = new Error('Nội dung câu hỏi tự luận phải có ít nhất 10 ký tự.');
+    error.status = 400;
+    throw error;
+  }
+
+  if (normalizedContent) {
+    const exists = await checkContentExists(normalizedContent, id);
     if (exists) {
       const error = new Error('Câu hỏi tự luận này đã tồn tại.');
       error.status = 409;
@@ -69,6 +84,7 @@ export const updateEssayQuestion = async (id, payload) => {
   }
 
   const updateData = { ...payload };
+  updateData.content = normalizedContent;
 
   if (payload.keywords !== undefined) {
     const rawKeywords = Array.isArray(payload.keywords) ? payload.keywords : [];
@@ -85,6 +101,10 @@ export const updateEssayQuestion = async (id, payload) => {
 
   if (payload.isLawUpdating !== undefined) {
     updateData.isLawUpdating = Boolean(payload.isLawUpdating);
+  }
+
+  if (payload.isPriority !== undefined) {
+    updateData.isPriority = Boolean(payload.isPriority);
   }
 
   // Cập nhật EssayQuestion
@@ -137,6 +157,24 @@ export const listEssayQuestions = async (filters = {}) => {
   });
 };
 
+// Lấy chi tiết câu hỏi tự luận
+export const getEssayQuestionById = async (id) => {
+  if (!id) {
+    const error = new Error('Cần có ID để lấy chi tiết câu hỏi tự luận.');
+    error.status = 400;
+    throw error;
+  }
+
+  const essay = await Essay.findById(id);
+  if (!essay) {
+    const error = new Error('Không tìm thấy câu hỏi tự luận.');
+    error.status = 404;
+    throw error;
+  }
+
+  return mapEssayDoc(essay);
+};
+
 // Xóa EssayQuestion
 export const deleteEssayQuestion = async (id) => {
   if (!id) throw new Error('Cần có ID để xóa câu hỏi tự luận.');
@@ -146,9 +184,10 @@ export const deleteEssayQuestion = async (id) => {
 
 // Kiểm tra xem câu hỏi tự luận có tồn tại hay không
 export const checkContentExists = async (content, excludeId = null) => {
-  if (!content) return false;
+  const normalizedContent = normalizeQuestionContent(content);
+  if (!normalizedContent) return false;
 
-  const regex = createFlexibleRegex(content);
+  const regex = createFlexibleRegex(normalizedContent);
   const query = { content: { $regex: regex } };
   if (excludeId) query._id = { $ne: excludeId };
   const exists = await Essay.exists(query);
@@ -158,6 +197,7 @@ export const checkContentExists = async (content, excludeId = null) => {
 export default {
   createEssayQuestion,
   listEssayQuestions,
+  getEssayQuestionById,
   updateEssayQuestion,
   deleteEssayQuestion,
   checkContentExists,

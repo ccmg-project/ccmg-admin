@@ -5,6 +5,7 @@ import {
   updateMultipleChoiceQuestion,
   deleteQuestion,
   listQuestions,
+  getQuestionById,
   checkQuestionsExistence,
   checkUsage,
 } from '../controllers/questionController.js';
@@ -17,6 +18,7 @@ const router = Router();
 const authLaw = authorize(['admin', 'law']);
 
 router.get('/categories/:category/questions', authLaw, listQuestions);
+router.get('/categories/:category/questions/:questionId', authLaw, getQuestionById);
 
 router.post(
   '/categories/:category/questions',

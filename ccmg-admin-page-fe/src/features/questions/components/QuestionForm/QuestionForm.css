@@ -212,6 +212,75 @@
     box-shadow: 0 2px 4px rgba(37, 99, 235, 0.3);
 }
 
+/* Flag switch rows (Law updating / Priority) */
+.question-flag-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.question-flag-row {
+    display: grid;
+    grid-template-columns: minmax(320px, max-content) auto 1fr;
+    align-items: center;
+    gap: 14px;
+}
+
+.question-flag-label {
+    margin: 0;
+    color: #475569;
+    font-weight: 700;
+    font-size: 0.85rem;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.question-flag-switch {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 46px !important;
+    height: 26px !important;
+    border-radius: 999px !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #e5e7eb !important;
+    cursor: pointer;
+    position: relative;
+    margin: 0 !important;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.question-flag-switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+    transition: transform 0.2s ease;
+}
+
+.question-flag-switch:checked {
+    background: #2563eb !important;
+    border-color: #2563eb !important;
+}
+
+.question-flag-switch:checked::after {
+    transform: translateX(20px);
+}
+
+.question-flag-switch:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+}
+
+.question-flag-state {
+    margin: 0;
+    font-weight: 700;
+}
+
 /* Inputs */
 .modern-input {
     border: 2px solid #e2e8f0;
@@ -554,27 +623,6 @@ textarea::placeholder {
 
     .question-form-header .text-muted {
         display: none;
-        padding-left: 16px;
-        padding-right: 16px;
-        padding-bottom: 120px;
-    }
-
-    .question-form-header {
-        flex-direction: column;
-        align-items: flex-start;
-        padding: 20px;
-        margin-bottom: 24px;
-        gap: 12px;
-        border-radius: 20px;
-    }
-
-    .question-form-header h2 {
-        font-size: 22px;
-        margin-bottom: 6px;
-    }
-
-    .question-form-header .text-muted {
-        display: none;
     }
 
     .hide-on-mobile {
@@ -641,12 +689,32 @@ textarea::placeholder {
         gap: 12px;
     }
 
+    .question-flag-row {
+        grid-template-columns: 1fr auto;
+        grid-template-areas:
+            "label switch"
+            "state state";
+        gap: 8px 12px;
+    }
+
+    .question-flag-label {
+        grid-area: label;
+        font-size: 0.8rem;
+    }
+
+    .question-flag-switch {
+        grid-area: switch;
+        justify-self: end;
+    }
+
+    .question-flag-state {
+        grid-area: state;
+        font-size: 0.92rem;
+    }
 
     .category-card {
         padding: 16px;
     }
-
-
 
     .type-btn {
         padding: 14px;

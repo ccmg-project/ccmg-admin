@@ -62,8 +62,21 @@
         order: 1;
     }
 
+    .toolbar-count-row {
+        margin-top: 10px;
+        width: 100%;
+        order: 3;
+        justify-content: center;
+    }
+
     .question-search-box {
         width: 100% !important;
+    }
+
+    .question-count-label {
+        margin: 0;
+        display: flex;
+        justify-content: center;
     }
 }
 
@@ -184,6 +197,32 @@
 .question-search-box {
     width: 100%;
     max-width: 800px;
+}
+
+.toolbar-count-row {
+    width: 100%;
+    margin-top: 8px;
+    display: flex;
+    justify-content: flex-start;
+}
+
+.question-count-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #eef2ff;
+    color: #334155;
+    border: 1px solid #c7d2fe;
+    border-radius: 999px;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-weight: 500;
+    margin: 0;
+}
+
+.question-count-label strong {
+    color: #4f46e5;
+    font-weight: 800;
 }
 
 

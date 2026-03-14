@@ -225,6 +225,20 @@
     border-left: 3px solid #6366f1;
 }
 
+.exam-creation-page .question-row.priority {
+    background: #fffdf6;
+    border-left: 3px solid #f59e0b;
+}
+
+.exam-creation-page .question-row.priority:hover {
+    background: #fff8e8;
+}
+
+.exam-creation-page .question-row.priority.selected {
+    background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+    border-left-color: #d97706;
+}
+
 .exam-creation-page .question-row.header-row {
     background: #f8fafc;
     font-weight: 600;
@@ -270,6 +284,26 @@
     background: #f1f5f9;
     padding: 0.15rem 0.5rem;
     border-radius: 4px;
+}
+
+.exam-creation-page .question-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.exam-creation-page .question-priority-badge,
+.question-priority-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #b45309;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
 }
 
 .exam-creation-page .action-col {
@@ -445,8 +479,17 @@
     transition: all 0.15s;
 }
 
+.exam-creation-page .selected-item.priority {
+    background: #fffaf0;
+    border: 1px solid #fde68a;
+}
+
 .exam-creation-page .selected-item:hover {
     background: #f1f5f9;
+}
+
+.exam-creation-page .selected-item.priority:hover {
+    background: #fff3dc;
 }
 
 .exam-creation-page .item-number {
@@ -463,6 +506,11 @@
     flex-shrink: 0;
 }
 
+.exam-creation-page .selected-item.priority .item-number,
+.selected-item-card.priority .item-number {
+    background: #f59e0b !important;
+}
+
 .exam-creation-page .item-content {
     flex: 1;
     margin: 0;
@@ -474,6 +522,14 @@
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+}
+
+.exam-creation-page .item-content-wrap {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
 }
 
 .exam-creation-page .remove-btn {
@@ -914,6 +970,15 @@
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.06) !important;
 }
 
+.selected-item-card.priority {
+    background: #fffaf0 !important;
+    border: 1px solid #fde68a !important;
+}
+
+.selected-item-card.priority:hover {
+    background: #fff3dc !important;
+}
+
 .item-number {
     flex-shrink: 0;
     width: 24px;
@@ -941,6 +1006,14 @@
     font-size: 0.95rem;
     font-weight: 500;
     padding-top: 1px;
+}
+
+.selected-item-card .item-content-wrap {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
 }
 
 .remove-btn {

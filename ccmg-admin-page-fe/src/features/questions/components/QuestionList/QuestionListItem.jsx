@@ -126,6 +126,11 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                                 ⚠ Sắp cập nhật
                             </span>
                         )}
+                        {question.isPriority && (
+                            <span className="badge text-primary border-primary" title="Câu hỏi ưu tiên">
+                                ★ Ưu tiên
+                            </span>
+                        )}
                     </div>
                 </div>
 
@@ -145,7 +150,7 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                     <button
                         type="button"
                         className="btn-icon btn-edit"
-                        onClick={() => onEdit(question.id)}
+                        onClick={() => onEdit(question)}
                         disabled={isBusy}
                         title="Chỉnh sửa"
                     >

@@ -4,10 +4,15 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { listQuestionsByCategory, listEssayQuestions, checkBatchExistence } from '../../../services/questionApi';
-import { createExam, getExamById, updateExam } from '../../../services/examApi';
+import {
+    createExam,
+    getExamById,
+    updateExam,
+    checkDuplicateName,
+    randomMultipleChoiceQuestions
+} from '../../../services/examApi';
 import EditModeBadge from '../../../components/common/EditModeBadge';
 import { filterQuestionsByTerm } from '../../../utils/stringUtils';
-import { checkDuplicateName } from '../../../services/examApi';
 import { parseQuestionsFromDocx } from '../../../utils/docxParser';
 import ImportErrorModal from './ImportErrorModal/ImportErrorModal';
 import useDebounce from '../../../hooks/useDebounce';
@@ -43,6 +48,7 @@ const ExamCreationPage = () => {
     const [nameError, setNameError] = useState('');
     const [isCheckingName, setIsCheckingName] = useState(false);
     const [isImporting, setIsImporting] = useState(false);
+    const [isRandomizing, setIsRandomizing] = useState(false);
     const [missingQuestions, setMissingQuestions] = useState([]);
     const fileInputRef = React.useRef(null);
     // State cho mobile drawer
@@ -170,39 +176,47 @@ const ExamCreationPage = () => {
     const removeFromSelection = (id) => setSelectedQuestions(prev => prev.filter(q => q.id !== id));
     const clearSelection = () => setSelectedQuestions([]);
 
-    // Random chọn câu theo số lượng quy định (40 cho Cơ sở, 30 cho Chuyên môn)
-    const handleRandomSelect = () => {
-        if (questions.length === 0) {
-            toast.warning('Không có câu hỏi nào để chọn');
+    // Random trắc nghiệm theo tỷ lệ ưu tiên từ API
+    const handleRandomSelect = async () => {
+        if (questionType !== 'multiple-choice') {
+            toast.warning('Random theo tỷ lệ ưu tiên chỉ áp dụng cho bộ đề trắc nghiệm.');
             return;
         }
 
-        const targetLimit = category === 'CO_SO' ? 40 : 30;
+        setIsRandomizing(true);
+        try {
+            const randomData = await randomMultipleChoiceQuestions(category);
+            const randomIds = Array.isArray(randomData?.questionIds) ? randomData.questionIds : [];
 
-        // Shuffle all questions
-        const shuffled = [...questions];
-        for (let i = shuffled.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-        }
-
-        setSelectedQuestions(prev => {
-            // Xóa câu hỏi trùng lặp
-            const uniqueMap = new Map();
-            prev.forEach(q => uniqueMap.set(q.id, q));
-
-            // Thêm câu hỏi ngẫu nhiên cho đến khi đạt targetLimit
-            for (const q of shuffled) {
-                if (uniqueMap.size >= targetLimit) break;
-                if (!uniqueMap.has(q.id)) {
-                    uniqueMap.set(q.id, q);
-                }
+            if (randomIds.length === 0) {
+                toast.warning('Không có câu hỏi phù hợp để random.');
+                return;
             }
 
-            return Array.from(uniqueMap.values());
-        });
+            let questionPool = questions;
+            if (questionPool.length === 0) {
+                const fetched = await refetch();
+                questionPool = Array.isArray(fetched?.data) ? fetched.data : [];
+            }
 
-        toast.success(`Đã cập nhật danh sách câu hỏi (Tối đa ${targetLimit} câu)`);
+            const poolMap = new Map(questionPool.map((q) => [q.id, q]));
+            const randomizedQuestions = randomIds.map((id) => poolMap.get(id)).filter(Boolean);
+
+            if (randomizedQuestions.length !== randomIds.length) {
+                throw new Error('Không thể đồng bộ đủ dữ liệu câu hỏi sau khi random. Vui lòng tải lại danh sách.');
+            }
+
+            setSelectedQuestions(randomizedQuestions);
+
+            toast.success(
+                `Đã random ${randomData.total} câu (${randomData.priorityCount} ưu tiên, ${randomData.nonPriorityCount} không ưu tiên).`
+            );
+        } catch (error) {
+            console.error(error);
+            toast.error(error.message || 'Không thể random câu hỏi theo tỷ lệ ưu tiên.');
+        } finally {
+            setIsRandomizing(false);
+        }
     };
 
     // Đổi loại câu hỏi
@@ -390,6 +404,9 @@ const ExamCreationPage = () => {
     const currentCount = selectedQuestions.length;
     const categoryLabel = category === 'CO_SO' ? 'Cơ sở' : 'Chuyên môn';
     const typeLabel = questionType === 'multiple-choice' ? 'Trắc nghiệm' : 'Tự luận';
+    const randomButtonLabel = category === 'CO_SO'
+        ? 'Random 12 ưu tiên + 28 thường'
+        : 'Random 9 ưu tiên + 21 thường';
 
     if (isLoadingExam) return (
         <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '80vh', flexDirection: 'column', gap: '1rem' }}>
@@ -553,9 +570,12 @@ const ExamCreationPage = () => {
                         {currentCount === 0 ? <p className="text-muted text-center small my-3">Chưa chọn câu hỏi nào</p> :
                             filteredSelectedQuestions.length === 0 ? <p className="text-muted text-center small my-3">Không tìm thấy kết quả</p> :
                                 filteredSelectedQuestions.map((q) => (
-                                    <div key={q.id} className="selected-item-card">
+                                    <div key={q.id} className={`selected-item-card ${q.isPriority ? 'priority' : ''}`}>
                                         <span className="item-number">{selectedQuestions.findIndex(sq => sq.id === q.id) + 1}</span>
-                                        <div className="item-content">{q.content}</div>
+                                        <div className="item-content-wrap">
+                                            <div className="item-content">{q.content}</div>
+                                            {q.isPriority && <span className="question-priority-badge">★ Ưu tiên</span>}
+                                        </div>
                                         {!isViewMode && <button className="remove-btn" onClick={(e) => { e.stopPropagation(); removeFromSelection(q.id) }}><FiX /></button>}
                                     </div>
                                 ))
@@ -604,9 +624,15 @@ const ExamCreationPage = () => {
                                         <button className="icon-btn rotate" onClick={() => refetch()} title="Làm mới">
                                             <FiRefreshCw size={18} />
                                         </button>
-                                        <button className="random-btn" onClick={handleRandomSelect}>
-                                            <FiShuffle /> Random {category === 'CO_SO' ? 40 : 30}
-                                        </button>
+                                        {questionType === 'multiple-choice' && (
+                                            <button
+                                                className="random-btn"
+                                                onClick={handleRandomSelect}
+                                                disabled={isRandomizing || isLoadingPool}
+                                            >
+                                                <FiShuffle /> {isRandomizing ? 'Đang random...' : randomButtonLabel}
+                                            </button>
+                                        )}
                                     </>
                                 )}
                                 <SearchInput
@@ -634,13 +660,21 @@ const ExamCreationPage = () => {
                                     {filteredQuestions.map(q => {
                                         const isSelected = selectedIds.has(q.id);
                                         return (
-                                            <div key={q.id} className={`question-row ${isSelected ? 'selected' : ''}`} onClick={() => !isViewMode && toggleSelection(q)} style={isViewMode ? { cursor: 'default' } : {}}>
+                                            <div
+                                                key={q.id}
+                                                className={`question-row ${isSelected ? 'selected' : ''} ${q.isPriority ? 'priority' : ''}`}
+                                                onClick={() => !isViewMode && toggleSelection(q)}
+                                                style={isViewMode ? { cursor: 'default' } : {}}
+                                            >
                                                 <div className="checkbox-col">
                                                     {isSelected ? <FiCheckSquare className="text-primary" /> : <FiSquare className="text-muted" />}
                                                 </div>
                                                 <div className="content-col">
                                                     <p className="question-text">{q.content}</p>
-                                                    <span className="question-id">{q.id}</span>
+                                                    <div className="question-meta">
+                                                        <span className="question-id">{q.id}</span>
+                                                        {q.isPriority && <span className="question-priority-badge">★ Ưu tiên</span>}
+                                                    </div>
                                                 </div>
                                             </div>
                                         );
@@ -722,9 +756,12 @@ const ExamCreationPage = () => {
                             {currentCount === 0 ? <div className="empty-state small"><p>Chưa chọn câu hỏi nào</p></div> :
                                 filteredSelectedQuestions.length === 0 ? <div className="empty-state small"><p>Không tìm thấy câu hỏi phù hợp</p></div> :
                                     filteredSelectedQuestions.map((q, i) => (
-                                        <div key={q.id || i} className="selected-item">
+                                        <div key={q.id || i} className={`selected-item ${q.isPriority ? 'priority' : ''}`}>
                                             <span className="item-number">{selectedQuestions.findIndex(sq => sq.id === q.id) + 1}</span>
-                                            <p className="item-content">{q.content}</p>
+                                            <div className="item-content-wrap">
+                                                <p className="item-content">{q.content}</p>
+                                                {q.isPriority && <span className="question-priority-badge">★ Ưu tiên</span>}
+                                            </div>
                                             {!isViewMode && <button className="remove-btn" onClick={(e) => { e.stopPropagation(); removeFromSelection(q.id) }}><FiX /></button>}
                                         </div>
                                     ))

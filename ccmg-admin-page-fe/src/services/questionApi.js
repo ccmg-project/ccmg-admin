@@ -1,5 +1,6 @@
 // API quản lý câu hỏi - trắc nghiệm và tự luận
 import { apiFetch, handleResponse } from './apiClient';
+import { normalizeQuestionContent } from '../utils/stringUtils';
 
 const getLabel = (index) => String.fromCharCode(65 + index);
 
@@ -38,6 +39,7 @@ const mapQuestionFromApi = (apiQuestion, category) => {
         youtubeUrl: apiQuestion.youtubeUrl || '',
         usedInExams: Array.isArray(apiQuestion.usedInExams) ? apiQuestion.usedInExams : [],
         isLawUpdating: Boolean(apiQuestion.isLawUpdating),
+        isPriority: Boolean(apiQuestion.isPriority),
         createdAt: apiQuestion.createdAt ? new Date(apiQuestion.createdAt) : new Date(),
         updatedAt: apiQuestion.updatedAt ? new Date(apiQuestion.updatedAt) : new Date(),
     };
@@ -54,6 +56,7 @@ const mapEssayFromApi = (apiEssay, category) => {
         isVerified: Boolean(apiEssay.isVerified),
         usedInExams: Array.isArray(apiEssay.usedInExams) ? apiEssay.usedInExams : [],
         isLawUpdating: Boolean(apiEssay.isLawUpdating),
+        isPriority: Boolean(apiEssay.isPriority),
         createdAt: apiEssay.createdAt ? new Date(apiEssay.createdAt) : new Date(),
         updatedAt: apiEssay.updatedAt ? new Date(apiEssay.updatedAt) : new Date(),
     };
@@ -63,7 +66,7 @@ const mapEssayFromApi = (apiEssay, category) => {
 const buildMultipleChoicePayload = (question) => {
     return {
         id: question.id,
-        content: question.content,
+        content: normalizeQuestionContent(question.content),
         options: question.options.map((opt, idx) => ({
             text: opt.text || '',
             isCorrect: opt.isCorrect,
@@ -72,6 +75,7 @@ const buildMultipleChoicePayload = (question) => {
         keywords: Array.isArray(question.keywords) ? question.keywords : [],
         isVerified: Boolean(question.isVerified),
         isLawUpdating: Boolean(question.isLawUpdating),
+        isPriority: Boolean(question.isPriority),
         explanation: question.explanation || '',
         youtubeUrl: question.youtubeUrl || question.explanationUrl || '', // Fallback từ explanationUrl
         category: question.category || 'CO_SO',
@@ -83,11 +87,12 @@ const buildMultipleChoicePayload = (question) => {
 const buildEssayPayload = (question) => {
     return {
         id: question.id,
-        content: question.content,
+        content: normalizeQuestionContent(question.content),
         category: question.category || 'CO_SO',
         keywords: Array.isArray(question.keywords) ? question.keywords : [],
         isVerified: Boolean(question.isVerified),
         isLawUpdating: Boolean(question.isLawUpdating),
+        isPriority: Boolean(question.isPriority),
         createdAt: question.createdAt || new Date(),
         updatedAt: new Date()
     };
@@ -95,8 +100,7 @@ const buildEssayPayload = (question) => {
 
 export const listQuestionsByCategory = async (category) => {
     try {
-        const resolvedCategory = category;
-        const response = await apiFetch(`/api/categories/${resolvedCategory}/questions`);
+        const response = await apiFetch(`/api/categories/${category}/questions`);
         const payload = await handleResponse(response);
         const questions = Array.isArray(payload?.data) ? payload.data : [];
         return questions.map((q) => mapQuestionFromApi(q, category));
@@ -116,7 +120,7 @@ export const listEssayQuestions = async (category) => {
         const response = await apiFetch(url);
         const payload = await handleResponse(response);
         const essays = Array.isArray(payload?.data) ? payload.data : [];
-        return essays.map((e) => mapEssayFromApi(e, e.category));
+        return essays.map((e) => mapEssayFromApi(e));
     } catch (error) {
         console.error('Lỗi khi lấy câu hỏi tự luận:', error);
         return [];
@@ -131,8 +135,7 @@ export const getQuestionById = async (questionId, category, type = 'multiple-cho
         return mapEssayFromApi(payload?.data ?? {}, payload?.data?.category);
     }
 
-    const resolvedCategory = category;
-    const response = await apiFetch(`/api/categories/${resolvedCategory}/questions/${questionId}`);
+    const response = await apiFetch(`/api/categories/${category}/questions/${questionId}`);
     const payload = await handleResponse(response);
     return mapQuestionFromApi(payload?.data ?? {}, category);
 };
@@ -173,21 +176,17 @@ export const deleteQuestion = async (category, questionId, type = 'multiple-choi
         const response = await apiFetch(`/api/essays/${questionId}`, { method: 'DELETE' });
         return handleResponse(response);
     }
-    const resolvedCategory = category;
-    const response = await apiFetch(`/api/categories/${resolvedCategory}/questions/${questionId}`, { method: 'DELETE' });
+    const response = await apiFetch(`/api/categories/${category}/questions/${questionId}`, { method: 'DELETE' });
     return handleResponse(response);
 };
 
 // Kiểm tra nội dung câu hỏi có trùng không
 export const checkDuplicate = async (content, type, group, excludeId = null) => {
-    let resolvedGroup = group;
-    if (type === 'multiple-choice') {
-        resolvedGroup = group;
-    }
+    const normalizedContent = normalizeQuestionContent(content);
 
     const response = await apiFetch('/api/check-duplicate', {
         method: 'POST',
-        body: JSON.stringify({ content, type, group: resolvedGroup, excludeId }),
+        body: JSON.stringify({ content: normalizedContent, type, group, excludeId }),
     });
     return handleResponse(response);
 };
@@ -198,18 +197,19 @@ export const checkQuestionUsage = async (category, questionId, type = 'multiple-
         const response = await apiFetch(`/api/essays/${questionId}/usage?category=${encodeURIComponent(category)}`);
         return handleResponse(response);
     }
-    const resolvedCategory = category;
-    const response = await apiFetch(`/api/categories/${resolvedCategory}/questions/${questionId}/usage`);
+    const response = await apiFetch(`/api/categories/${category}/questions/${questionId}/usage`);
     return handleResponse(response);
 };
 
 // Kiểm tra danh sách câu hỏi import
 export const checkBatchExistence = async (contents, category) => {
-    const resolvedCategory = category;
+    const normalizedContents = Array.isArray(contents)
+        ? contents.map((item) => normalizeQuestionContent(item)).filter(Boolean)
+        : [];
 
-    const response = await apiFetch(`/api/categories/${resolvedCategory}/questions/check-existence`, {
+    const response = await apiFetch(`/api/categories/${category}/questions/check-existence`, {
         method: 'POST',
-        body: JSON.stringify({ contents }),
+        body: JSON.stringify({ contents: normalizedContents }),
     });
     return handleResponse(response);
 };

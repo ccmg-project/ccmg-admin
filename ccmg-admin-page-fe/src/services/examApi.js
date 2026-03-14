@@ -185,11 +185,19 @@ export const checkDuplicateName = async (name, category, type = 'multiple-choice
     return handleResponse(response);
 };
 
+// Random câu hỏi trắc nghiệm theo tỷ lệ ưu tiên
+export const randomMultipleChoiceQuestions = async (category) => {
+    const response = await apiFetch(`/api/categories/${category}/exams/random-questions`);
+    const payload = await handleResponse(response);
+    return payload?.data || {};
+};
+
 export default {
     createExam,
     getAllExams,
     getExamById,
     updateExam,
     deleteExam,
-    checkDuplicateName
+    checkDuplicateName,
+    randomMultipleChoiceQuestions
 };

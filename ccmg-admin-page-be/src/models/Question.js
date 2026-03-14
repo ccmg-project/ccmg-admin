@@ -26,6 +26,10 @@ const questionSchema = new mongoose.Schema(
             type: Boolean,
             default: false,
         },
+        isPriority: {
+            type: Boolean,
+            default: false,
+        },
         youtubeUrl: {
             type: String,
             default: '',

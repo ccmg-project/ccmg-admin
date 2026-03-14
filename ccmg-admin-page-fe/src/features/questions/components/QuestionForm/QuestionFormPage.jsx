@@ -1,7 +1,7 @@
 // Trang wrapper cho form tạo/chỉnh sửa câu hỏi
 import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
@@ -9,12 +9,12 @@ import QuestionForm from './QuestionForm';
 import useQuestionState from '../../../../hooks/useQuestionState';
 import {
     createOrUpdateQuestion,
-    listQuestionsByCategory,
-    listEssayQuestions,
+    getQuestionById,
 } from '../../../../services/questionApi';
 
 const QuestionFormPage = () => {
     const navigate = useNavigate();
+    const location = useLocation();
     const { id: questionId } = useParams();
     const isEditing = Boolean(questionId);
 
@@ -30,27 +30,38 @@ const QuestionFormPage = () => {
 
     // Load câu hỏi khi chỉnh sửa
     const { data: questionData, isLoading, isError } = useQuery({
-        queryKey: ['question', questionId],
+        queryKey: [QUERY_KEYS.QUESTION_DETAIL, questionId],
         queryFn: async () => {
             if (!questionId) return null;
 
-            if (!questionId) return null;
-            const [coSo, chuyenMon, essays] = await Promise.all([
-                listQuestionsByCategory('CO_SO'),
-                listQuestionsByCategory('CHUYEN_MON'),
-                listEssayQuestions()
-            ]);
-            const allQuestions = [...coSo, ...chuyenMon, ...essays];
-            const target = allQuestions.find((q) => q.id === questionId);
+            const hintCategory = location.state?.category;
+            const hintType = location.state?.type;
 
-            if (!target) {
-                throw new Error('Question not found');
+            if (hintType === 'essay') {
+                const essayQuestion = await getQuestionById(questionId, hintCategory, 'essay').catch(() => null);
+                if (essayQuestion) return essayQuestion;
+            } else if (hintCategory) {
+                const hintedQuestion = await getQuestionById(questionId, hintCategory, 'multiple-choice').catch(() => null);
+                if (hintedQuestion) return hintedQuestion;
             }
-            return target;
+
+            const [coSoQuestion, chuyenMonQuestion] = await Promise.all([
+                getQuestionById(questionId, 'CO_SO', 'multiple-choice').catch(() => null),
+                getQuestionById(questionId, 'CHUYEN_MON', 'multiple-choice').catch(() => null),
+            ]);
+
+            if (coSoQuestion) return coSoQuestion;
+            if (chuyenMonQuestion) return chuyenMonQuestion;
+
+            const essayQuestion = await getQuestionById(questionId, undefined, 'essay').catch(() => null);
+            if (essayQuestion) return essayQuestion;
+
+            throw new Error('Question not found');
         },
         enabled: isEditing,
         refetchOnWindowFocus: false,
-        staleTime: 5 * 60 * 1000
+        refetchOnMount: 'always',
+        staleTime: 0
     });
 
     // Đổ dữ liệu vào draft khi load xong
@@ -83,6 +94,9 @@ const QuestionFormPage = () => {
             toast.success(isEditing ? 'Đã cập nhật câu hỏi.' : 'Đã tạo câu hỏi mới.');
             invalidate([QUERY_KEYS.QUESTIONS]);
             invalidate([QUERY_KEYS.ESSAYS]);
+            if (isEditing && questionId) {
+                invalidate([QUERY_KEYS.QUESTION_DETAIL, questionId]);
+            }
 
             if (isEditing) {
                 navigate('/questions');
