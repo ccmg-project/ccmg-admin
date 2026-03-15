@@ -2,11 +2,13 @@ export const normalizeQuestionContent = (value) => {
   const raw = value == null ? '' : String(value);
 
   return raw
-    // Handle escaped sequences from imported/raw text (e.g. "\n", "\t")
+    // Xử lý chuỗi escape từ dữ liệu import (ví dụ: "\n", "\t", "\r")
     .replace(/\\[nrt]/gi, ' ')
-    // Remove invisible characters that can break duplicate checks
+    // Bỏ dấu * để tránh khác biệt giả khi so nội dung
+    .replace(/\*/g, ' ')
+    // Bỏ ký tự ẩn có thể làm sai kiểm tra trùng
     .replace(/[\u200B-\u200D\uFEFF]/g, ' ')
-    // Collapse all whitespace including tabs/newlines
+    // Gộp mọi khoảng trắng (kể cả tab/xuống dòng) về 1 dấu cách
     .replace(/\s+/g, ' ')
     .trim();
 };

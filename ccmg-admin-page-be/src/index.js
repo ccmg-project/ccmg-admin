@@ -1,4 +1,4 @@
-// File chính khởi tạo Express server
+﻿// File chính khởi tạo Express server
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
@@ -70,10 +70,10 @@ app.use(
   })
 );
 
-// Giới hạn số request chung: 200 req / 15 phút
+// Giới hạn số request chung: 200 req / 10 phút
 const generalLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: isProduction ? 200 : 20000,
+  windowMs: 10 * 60 * 1000,
+  max: isProduction ? 1000 : 20000,
   message: { message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau.' },
   handler: (req, res, next, options) => {
     logRateLimitHit(req);
@@ -83,10 +83,10 @@ const generalLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-// Giới hạn riêng cho auth: 30 req / 15 phút (chống brute force)
+// Giới hạn riêng cho auth: 30 req / 10 phút (chống brute force)
 const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: isProduction ? 50 : 10000,
+  windowMs: 10 * 60 * 1000,
+  max: isProduction ? 100 : 10000,
   message: { message: 'Quá nhiều lần thử đăng nhập. Vui lòng thử lại sau.' },
   handler: (req, res, next, options) => {
     logRateLimitHit(req);
@@ -128,15 +128,15 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 4000;
 
 app.listen(PORT, async () => {
-  // Connect dataabse
+  // Kết nối cơ sở dữ liệu
   await connectDB();
 
-  console.log(`⚡️ Server đang lắng nghe tại http://localhost:${PORT}`);
+  console.log(`Server đang lắng nghe tại http://localhost:${PORT}`);
 
   // Khởi động các tác vụ nền (Cron Jobs)
   startCronJobs();
 
   if (!isProduction) {
-    console.log(`🔒 CORS cho phép: ${allowedOrigins.join(', ')}`);
+    console.log(`CORS cho phép: ${allowedOrigins.join(', ')}`);
   }
 });
