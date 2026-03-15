@@ -1,4 +1,4 @@
-// API quản lý bộ đề thi
+﻿// API quản lý bộ đề thi
 import { apiFetch, handleResponse } from './apiClient';
 
 // Tạo bộ đề mới
@@ -62,6 +62,22 @@ export const updateExam = async (payload) => {
     return handleResponse(response);
 };
 
+// Lấy danh sách bộ đề theo loại + danh mục (dùng cho auto-name)
+export const listExamsByCategory = async ({ category, type = 'multiple-choice' } = {}) => {
+    let response;
+
+    if (type === 'essay') {
+        const query = category ? `?category=${encodeURIComponent(category)}` : '';
+        response = await apiFetch(`/api/essay-exams${query}`);
+    } else {
+        const resolvedCategory = category || 'CO_SO';
+        response = await apiFetch(`/api/categories/${resolvedCategory}/exams`);
+    }
+
+    const payload = await handleResponse(response);
+    return payload?.data || [];
+};
+
 // Lấy tất cả bộ đề - gộp từ nhiều nguồn
 export const getAllExams = async () => {
     try {
@@ -69,15 +85,11 @@ export const getAllExams = async () => {
         const chuyenMonId = 'CHUYEN_MON';
 
         // Gọi song song 3 API
-        const [coSoRes, chuyenMonRes, essayRes] = await Promise.all([
-            apiFetch(`/api/categories/${coSoId}/exams`),
-            apiFetch(`/api/categories/${chuyenMonId}/exams`),
-            apiFetch('/api/essay-exams')
+        const [coSoData, chuyenMonData, essayData] = await Promise.all([
+            listExamsByCategory({ category: coSoId, type: 'multiple-choice' }),
+            listExamsByCategory({ category: chuyenMonId, type: 'multiple-choice' }),
+            listExamsByCategory({ type: 'essay' })
         ]);
-
-        const coSoData = (await handleResponse(coSoRes))?.data || [];
-        const chuyenMonData = (await handleResponse(chuyenMonRes))?.data || [];
-        const essayData = (await handleResponse(essayRes))?.data || [];
 
         // Chuẩn hóa dữ liệu
         const norm = (item, type, category) => ({
@@ -95,12 +107,12 @@ export const getAllExams = async () => {
         const all = [...coSoExams, ...chuyenMonExams, ...essays];
         return all.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
     } catch (error) {
-        console.error("Lỗi khi lấy bộ đề:", error);
+        console.error('Lỗi khi lấy bộ đề:', error);
         return [];
     }
 };
 
-// Lấy chi tiết 1 bộ đề - Tối ưu hóa API
+// Lấy chi tiết 1 bộ đề - tối ưu hóa API
 export const getExamById = async (id, categoryHint, typeHint) => {
     // Nếu có đủ thông tin, gọi trực tiếp API chi tiết
     if (categoryHint && typeHint) {
@@ -122,7 +134,7 @@ export const getExamById = async (id, categoryHint, typeHint) => {
                 };
             }
         } catch (error) {
-            console.warn("Không thể lấy chi tiết bộ đề theo hint, thử tìm kiếm toàn bộ...", error);
+            console.warn('Không thể lấy chi tiết bộ đề theo hint, thử tìm kiếm toàn bộ...', error);
         }
     }
 
@@ -131,7 +143,7 @@ export const getExamById = async (id, categoryHint, typeHint) => {
     const found = all.find(e => e.id === id);
 
     if (!found) {
-        throw new Error("Không tìm thấy bộ đề hoặc bộ đề đã bị xóa.");
+        throw new Error('Không tìm thấy bộ đề hoặc bộ đề đã bị xóa.');
     }
 
     return found;
@@ -151,7 +163,7 @@ export const deleteExam = async (payload) => {
         category = 'CO_SO';
     }
 
-    if (!id) throw new Error("Thiếu ID bộ đề");
+    if (!id) throw new Error('Thiếu ID bộ đề');
 
     if (type === 'essay') {
         const cat = category || 'undefined';
@@ -199,5 +211,6 @@ export default {
     updateExam,
     deleteExam,
     checkDuplicateName,
-    randomMultipleChoiceQuestions
+    randomMultipleChoiceQuestions,
+    listExamsByCategory
 };
