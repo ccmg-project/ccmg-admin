@@ -6,8 +6,8 @@ import mongoose from 'mongoose';
 const sanitizeId = (value) => (typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '');
 
 const RANDOM_MULTIPLE_CHOICE_RULES = Object.freeze({
-  CO_SO: Object.freeze({ total: 40, priorityRatio: 0.3 }),
-  CHUYEN_MON: Object.freeze({ total: 30, priorityRatio: 0.3 }),
+  CO_SO: Object.freeze({ total: 40, priorityRatio: 0.8 }),
+  CHUYEN_MON: Object.freeze({ total: 30, priorityRatio: 0.8 }),
 });
 
 const shuffleList = (items) => {
