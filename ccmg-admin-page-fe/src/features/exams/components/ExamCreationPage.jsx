@@ -9,7 +9,8 @@ import {
     getExamById,
     updateExam,
     checkDuplicateName,
-    randomMultipleChoiceQuestions
+    randomMultipleChoiceQuestions,
+    listExamsByCategory
 } from '../../../services/examApi';
 import EditModeBadge from '../../../components/common/EditModeBadge';
 import { filterQuestionsByTerm, normalizeQuestionContent } from '../../../utils/stringUtils';
@@ -78,6 +79,60 @@ const dedupeQuestionsByIdAndContent = (questions = []) => {
     return { uniqueQuestions, duplicateById, duplicateByContent };
 };
 
+// Chuẩn hóa chuỗi tên bộ đề để so khớp
+const normalizeExamName = (value) => {
+    return (value || '')
+        .toString()
+        .normalize('NFC')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+};
+
+const getAutoNamePrefix = (category) => {
+    if (category === 'CHUYEN_MON') return 'đề chuyên môn số ';
+    if (category === 'CO_SO') return 'đề cơ sở số ';
+    return '';
+};
+
+const buildAutoExamName = (category, index) => {
+    const labelMap = {
+        CO_SO: 'Đề Cơ Sở Số',
+        CHUYEN_MON: 'Đề Chuyên Môn Số'
+    };
+    const label = labelMap[category];
+    if (!label || !Number.isFinite(index)) return '';
+    return `${label} ${index}`;
+};
+
+const parseAutoExamIndex = (name, category) => {
+    if (!name) return null;
+    const prefix = getAutoNamePrefix(category);
+    if (!prefix) return null;
+
+    const normalized = normalizeExamName(name);
+    if (!normalized.startsWith(prefix)) return null;
+
+    const suffix = normalized.slice(prefix.length).trim();
+    if (!/^\d+$/.test(suffix)) return null;
+
+    return Number(suffix);
+};
+
+const getNextAutoExamName = (exams, category) => {
+    const list = Array.isArray(exams) ? exams : [];
+    let maxIndex = 0;
+
+    for (const exam of list) {
+        const currentIndex = parseAutoExamIndex(exam?.name, category);
+        if (currentIndex && currentIndex > maxIndex) {
+            maxIndex = currentIndex;
+        }
+    }
+
+    return buildAutoExamName(category, maxIndex + 1);
+};
+
 const ExamCreationPage = () => {
     const { id: examId } = useParams();
     const navigate = useNavigate();
@@ -90,6 +145,8 @@ const ExamCreationPage = () => {
     const [questionType, setQuestionType] = useState('multiple-choice');
     const [category, setCategory] = useState('CO_SO');
     const [name, setName] = useState('');
+    const autoNameRef = React.useRef('');
+    const nameRef = React.useRef('');
     const debouncedName = useDebounce(name, 500);
     const [duration, setDuration] = useState(DEFAULT_EXAM_DURATION_SECONDS);
     const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
@@ -134,6 +191,44 @@ const ExamCreationPage = () => {
             }
         }
     }, [existingExam]);
+
+    // Lưu lại tên hiện tại để tránh re-render khi tự điền
+    useEffect(() => {
+        nameRef.current = name;
+    }, [name]);
+
+    // Tự động sinh tên bộ đề theo danh mục + loại đề
+    useEffect(() => {
+        if (isEditMode || isViewMode) return;
+
+        let isActive = true;
+
+        const loadAutoName = async () => {
+            try {
+                const exams = await listExamsByCategory({ category, type: questionType });
+                if (!isActive) return;
+
+                const nextName = getNextAutoExamName(exams, category);
+                if (!nextName) return;
+
+                const currentName = nameRef.current.trim();
+                const shouldAutoFill = !currentName || currentName === autoNameRef.current;
+
+                if (shouldAutoFill) {
+                    setName(nextName);
+                    autoNameRef.current = nextName;
+                }
+            } catch (error) {
+                console.error('Lỗi khi lấy tên bộ đề tự động:', error);
+            }
+        };
+
+        loadAutoName();
+
+        return () => {
+            isActive = false;
+        };
+    }, [category, questionType, isEditMode, isViewMode]);
 
     // Lấy danh sách câu hỏi từ ngân hàng
     const { data: questions = [], isLoading: isLoadingPool, refetch } = useQuery({
