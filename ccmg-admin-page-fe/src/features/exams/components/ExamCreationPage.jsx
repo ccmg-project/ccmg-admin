@@ -407,8 +407,8 @@ const ExamCreationPage = () => {
     const categoryLabel = category === 'CO_SO' ? 'Cơ sở' : 'Chuyên môn';
     const typeLabel = questionType === 'multiple-choice' ? 'Trắc nghiệm' : 'Tự luận';
     const randomButtonLabel = category === 'CO_SO'
-        ? 'Random 12 ưu tiên + 28 thường'
-        : 'Random 9 ưu tiên + 21 thường';
+        ? 'Random 32 ưu tiên + 8 thường'
+        : 'Random 24 ưu tiên + 6 thường';
 
     if (isLoadingExam) return (
         <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '80vh', flexDirection: 'column', gap: '1rem' }}>
