@@ -1,14 +1,17 @@
-// API client - xử lý tất cả các request tới backend
+﻿// API client - xử lý tất cả các request tới backend
 import { toast } from 'react-toastify';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';
 
-// Flag để tránh nhiều toast khi session hết hạn
+// Cờ tránh nhiều toast khi session hết hạn
 let isRedirecting = false;
+
+// Promise dùng chung để tránh spam refresh khi nhiều request bị 401 cùng lúc
+let refreshPromise = null;
 
 // Hàm xử lý phiên hết hạn (chỉ chạy 1 lần)
 const handleSessionExpired = () => {
-  // Skip nếu đang ở trang login hoặc đã redirect
+  // Bỏ qua nếu đang ở trang login hoặc đã redirect
   if (isRedirecting || window.location.pathname === '/login') return;
   isRedirecting = true;
 
@@ -16,8 +19,32 @@ const handleSessionExpired = () => {
     autoClose: 2000,
     onClose: () => {
       window.location.href = '/login';
-    }
+    },
   });
+};
+
+// Refresh token dùng chung để tránh nhiều request trùng lúc
+const refreshToken = async () => {
+  if (!refreshPromise) {
+    refreshPromise = fetch(`${API_BASE_URL}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+    })
+      .then((res) => {
+        if (!res.ok) {
+          const error = new Error('Refresh token thất bại');
+          error.status = res.status;
+          throw error;
+        }
+        return true;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+
+  return refreshPromise;
 };
 
 // Hàm fetch chính - tự động thêm headers và xử lý refresh token
@@ -44,22 +71,13 @@ export const apiFetch = async (url, options = {}) => {
   if (response.status === 401 && !options._retry && !url.includes('/auth/login') && !url.includes('/auth/refresh')) {
     options._retry = true;
     try {
-      const refreshResponse = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-      });
-
-      if (refreshResponse.ok) {
-        return apiFetch(url, options);
-      } else {
-        // Refresh thất bại -> phiên hết hạn
-        handleSessionExpired();
-        return response;
-      }
+      await refreshToken();
+      return apiFetch(url, options);
     } catch (error) {
       console.error('Refresh token thất bại:', error);
+      // Refresh thất bại -> phiên hết hạn
       handleSessionExpired();
+      return response;
     }
   }
 

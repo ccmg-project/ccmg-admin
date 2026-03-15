@@ -1,7 +1,8 @@
-import Exam from '../models/Exam.js';
+﻿import Exam from '../models/Exam.js';
 import Essay from '../models/Essay.js';
 import Question from '../models/Question.js';
 import mongoose from 'mongoose';
+import { normalizeQuestionContent } from '../utils/textSanitizer.js';
 
 const sanitizeId = (value) => (typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '');
 
@@ -25,12 +26,40 @@ const splitByPriorityRatio = (total, priorityRatio) => {
   return { priorityCount, nonPriorityCount };
 };
 
+const buildQuestionContentKey = (value) => {
+  const normalized = normalizeQuestionContent(value);
+  return normalized ? normalized.toLowerCase() : '';
+};
+
+const buildQuestionIdKey = (value) => sanitizeId(value);
+
+const chooseRandomUniqueByContent = (pool, count, existingContentKeys = new Set()) => {
+  const selected = [];
+  const shuffled = shuffleList(pool);
+
+  for (const item of shuffled) {
+    if (selected.length >= count) break;
+
+    const contentKey = buildQuestionContentKey(item?.content || '');
+    if (contentKey && existingContentKeys.has(contentKey)) {
+      continue;
+    }
+
+    selected.push(item);
+    if (contentKey) {
+      existingContentKeys.add(contentKey);
+    }
+  }
+
+  return selected;
+};
+
 const buildQuestionPriorityFilter = (category, isPriority) => {
   if (isPriority) {
     return { category, isPriority: true };
   }
 
-  // Không ưu tiên bao gồm: false, null, thiếu field (dữ liệu cũ)
+  // KhÃ´ng Æ°u tiÃªn bao gá»“m: false, null, thiáº¿u field (dá»¯ liá»‡u cÅ©)
   return {
     category,
     $or: [
@@ -41,12 +70,12 @@ const buildQuestionPriorityFilter = (category, isPriority) => {
   };
 };
 
-// Hàm escape regex
+// HÃ m escape regex
 const escapeRegex = (str) => {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 };
 
-// Hàm tạo regex linh hoạt
+// HÃ m táº¡o regex linh hoáº¡t
 const createFlexibleRegex = (str) => {
   const escaped = escapeRegex(str.trim());
   const flexibleSpaces = escaped.replace(/\s+/g, '\\s+');
@@ -70,13 +99,13 @@ const mapExamDoc = (doc, defaults = {}) => {
   };
 };
 
-// Kiểm tra xem câu hỏi có được sử dụng trong kỳ thi hay không
+// Kiá»ƒm tra xem cÃ¢u há»i cÃ³ Ä‘Æ°á»£c sá»­ dá»¥ng trong ká»³ thi hay khÃ´ng
 export const isQuestionUsed = async (category, questionId, type = 'multiple-choice') => {
   const sanitizedContextId = sanitizeId(category);
   const sanitizedQuestionId = sanitizeId(questionId);
   if (!sanitizedContextId || !sanitizedQuestionId) return { isUsed: false, exams: [] };
 
-  // Kiểm tra xem câu hỏi có được sử dụng trong kỳ thi hay không
+  // Kiá»ƒm tra xem cÃ¢u há»i cÃ³ Ä‘Æ°á»£c sá»­ dá»¥ng trong ká»³ thi hay khÃ´ng
   const objectId = mongoose.Types.ObjectId.isValid(sanitizedQuestionId) ? new mongoose.Types.ObjectId(sanitizedQuestionId) : null;
 
   const exams = await Exam.find({
@@ -87,7 +116,7 @@ export const isQuestionUsed = async (category, questionId, type = 'multiple-choi
     ]
   }, 'name');
 
-  const usedExams = exams.map(e => e.name || 'Không tên');
+  const usedExams = exams.map(e => e.name || 'KhÃ´ng tÃªn');
 
   return {
     isUsed: usedExams.length > 0,
@@ -100,7 +129,7 @@ export const checkDuplicateExamName = async (name, category, type = 'multiple-ch
   const regex = createFlexibleRegex(name);
   const contextId = sanitizeId(category);
 
-  // Kiểm tra xem tên đề có tồn tại trong khóa học hay không
+  // Kiá»ƒm tra xem tÃªn Ä‘á» cÃ³ tá»“n táº¡i trong khÃ³a há»c hay khÃ´ng
   const query = { name: { $regex: regex }, category: contextId, type };
   if (excludeId) query._id = { $ne: excludeId };
 
@@ -108,37 +137,109 @@ export const checkDuplicateExamName = async (name, category, type = 'multiple-ch
   return !!exists;
 };
 
+const assertUniqueExamQuestions = async (category, questions, type = 'multiple-choice') => {
+  const sanitizedCategory = sanitizeId(category);
+  const sourceQuestions = Array.isArray(questions) ? questions : [];
+
+  const seenIds = new Set();
+  const duplicateIdCount = sourceQuestions.reduce((count, item) => {
+    const idKey = buildQuestionIdKey(item?.questionId);
+    if (!idKey) return count;
+    if (seenIds.has(idKey)) return count + 1;
+    seenIds.add(idKey);
+    return count;
+  }, 0);
+
+  if (duplicateIdCount > 0) {
+    throw Object.assign(new Error('Danh sÃ¡ch cÃ¢u há»i chá»©a pháº§n tá»­ trÃ¹ng ID.'), { status: 400 });
+  }
+
+  const questionIds = [...seenIds];
+  if (questionIds.length === 0) {
+    return;
+  }
+
+  const invalidQuestionId = questionIds.find((id) => !mongoose.Types.ObjectId.isValid(id));
+  if (invalidQuestionId) {
+    throw Object.assign(new Error('Danh sách câu hỏi có ID không hợp lệ.'), { status: 400 });
+  }
+
+  const model = type === 'essay' ? Essay : Question;
+  const docs = await model.find({ _id: { $in: questionIds }, category: sanitizedCategory }, '_id content');
+  if (docs.length !== questionIds.length) {
+    throw Object.assign(new Error('Danh sÃ¡ch cÃ¢u há»i cÃ³ pháº§n tá»­ khÃ´ng tá»“n táº¡i hoáº·c sai danh má»¥c.'), { status: 400 });
+  }
+
+  const docMap = new Map(docs.map((doc) => [doc._id.toString(), doc]));
+  const seenContents = new Set();
+
+  for (const item of sourceQuestions) {
+    const idKey = buildQuestionIdKey(item?.questionId);
+    const current = docMap.get(idKey);
+    if (!current) continue;
+
+    const contentKey = buildQuestionContentKey(current.content || '');
+    if (!contentKey) continue;
+
+    if (seenContents.has(contentKey)) {
+      throw Object.assign(new Error('Danh sÃ¡ch cÃ¢u há»i chá»©a ná»™i dung trÃ¹ng nhau sau khi chuáº©n hÃ³a.'), { status: 400 });
+    }
+
+    seenContents.add(contentKey);
+  }
+};
+
 export const randomMultipleChoiceQuestionsByPriority = async (category) => {
   const sanitizedCategory = sanitizeId(category);
   const rule = RANDOM_MULTIPLE_CHOICE_RULES[sanitizedCategory];
 
   if (!rule) {
-    throw Object.assign(new Error('Danh mục không hợp lệ để random đề trắc nghiệm.'), { status: 400 });
+    throw Object.assign(new Error('Danh má»¥c khÃ´ng há»£p lá»‡ Ä‘á»ƒ random Ä‘á» tráº¯c nghiá»‡m.'), { status: 400 });
   }
 
   const { priorityCount, nonPriorityCount } = splitByPriorityRatio(rule.total, rule.priorityRatio);
 
   const [priorityPool, nonPriorityPool] = await Promise.all([
-    Question.find(buildQuestionPriorityFilter(sanitizedCategory, true), '_id'),
-    Question.find(buildQuestionPriorityFilter(sanitizedCategory, false), '_id'),
+    Question.find(buildQuestionPriorityFilter(sanitizedCategory, true), '_id content'),
+    Question.find(buildQuestionPriorityFilter(sanitizedCategory, false), '_id content'),
   ]);
 
   if (priorityPool.length < priorityCount) {
     throw Object.assign(
-      new Error(`Không đủ câu hỏi ưu tiên cho danh mục ${sanitizedCategory}. Cần ${priorityCount}, hiện có ${priorityPool.length}.`),
+      new Error(`KhÃ´ng Ä‘á»§ cÃ¢u há»i Æ°u tiÃªn cho danh má»¥c ${sanitizedCategory}. Cáº§n ${priorityCount}, hiá»‡n cÃ³ ${priorityPool.length}.`),
       { status: 400 }
     );
   }
 
   if (nonPriorityPool.length < nonPriorityCount) {
     throw Object.assign(
-      new Error(`Không đủ câu hỏi không ưu tiên cho danh mục ${sanitizedCategory}. Cần ${nonPriorityCount}, hiện có ${nonPriorityPool.length}.`),
+      new Error(`KhÃ´ng Ä‘á»§ cÃ¢u há»i khÃ´ng Æ°u tiÃªn cho danh má»¥c ${sanitizedCategory}. Cáº§n ${nonPriorityCount}, hiá»‡n cÃ³ ${nonPriorityPool.length}.`),
       { status: 400 }
     );
   }
 
-  const selectedPriority = shuffleList(priorityPool).slice(0, priorityCount);
-  const selectedNonPriority = shuffleList(nonPriorityPool).slice(0, nonPriorityCount);
+  const selectedPriority = chooseRandomUniqueByContent(priorityPool, priorityCount);
+  if (selectedPriority.length < priorityCount) {
+    throw Object.assign(
+      new Error(`KhÃ´ng Ä‘á»§ cÃ¢u há»i Æ°u tiÃªn khÃ¡c ná»™i dung cho danh má»¥c ${sanitizedCategory}. Cáº§n ${priorityCount}, hiá»‡n cÃ³ ${selectedPriority.length}.`),
+      { status: 400 }
+    );
+  }
+
+  const selectedContentKeys = new Set(
+    selectedPriority
+      .map((item) => buildQuestionContentKey(item.content || ''))
+      .filter(Boolean)
+  );
+
+  const selectedNonPriority = chooseRandomUniqueByContent(nonPriorityPool, nonPriorityCount, selectedContentKeys);
+  if (selectedNonPriority.length < nonPriorityCount) {
+    throw Object.assign(
+      new Error(`KhÃ´ng Ä‘á»§ cÃ¢u há»i khÃ´ng Æ°u tiÃªn khÃ¡c ná»™i dung cho danh má»¥c ${sanitizedCategory}. Cáº§n ${nonPriorityCount}, hiá»‡n cÃ³ ${selectedNonPriority.length}.`),
+      { status: 400 }
+    );
+  }
+
   const questionIds = shuffleList([...selectedPriority, ...selectedNonPriority]).map((q) => q._id.toString());
 
   return {
@@ -150,11 +251,11 @@ export const randomMultipleChoiceQuestionsByPriority = async (category) => {
   };
 };
 
-// ========== ĐỀ THI TRẮC NGHIỆM TỰ LUẬN ========== 
+// ========== Äá»€ THI TRáº®C NGHIá»†M Tá»° LUáº¬N ========== 
 
 const buildExamPayload = (name, time, category, questions, type) => {
   const normalizedName = name ? name.trim().replace(/\s+/g, ' ') : name;
-  // Chuyển đổi questionId thành ObjectId nếu cần
+  // Chuyá»ƒn Ä‘á»•i questionId thÃ nh ObjectId náº¿u cáº§n
   const formattedQuestions = (questions || []).map(q => {
     let qId = q.questionId;
     try {
@@ -176,18 +277,18 @@ const buildExamPayload = (name, time, category, questions, type) => {
   };
 };
 
-// Lấy thông tin bộ đề
+// Láº¥y thÃ´ng tin bá»™ Ä‘á»
 export const getExamById = async (category, examId, type = 'multiple-choice') => {
   const sanitizedCourseId = sanitizeId(category);
   const sanitizedExamId = sanitizeId(examId);
-  if (!sanitizedExamId) throw Object.assign(new Error('Thiếu ID bộ đề.'), { status: 400 });
+  if (!sanitizedExamId) throw Object.assign(new Error('Thiáº¿u ID bá»™ Ä‘á».'), { status: 400 });
 
   const query = { _id: sanitizedExamId };
   if (sanitizedCourseId) query.category = sanitizedCourseId;
   if (type) query.type = type;
 
   const exam = await Exam.findOne(query);
-  if (!exam) throw Object.assign(new Error('Không tìm thấy bộ đề.'), { status: 404 });
+  if (!exam) throw Object.assign(new Error('KhÃ´ng tÃ¬m tháº¥y bá»™ Ä‘á».'), { status: 404 });
   return mapExamDoc(exam, { type });
 };
 
@@ -195,6 +296,8 @@ export const getExamById = async (category, examId, type = 'multiple-choice') =>
 export const createMultipleChoiceExam = async (category, payload) => {
   const sanitizedCourseId = sanitizeId(category);
   if (!sanitizedCourseId) throw Object.assign(new Error('Không tìm thấy khóa học để tạo bộ đề.'), { status: 400 });
+
+  await assertUniqueExamQuestions(sanitizedCourseId, payload.questions, 'multiple-choice');
 
   const exam = await Exam.create(buildExamPayload(payload.name, payload.time, sanitizedCourseId, payload.questions, 'multiple-choice'));
   return mapExamDoc(exam, { type: 'multiple-choice' });
@@ -206,6 +309,8 @@ export const updateMultipleChoiceExam = async (category, examId, payload) => {
   const sanitizedExamId = sanitizeId(examId);
   if (!sanitizedCourseId || !sanitizedExamId) throw Object.assign(new Error('Thiếu ID.'), { status: 400 });
 
+  await assertUniqueExamQuestions(sanitizedCourseId, payload.questions, 'multiple-choice');
+
   const exam = await Exam.findOneAndUpdate(
     { _id: sanitizedExamId, category: sanitizedCourseId, type: 'multiple-choice' },
     { $set: buildExamPayload(payload.name, payload.time, sanitizedCourseId, payload.questions, 'multiple-choice') },
@@ -216,27 +321,29 @@ export const updateMultipleChoiceExam = async (category, examId, payload) => {
   return mapExamDoc(exam, { type: 'multiple-choice' });
 };
 
-// Xóa bộ đề
+// XÃ³a bá»™ Ä‘á»
 export const deleteMultipleChoiceExam = async (category, examId) => {
   const result = await Exam.findOneAndDelete({ _id: sanitizeId(examId), category: sanitizeId(category), type: 'multiple-choice' });
-  if (!result) throw Object.assign(new Error('Không tìm thấy bộ đề.'), { status: 404 });
+  if (!result) throw Object.assign(new Error('KhÃ´ng tÃ¬m tháº¥y bá»™ Ä‘á».'), { status: 404 });
   return true;
 };
 
 export const listMultipleChoiceExams = async (category, options = {}) => {
   const sanitizedCourseId = sanitizeId(category);
-  if (!sanitizedCourseId) throw Object.assign(new Error('Thiếu khóa học.'), { status: 400 });
+  if (!sanitizedCourseId) throw Object.assign(new Error('Thiáº¿u khÃ³a há»c.'), { status: 400 });
 
   const exams = await Exam.find({ category: sanitizedCourseId, type: 'multiple-choice' }).sort({ updatedAt: -1 });
   return exams.map(e => mapExamDoc(e, { type: 'multiple-choice' }));
 };
 
-// ========== ĐỀ THI TỰ LUẬN ==========
+// ========== Äá»€ THI Tá»° LUáº¬N ==========
 
 // Tạo bộ đề
 export const createEssayExam = async (payload) => {
   const categoryId = sanitizeId(payload.category);
   if (!categoryId) throw Object.assign(new Error('Thiếu danh mục.'), { status: 400 });
+
+  await assertUniqueExamQuestions(categoryId, payload.questions, 'essay');
 
   const exam = await Exam.create(buildExamPayload(payload.name, payload.time, categoryId, payload.questions, 'essay'));
   return mapExamDoc(exam, { type: 'essay' });
@@ -245,6 +352,9 @@ export const createEssayExam = async (payload) => {
 // Cập nhật bộ đề
 export const updateEssayExam = async (category, examId, payload) => {
   const categoryId = sanitizeId(category);
+
+  await assertUniqueExamQuestions(categoryId, payload.questions, 'essay');
+
   const result = await Exam.findOneAndUpdate(
     { _id: sanitizeId(examId), category: categoryId, type: 'essay' },
     { $set: buildExamPayload(payload.name, payload.time, categoryId, payload.questions, 'essay') },
@@ -254,14 +364,14 @@ export const updateEssayExam = async (category, examId, payload) => {
   return mapExamDoc(result, { type: 'essay' });
 };
 
-// Xóa bộ đề
+// XÃ³a bá»™ Ä‘á»
 export const deleteEssayExam = async (category, examId) => {
   const result = await Exam.findOneAndDelete({ _id: sanitizeId(examId), category: sanitizeId(category), type: 'essay' });
-  if (!result) throw Object.assign(new Error('Lỗi xóa.'), { status: 404 });
+  if (!result) throw Object.assign(new Error('Lá»—i xÃ³a.'), { status: 404 });
   return true;
 };
 
-// Danh sách bộ đề
+// Danh sÃ¡ch bá»™ Ä‘á»
 export const listEssayExams = async (filters = {}) => {
   const categoryId = sanitizeId(filters.category);
   let query = { type: 'essay' };
@@ -285,3 +395,4 @@ export default {
   isQuestionUsed,
   randomMultipleChoiceQuestionsByPriority,
 };
+

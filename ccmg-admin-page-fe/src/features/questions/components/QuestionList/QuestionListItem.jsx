@@ -1,12 +1,10 @@
-// Component hiển thị 1 câu hỏi trong danh sách
+﻿// Component hiển thị 1 câu hỏi trong danh sách
 import React from 'react';
 import PropTypes from 'prop-types';
 import { FiEye, FiEdit2, FiTrash2 } from 'react-icons/fi';
 import './QuestionListItem.css';
 
 const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy }) => {
-
-
     // Format ngày giờ
     const formatDate = (date) => {
         if (!date) return null;
@@ -19,7 +17,8 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
             } else {
                 d = new Date(date);
             }
-            if (!isNaN(d.getTime())) {
+
+            if (!Number.isNaN(d.getTime())) {
                 const hours = d.getHours().toString().padStart(2, '0');
                 const minutes = d.getMinutes().toString().padStart(2, '0');
                 const day = d.getDate().toString().padStart(2, '0');
@@ -27,6 +26,7 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                 const year = d.getFullYear();
                 return `${hours}:${minutes} ${day}/${month}/${year}`;
             }
+
             return null;
         } catch {
             return null;
@@ -54,7 +54,7 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                 id: opt.id || idx,
                 text: opt.text || opt.label || opt,
                 label: String.fromCharCode(65 + idx),
-                isCorrect: opt.isCorrect || false
+                isCorrect: Boolean(opt.isCorrect),
             }));
         }
 
@@ -63,7 +63,7 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                 id: idx,
                 text: typeof ans === 'string' ? ans : (ans.text || ans.label || ''),
                 label: String.fromCharCode(65 + idx),
-                isCorrect: ans.isCorrect || false
+                isCorrect: Boolean(ans.isCorrect),
             }));
         }
 
@@ -81,14 +81,15 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                 }
             }
 
-            return keys.map(key => {
+            return keys.map((key) => {
                 const val = q.answers[key];
                 if (!val) return null;
+
                 return {
                     id: key,
                     text: val,
                     label: key,
-                    isCorrect: key === correctKey
+                    isCorrect: key === correctKey,
                 };
             }).filter(Boolean);
         }
@@ -97,7 +98,8 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
     };
 
     const options = getOptionsFromData(question);
-    const visibleOptions = options; // Hiển thị tất cả
+    const visibleOptions = options;
+    const explanationText = typeof question.explanation === 'string' ? question.explanation.trim() : '';
 
     return (
         <div className="question-list-item">
@@ -190,14 +192,14 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                         className="usage-badge active"
                         title={`Sử dụng trong: ${question.usedInExams.join(', ')}`}
                     >
-                        <span className="usage-icon">📄</span>
+                        <span className="usage-icon">i</span>
                         <span className="usage-text">
                             Đã xuất hiện trong <strong>{question.usedInExams.length}</strong> bộ đề
                         </span>
                     </div>
                 ) : (
                     <div className="usage-badge inactive">
-                        <span className="usage-icon">ℹ️</span>
+                        <span className="usage-icon">i</span>
                         <span className="usage-text">Chưa được sử dụng trong bộ đề nào</span>
                     </div>
                 )}
@@ -228,7 +230,13 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                             {opt.isCorrect && <span className="option-check">✓</span>}
                         </div>
                     ))}
+                </div>
+            )}
 
+            {explanationText && (
+                <div className="question-explanation-preview">
+                    <p className="question-explanation-title">Giải thích</p>
+                    <p className="question-explanation-text">{explanationText}</p>
                 </div>
             )}
         </div>

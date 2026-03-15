@@ -1,4 +1,4 @@
-// Trang tạo/sửa bộ đề - chọn câu hỏi từ ngân hàng
+﻿// Trang tạo/sửa bộ đề - chọn câu hỏi từ ngân hàng
 import React, { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
@@ -12,14 +12,13 @@ import {
     randomMultipleChoiceQuestions
 } from '../../../services/examApi';
 import EditModeBadge from '../../../components/common/EditModeBadge';
-import { filterQuestionsByTerm } from '../../../utils/stringUtils';
+import { filterQuestionsByTerm, normalizeQuestionContent } from '../../../utils/stringUtils';
 import { parseQuestionsFromDocx } from '../../../utils/docxParser';
 import ImportErrorModal from './ImportErrorModal/ImportErrorModal';
 import useDebounce from '../../../hooks/useDebounce';
 import useSearch from '../../../hooks/useSearch';
 import useAppRefresh from '../../../hooks/useAppRefresh';
 import { QUERY_KEYS } from '../../../constants/queryKeys';
-import { normalizeSpaces } from '../../../utils/stringUtils';
 import {
     FiSearch, FiCheckSquare, FiSquare, FiList, FiClock,
     FiFileText, FiX, FiTrash2, FiShuffle, FiRefreshCw, FiArrowLeft, FiEdit3, FiBook, FiZap, FiAlertCircle, FiUpload
@@ -30,6 +29,54 @@ import MobileFab from '../../../components/common/MobileFab';
 import './ExamCreationPage.css';
 
 const DEFAULT_EXAM_DURATION_SECONDS = 7200;
+const LOADING_CONTENT_KEY = normalizeQuestionContent('Đang tải nội dung...').toLowerCase();
+
+const buildQuestionIdKey = (question) => String(question?.id ?? '').trim();
+
+const buildQuestionContentKey = (question) => {
+    const normalized = normalizeQuestionContent(question?.content ?? '');
+    if (!normalized) return '';
+
+    const key = normalized.toLowerCase();
+    if (key === LOADING_CONTENT_KEY) {
+        return '';
+    }
+
+    return key;
+};
+
+const dedupeQuestionsByIdAndContent = (questions = []) => {
+    const seenIds = new Set();
+    const seenContents = new Set();
+    const uniqueQuestions = [];
+    let duplicateById = 0;
+    let duplicateByContent = 0;
+
+    for (const question of questions) {
+        const idKey = buildQuestionIdKey(question);
+        if (!idKey) continue;
+
+        if (seenIds.has(idKey)) {
+            duplicateById += 1;
+            continue;
+        }
+
+        const contentKey = buildQuestionContentKey(question);
+        if (contentKey && seenContents.has(contentKey)) {
+            duplicateByContent += 1;
+            continue;
+        }
+
+        seenIds.add(idKey);
+        if (contentKey) {
+            seenContents.add(contentKey);
+        }
+
+        uniqueQuestions.push(question);
+    }
+
+    return { uniqueQuestions, duplicateById, duplicateByContent };
+};
 
 const ExamCreationPage = () => {
     const { id: examId } = useParams();
@@ -83,7 +130,7 @@ const ExamCreationPage = () => {
                     const extractedId = typeof q === 'object' ? (q.questionId?._id || q.questionId || q.id) : q;
                     return { id: extractedId, content: 'Đang tải nội dung...' };
                 });
-                setSelectedQuestions(mapped);
+                setSelectedQuestions(dedupeQuestionsByIdAndContent(mapped).uniqueQuestions);
             }
         }
     }, [existingExam]);
@@ -116,7 +163,7 @@ const ExamCreationPage = () => {
                         }
                         return sel;
                     });
-                    return hasChanges ? newQuestions : prev;
+                    return hasChanges ? dedupeQuestionsByIdAndContent(newQuestions).uniqueQuestions : prev;
                 });
             }
         }
@@ -151,14 +198,28 @@ const ExamCreationPage = () => {
         return filterQuestionsByTerm(selectedQuestions, debouncedSelectedSearchTerm);
     }, [selectedQuestions, debouncedSelectedSearchTerm]);
 
-    const selectedIds = useMemo(() => new Set(selectedQuestions.map(q => q.id)), [selectedQuestions]);
+    const selectedIds = useMemo(
+        () => new Set(selectedQuestions.map((q) => buildQuestionIdKey(q)).filter(Boolean)),
+        [selectedQuestions]
+    );
+    const selectedContentKeys = useMemo(
+        () => new Set(selectedQuestions.map((q) => buildQuestionContentKey(q)).filter(Boolean)),
+        [selectedQuestions]
+    );
 
     // Toggle chọn/bỏ chọn câu hỏi
     const toggleSelection = (question) => {
         if (isViewMode) return;
-        if (selectedIds.has(question.id)) {
-            setSelectedQuestions(prev => prev.filter(q => q.id !== question.id));
+        const questionId = buildQuestionIdKey(question);
+        const contentKey = buildQuestionContentKey(question);
+
+        if (selectedIds.has(questionId)) {
+            setSelectedQuestions(prev => prev.filter(q => buildQuestionIdKey(q) !== questionId));
         } else {
+            if (contentKey && selectedContentKeys.has(contentKey)) {
+                toast.warning('Câu hỏi trùng nội dung đã có trong bộ đề.');
+                return;
+            }
             setSelectedQuestions(prev => [...prev, question]);
         }
     };
@@ -167,15 +228,23 @@ const ExamCreationPage = () => {
     const handleSelectAll = () => {
         if (isViewMode) return;
         if (selectedIds.size === filteredQuestions.length && filteredQuestions.length > 0) {
-            const filteredIds = new Set(filteredQuestions.map(q => q.id));
-            setSelectedQuestions(prev => prev.filter(q => !filteredIds.has(q.id)));
+            const filteredIds = new Set(filteredQuestions.map((q) => buildQuestionIdKey(q)).filter(Boolean));
+            setSelectedQuestions(prev => prev.filter(q => !filteredIds.has(buildQuestionIdKey(q))));
         } else {
-            const newSelections = filteredQuestions.filter(q => !selectedIds.has(q.id));
-            setSelectedQuestions(prev => [...prev, ...newSelections]);
+            const newSelections = filteredQuestions.filter(q => !selectedIds.has(buildQuestionIdKey(q)));
+            const { uniqueQuestions, duplicateByContent } = dedupeQuestionsByIdAndContent([
+                ...selectedQuestions,
+                ...newSelections,
+            ]);
+            if (duplicateByContent > 0) {
+                toast.info(`Đã bỏ ${duplicateByContent} câu trùng nội dung khi chọn tất cả.`);
+            }
+            setSelectedQuestions(uniqueQuestions);
         }
     };
 
-    const removeFromSelection = (id) => setSelectedQuestions(prev => prev.filter(q => q.id !== id));
+    const removeFromSelection = (id) =>
+        setSelectedQuestions(prev => prev.filter(q => buildQuestionIdKey(q) !== String(id).trim()));
     const clearSelection = () => setSelectedQuestions([]);
 
     // Random trắc nghiệm theo tỷ lệ ưu tiên từ API
@@ -208,7 +277,12 @@ const ExamCreationPage = () => {
                 throw new Error('Không thể đồng bộ đủ dữ liệu câu hỏi sau khi random. Vui lòng tải lại danh sách.');
             }
 
-            setSelectedQuestions(randomizedQuestions);
+            const { uniqueQuestions, duplicateById, duplicateByContent } = dedupeQuestionsByIdAndContent(randomizedQuestions);
+            if (duplicateById > 0 || duplicateByContent > 0 || uniqueQuestions.length !== randomIds.length) {
+                throw new Error('Dữ liệu random có câu hỏi trùng ID hoặc trùng nội dung. Vui lòng thử lại.');
+            }
+
+            setSelectedQuestions(uniqueQuestions);
 
             toast.success(
                 `Đã random ${randomData.total} câu (${randomData.priorityCount} ưu tiên, ${randomData.nonPriorityCount} không ưu tiên).`
@@ -277,28 +351,23 @@ const ExamCreationPage = () => {
             // Code mapQuestionFromApi đã trả về đúng format chuẩn.
 
             // Tính toán số lượng thêm mới dựa trên state hiện tại (để hiển thị toast)
-            const currentIds = new Set(selectedQuestions.map(q => q.id));
-            let addedCount = 0;
-            found.forEach(q => {
-                if (!currentIds.has(q.id)) {
-                    addedCount++;
-                }
-            });
+            const { uniqueQuestions, duplicateById, duplicateByContent } = dedupeQuestionsByIdAndContent([
+                ...selectedQuestions,
+                ...found,
+            ]);
+            const addedCount = uniqueQuestions.length - selectedQuestions.length;
+            const removedDuplicateCount = duplicateById + duplicateByContent;
 
             if (addedCount > 0) {
                 toast.success(`Đã thêm ${addedCount} câu hỏi từ file.`);
+                if (removedDuplicateCount > 0) {
+                    toast.info(`Đã bỏ ${removedDuplicateCount} câu trùng ID hoặc trùng nội dung.`);
+                }
             } else {
                 toast.info('Tất cả câu hỏi trong file đã có trong danh sách chọn.');
             }
 
-            setSelectedQuestions(prev => {
-                const uniqueMap = new Map();
-                prev.forEach(q => uniqueMap.set(q.id, q));
-
-                found.forEach(q => uniqueMap.set(q.id, q));
-
-                return Array.from(uniqueMap.values());
-            });
+            setSelectedQuestions(uniqueQuestions);
 
         } catch (error) {
             console.error(error);
@@ -361,13 +430,23 @@ const ExamCreationPage = () => {
         if (!name.trim()) return toast.warning('Vui lòng nhập tên bộ đề');
         if (selectedQuestions.length === 0) return toast.warning('Vui lòng chọn câu hỏi');
 
+        const {
+            uniqueQuestions: normalizedSelectedQuestions,
+            duplicateById,
+            duplicateByContent,
+        } = dedupeQuestionsByIdAndContent(selectedQuestions);
+        if (duplicateById > 0 || duplicateByContent > 0) {
+            setSelectedQuestions(normalizedSelectedQuestions);
+            return toast.warning('Danh sách đã chọn có câu trùng ID hoặc trùng nội dung. Hệ thống đã tự loại bỏ câu trùng.');
+        }
+
         // Ngăn nếu đang kiểm tra
         if (isCheckingName) return toast.warning('Đang kiểm tra tên bộ đề, vui lòng đợi...');
 
         // Validate số lượng câu hỏi
         const targetLimit = category === 'CO_SO' ? 40 : 30;
-        if (questionType === 'multiple-choice' && selectedQuestions.length !== targetLimit) {
-            return toast.warning(`Bộ đề trắc nghiệm ${category === 'CO_SO' ? 'Cơ sở' : 'Chuyên môn'} yêu cầu đúng ${targetLimit} câu hỏi (Hiện tại: ${selectedQuestions.length})`);
+        if (questionType === 'multiple-choice' && normalizedSelectedQuestions.length !== targetLimit) {
+            return toast.warning(`Bộ đề trắc nghiệm ${category === 'CO_SO' ? 'Cơ sở' : 'Chuyên môn'} yêu cầu đúng ${targetLimit} câu hỏi (Hiện tại: ${normalizedSelectedQuestions.length})`);
         }
 
         // Kiểm tra trùng lặp lần cuối (ignore debounce)
@@ -397,7 +476,7 @@ const ExamCreationPage = () => {
             category,
             name: name.trim(),
             time: Number(duration),
-            questions: selectedQuestions.map((q, idx) => ({ order: idx + 1, questionId: q.id })),
+            questions: normalizedSelectedQuestions.map((q, idx) => ({ order: idx + 1, questionId: q.id })),
             type: questionType
         };
         mutation.mutate(payload);
@@ -788,3 +867,4 @@ const ExamCreationPage = () => {
 };
 
 export default ExamCreationPage;
+
