@@ -1,0 +1,7 @@
+.video-ad-media {
+    background: #0f172a;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}

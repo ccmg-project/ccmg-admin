@@ -1,4 +1,4 @@
-// Trang quản lý banner quảng cáo - hỗ trợ kéo thả
+﻿// Trang quản lý banner quảng cáo - hỗ trợ kéo thả
 import React, { useState } from 'react';
 import { FiPlus, FiRefreshCw, FiSearch } from 'react-icons/fi';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';

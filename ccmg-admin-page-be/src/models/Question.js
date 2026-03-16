@@ -33,6 +33,11 @@ const questionSchema = new mongoose.Schema(
         youtubeUrl: {
             type: String,
             default: '',
+        },
+        lastEditedBy: {
+            id: { type: String, default: '' },
+            username: { type: String, default: '' },
+            displayName: { type: String, default: '' },
         }
     },
     {

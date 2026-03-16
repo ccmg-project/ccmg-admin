@@ -1,4 +1,4 @@
-/* Modal style */
+/* Kiểu modal */
 .modal-overlay {
     position: fixed;
     top: 0;
@@ -274,6 +274,17 @@ input:checked+.modal-toggle-slider:before {
     margin: 0;
 }
 
+.form-group .upload-placeholder.banner-image-placeholder {
+    height: auto;
+    min-height: 200px;
+    padding: 0;
+    background: #0f172a;
+}
+
+.form-group .upload-placeholder.banner-image-placeholder .upload-content {
+    padding: 1.5rem;
+}
+
 .form-group .upload-placeholder:hover {
     border-color: #6366f1;
     background: #f1f5f9;
@@ -301,7 +312,15 @@ input:checked+.modal-toggle-slider:before {
     object-fit: cover;
 }
 
-/* Error styles */
+.banner-preview {
+    height: auto;
+    max-height: 50vh;
+    object-fit: contain;
+    background: #0f172a;
+    display: block;
+}
+
+/* Kiểu lỗi */
 .input-error {
     border-color: #ef4444 !important;
     box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2) !important;
@@ -319,7 +338,7 @@ input:checked+.modal-toggle-slider:before {
     box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2) !important;
 }
 
-/* Mobile Responsive */
+/* Tối ưu cho mobile */
 @media (max-width: 768px) {
     .modal-content {
         width: 95%;

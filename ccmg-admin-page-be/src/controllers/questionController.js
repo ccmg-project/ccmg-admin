@@ -1,14 +1,32 @@
-// Controller quản lý câu hỏi trắc nghiệm
+﻿// Controller quản lý câu hỏi trắc nghiệm
 import httpStatus from 'http-status';
 import questionService from '../services/questionService.js';
 import examService from '../services/examService.js';
+import { findAdminById } from '../services/authService.js';
+
+// Lấy thông tin người chỉnh sửa để lưu vào câu hỏi
+const buildEditorInfo = async (req) => {
+  const userId = req.user?.id;
+  if (!userId) return null;
+
+  const admin = await findAdminById(userId);
+  const username = admin?.username || req.user?.username || '';
+  const displayName = admin?.displayName || username;
+
+  return {
+    id: userId,
+    username,
+    displayName,
+  };
+};
 
 // Tạo câu hỏi trắc nghiệm mới
 export const createMultipleChoiceQuestion = async (req, res, next) => {
   try {
     const { category } = req.params;
     const payload = req.validatedBody;
-    const question = await questionService.createMultipleChoiceQuestion(category, payload);
+    const editorInfo = await buildEditorInfo(req);
+    const question = await questionService.createMultipleChoiceQuestion(category, payload, editorInfo);
     res.status(httpStatus.CREATED).json({
       message: 'Tạo câu hỏi thành công',
       data: question,
@@ -23,7 +41,8 @@ export const updateMultipleChoiceQuestion = async (req, res, next) => {
   try {
     const { category, questionId } = req.params;
     const payload = req.validatedBody;
-    const question = await questionService.updateMultipleChoiceQuestion(category, questionId, payload);
+    const editorInfo = await buildEditorInfo(req);
+    const question = await questionService.updateMultipleChoiceQuestion(category, questionId, payload, editorInfo);
     res.status(httpStatus.OK).json({
       message: 'Cập nhật câu hỏi thành công',
       data: question,

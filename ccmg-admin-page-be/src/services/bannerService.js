@@ -1,4 +1,4 @@
-import fs from 'fs';
+﻿import fs from 'fs';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { fileURLToPath } from 'url';
@@ -34,6 +34,33 @@ const mapBannerDoc = (doc) => {
     };
 };
 
+// Chuẩn hóa lại thứ tự ưu tiên để không bị hở số
+const normalizePriorities = async () => {
+    const items = await Banner.find()
+        .sort({ priority: -1, createdAt: -1 })
+        .select('_id priority')
+        .lean();
+
+    const total = items.length;
+    const ops = [];
+
+    items.forEach((item, index) => {
+        const desiredPriority = total - index;
+        if (item.priority !== desiredPriority) {
+            ops.push({
+                updateOne: {
+                    filter: { _id: item._id },
+                    update: { $set: { priority: desiredPriority } }
+                }
+            });
+        }
+    });
+
+    if (ops.length > 0) {
+        await Banner.bulkWrite(ops);
+    }
+};
+
 /**
  * Upload file lên Firebase Storage, trả về public URL
  */
@@ -44,7 +71,6 @@ export const uploadImageToStorage = async (file) => {
     const ext = path.extname(file.originalname);
     const fileName = `banners/banner_${uuidv4()}${ext}`;
     const fileUpload = bucket.file(fileName);
-    // Tạo token để truy cập file
     const token = uuidv4();
 
     await fileUpload.save(file.buffer, {
@@ -57,7 +83,6 @@ export const uploadImageToStorage = async (file) => {
         public: true,
     });
 
-    // Trả về định dạng link Firebase chuẩn
     return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(fileName)}?alt=media&token=${token}`;
 };
 
@@ -78,19 +103,17 @@ export const createBanner = async (data, file) => {
         imageUrl = await uploadImageToStorage(file);
     }
 
-    // Tạo banner
     const lastItem = await Banner.findOne().sort({ priority: -1 });
-    // Tăng priority
-    let nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
+    const nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
 
-    let { title, description, linkUrl, isActive, startDate, endDate } = data;
+    let { title, description, linkUrl } = data;
     if (title) title = title.trim().replace(/\s+/g, ' ');
 
     const banner = await Banner.create({
-        title: title,
-        description: description,
-        imageUrl: imageUrl,
-        linkUrl: data.linkUrl,
+        title,
+        description,
+        imageUrl,
+        linkUrl,
         isActive: data.isActive !== undefined ? (String(data.isActive) === 'true') : true,
         startDate: new Date(data.startDate),
         endDate: new Date(data.endDate),
@@ -106,7 +129,7 @@ export const getBanners = async () => {
 };
 
 export const updateBanner = async (id, data, file) => {
-    let updates = { ...data };
+    const updates = { ...data };
     if (updates.title) updates.title = updates.title.trim().replace(/\s+/g, ' ');
 
     if (file) {
@@ -114,7 +137,7 @@ export const updateBanner = async (id, data, file) => {
     }
 
     if (updates.priority !== undefined) {
-        updates.priority = parseInt(updates.priority);
+        updates.priority = parseInt(updates.priority, 10);
     }
 
     if (updates.startDate) updates.startDate = new Date(updates.startDate);
@@ -144,7 +167,6 @@ export const deleteBanner = async (id) => {
         throw new Error('Banner không tồn tại');
     }
 
-    // Xóa ảnh nếu có
     if (doc.imageUrl && doc.imageUrl.startsWith('/uploads/')) {
         try {
             const fileName = doc.imageUrl.replace('/uploads/', '');
@@ -158,7 +180,6 @@ export const deleteBanner = async (id) => {
     } else if (doc.imageUrl && doc.imageUrl.includes('firebasestorage.googleapis.com')) {
         try {
             const bucket = getStorage().bucket();
-            // Trích xuất path từ Firebase URL (vd: banners/banner_xyz.png)
             const regex = /\/o\/(.*?)\?alt=media/;
             const match = doc.imageUrl.match(regex);
             if (match && match[1]) {
@@ -171,6 +192,7 @@ export const deleteBanner = async (id) => {
     }
 
     await Banner.findByIdAndDelete(id);
+    await normalizePriorities();
     return { id };
 };
 

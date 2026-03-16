@@ -1,4 +1,4 @@
-// Layout chính của admin - gồm sidebar và nội dung
+﻿// Layout chính của admin - gồm sidebar và nội dung
 import React from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
@@ -13,6 +13,7 @@ import LessonFormPage from '../../features/topics/components/LessonForm/LessonFo
 import LessonDetailPage from '../../features/topics/components/LessonDetail/LessonDetailPage';
 import AnnouncementListPage from '../../features/announcements/components/AnnouncementListPage/AnnouncementListPage';
 import BannerListPage from '../../features/banners/components/BannerListPage/BannerListPage';
+import VideoAdListPage from '../../features/videoAds/components/VideoAdListPage/VideoAdListPage';
 import RoleBasedRoute from '../RoleBasedRoute';
 import './AdminLayout.css';
 
@@ -43,7 +44,7 @@ const AdminLayout = () => {
                     <button
                         className="mobile-menu-btn"
                         onClick={() => setIsMobileSidebarOpen(prev => !prev)}
-                        title={isMobileSidebarOpen ? "Đóng menu" : "Mở menu"}
+                        title={isMobileSidebarOpen ? 'Đóng menu' : 'Mở menu'}
                     >
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                             <line x1="3" y1="12" x2="21" y2="12"></line>
@@ -75,6 +76,7 @@ const AdminLayout = () => {
 
                     {/* Khác (Chỉ admin) */}
                     <Route path="/banners" element={<RoleBasedRoute allowedRoles={['admin']}><BannerListPage /></RoleBasedRoute>} />
+                    <Route path="/video-ads" element={<RoleBasedRoute allowedRoles={['admin']}><VideoAdListPage /></RoleBasedRoute>} />
                     <Route path="/announcements" element={<RoleBasedRoute allowedRoles={['admin']}><AnnouncementListPage /></RoleBasedRoute>} />
                     <Route path="/users" element={<RoleBasedRoute allowedRoles={['admin']}><UserListPage /></RoleBasedRoute>} />
                     <Route path="/" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><QuestionListPage /></RoleBasedRoute>} />
