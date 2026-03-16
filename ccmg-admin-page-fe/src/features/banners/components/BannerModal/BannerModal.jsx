@@ -1,4 +1,4 @@
-// Modal thêm/sửa banner quảng cáo
+﻿// Modal thêm/sửa banner quảng cáo
 import React, { useState, useEffect, useRef } from 'react';
 import { FiX, FiUploadCloud } from 'react-icons/fi';
 import { checkDuplicateBanner } from '../../../../services/bannerApi';
@@ -24,7 +24,7 @@ const BannerModal = ({ banner, onClose, onSubmit, isLoading, mode = 'create' }) 
     const dateRowRef = useRef(null);
     const imageUploadRef = useRef(null);
 
-    // Debounce title
+    // Tạo debounce cho tiêu đề
     const debouncedTitle = useDebounce(formData.title, 500);
 
     // Scroll đến lỗi khi có dateError
@@ -325,9 +325,12 @@ const BannerModal = ({ banner, onClose, onSubmit, isLoading, mode = 'create' }) 
                                         style={{ display: 'none' }}
                                     />
                                 )}
-                                <label htmlFor={!isViewMode ? "banner-image" : undefined} className={`upload-placeholder ${isViewMode ? 'view-only' : ''} ${imageError ? 'upload-error' : ''}`}>
+                                <label
+                                    htmlFor={!isViewMode ? "banner-image" : undefined}
+                                    className={`upload-placeholder banner-image-placeholder ${isViewMode ? 'view-only' : ''} ${imageError ? 'upload-error' : ''}`}
+                                >
                                     {previewUrl ? (
-                                        <img src={previewUrl} alt="Preview" className="preview-image-full" />
+                                        <img src={previewUrl} alt="Preview" className="preview-image-full banner-preview" />
                                     ) : (
                                         <div className="upload-content">
                                             <FiUploadCloud size={32} />

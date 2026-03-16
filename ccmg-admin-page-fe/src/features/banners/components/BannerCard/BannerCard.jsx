@@ -1,4 +1,4 @@
-// Card hiển thị 1 banner trong danh sách
+﻿// Card hiển thị 1 banner trong danh sách
 import React from 'react';
 import { FiCalendar, FiEdit2, FiTrash2, FiEye, FiArrowUp, FiArrowDown } from 'react-icons/fi';
 import './BannerCard.css';
@@ -10,12 +10,12 @@ const BannerCard = ({ banner, onEdit, onDelete, onView, onToggle, onMoveUp, onMo
             <div className="banner-image-container">
                 <img src={banner.imageUrl} alt={banner.title} className="banner-image" />
 
-                {/* Priority Badge */}
+                {/* Độ ưu tiên */}
                 <span className="banner-priority-badge" title="Độ ưu tiên hiển thị">
                     {banner.priority}
                 </span>
 
-                {/* Toggle Status */}
+                {/* Trạng thái */}
                 <div className="status-badge-container" title={banner.isActive ? "Đang bật" : "Đang tắt"}>
                     <label className="toggle-switch-sm" onClick={(e) => e.stopPropagation()}>
                         <input
@@ -50,7 +50,7 @@ const BannerCard = ({ banner, onEdit, onDelete, onView, onToggle, onMoveUp, onMo
 
                     {/* Nút hành động */}
                     <div className="card-actions">
-                        {/* Mobile Move Buttons */}
+                        {/* Nút di chuyển (mobile) */}
                         <div className="mobile-move-btns">
                             <button
                                 className="action-btn move"

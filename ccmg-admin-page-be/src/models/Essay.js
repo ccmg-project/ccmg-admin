@@ -28,6 +28,11 @@ const essaySchema = new mongoose.Schema(
             type: Boolean,
             default: false,
         },
+        lastEditedBy: {
+            id: { type: String, default: '' },
+            username: { type: String, default: '' },
+            displayName: { type: String, default: '' },
+        },
     },
     {
         timestamps: true,

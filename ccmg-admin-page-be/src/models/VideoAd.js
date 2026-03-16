@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+﻿import mongoose from 'mongoose';
 
 const videoAdSchema = new mongoose.Schema(
     {
@@ -32,7 +32,7 @@ const videoAdSchema = new mongoose.Schema(
         },
         endDate: {
             type: Date,
-            default: null, // Null có nghĩa là vô thời hạn nếu isActive = true
+            default: null, // Null nghĩa là vô thời hạn nếu isActive = true
         },
     },
     {
@@ -42,7 +42,7 @@ const videoAdSchema = new mongoose.Schema(
     }
 );
 
-// Tính toán effectiveStatus ảo (Trạng thái hiển thị thực tế dựa trên thời gian và cờ isActive)
+// Tính toán effectiveStatus ảo (trạng thái hiển thị thực tế dựa trên thời gian và cờ isActive)
 videoAdSchema.virtual('effectiveStatus').get(function () {
     if (!this.isActive) return false;
     const now = new Date();

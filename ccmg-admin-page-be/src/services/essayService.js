@@ -1,4 +1,4 @@
-import Essay from '../models/Essay.js';
+﻿import Essay from '../models/Essay.js';
 import { normalizeQuestionContent } from '../utils/textSanitizer.js';
 
 const escapeRegex = (str) => {
@@ -24,10 +24,11 @@ const mapEssayDoc = (doc) => {
     isPriority: Boolean(doc.isPriority),
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
+    lastEditedBy: doc.lastEditedBy || null,
   };
 };
 
-export const createEssayQuestion = async (payload) => {
+export const createEssayQuestion = async (payload, editorInfo = null) => {
   const normalizedContent = normalizeQuestionContent(payload.content);
   if (!normalizedContent || normalizedContent.length < 10) {
     const error = new Error('Nội dung câu hỏi tự luận phải có ít nhất 10 ký tự.');
@@ -58,13 +59,14 @@ export const createEssayQuestion = async (payload) => {
     isVerified: Boolean(payload.isVerified),
     isLawUpdating: Boolean(payload.isLawUpdating),
     isPriority: Boolean(payload.isPriority),
+    ...(editorInfo ? { lastEditedBy: editorInfo } : {}),
   });
 
   return mapEssayDoc(essay);
 };
 
 // Cập nhật EssayQuestion
-export const updateEssayQuestion = async (id, payload) => {
+export const updateEssayQuestion = async (id, payload, editorInfo = null) => {
   if (!id) throw new Error('Cần có ID để cập nhật câu hỏi tự luận.');
   const normalizedContent = normalizeQuestionContent(payload.content);
 
@@ -108,6 +110,10 @@ export const updateEssayQuestion = async (id, payload) => {
   }
 
   // Cập nhật EssayQuestion
+  if (editorInfo) {
+    updateData.lastEditedBy = editorInfo;
+  }
+
   const essay = await Essay.findByIdAndUpdate(id, updateData, { new: true });
   if (!essay) {
     const error = new Error('Không tìm thấy câu hỏi tự luận.');

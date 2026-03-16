@@ -1,4 +1,4 @@
-import Question from '../models/Question.js';
+﻿import Question from '../models/Question.js';
 import Exam from '../models/Exam.js';
 import { normalizeQuestionContent } from '../utils/textSanitizer.js';
 
@@ -18,6 +18,7 @@ const mapFirestoreDoc = (doc) => {
     category: doc.category,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
+    lastEditedBy: doc.lastEditedBy || null,
   };
 };
 
@@ -34,7 +35,7 @@ const createFlexibleRegex = (str) => {
 // Tạo câu hỏi trắc nghiệm
 const questionService = {
 
-  async createMultipleChoiceQuestion(category, payload) {
+  async createMultipleChoiceQuestion(category, payload, editorInfo = null) {
     const sanitizedCategory = sanitizeId(category);
 
     const normalizedContent = normalizeQuestionContent(payload.content);
@@ -60,14 +61,15 @@ const questionService = {
       isLawUpdating: Boolean(payload.isLawUpdating),
       isPriority: Boolean(payload.isPriority),
       youtubeUrl: payload.youtubeUrl || '',
-      category: sanitizedCategory
+      category: sanitizedCategory,
+      ...(editorInfo ? { lastEditedBy: editorInfo } : {}),
     });
 
     return mapFirestoreDoc(question);
   },
 
   // Cập nhật câu hỏi trắc nghiệm
-  async updateMultipleChoiceQuestion(category, questionId, payload) {
+  async updateMultipleChoiceQuestion(category, questionId, payload, editorInfo = null) {
     const sanitizedCategory = sanitizeId(category);
     const sanitizedQuestionId = sanitizeId(questionId);
     const normalizedContent = normalizeQuestionContent(payload.content);
@@ -96,7 +98,8 @@ const questionService = {
         isLawUpdating: Boolean(payload.isLawUpdating),
         isPriority: Boolean(payload.isPriority),
         youtubeUrl: payload.youtubeUrl || '',
-        category: sanitizedCategory
+        category: sanitizedCategory,
+        ...(editorInfo ? { lastEditedBy: editorInfo } : {}),
       },
       { new: true }
     );

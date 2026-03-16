@@ -100,6 +100,7 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
     const options = getOptionsFromData(question);
     const visibleOptions = options;
     const explanationText = typeof question.explanation === 'string' ? question.explanation.trim() : '';
+    const lastEditedName = question.lastEditedBy?.displayName || question.lastEditedBy?.username || '';
 
     return (
         <div className="question-list-item">
@@ -213,6 +214,9 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                     )}
                     {formatDate(question.updatedAt) && (
                         <span className="meta-item">Cập nhật: {formatDate(question.updatedAt)}</span>
+                    )}
+                    {lastEditedName && (
+                        <span className="meta-item">Cập nhật bởi: {lastEditedName}</span>
                     )}
                 </div>
             )}

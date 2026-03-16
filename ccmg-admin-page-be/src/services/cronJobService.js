@@ -1,14 +1,15 @@
-import cron from 'node-cron';
+﻿import cron from 'node-cron';
 import Announcement from '../models/Announcement.js';
 import Banner from '../models/Banner.js';
+import VideoAd from '../models/VideoAd.js';
 
-// Hàm đồng bộ trạng thái chung cho các collection (announcements, banners)
+// Hàm đồng bộ trạng thái chung cho các collection (announcements, banners, video_ads)
 const syncCollectionStatus = async (Model, collectionName) => {
     try {
         const now = new Date();
         const oneMinuteAgo = new Date(now.getTime() - 1 * 60000);
 
-        // 1. TỰ ĐỘNG BẬT (Chỉ kiểm tra những cái VỪA MỚI tới giờ bắt đầu)
+        // 1. Tự động bật (chỉ kiểm tra các item vừa tới giờ bắt đầu)
         const activated = await Model.updateMany(
             {
                 startDate: { $lte: now, $gte: oneMinuteAgo },
@@ -17,7 +18,7 @@ const syncCollectionStatus = async (Model, collectionName) => {
             { $set: { isActive: true } }
         );
 
-        // 2. TỰ ĐỘNG TẮT (Chỉ kiểm tra những cái VỪA MỚI hết hạn)
+        // 2. Tự động tắt (chỉ kiểm tra các item vừa hết hạn)
         const deactivated = await Model.updateMany(
             {
                 endDate: { $lte: now, $gte: oneMinuteAgo },
@@ -43,6 +44,7 @@ export const startCronJobs = () => {
     cron.schedule('* * * * *', () => {
         syncCollectionStatus(Announcement, 'announcements');
         syncCollectionStatus(Banner, 'banners');
+        syncCollectionStatus(VideoAd, 'video_ads');
     });
     console.log('[CronJob] Hệ thống lập lịch đã sẵn sàng (chạy mỗi phút).');
 };

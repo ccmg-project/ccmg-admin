@@ -1,4 +1,4 @@
-// Sidebar điều hướng chính của admin
+﻿// Sidebar điều hướng chính của admin
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -11,13 +11,6 @@ const IconDashboard = () => (
         <rect x="14" y="3" width="7" height="7" rx="1" />
         <rect x="3" y="14" width="7" height="7" rx="1" />
         <rect x="14" y="14" width="7" height="7" rx="1" />
-    </svg>
-);
-
-const IconPlus = () => (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <line x1="12" y1="5" x2="12" y2="19" />
-        <line x1="5" y1="12" x2="19" y2="12" />
     </svg>
 );
 
@@ -35,6 +28,15 @@ const IconBanner = () => (
         <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
         <circle cx="8.5" cy="8.5" r="1.5" />
         <polyline points="21 15 16 10 5 21" />
+    </svg>
+);
+
+const IconVideo = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <rect x="3" y="5" width="15" height="14" rx="2" />
+        <polygon points="10 9 14 12 10 15" />
+        <line x1="19" y1="7" x2="21" y2="7" />
+        <line x1="19" y1="17" x2="21" y2="17" />
     </svg>
 );
 
@@ -88,7 +90,8 @@ const navItems = [
     { path: '/questions', label: 'Quản lý câu hỏi', icon: <IconDashboard /> },
     { path: '/exams', label: 'Quản lý bộ đề', icon: <IconExam /> },
     { path: '/topics', label: 'Quản lý chủ đề', icon: <IconBook /> },
-    { path: '/banners', label: 'Quản lý Ads', icon: <IconBanner /> },
+    { path: '/banners', label: 'Quản lý Banner Ads', icon: <IconBanner /> },
+    { path: '/video-ads', label: 'Quản lý Video Ads', icon: <IconVideo /> },
     { path: '/announcements', label: 'Tin tức & Thông báo', icon: <IconBell /> },
     { path: '/users', label: 'Quản lý người dùng', icon: <IconUsers /> },
 ];
@@ -114,7 +117,6 @@ const Sidebar = ({ isOpen, onClose }) => {
             {/* Logo */}
             <div className="sidebar-header">
                 <div className="logo-container">
-
                     <span className="logo-text">CCMG Admin</span>
                 </div>
             </div>
@@ -125,10 +127,8 @@ const Sidebar = ({ isOpen, onClose }) => {
                     .filter((item) => {
                         const userRoles = user?.roles || [];
                         const isAdmin = userRoles.includes('admin');
-                        // Nếu là admin, thấy tất cả
                         if (isAdmin) return true;
 
-                        // Nếu là law, chỉ thấy questions, exams, topics
                         const isLaw = userRoles.includes('law');
                         if (isLaw) {
                             return ['/questions', '/exams', '/topics'].includes(item.path);

@@ -1,4 +1,4 @@
-// API quản lý câu hỏi - trắc nghiệm và tự luận
+﻿// API quản lý câu hỏi - trắc nghiệm và tự luận
 import { apiFetch, handleResponse } from './apiClient';
 import { normalizeQuestionContent } from '../utils/stringUtils';
 
@@ -42,6 +42,7 @@ const mapQuestionFromApi = (apiQuestion, category) => {
         isPriority: Boolean(apiQuestion.isPriority),
         createdAt: apiQuestion.createdAt ? new Date(apiQuestion.createdAt) : new Date(),
         updatedAt: apiQuestion.updatedAt ? new Date(apiQuestion.updatedAt) : new Date(),
+        lastEditedBy: apiQuestion.lastEditedBy || null,
     };
 };
 
@@ -59,6 +60,7 @@ const mapEssayFromApi = (apiEssay, category) => {
         isPriority: Boolean(apiEssay.isPriority),
         createdAt: apiEssay.createdAt ? new Date(apiEssay.createdAt) : new Date(),
         updatedAt: apiEssay.updatedAt ? new Date(apiEssay.updatedAt) : new Date(),
+        lastEditedBy: apiEssay.lastEditedBy || null,
     };
 };
 

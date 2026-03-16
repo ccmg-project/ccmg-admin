@@ -24,6 +24,7 @@ import topicRoutes from './routes/topicRoutes.js';
 import lessonRoutes from './routes/lessonRoutes.js';
 import bannerRoutes from './routes/bannerRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
+import videoAdRoutes from './routes/videoAdRoutes.js';
 import { startCronJobs } from './services/cronJobService.js';
 
 const app = express();
@@ -119,6 +120,7 @@ app.use('/api', authenticate, announcementRoutes);
 app.use('/api/categories/:category/topics', authenticate, topicRoutes);
 app.use('/api/categories/:category/topics/:topicId/lessons', authenticate, lessonRoutes);
 app.use('/api/banners', authenticate, bannerRoutes);
+app.use('/api/video-ads', authenticate, videoAdRoutes);
 app.use('/api/upload', authenticate, uploadRoutes);
 
 // Xử lý lỗi 404 và lỗi chung

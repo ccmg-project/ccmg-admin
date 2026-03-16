@@ -1,4 +1,4 @@
-// Controller quản lý câu hỏi tự luận
+﻿// Controller quản lý câu hỏi tự luận
 import httpStatus from 'http-status';
 import {
   createEssayQuestion,
@@ -9,12 +9,30 @@ import {
 } from '../services/essayService.js';
 import examService from '../services/examService.js';
 import { queryEssaySchema } from '../validators/essayValidator.js';
+import { findAdminById } from '../services/authService.js';
+
+// Lấy thông tin người chỉnh sửa để lưu vào câu hỏi
+const buildEditorInfo = async (req) => {
+  const userId = req.user?.id;
+  if (!userId) return null;
+
+  const admin = await findAdminById(userId);
+  const username = admin?.username || req.user?.username || '';
+  const displayName = admin?.displayName || username;
+
+  return {
+    id: userId,
+    username,
+    displayName,
+  };
+};
 
 // Tạo câu hỏi tự luận mới
 export const createEssay = async (req, res, next) => {
   try {
     const payload = req.validatedBody;
-    const essay = await createEssayQuestion(payload);
+    const editorInfo = await buildEditorInfo(req);
+    const essay = await createEssayQuestion(payload, editorInfo);
     res.status(httpStatus.CREATED).json({
       message: 'Tạo câu hỏi tự luận thành công',
       data: essay,
@@ -29,7 +47,8 @@ export const updateEssay = async (req, res, next) => {
   try {
     const { id } = req.params;
     const payload = req.validatedBody;
-    const essay = await updateEssayQuestion(id, payload);
+    const editorInfo = await buildEditorInfo(req);
+    const essay = await updateEssayQuestion(id, payload, editorInfo);
     res.status(httpStatus.OK).json({
       message: 'Cập nhật câu hỏi tự luận thành công',
       data: essay,
