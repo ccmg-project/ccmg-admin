@@ -101,6 +101,7 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
     const visibleOptions = options;
     const explanationText = typeof question.explanation === 'string' ? question.explanation.trim() : '';
     const lastEditedName = question.lastEditedBy?.displayName || question.lastEditedBy?.username || '';
+    const topicNumber = question.topicNumber ? `Chuyên đề ${question.topicNumber}` : '';
 
     return (
         <div className="question-list-item">
@@ -117,6 +118,11 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                         {question.category && (
                             <span className="badge badge-group">
                                 {getCategoryLabel(question.category)}
+                            </span>
+                        )}
+                        {topicNumber && (
+                            <span className="badge badge-topic">
+                                {topicNumber}
                             </span>
                         )}
                         {question.isVerified && (

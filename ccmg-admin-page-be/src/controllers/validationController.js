@@ -1,4 +1,4 @@
-// Controller kiểm tra trùng lặp nội dung câu hỏi
+// Controller kiểm tra trùng lặp câu hỏi
 import httpStatus from 'http-status';
 import Joi from 'joi';
 import essayService from '../services/essayService.js';
@@ -18,6 +18,17 @@ const duplicateCheckSchema = Joi.object({
     group: Joi.string().allow('').optional(),
     content: Joi.string().trim().required(),
     excludeId: Joi.string().trim().allow(null, '').optional(),
+    options: Joi.array()
+        .items(
+            Joi.object({
+                text: Joi.string().allow('').optional(),
+                isCorrect: Joi.boolean().optional(),
+                label: Joi.string().allow('').optional(),
+                key: Joi.string().allow('').optional(),
+            }).unknown(true)
+        )
+        .optional()
+        .default([]),
 });
 
 // Kiểm tra nội dung câu hỏi có trùng không
@@ -33,19 +44,26 @@ export const checkDuplicate = async (req, res, next) => {
             exists = await essayService.checkContentExists(content, excludeId);
         } else {
             const courseId = getCourseId(group);
-            exists = await questionService.checkContentExists(courseId, content, excludeId);
+            exists = await questionService.checkDuplicateByContentAndOptions(
+                courseId,
+                content,
+                value.options,
+                excludeId
+            );
         }
 
         if (exists) {
             return res.status(httpStatus.OK).json({
                 exists: true,
-                message: 'Câu hỏi này đã tồn tại trong hệ thống.',
+                message: type === 'multiple-choice'
+                    ? 'Câu hỏi này đã tồn tại trong hệ thống (trùng nội dung và đáp án).'
+                    : 'Câu hỏi này đã tồn tại trong hệ thống.',
             });
         }
 
         res.status(httpStatus.OK).json({
             exists: false,
-            message: 'Nội dung hợp lệ.',
+            message: type === 'multiple-choice' ? 'Nội dung và đáp án hợp lệ.' : 'Nội dung hợp lệ.',
         });
     } catch (error) {
         next(error);

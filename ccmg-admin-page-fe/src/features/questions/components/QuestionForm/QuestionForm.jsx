@@ -1,4 +1,4 @@
-// Form tạo/chỉnh sửa câu hỏi - hỗ trợ cả trắc nghiệm và tự luận
+﻿// Form tạo/chỉnh sửa câu hỏi - hỗ trợ cả trắc nghiệm và tự luận
 import React, { useState } from 'react';
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { toast } from 'react-toastify';
@@ -13,7 +13,28 @@ import EditModeBadge from '../../../../components/common/EditModeBadge';
 import { checkDuplicate } from '../../../../services/questionApi';
 import useDebounce from '../../../../hooks/useDebounce';
 import DraggableOption from './DraggableOption';
-import { normalizeQuestionContent } from '../../../../utils/stringUtils';
+import { buildQuestionDuplicateKey, normalizeOptionsForDuplicate, normalizeQuestionContent } from '../../../../utils/stringUtils';
+import { QUESTION_TOPICS } from '../../constants';
+
+// Luôn tạo object mới để tránh mutate default dùng chung giữa các lần render.
+const createDefaultValues = () => ({
+  type: 'multiple-choice',
+  content: '',
+  options: [
+    { text: '', isCorrect: false },
+    { text: '', isCorrect: false },
+    { text: '', isCorrect: false },
+    { text: '', isCorrect: false }
+  ],
+  explanation: '',
+  youtubeUrl: '',
+  category: '',
+  topicNumber: '',
+  keywords: [],
+  isVerified: false,
+  isLawUpdating: false,
+  isPriority: false,
+});
 
 const QuestionForm = ({
   draft,
@@ -22,38 +43,29 @@ const QuestionForm = ({
   onCancel,
   isSaving
 }) => {
-  // Giá trị mặc định cho form
-  const defaultValues = {
-    type: 'multiple-choice',
-    content: '',
-    options: [
-      { text: '', isCorrect: false },
-      { text: '', isCorrect: false },
-      { text: '', isCorrect: false },
-      { text: '', isCorrect: false }
-    ],
-    explanation: '',
-    youtubeUrl: '',
-    category: '',
-    keywords: [],
-    isVerified: false,
-    isLawUpdating: false,
-    isPriority: false,
-  };
+  // Memo hóa để tránh reset lặp khi render lại ở mode chỉnh sửa.
+  const initialValues = React.useMemo(() => {
+    const defaults = createDefaultValues();
+    if (!draft) return defaults;
 
-  // Merge draft với default values
-  const initialValues = draft ? {
-    ...defaultValues,
-    ...draft,
-    options: (draft.options && draft.options.length > 0)
-      ? draft.options
-      : defaultValues.options,
-    youtubeUrl: draft.youtubeUrl || draft.explanationUrl || '',
-    keywords: Array.isArray(draft.keywords) ? draft.keywords : [],
-    isVerified: Boolean(draft.isVerified),
-    isLawUpdating: Boolean(draft.isLawUpdating),
-    isPriority: Boolean(draft.isPriority)
-  } : defaultValues;
+    return {
+      ...defaults,
+      ...draft,
+      options: (draft.options && draft.options.length > 0)
+        ? draft.options.map((option) => ({
+          ...option,
+          isCorrect: Boolean(option?.isCorrect),
+          text: option?.text || '',
+        }))
+        : defaults.options,
+      youtubeUrl: draft.youtubeUrl || draft.explanationUrl || '',
+      keywords: Array.isArray(draft.keywords) ? draft.keywords : [],
+      isVerified: Boolean(draft.isVerified),
+      isLawUpdating: Boolean(draft.isLawUpdating),
+      isPriority: Boolean(draft.isPriority),
+      topicNumber: draft.topicNumber ?? '',
+    };
+  }, [draft]);
 
   const { control, handleSubmit, watch, setValue, setError, clearErrors, reset, formState: { errors } } = useForm({
     defaultValues: initialValues,
@@ -66,7 +78,7 @@ const QuestionForm = ({
     if (draft) {
       reset(initialValues);
     }
-  }, [draft, reset]);
+  }, [draft, reset, initialValues]);
 
   // Field array cho đáp án
   const { fields, move, append, remove } = useFieldArray({
@@ -87,11 +99,10 @@ const QuestionForm = ({
   // Xóa đáp án
   const handleRemoveOption = (index) => {
     if (fields.length <= 2) {
-      // ngăn chặn xóa nếu chỉ còn 2 đáp án
+      // Ngăn chặn xóa nếu chỉ còn 2 đáp án
       return;
     }
     remove(index);
-
   };
 
   const [showPreview, setShowPreview] = useState(false);
@@ -155,21 +166,25 @@ const QuestionForm = ({
   // Debounce nội dung để kiểm tra trùng lặp
   const content = watch('content');
   const category = watch('category');
-  // sử dụng debounce 500ms để kiểm tra trùng lặp
   const debouncedContent = useDebounce(content, 500);
+  const debouncedOptions = useDebounce(watchedOptions, 500);
 
   // Effect kiểm tra trùng lặp
   React.useEffect(() => {
     const checkContent = async () => {
       const normalizedContent = normalizeQuestionContent(debouncedContent);
+      const optionsForCheck = questionType === 'multiple-choice' ? debouncedOptions : [];
+      const duplicateKey = buildQuestionDuplicateKey(
+        normalizedContent,
+        optionsForCheck
+      );
 
-      // xóa lỗi ngay lập tức khi bắt đầu gõ
+      // Xóa lỗi ngay lập tức khi bắt đầu gõ
       if (content !== debouncedContent) {
-        // chờ debounce...
         return;
       }
 
-      // Không check nếu chưa chọn lĩnh vực (tránh lỗi getCourseId)
+      // Không check nếu chưa chọn lĩnh vực
       if (!category) {
         return;
       }
@@ -180,8 +195,23 @@ const QuestionForm = ({
         return;
       }
 
-      // Không check nếu đang edit và nội dung không đổi
-      if (draft && normalizeQuestionContent(draft.content) === normalizedContent) {
+      if (questionType === 'multiple-choice') {
+        const normalizedOptions = normalizeOptionsForDuplicate(optionsForCheck);
+        const hasCorrectOption = normalizedOptions.some((option) => option.isCorrect);
+
+        // Chỉ kiểm tra trùng khi đáp án đã đủ dữ liệu cơ bản.
+        if (normalizedOptions.length < 2 || !hasCorrectOption) {
+          setContentError('');
+          return;
+        }
+      }
+
+      // Không check nếu đang edit và nội dung + đáp án không đổi
+      const draftDuplicateKey = buildQuestionDuplicateKey(
+        draft?.content || '',
+        questionType === 'multiple-choice' ? draft?.options : []
+      );
+      if (draft && draftDuplicateKey === duplicateKey) {
         setContentError('');
         return;
       }
@@ -189,7 +219,13 @@ const QuestionForm = ({
       setIsCheckingContent(true);
       try {
         const excludeId = draft?.id;
-        const result = await checkDuplicate(normalizedContent, questionType, category, excludeId);
+        const result = await checkDuplicate(
+          normalizedContent,
+          questionType,
+          category,
+          excludeId,
+          optionsForCheck
+        );
 
         if (result.exists) {
           setContentError(result.message || 'Câu hỏi này đã tồn tại trong hệ thống.');
@@ -197,14 +233,14 @@ const QuestionForm = ({
           setContentError('');
         }
       } catch (err) {
-        console.error("Duplicate check failed", err);
+        console.error('Duplicate check failed', err);
       } finally {
         setIsCheckingContent(false);
       }
     };
 
     checkContent();
-  }, [debouncedContent, questionType, category, draft, content]);
+  }, [debouncedContent, debouncedOptions, questionType, category, draft, content]);
 
   // Submit form
   const onSubmit = (data) => {
@@ -252,7 +288,7 @@ const QuestionForm = ({
       return;
     }
 
-    // kiểm tra lỗi nội dung từ trạng thái cục bộ
+    // Kiểm tra lỗi nội dung từ trạng thái cục bộ
     if (contentError) {
       const contentField = document.querySelector('textarea[name="content"]');
       if (contentField) contentField.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -262,10 +298,12 @@ const QuestionForm = ({
     onSave({ ...data, content: normalizedContent }, {
       setError,
       resetForm: () => {
+        const defaults = createDefaultValues();
         reset({
-          ...defaultValues,
+          ...defaults,
           type: data.type,
           category: data.category,
+          topicNumber: data.topicNumber,
           isLawUpdating: data.isLawUpdating,
           isPriority: data.isPriority
         });
@@ -404,7 +442,32 @@ const QuestionForm = ({
             )}
           </div>
 
-          {/* Cờ đánh dấu câu hỏi Luật Sắp Cập Nhật */}
+          <div className="col-12">
+            <label className="form-label small fw-bold text-uppercase text-secondary">Chuyên đề</label>
+            <Controller
+              name="topicNumber"
+              control={control}
+              render={({ field }) => (
+                <select
+                  className={`topic-select ${errors.topicNumber ? 'is-invalid' : ''}`}
+                  value={field.value ?? ''}
+                  onChange={(event) => field.onChange(event.target.value ? Number(event.target.value) : '')}
+                >
+                  <option value="">Không chọn chuyên đề</option>
+                  {QUESTION_TOPICS.map((topic) => (
+                    <option key={topic.value} value={topic.value}>{topic.label}</option>
+                  ))}
+                </select>
+              )}
+            />
+            {errors.topicNumber && (
+              <div className="error-text d-flex align-items-center gap-1 mt-2">
+                <FiAlertCircle /> {errors.topicNumber.message}
+              </div>
+            )}
+          </div>
+
+          {/* Cờ đánh dấu câu hỏi */}
           <div className="col-12 mt-3 pt-3 border-top">
             <div className="question-flag-list">
               {questionFlags.map((flag) => (

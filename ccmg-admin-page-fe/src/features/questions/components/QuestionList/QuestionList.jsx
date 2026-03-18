@@ -3,10 +3,11 @@ import React, { useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useNavigate } from 'react-router-dom';
 import 'bootstrap/dist/css/bootstrap.min.css';
-import { FiSearch, FiRefreshCw } from 'react-icons/fi';
+import { FiSearch, FiRefreshCw, FiUploadCloud } from 'react-icons/fi';
+import { toast } from 'react-toastify';
 import SearchInput from '../../../../components/common/SearchInput';
 import useSearch from '../../../../hooks/useSearch';
-import { normalizeSpaces } from '../../../../utils/stringUtils';
+import { buildQuestionDuplicateKey, normalizeSpaces } from '../../../../utils/stringUtils';
 import './QuestionList.css';
 import QuestionListItem from './QuestionListItem';
 import QuestionPreviewModal from './QuestionPreviewModal';
@@ -14,6 +15,9 @@ import EmptyState from './EmptyState';
 import Pagination from '../../../../components/common/Pagination';
 import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
+import QuestionImportModal from '../QuestionImportModal/QuestionImportModal';
+import { confirmQuestionsImport, importQuestionsFromSpreadsheet } from '../../../../services/questionApi';
+import { QUESTION_CATEGORY_OPTIONS } from '../../constants';
 
 // Bộ lọc loại câu hỏi
 const QUESTION_TYPE_FILTERS = [
@@ -25,8 +29,7 @@ const QUESTION_TYPE_FILTERS = [
 // Bộ lọc lĩnh vực
 const CATEGORY_FILTERS = [
     { value: 'all', label: 'Tất cả khối' },
-    { value: 'CO_SO', label: 'Cơ sở' },
-    { value: 'CHUYEN_MON', label: 'Chuyên môn' },
+    ...QUESTION_CATEGORY_OPTIONS,
 ];
 
 // Bộ lọc sắp xếp
@@ -36,6 +39,7 @@ const SORT_OPTIONS = [
     { value: 'least_used', label: '⚠ Chưa dùng' },
     { value: 'law_updating', label: '⚠ Sắp cập nhật' },
     { value: 'priority', label: '★ Ưu tiên' },
+    { value: 'duplicate_content', label: '⧉ Trùng câu hỏi' },
 ];
 
 const QuestionList = ({
@@ -53,6 +57,10 @@ const QuestionList = ({
     const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
     const [selectedQuestion, setSelectedQuestion] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);
+    const [isImportOpen, setIsImportOpen] = useState(false);
+    const [importPreviewResult, setImportPreviewResult] = useState(null);
+    const [importCommitResult, setImportCommitResult] = useState(null);
+    const [isImporting, setIsImporting] = useState(false);
     const ITEMS_PER_PAGE = 15;
 
     const normalizedSearch = normalizeSpaces(debouncedSearchTerm).toLowerCase();
@@ -74,10 +82,31 @@ const QuestionList = ({
         return lower;
     };
 
+    // Tạo tập key nội dung trùng sau khi chuẩn hóa để lọc nhanh.
+    const duplicateContentKeys = useMemo(() => {
+        const keyCountMap = new Map();
+
+        questions.forEach((question) => {
+            const normalizedKey = buildQuestionDuplicateKey(question);
+            if (!normalizedKey) return;
+            keyCountMap.set(normalizedKey, (keyCountMap.get(normalizedKey) || 0) + 1);
+        });
+
+        const duplicatedKeys = new Set();
+        keyCountMap.forEach((count, key) => {
+            if (count > 1) {
+                duplicatedKeys.add(key);
+            }
+        });
+
+        return duplicatedKeys;
+    }, [questions]);
+
     // Lọc câu hỏi theo các điều kiện
     const filteredQuestions = useMemo(() => {
         return questions.filter((question) => {
             const usageCount = Array.isArray(question.usedInExams) ? question.usedInExams.length : 0;
+            const normalizedContentKey = buildQuestionDuplicateKey(question);
 
             // Lọc theo loại
             if (filterType !== 'all' && question.type !== filterType) return false;
@@ -99,10 +128,11 @@ const QuestionList = ({
             if (sortBy === 'priority' && !question.isPriority) return false;
             if (sortBy === 'most_used' && usageCount === 0) return false;
             if (sortBy === 'least_used' && usageCount > 0) return false;
+            if (sortBy === 'duplicate_content' && !duplicateContentKeys.has(normalizedContentKey)) return false;
 
             return true;
         }).sort((a, b) => {
-            if (sortBy === 'newest' || sortBy === 'law_updating' || sortBy === 'priority') {
+            if (sortBy === 'newest' || sortBy === 'law_updating' || sortBy === 'priority' || sortBy === 'duplicate_content') {
                 return new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt);
             }
 
@@ -121,7 +151,7 @@ const QuestionList = ({
             }
             return 0;
         });
-    }, [questions, filterType, filterCategory, sortBy, normalizedSearch]);
+    }, [questions, filterType, filterCategory, sortBy, normalizedSearch, duplicateContentKeys]);
 
     // Reset trang khi filter thay đổi
     React.useEffect(() => {
@@ -149,6 +179,61 @@ const QuestionList = ({
     const handleRefreshClick = () => {
         if (typeof onRefresh === 'function') {
             onRefresh();
+        }
+    };
+
+    const handleOpenImport = () => {
+        setImportPreviewResult(null);
+        setImportCommitResult(null);
+        setIsImportOpen(true);
+    };
+
+    const handleImportPreview = async (file, category, sheetName = '') => {
+        if (!file) {
+            toast.error('Vui lòng chọn file để import.');
+            return;
+        }
+
+        setIsImporting(true);
+        try {
+            const payload = await importQuestionsFromSpreadsheet(file, category, sheetName);
+            const data = payload?.data || payload;
+            setImportPreviewResult(data);
+            setImportCommitResult(null);
+
+            const summary = data?.summary || {};
+            const savable = Number(summary.savable ?? summary.valid ?? 0);
+            const warnings = Number(summary.warnings || 0);
+            toast.success(`Quét xong: ${savable} có thể lưu, ${warnings} cảnh báo, ${summary.errors || 0} lỗi.`);
+        } catch (error) {
+            toast.error(error.message || 'Không thể quét file import.');
+        } finally {
+            setIsImporting(false);
+        }
+    };
+
+    const handleImportConfirm = async (previewId, category) => {
+        if (!previewId) {
+            toast.error('Thiếu mã phiên quét import.');
+            return;
+        }
+
+        setIsImporting(true);
+        try {
+            const payload = await confirmQuestionsImport(previewId, category);
+            const data = payload?.data || payload;
+            setImportCommitResult(data);
+
+            if (typeof onRefresh === 'function') {
+                onRefresh();
+            }
+
+            const summary = data?.summary || {};
+            toast.success(`Lưu xong: ${summary.imported || 0} câu, ${summary.warnings || 0} cảnh báo, ${summary.errors || 0} lỗi.`);
+        } catch (error) {
+            toast.error(error.message || 'Không thể lưu dữ liệu import.');
+        } finally {
+            setIsImporting(false);
         }
     };
 
@@ -209,6 +294,14 @@ const QuestionList = ({
                                 title="Làm mới danh sách"
                             >
                                 <FiRefreshCw />
+                            </button>
+
+                            <button
+                                type="button"
+                                className="btn btn-outline-primary question-import-btn"
+                                onClick={handleOpenImport}
+                            >
+                                <FiUploadCloud /> Import Excel
                             </button>
 
                             <button
@@ -333,6 +426,16 @@ const QuestionList = ({
                         + Thêm câu hỏi mới
                     </button>
 
+                    <button
+                        className="btn btn-outline-primary w-100 mb-2"
+                        onClick={() => {
+                            handleOpenImport();
+                            setIsMobileFilterOpen(false);
+                        }}
+                    >
+                        <FiUploadCloud /> Import Excel
+                    </button>
+
                     <button className="drawer-btn refresh text-center justify-content-center" onClick={() => {
                         handleRefreshClick();
                         setIsMobileFilterOpen(false);
@@ -372,6 +475,20 @@ const QuestionList = ({
                     onClose={handleCloseModal}
                 />
             )}
+
+            <QuestionImportModal
+                isOpen={isImportOpen}
+                onClose={() => setIsImportOpen(false)}
+                onPreview={handleImportPreview}
+                onConfirm={handleImportConfirm}
+                isLoading={isImporting}
+                previewResult={importPreviewResult}
+                commitResult={importCommitResult}
+                onResetResult={() => {
+                    setImportPreviewResult(null);
+                    setImportCommitResult(null);
+                }}
+            />
         </div>
     );
 };

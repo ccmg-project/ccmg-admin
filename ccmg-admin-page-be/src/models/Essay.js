@@ -6,10 +6,16 @@ const essaySchema = new mongoose.Schema(
             type: String,
             required: true,
         },
-
         category: {
             type: String,
             required: true,
+            index: true,
+        },
+        topicNumber: {
+            type: Number, // Chuyên đề (1-14), cho phép bỏ trống
+            default: null,
+            min: 1,
+            max: 14,
             index: true,
         },
         keywords: {

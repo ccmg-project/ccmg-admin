@@ -69,6 +69,12 @@
     border: 1px solid #ffedd5;
 }
 
+.badge-topic {
+    background: #eef2ff;
+    color: #4338ca;
+    border: 1px solid #c7d2fe;
+}
+
 .badge-category {
     background: #ecfdf5;
     color: #059669;
