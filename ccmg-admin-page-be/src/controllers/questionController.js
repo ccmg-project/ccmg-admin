@@ -116,6 +116,60 @@ export const checkQuestionsExistence = async (req, res, next) => {
   }
 };
 
+// Tải file Excel mẫu để import câu hỏi
+export const downloadMultipleChoiceImportTemplate = async (req, res, next) => {
+  try {
+    const { fileName, buffer } = questionService.generateMultipleChoiceImportTemplate();
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.status(httpStatus.OK).send(buffer);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Import câu hỏi trắc nghiệm từ Excel/CSV
+export const importMultipleChoiceQuestions = async (req, res, next) => {
+  try {
+    const { category } = req.params;
+    const file = req.file;
+    const sheetName = typeof req.body?.sheetName === 'string' ? req.body.sheetName.trim() : '';
+
+    if (!file) {
+      const error = new Error('Vui lòng chọn file để import.');
+      error.status = 400;
+      throw error;
+    }
+
+    const result = await questionService.previewMultipleChoiceImportFromSpreadsheet(category, file.buffer, sheetName);
+
+    res.status(httpStatus.OK).json({
+      message: 'Quét file import thành công',
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Xác nhận lưu các câu hỏi hợp lệ từ kết quả quét import
+export const confirmImportMultipleChoiceQuestions = async (req, res, next) => {
+  try {
+    const { category } = req.params;
+    const { previewId } = req.body || {};
+    const editorInfo = await buildEditorInfo(req);
+    const result = await questionService.confirmMultipleChoiceImportFromSpreadsheet(category, previewId, editorInfo);
+
+    res.status(httpStatus.OK).json({
+      message: 'Lưu câu hỏi import thành công',
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export default {
   createMultipleChoiceQuestion,
   updateMultipleChoiceQuestion,
@@ -123,5 +177,8 @@ export default {
   getQuestionById,
   deleteQuestion,
   checkQuestionsExistence,
+  downloadMultipleChoiceImportTemplate,
+  importMultipleChoiceQuestions,
+  confirmImportMultipleChoiceQuestions,
   checkUsage,
 };

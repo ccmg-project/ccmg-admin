@@ -18,6 +18,13 @@ const questionSchema = new mongoose.Schema(
             required: true,
             index: true
         },
+        topicNumber: {
+            type: Number, // Chuyên đề (1-14)
+            default: null,
+            min: 1,
+            max: 14,
+            index: true
+        },
         explanation: {
             type: String,
             default: '',

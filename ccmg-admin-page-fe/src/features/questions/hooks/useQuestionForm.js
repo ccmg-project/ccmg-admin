@@ -1,4 +1,4 @@
-// Hook quản lý form câu hỏi - xử lý chung cho cả trắc nghiệm và tự luận
+﻿// Hook quản lý form câu hỏi - xử lý chung cho cả trắc nghiệm và tự luận
 import { useCallback, useEffect, useRef } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 
@@ -23,6 +23,7 @@ const useQuestionForm = (draft, onDraftChange) => {
                     options: [createEmptyOption(), createEmptyOption(), createEmptyOption(), createEmptyOption()],
                     group: '',
                     category: '',
+                    topicNumber: '',
                     keywords: [],
                     isVerified: false,
                     explanation: '',
@@ -36,6 +37,7 @@ const useQuestionForm = (draft, onDraftChange) => {
                 content: sourceDraft.content ?? '',
                 group: sourceDraft.group || '',
                 category: isMultipleChoice ? '' : (sourceDraft.category || ''),
+                topicNumber: sourceDraft.topicNumber ?? '',
                 options: isMultipleChoice
                     ? (() => {
                         const existing = sourceDraft.options && sourceDraft.options.length > 0 ? sourceDraft.options : [];
@@ -67,7 +69,7 @@ const useQuestionForm = (draft, onDraftChange) => {
         mode: 'onChange',
     });
 
-    const { control, watch, setValue, getValues, reset, clearErrors, setError } = formMethods;
+    const { control, watch, setValue, getValues, reset, clearErrors } = formMethods;
 
     const questionType = watch('type');
 

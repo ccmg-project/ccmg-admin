@@ -1,4 +1,4 @@
-// Modal xem trước chi tiết câu hỏi
+﻿// Modal xem trước chi tiết câu hỏi
 import React from 'react';
 import PropTypes from 'prop-types';
 import { FiX } from 'react-icons/fi';
@@ -36,6 +36,7 @@ const QuestionPreviewModal = ({ question, onClose }) => {
     };
 
     const options = getOptionsFromData(question);
+    const topicNumber = question.topicNumber ? `Chuyên đề ${question.topicNumber}` : '---';
 
     return (
         <div className="modal-backdrop" onClick={onClose}>
@@ -57,15 +58,26 @@ const QuestionPreviewModal = ({ question, onClose }) => {
                         </div>
                     </div>
 
+                    {/* Thông tin chung */}
+                    <div className="question-preview-section">
+                        <label>THÔNG TIN CHUNG:</label>
+                        <div className="meta-info-grid">
+                            <div className="meta-row">
+                                <span className="meta-label">Lĩnh vực:</span>
+                                <span className="meta-value fw-bold text-primary">{question.category || '---'}</span>
+                            </div>
+                            <div className="meta-row">
+                                <span className="meta-label">Chuyên đề:</span>
+                                <span className="meta-value fw-bold text-primary">{topicNumber}</span>
+                            </div>
+                        </div>
+                    </div>
+
                     {/* Thông tin tự luận */}
                     {question.type === 'essay' && (
                         <div className="question-preview-section">
                             <label>THÔNG TIN CHI TIẾT:</label>
                             <div className="meta-info-grid">
-                                <div className="meta-row">
-                                    <span className="meta-label">Chủ đề:</span>
-                                    <span className="meta-value fw-bold text-primary">{question.category || '---'}</span>
-                                </div>
                                 <div className="meta-row">
                                     <span className="meta-label">Từ khóa:</span>
                                     <div className="meta-value d-flex flex-wrap gap-1">

@@ -11,6 +11,16 @@ export const errorHandler = (err, req, res, next) => {
     return next(err);
   }
 
+  // Chuẩn hóa lỗi upload file để API trả đúng mã và thông điệp
+  if (err?.name === 'MulterError') {
+    err.status = 400;
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      err.message = 'Dung lượng file vượt quá giới hạn 20MB.';
+    } else if (!err.message) {
+      err.message = 'Dữ liệu upload không hợp lệ.';
+    }
+  }
+
   const status = err.status || 500;
   const payload = {
     message: err.message || 'Đã xảy ra lỗi không xác định.',

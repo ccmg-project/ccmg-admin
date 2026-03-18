@@ -1,4 +1,4 @@
-// Routes quản lý câu hỏi trắc nghiệm
+﻿// Routes quản lý câu hỏi trắc nghiệm
 import { Router } from 'express';
 import {
   createMultipleChoiceQuestion,
@@ -8,14 +8,20 @@ import {
   getQuestionById,
   checkQuestionsExistence,
   checkUsage,
+  downloadMultipleChoiceImportTemplate,
+  importMultipleChoiceQuestions,
+  confirmImportMultipleChoiceQuestions,
 } from '../controllers/questionController.js';
 import validateRequest from '../middlewares/validateRequest.js';
 import authorize from '../middlewares/authorize.js';
+import uploadExcel from '../middlewares/uploadExcelMiddleware.js';
 import { createQuestionSchema } from '../validators/questionValidator.js';
 
 const router = Router();
 
 const authLaw = authorize(['admin', 'law']);
+
+router.get('/questions/import/template', authLaw, downloadMultipleChoiceImportTemplate);
 
 router.get('/categories/:category/questions', authLaw, listQuestions);
 router.get('/categories/:category/questions/:questionId', authLaw, getQuestionById);
@@ -35,6 +41,14 @@ router.put(
 );
 
 router.post('/categories/:category/questions/check-existence', authLaw, checkQuestionsExistence);
+
+router.post(
+  '/categories/:category/questions/import',
+  authLaw,
+  uploadExcel.single('file'),
+  importMultipleChoiceQuestions
+);
+router.post('/categories/:category/questions/import/confirm', authLaw, confirmImportMultipleChoiceQuestions);
 
 router.get('/categories/:category/questions/:questionId/usage', authLaw, checkUsage);
 router.delete('/categories/:category/questions/:questionId', authLaw, deleteQuestion);

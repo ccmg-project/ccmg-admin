@@ -18,6 +18,7 @@ const mapEssayDoc = (doc) => {
     id: doc.id,
     content: doc.content,
     category: doc.category,
+    topicNumber: doc.topicNumber ?? null,
     keywords: doc.keywords,
     isVerified: doc.isVerified,
     isLawUpdating: Boolean(doc.isLawUpdating),
@@ -28,7 +29,23 @@ const mapEssayDoc = (doc) => {
   };
 };
 
+const parseOptionalTopicNumber = (value) => {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+
+  const topicNumber = Number(value);
+  if (!Number.isInteger(topicNumber) || topicNumber < 1 || topicNumber > 14) {
+    const error = new Error('Chuyên đề phải là số từ 1 đến 14 nếu có nhập.');
+    error.status = 400;
+    throw error;
+  }
+
+  return topicNumber;
+};
+
 export const createEssayQuestion = async (payload, editorInfo = null) => {
+  const topicNumber = parseOptionalTopicNumber(payload.topicNumber);
   const normalizedContent = normalizeQuestionContent(payload.content);
   if (!normalizedContent || normalizedContent.length < 10) {
     const error = new Error('Nội dung câu hỏi tự luận phải có ít nhất 10 ký tự.');
@@ -55,6 +72,7 @@ export const createEssayQuestion = async (payload, editorInfo = null) => {
   const essay = await Essay.create({
     content: normalizedContent,
     category: payload.category,
+    topicNumber,
     keywords: dedupedKeywords,
     isVerified: Boolean(payload.isVerified),
     isLawUpdating: Boolean(payload.isLawUpdating),
@@ -87,6 +105,7 @@ export const updateEssayQuestion = async (id, payload, editorInfo = null) => {
 
   const updateData = { ...payload };
   updateData.content = normalizedContent;
+  updateData.topicNumber = parseOptionalTopicNumber(payload.topicNumber);
 
   if (payload.keywords !== undefined) {
     const rawKeywords = Array.isArray(payload.keywords) ? payload.keywords : [];
