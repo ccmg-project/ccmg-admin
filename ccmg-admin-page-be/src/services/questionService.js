@@ -1,6 +1,7 @@
 import Question from '../models/Question.js';
 import Exam from '../models/Exam.js';
 import { normalizeOptionText, normalizeQuestionContent } from '../utils/textSanitizer.js';
+import { decodeTextWithAnnotationMarkup, encodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
 import * as xlsx from 'xlsx';
 import { randomUUID } from 'crypto';
 
@@ -8,6 +9,18 @@ const IMPORT_PREVIEW_TTL_MS = 30 * 60 * 1000;
 const importPreviewStore = new Map();
 const IMPORT_TEMPLATE_FILE_NAME = 'import_qbroker_template.xlsx';
 const IMPORT_TEMPLATE_SHEET_NAME = 'Mau_Import';
+const ANNOTATION_FIELD = {
+  CONTENT: 'content',
+  OPTION: 'option',
+  EXPLANATION: 'explanation',
+};
+
+const getAnnotationsByField = (annotations = [], field, optionIndex = null) =>
+  (Array.isArray(annotations) ? annotations : []).filter((item) => {
+    if (item?.field !== field) return false;
+    if (field !== ANNOTATION_FIELD.OPTION) return true;
+    return normalizeOptionIndex(item?.optionIndex) === normalizeOptionIndex(optionIndex);
+  });
 
 const cleanupExpiredImportPreviews = () => {
   const now = Date.now();
@@ -167,6 +180,138 @@ const sanitizeMultipleChoiceOptions = (options) => {
     .filter((option) => option.text);
 };
 
+const normalizeAnnotationField = (value) => {
+  if (value === ANNOTATION_FIELD.OPTION) return ANNOTATION_FIELD.OPTION;
+  if (value === ANNOTATION_FIELD.EXPLANATION) return ANNOTATION_FIELD.EXPLANATION;
+  return ANNOTATION_FIELD.CONTENT;
+};
+
+const normalizeOptionIndex = (value) => {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0) return null;
+  return parsed;
+};
+
+const getAnnotationSourceByField = (sources, field, optionIndex = null) => {
+  if (field === ANNOTATION_FIELD.EXPLANATION) {
+    return typeof sources.explanation === 'string' ? sources.explanation : '';
+  }
+  if (field === ANNOTATION_FIELD.OPTION) {
+    const index = normalizeOptionIndex(optionIndex);
+    if (index === null) return '';
+    return typeof sources.options?.[index] === 'string' ? sources.options[index] : '';
+  }
+  return typeof sources.content === 'string' ? sources.content : '';
+};
+
+const sanitizeAnnotations = (annotations = [], sources = {}) => {
+  if (!Array.isArray(annotations)) return [];
+
+  const usedRangesByField = new Map();
+  const getUsedRanges = (fieldKey) => {
+    if (!usedRangesByField.has(fieldKey)) {
+      usedRangesByField.set(fieldKey, new Set());
+    }
+    return usedRangesByField.get(fieldKey);
+  };
+
+  return annotations
+    .map((item) => {
+      const field = normalizeAnnotationField(item?.field);
+      const optionIndex = field === ANNOTATION_FIELD.OPTION
+        ? normalizeOptionIndex(item?.optionIndex)
+        : null;
+      if (field === ANNOTATION_FIELD.OPTION && optionIndex === null) return null;
+
+      const source = getAnnotationSourceByField(sources, field, optionIndex);
+      const sourceLength = source.length;
+      const sourceLower = source.toLowerCase();
+      const fieldKey = field === ANNOTATION_FIELD.OPTION
+        ? `${ANNOTATION_FIELD.OPTION}:${optionIndex}`
+        : field;
+      const usedRanges = getUsedRanges(fieldKey);
+
+      const term = normalizeQuestionContent(item?.term);
+      const dictionaryId = typeof item?.dictionaryId === 'string' ? item.dictionaryId.trim() : '';
+      if (!term) return null;
+
+      let startIndex = Number(item?.startIndex);
+      let endIndex = Number(item?.endIndex);
+      const hasValidRange =
+        Number.isInteger(startIndex) &&
+        Number.isInteger(endIndex) &&
+        startIndex >= 0 &&
+        endIndex > startIndex &&
+        (!source || endIndex <= sourceLength);
+
+      // Tương thích dữ liệu cũ chưa có range: tìm vị trí đầu tiên của term.
+      if (!hasValidRange && source) {
+        const termLower = term.toLowerCase();
+        let searchFrom = 0;
+        let foundRange = null;
+
+        while (searchFrom < sourceLength) {
+          const foundAt = sourceLower.indexOf(termLower, searchFrom);
+          if (foundAt < 0) break;
+
+          const candidateStart = foundAt;
+          const candidateEnd = foundAt + term.length;
+          const rangeKey = `${candidateStart}:${candidateEnd}`;
+
+          if (!usedRanges.has(rangeKey)) {
+            foundRange = { startIndex: candidateStart, endIndex: candidateEnd };
+            break;
+          }
+
+          searchFrom = foundAt + 1;
+        }
+
+        if (foundRange) {
+          startIndex = foundRange.startIndex;
+          endIndex = foundRange.endIndex;
+        }
+      }
+
+      if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex)) return null;
+      if (startIndex < 0 || endIndex <= startIndex) return null;
+      if (source && endIndex > sourceLength) return null;
+
+      const rangeKey = `${startIndex}:${endIndex}`;
+      if (usedRanges.has(rangeKey)) return null;
+      usedRanges.add(rangeKey);
+
+      const termFromRange = source
+        ? normalizeQuestionContent(source.slice(startIndex, endIndex))
+        : '';
+      const normalizedTerm = termFromRange || term;
+      if (!normalizedTerm) return null;
+
+      const normalizedAnnotation = {
+        term: normalizedTerm,
+        dictionaryId,
+        startIndex,
+        endIndex,
+        field,
+      };
+      if (field === ANNOTATION_FIELD.OPTION) {
+        normalizedAnnotation.optionIndex = optionIndex;
+      }
+      return normalizedAnnotation;
+    })
+    .filter(Boolean)
+    .sort((a, b) => {
+      const order = {
+        [ANNOTATION_FIELD.CONTENT]: 0,
+        [ANNOTATION_FIELD.OPTION]: 1,
+        [ANNOTATION_FIELD.EXPLANATION]: 2,
+      };
+      if (order[a.field] !== order[b.field]) return order[a.field] - order[b.field];
+      if ((a.optionIndex ?? -1) !== (b.optionIndex ?? -1)) return (a.optionIndex ?? -1) - (b.optionIndex ?? -1);
+      if (a.startIndex !== b.startIndex) return a.startIndex - b.startIndex;
+      return a.endIndex - b.endIndex;
+    });
+};
+
 const getCellText = (value) => {
   if (value == null) return '';
   return String(value)
@@ -272,11 +417,98 @@ const parseOptionsCell = (value) => {
 const mapFirestoreDoc = (doc) => {
   if (!doc) return null;
 
+  const decodedContent = decodeTextWithAnnotationMarkup(doc.content || '');
+  const decodedExplanation = decodeTextWithAnnotationMarkup(doc.explanation || '');
+  const decodedOptionEntries = Array.isArray(doc.options)
+    ? doc.options.map((option, index) => {
+      const decodedOption = decodeTextWithAnnotationMarkup(option?.text || '');
+      return {
+        option: {
+          ...(typeof option?.toObject === 'function' ? option.toObject() : option),
+          key: option?.key || String.fromCharCode(65 + index),
+          text: decodedOption.text,
+          isCorrect: Boolean(option?.isCorrect),
+        },
+        annotations: decodedOption.annotations,
+      };
+    })
+    : [];
+  const decodedOptions = decodedOptionEntries.map((entry) => entry.option);
+
+  // Hợp nhất chú thích đã lưu + chú thích tách từ marker trong text.
+  // Mục tiêu: nếu annotations bị thiếu nhưng text có marker {{term - id}} thì UI vẫn hiển thị đúng.
+  const markerAnnotations = [
+    ...decodedContent.annotations.map((item) => ({
+      ...item,
+      field: ANNOTATION_FIELD.CONTENT,
+    })),
+    ...decodedExplanation.annotations.map((item) => ({
+      ...item,
+      field: ANNOTATION_FIELD.EXPLANATION,
+    })),
+    ...decodedOptionEntries.flatMap((entry, optionIndex) =>
+      entry.annotations.map((item) => ({
+        ...item,
+        field: ANNOTATION_FIELD.OPTION,
+        optionIndex,
+      }))
+    ),
+  ];
+
+  const mergedAnnotationsMap = new Map();
+  const pushAnnotation = (item) => {
+    const field = normalizeAnnotationField(item?.field);
+    const optionIndex = field === ANNOTATION_FIELD.OPTION ? normalizeOptionIndex(item?.optionIndex) : null;
+    const startIndex = Number(item?.startIndex);
+    const endIndex = Number(item?.endIndex);
+    const term = normalizeQuestionContent(item?.term);
+    const dictionaryId = typeof item?.dictionaryId === 'string' ? item.dictionaryId.trim() : '';
+    if (!term) return;
+    if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex) || startIndex < 0 || endIndex <= startIndex) {
+      return;
+    }
+
+    const key = `${field}:${optionIndex ?? -1}:${startIndex}:${endIndex}`;
+    const current = mergedAnnotationsMap.get(key);
+    if (!current) {
+      mergedAnnotationsMap.set(key, {
+        term,
+        dictionaryId,
+        startIndex,
+        endIndex,
+        field,
+        ...(field === ANNOTATION_FIELD.OPTION ? { optionIndex } : {}),
+      });
+      return;
+    }
+
+    // Ưu tiên giữ dictionaryId đã có; nếu thiếu thì bổ sung từ nguồn mới.
+    if (!current.dictionaryId && dictionaryId) {
+      current.dictionaryId = dictionaryId;
+    }
+  };
+
+  (Array.isArray(doc.annotations) ? doc.annotations : []).forEach(pushAnnotation);
+  markerAnnotations.forEach(pushAnnotation);
+
+  const mergedAnnotations = Array.from(mergedAnnotationsMap.values()).sort((a, b) => {
+    const order = {
+      [ANNOTATION_FIELD.CONTENT]: 0,
+      [ANNOTATION_FIELD.OPTION]: 1,
+      [ANNOTATION_FIELD.EXPLANATION]: 2,
+    };
+    if (order[a.field] !== order[b.field]) return order[a.field] - order[b.field];
+    if ((a.optionIndex ?? -1) !== (b.optionIndex ?? -1)) return (a.optionIndex ?? -1) - (b.optionIndex ?? -1);
+    if (a.startIndex !== b.startIndex) return a.startIndex - b.startIndex;
+    return a.endIndex - b.endIndex;
+  });
+
   return {
     id: doc.id || doc._id,
-    content: doc.content,
-    options: doc.options,
-    explanation: doc.explanation || '',
+    content: decodedContent.text,
+    options: decodedOptions,
+    annotations: mergedAnnotations,
+    explanation: decodedExplanation.text,
     isLawUpdating: Boolean(doc.isLawUpdating),
     isPriority: Boolean(doc.isPriority),
     youtubeUrl: doc.youtubeUrl || '',
@@ -286,16 +518,6 @@ const mapFirestoreDoc = (doc) => {
     updatedAt: doc.updatedAt,
     lastEditedBy: doc.lastEditedBy || null,
   };
-};
-
-const escapeRegex = (str) => {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-};
-
-const createFlexibleRegex = (str) => {
-  const escaped = escapeRegex(str.trim());
-  const flexibleSpaces = escaped.replace(/\s+/g, '\\s+');
-  return new RegExp(`^${flexibleSpaces}$`, 'i');
 };
 
 const buildImportTemplateWorkbookBuffer = () => {
@@ -343,6 +565,31 @@ const buildImportTemplateWorkbookBuffer = () => {
   return xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
 };
 
+// Chuyển text thuần thành text có marker chú thích để lưu DB.
+const buildStoredMultipleChoicePayload = ({
+  content = '',
+  explanation = '',
+  options = [],
+  annotations = [],
+}) => {
+  const contentAnnotations = getAnnotationsByField(annotations, ANNOTATION_FIELD.CONTENT);
+  const explanationAnnotations = getAnnotationsByField(annotations, ANNOTATION_FIELD.EXPLANATION);
+
+  const storedOptions = (Array.isArray(options) ? options : []).map((option, optionIndex) => ({
+    ...option,
+    text: encodeTextWithAnnotationMarkup(
+      option?.text || '',
+      getAnnotationsByField(annotations, ANNOTATION_FIELD.OPTION, optionIndex)
+    ),
+  }));
+
+  return {
+    content: encodeTextWithAnnotationMarkup(content, contentAnnotations),
+    explanation: encodeTextWithAnnotationMarkup(explanation, explanationAnnotations),
+    options: storedOptions,
+  };
+};
+
 // Tạo câu hỏi trắc nghiệm
 const questionService = {
   // Tạo file Excel mẫu cho chức năng import câu hỏi.
@@ -373,6 +620,12 @@ const questionService = {
     }
 
     const normalizedContent = normalizeQuestionContent(payload.content);
+    const normalizedExplanation = typeof payload.explanation === 'string' ? payload.explanation : '';
+    const sanitizedAnnotations = sanitizeAnnotations(payload.annotations, {
+      content: normalizedContent,
+      explanation: normalizedExplanation,
+      options: sanitizedOptions.map((option) => option.text || ''),
+    });
     if (!normalizedContent || normalizedContent.length < 5) {
       const error = new Error('Nội dung câu hỏi quá ngắn (tối thiểu 5 ký tự).');
       error.status = 400;
@@ -392,10 +645,18 @@ const questionService = {
       }
     }
 
-    const question = await Question.create({
+    const storedPayload = buildStoredMultipleChoicePayload({
       content: normalizedContent,
+      explanation: normalizedExplanation,
       options: sanitizedOptions,
-      explanation: payload.explanation || '',
+      annotations: sanitizedAnnotations,
+    });
+
+    const question = await Question.create({
+      content: storedPayload.content,
+      options: storedPayload.options,
+      annotations: sanitizedAnnotations,
+      explanation: storedPayload.explanation,
       isLawUpdating: Boolean(payload.isLawUpdating),
       isPriority: Boolean(payload.isPriority),
       youtubeUrl: payload.youtubeUrl || '',
@@ -414,6 +675,12 @@ const questionService = {
     const sanitizedOptions = sanitizeMultipleChoiceOptions(payload.options);
     const correctOptionCount = sanitizedOptions.filter((option) => option.isCorrect).length;
     const normalizedContent = normalizeQuestionContent(payload.content);
+    const normalizedExplanation = typeof payload.explanation === 'string' ? payload.explanation : '';
+    const sanitizedAnnotations = sanitizeAnnotations(payload.annotations, {
+      content: normalizedContent,
+      explanation: normalizedExplanation,
+      options: sanitizedOptions.map((option) => option.text || ''),
+    });
     const hasTopicNumberInput = !(payload.topicNumber === null || payload.topicNumber === undefined || payload.topicNumber === '');
     const topicNumber = parseTopicNumber(payload.topicNumber);
 
@@ -449,12 +716,20 @@ const questionService = {
       }
     }
 
+    const storedPayload = buildStoredMultipleChoicePayload({
+      content: normalizedContent,
+      explanation: normalizedExplanation,
+      options: sanitizedOptions,
+      annotations: sanitizedAnnotations,
+    });
+
     const question = await Question.findOneAndUpdate(
       { _id: sanitizedQuestionId },
       {
-        content: normalizedContent,
-        options: sanitizedOptions,
-        explanation: payload.explanation || '',
+        content: storedPayload.content,
+        options: storedPayload.options,
+        annotations: sanitizedAnnotations,
+        explanation: storedPayload.explanation,
         isLawUpdating: Boolean(payload.isLawUpdating),
         isPriority: Boolean(payload.isPriority),
         youtubeUrl: payload.youtubeUrl || '',
@@ -568,12 +843,14 @@ const questionService = {
     const normalizedContent = normalizeQuestionContent(content);
     if (!sanitizedCategory || !normalizedContent) return false;
 
-    const regex = createFlexibleRegex(normalizedContent);
-    const query = { category: sanitizedCategory, content: { $regex: regex } };
+    const query = { category: sanitizedCategory };
     if (excludeId) query._id = { $ne: excludeId };
 
-    const exists = await Question.exists(query);
-    return !!exists;
+    const candidates = await Question.find(query, 'content');
+    return candidates.some((item) => {
+      const decodedContent = decodeTextWithAnnotationMarkup(item?.content || '').text;
+      return normalizeQuestionContent(decodedContent).toLowerCase() === normalizedContent.toLowerCase();
+    });
   },
 
   // Kiểm tra trùng câu hỏi trắc nghiệm theo nội dung + đáp án.
@@ -585,14 +862,20 @@ const questionService = {
     const inputKey = buildMultipleChoiceDuplicateKey(normalizedContent, options);
     if (!inputKey) return false;
 
-    const regex = createFlexibleRegex(normalizedContent);
-    const query = { category: sanitizedCategory, content: { $regex: regex } };
+    const query = { category: sanitizedCategory };
     if (excludeId) query._id = { $ne: excludeId };
 
     const candidates = await Question.find(query, 'content options');
 
     return candidates.some((item) => {
-      const candidateKey = buildMultipleChoiceDuplicateKey(item.content, item.options);
+      const decodedContent = decodeTextWithAnnotationMarkup(item?.content || '').text;
+      const decodedOptions = Array.isArray(item?.options)
+        ? item.options.map((option) => ({
+          ...option,
+          text: decodeTextWithAnnotationMarkup(option?.text || '').text,
+        }))
+        : [];
+      const candidateKey = buildMultipleChoiceDuplicateKey(decodedContent, decodedOptions);
       return candidateKey && candidateKey === inputKey;
     });
   },
@@ -613,7 +896,8 @@ const questionService = {
     const dbQuestionMap = new Map();
     questions.forEach(q => {
       if (q.content) {
-        const key = normalize(q.content);
+        const decodedContent = decodeTextWithAnnotationMarkup(q.content || '').text;
+        const key = normalize(decodedContent);
         if (key && !dbQuestionMap.has(key)) {
           dbQuestionMap.set(key, mapFirestoreDoc(q));
         }
@@ -842,7 +1126,11 @@ const questionService = {
     }
 
     const existingQuestions = await Question.find({ category: sanitizedCategory }, 'content');
-    const existingKeys = new Set(existingQuestions.map((item) => normalizeKey(item.content)).filter(Boolean));
+    const existingKeys = new Set(
+      existingQuestions
+        .map((item) => normalizeKey(decodeTextWithAnnotationMarkup(item?.content || '').text))
+        .filter(Boolean)
+    );
     const seenKeys = new Set();
 
     const results = [];
@@ -1105,7 +1393,11 @@ const questionService = {
       : [];
     const resultByRowIndex = new Map(results.map((item) => [item.rowIndex, item]));
     const existingQuestions = await Question.find({ category: sanitizedCategory }, 'content');
-    const existingKeys = new Set(existingQuestions.map((item) => normalizeKey(item.content)).filter(Boolean));
+    const existingKeys = new Set(
+      existingQuestions
+        .map((item) => normalizeKey(decodeTextWithAnnotationMarkup(item?.content || '').text))
+        .filter(Boolean)
+    );
     const seenKeysInConfirm = new Set();
 
     let importedCount = 0;

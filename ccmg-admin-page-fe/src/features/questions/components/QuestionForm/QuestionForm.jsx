@@ -3,18 +3,20 @@ import React, { useState } from 'react';
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import 'bootstrap/dist/css/bootstrap.min.css';
-import { FiSave, FiCheck, FiBook, FiZap, FiAlertCircle, FiPlus } from 'react-icons/fi';
+import { FiSave, FiCheck, FiBook, FiZap, FiAlertCircle, FiPlus, FiBookOpen } from 'react-icons/fi';
 import './QuestionForm.css';
 
-import AutoResizeTextarea from '../../../../components/common/AutoResizeTextarea';
 import QuestionPreviewModal from '../QuestionList/QuestionPreviewModal';
 import TagInput from '../../../../components/common/TagInput';
 import EditModeBadge from '../../../../components/common/EditModeBadge';
 import { checkDuplicate } from '../../../../services/questionApi';
+import { createDictionary, fetchDictionaries, getDictionary } from '../../../../services/dictionaryApi';
 import useDebounce from '../../../../hooks/useDebounce';
 import DraggableOption from './DraggableOption';
-import { buildQuestionDuplicateKey, normalizeOptionsForDuplicate, normalizeQuestionContent } from '../../../../utils/stringUtils';
+import { buildQuestionDuplicateKey, normalizeOptionText, normalizeOptionsForDuplicate, normalizeQuestionContent } from '../../../../utils/stringUtils';
 import { QUESTION_TOPICS } from '../../constants';
+import DictionaryModal from '../../../dictionaries/components/DictionaryList/DictionaryModal';
+import AnnotatedContentEditor, { getSelectionOffsetsInElement, normalizeEditorText } from './AnnotatedContentEditor';
 
 // Luôn tạo object mới để tránh mutate default dùng chung giữa các lần render.
 const createDefaultValues = () => ({
@@ -34,7 +36,327 @@ const createDefaultValues = () => ({
   isVerified: false,
   isLawUpdating: false,
   isPriority: false,
+  annotations: [],
 });
+
+const ANNOTATION_FIELD = {
+  CONTENT: 'content',
+  OPTION: 'option',
+  EXPLANATION: 'explanation',
+};
+
+const normalizeAnnotationField = (value) => {
+  if (value === ANNOTATION_FIELD.OPTION) return ANNOTATION_FIELD.OPTION;
+  if (value === ANNOTATION_FIELD.EXPLANATION) return ANNOTATION_FIELD.EXPLANATION;
+  return ANNOTATION_FIELD.CONTENT;
+};
+
+const normalizeOptionIndex = (value) => {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0) return null;
+  return parsed;
+};
+
+const isValidAnnotationRange = (startIndex, endIndex, textLength) => {
+  if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex)) return false;
+  if (startIndex < 0 || endIndex <= startIndex) return false;
+  if (!Number.isInteger(textLength) || textLength < 0) return false;
+  return endIndex <= textLength;
+};
+
+const findUnusedRangeByTerm = (source, term, usedRanges) => {
+  if (!source || !term) return null;
+
+  const sourceLower = source.toLowerCase();
+  const termLower = term.toLowerCase();
+  let searchFrom = 0;
+
+  while (searchFrom < source.length) {
+    const foundAt = sourceLower.indexOf(termLower, searchFrom);
+    if (foundAt < 0) return null;
+
+    const startIndex = foundAt;
+    const endIndex = foundAt + term.length;
+    const rangeKey = `${startIndex}:${endIndex}`;
+
+    if (!usedRanges.has(rangeKey)) {
+      return { startIndex, endIndex };
+    }
+
+    searchFrom = foundAt + 1;
+  }
+
+  return null;
+};
+
+// Chuẩn hóa 1 phần tử chú thích để dùng đồng nhất trong state UI.
+const normalizeAnnotationItem = (
+  item,
+  content = '',
+  options = {}
+) => {
+  const source = typeof content === 'string' ? content : '';
+  const sourceLength = source.length;
+  const usedRanges = options?.usedRanges instanceof Set ? options.usedRanges : new Set();
+  const allowInferRange = Boolean(options?.allowInferRange);
+  let term = normalizeQuestionContent(item?.term);
+
+  let startIndex = Number(item?.startIndex);
+  let endIndex = Number(item?.endIndex);
+
+  const hasValidRange = isValidAnnotationRange(startIndex, endIndex, sourceLength);
+  if (!hasValidRange && allowInferRange) {
+    const inferredRange = findUnusedRangeByTerm(source, term, usedRanges);
+    if (inferredRange) {
+      startIndex = inferredRange.startIndex;
+      endIndex = inferredRange.endIndex;
+    }
+  }
+
+  if (!isValidAnnotationRange(startIndex, endIndex, sourceLength)) {
+    return null;
+  }
+
+  // Ưu tiên term theo đúng đoạn đã chọn để luôn bám theo occurrence cụ thể.
+  const termFromRange = normalizeQuestionContent(source.slice(startIndex, endIndex));
+  if (termFromRange) {
+    term = termFromRange;
+  }
+
+  if (!term) return null;
+
+  return {
+    term,
+    dictionaryId: typeof item?.dictionaryId === 'string' ? item.dictionaryId.trim() : '',
+    startIndex,
+    endIndex,
+  };
+};
+
+// Chuẩn hóa toàn bộ danh sách chú thích theo nội dung hiện tại.
+const normalizeAnnotationList = (annotations, content = '', options = {}) => {
+  const source = typeof content === 'string' ? content : '';
+  const normalizedList = [];
+  const usedRanges = new Set();
+  const allowInferRange = Boolean(options?.allowInferRange);
+
+  (Array.isArray(annotations) ? annotations : []).forEach((item) => {
+    const normalized = normalizeAnnotationItem(item, source, {
+      allowInferRange,
+      usedRanges,
+    });
+    if (!normalized) return;
+
+    const rangeKey = `${normalized.startIndex}:${normalized.endIndex}`;
+    if (usedRanges.has(rangeKey)) return;
+    usedRanges.add(rangeKey);
+    normalizedList.push(normalized);
+  });
+
+  return normalizedList.sort((a, b) => {
+    if (a.startIndex !== b.startIndex) return a.startIndex - b.startIndex;
+    return a.endIndex - b.endIndex;
+  });
+};
+
+const areAnnotationListsEqual = (left, right) => {
+  if (!Array.isArray(left) || !Array.isArray(right)) return false;
+  if (left.length !== right.length) return false;
+
+  for (let i = 0; i < left.length; i += 1) {
+    const a = left[i];
+    const b = right[i];
+    if (
+      a?.term !== b?.term ||
+      a?.dictionaryId !== b?.dictionaryId ||
+      a?.startIndex !== b?.startIndex ||
+      a?.endIndex !== b?.endIndex
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const splitAnnotationsByField = (annotations = [], values = {}) => {
+  const content = typeof values?.content === 'string' ? values.content : '';
+  const explanation = typeof values?.explanation === 'string' ? values.explanation : '';
+  const optionTexts = Array.isArray(values?.options)
+    ? values.options.map((option) => (typeof option?.text === 'string' ? option.text : ''))
+    : [];
+
+  const contentAnnotations = [];
+  const explanationAnnotations = [];
+  const optionAnnotations = {};
+
+  (Array.isArray(annotations) ? annotations : []).forEach((item) => {
+    const field = normalizeAnnotationField(item?.field);
+    if (field === ANNOTATION_FIELD.EXPLANATION) {
+      const normalized = normalizeAnnotationItem(item, explanation, { allowInferRange: true });
+      if (!normalized) return;
+      explanationAnnotations.push(normalized);
+      return;
+    }
+
+    if (field === ANNOTATION_FIELD.OPTION) {
+      const optionIndex = normalizeOptionIndex(item?.optionIndex);
+      if (optionIndex === null) return;
+
+      const normalized = normalizeAnnotationItem(item, optionTexts[optionIndex] || '', { allowInferRange: true });
+      if (!normalized) return;
+
+      if (!Array.isArray(optionAnnotations[optionIndex])) {
+        optionAnnotations[optionIndex] = [];
+      }
+      optionAnnotations[optionIndex].push(normalized);
+      return;
+    }
+
+    const normalized = normalizeAnnotationItem(item, content, { allowInferRange: true });
+    if (!normalized) return;
+    contentAnnotations.push(normalized);
+  });
+
+  const normalizedOptions = Object.fromEntries(
+    Object.entries(optionAnnotations).map(([key, list]) => [
+      key,
+      normalizeAnnotationList(list, optionTexts[Number(key)] || ''),
+    ])
+  );
+
+  return {
+    content: normalizeAnnotationList(contentAnnotations, content),
+    explanation: normalizeAnnotationList(explanationAnnotations, explanation),
+    options: normalizedOptions,
+  };
+};
+
+const buildNormalizationTokens = (rawContent = '') => {
+  const raw = typeof rawContent === 'string' ? rawContent : '';
+  const rawTokens = [];
+
+  for (let index = 0; index < raw.length; index += 1) {
+    const current = raw[index];
+    const next = raw[index + 1];
+
+    // Đồng bộ với normalizeQuestionContent: \n, \r, \t dạng escape -> khoảng trắng.
+    if (current === '\\' && next && /[nrt]/i.test(next)) {
+      rawTokens.push({ char: ' ', rawStart: index, rawEnd: index + 2 });
+      index += 1;
+      continue;
+    }
+
+    const isHiddenChar = /[\u200B-\u200D\uFEFF]/.test(current);
+    const char = current === '*' || isHiddenChar ? ' ' : current;
+    rawTokens.push({ char, rawStart: index, rawEnd: index + 1 });
+  }
+
+  const compactTokens = [];
+  rawTokens.forEach((token) => {
+    const isWhitespace = /\s/.test(token.char);
+    const lastToken = compactTokens[compactTokens.length - 1];
+
+    if (isWhitespace) {
+      if (lastToken && /\s/.test(lastToken.char)) {
+        lastToken.rawEnd = token.rawEnd;
+      } else {
+        compactTokens.push({ char: ' ', rawStart: token.rawStart, rawEnd: token.rawEnd });
+      }
+      return;
+    }
+
+    compactTokens.push({ ...token });
+  });
+
+  while (compactTokens.length > 0 && /\s/.test(compactTokens[0].char)) compactTokens.shift();
+  while (compactTokens.length > 0 && /\s/.test(compactTokens[compactTokens.length - 1].char)) compactTokens.pop();
+
+  return compactTokens;
+};
+
+const mapRawRangeToNormalizedRange = (tokens, rawStart, rawEnd) => {
+  if (!Array.isArray(tokens)) return null;
+  if (!Number.isInteger(rawStart) || !Number.isInteger(rawEnd)) return null;
+  if (rawStart < 0 || rawEnd <= rawStart) return null;
+
+  let startIndex = null;
+  let endIndex = null;
+
+  tokens.forEach((token, index) => {
+    if (startIndex === null && token.rawEnd > rawStart) {
+      startIndex = index;
+    }
+    if (token.rawStart < rawEnd) {
+      endIndex = index + 1;
+    }
+  });
+
+  if (startIndex === null) startIndex = tokens.length;
+  if (endIndex === null) endIndex = startIndex;
+  if (endIndex <= startIndex) return null;
+
+  return { startIndex, endIndex };
+};
+
+// Quy đổi range theo content gốc sang range của content đã chuẩn hóa trước khi gửi API.
+const mapAnnotationsToNormalizedContent = (annotations, rawContent = '', normalizedContent = '') => {
+  const normalizedSource = normalizeQuestionContent(rawContent);
+  const source = typeof normalizedContent === 'string' && normalizedContent
+    ? normalizedContent
+    : normalizedSource;
+  if (!source) return [];
+
+  const tokens = buildNormalizationTokens(rawContent);
+  const normalizedAnnotations = normalizeAnnotationList(annotations, rawContent, {
+    allowInferRange: false,
+  });
+  const usedRanges = new Set();
+
+  return normalizedAnnotations
+    .map((item) => {
+      const mappedRange = mapRawRangeToNormalizedRange(tokens, item.startIndex, item.endIndex);
+      if (!mappedRange) return null;
+      if (!isValidAnnotationRange(mappedRange.startIndex, mappedRange.endIndex, source.length)) return null;
+
+      const rangeKey = `${mappedRange.startIndex}:${mappedRange.endIndex}`;
+      if (usedRanges.has(rangeKey)) return null;
+      usedRanges.add(rangeKey);
+
+      const term = normalizeQuestionContent(source.slice(mappedRange.startIndex, mappedRange.endIndex))
+        || normalizeQuestionContent(item.term);
+      if (!term) return null;
+
+      return {
+        term,
+        dictionaryId: item.dictionaryId || '',
+        startIndex: mappedRange.startIndex,
+        endIndex: mappedRange.endIndex,
+      };
+    })
+    .filter((item) => item?.term)
+    .sort((a, b) => (a.startIndex - b.startIndex) || (a.endIndex - b.endIndex));
+};
+
+
+const trimSelectionRangeByWhitespace = (source, startIndex, endIndex) => {
+  if (typeof source !== 'string') return null;
+  let nextStart = Number(startIndex);
+  let nextEnd = Number(endIndex);
+
+  if (!Number.isInteger(nextStart) || !Number.isInteger(nextEnd)) return null;
+  if (nextStart < 0 || nextEnd > source.length || nextEnd <= nextStart) return null;
+
+  while (nextStart < nextEnd && /\s/.test(source[nextStart])) {
+    nextStart += 1;
+  }
+  while (nextEnd > nextStart && /\s/.test(source[nextEnd - 1])) {
+    nextEnd -= 1;
+  }
+
+  if (nextEnd <= nextStart) return null;
+  return { startIndex: nextStart, endIndex: nextEnd };
+};
 
 const QuestionForm = ({
   draft,
@@ -64,6 +386,7 @@ const QuestionForm = ({
       isLawUpdating: Boolean(draft.isLawUpdating),
       isPriority: Boolean(draft.isPriority),
       topicNumber: draft.topicNumber ?? '',
+      annotations: Array.isArray(draft.annotations) ? draft.annotations : [],
     };
   }, [draft]);
 
@@ -106,8 +429,133 @@ const QuestionForm = ({
   };
 
   const [showPreview, setShowPreview] = useState(false);
+  const [selectionAction, setSelectionAction] = useState({
+    visible: false,
+    text: '',
+    field: ANNOTATION_FIELD.CONTENT,
+    optionIndex: null,
+    startIndex: null,
+    endIndex: null,
+    x: 0,
+    y: 0,
+  });
+  const [dictionaryPanelState, setDictionaryPanelState] = useState({
+    visible: false,
+    text: '',
+    field: ANNOTATION_FIELD.CONTENT,
+    optionIndex: null,
+    startIndex: null,
+    endIndex: null,
+    x: 0,
+    y: 0,
+  });
+  const [selectedDictionaryTerm, setSelectedDictionaryTerm] = useState('');
+  const [selectedDictionaryRange, setSelectedDictionaryRange] = useState({
+    startIndex: null,
+    endIndex: null,
+    text: '',
+    field: ANNOTATION_FIELD.CONTENT,
+    optionIndex: null,
+  });
+  const [isDictionaryModalOpen, setIsDictionaryModalOpen] = useState(false);
+  const [dictionarySuggestions, setDictionarySuggestions] = useState([]);
+  const [dictionarySearchTerm, setDictionarySearchTerm] = useState('');
+  const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
+  const [dictionarySuggestionError, setDictionarySuggestionError] = useState('');
+  const [dictionaryDefinitionMap, setDictionaryDefinitionMap] = useState({});
+  const fetchedDictionaryIdsRef = React.useRef(new Set());
+  const annotationHydrationLockRef = React.useRef(false);
+  const annotationHydrationTimerRef = React.useRef(null);
+  const startAnnotationHydrationLock = React.useCallback((delayMs = 250) => {
+    annotationHydrationLockRef.current = true;
+    if (annotationHydrationTimerRef.current) {
+      clearTimeout(annotationHydrationTimerRef.current);
+    }
+
+    annotationHydrationTimerRef.current = setTimeout(() => {
+      annotationHydrationLockRef.current = false;
+      annotationHydrationTimerRef.current = null;
+    }, delayMs);
+  }, []);
+
+  React.useEffect(() => () => {
+    if (annotationHydrationTimerRef.current) {
+      clearTimeout(annotationHydrationTimerRef.current);
+    }
+  }, []);
+
+  const initialAnnotationsByField = React.useMemo(
+    () => splitAnnotationsByField(initialValues.annotations, initialValues),
+    [initialValues.annotations, initialValues]
+  );
+  const [contentAnnotatedTerms, setContentAnnotatedTerms] = useState(() => initialAnnotationsByField.content);
+  const [explanationAnnotatedTerms, setExplanationAnnotatedTerms] = useState(() => initialAnnotationsByField.explanation);
+  const [optionAnnotatedTerms, setOptionAnnotatedTerms] = useState(() => initialAnnotationsByField.options);
+  const actionMenuRef = React.useRef(null);
+  const selectedScopeAnnotations = React.useMemo(() => {
+    if (dictionaryPanelState.field === ANNOTATION_FIELD.EXPLANATION) {
+      return explanationAnnotatedTerms;
+    }
+    if (dictionaryPanelState.field === ANNOTATION_FIELD.OPTION) {
+      const optionIndex = normalizeOptionIndex(dictionaryPanelState.optionIndex);
+      if (optionIndex === null) return [];
+      return Array.isArray(optionAnnotatedTerms[optionIndex]) ? optionAnnotatedTerms[optionIndex] : [];
+    }
+    return contentAnnotatedTerms;
+  }, [
+    dictionaryPanelState.field,
+    dictionaryPanelState.optionIndex,
+    contentAnnotatedTerms,
+    explanationAnnotatedTerms,
+    optionAnnotatedTerms,
+  ]);
+  const currentSelectionAnnotation = React.useMemo(() => {
+    if (!dictionaryPanelState.visible) return null;
+    return selectedScopeAnnotations.find(
+      (item) =>
+        item.startIndex === dictionaryPanelState.startIndex &&
+        item.endIndex === dictionaryPanelState.endIndex
+    ) || null;
+  }, [selectedScopeAnnotations, dictionaryPanelState.visible, dictionaryPanelState.startIndex, dictionaryPanelState.endIndex]);
+  const orderedDictionarySuggestions = React.useMemo(() => {
+    if (!Array.isArray(dictionarySuggestions) || dictionarySuggestions.length === 0) return [];
+
+    const selectedDictionaryId = String(currentSelectionAnnotation?.dictionaryId || '').trim();
+    return dictionarySuggestions
+      .map((item, index) => ({
+        item,
+        index,
+        isSelected: selectedDictionaryId !== '' && String(item?.id || '').trim() === selectedDictionaryId,
+      }))
+      .sort((a, b) => {
+        if (a.isSelected !== b.isSelected) return a.isSelected ? -1 : 1;
+        return a.index - b.index;
+      })
+      .map((entry) => entry.item);
+  }, [dictionarySuggestions, currentSelectionAnnotation?.dictionaryId]);
+  const optionAnnotationSummary = React.useMemo(() => {
+    const entries = Object.entries(optionAnnotatedTerms)
+      .map(([key, list]) => {
+        const optionIndex = normalizeOptionIndex(key);
+        const count = Array.isArray(list) ? list.length : 0;
+        if (optionIndex === null || count === 0) return null;
+        return `${String.fromCharCode(65 + optionIndex)}: ${count}`;
+      })
+      .filter(Boolean);
+    return entries.join(', ');
+  }, [optionAnnotatedTerms]);
+
+  const totalOptionAnnotationCount = React.useMemo(
+    () => Object.values(optionAnnotatedTerms).reduce(
+      (total, list) => total + (Array.isArray(list) ? list.length : 0),
+      0
+    ),
+    [optionAnnotatedTerms]
+  );
   const questionType = watch('type');
+  const content = watch('content');
   const watchedOptions = watch('options');
+  const explanationValue = watch('explanation');
   const isLawUpdating = watch('isLawUpdating');
   const isPriority = watch('isPriority');
   const questionFlags = [
@@ -128,6 +576,34 @@ const QuestionForm = ({
       activeClass: 'text-primary',
     },
   ];
+
+  const getSourceByScope = React.useCallback((field, optionIndex = null) => {
+    const resolvedField = normalizeAnnotationField(field);
+    if (resolvedField === ANNOTATION_FIELD.EXPLANATION) {
+      return typeof explanationValue === 'string' ? explanationValue : '';
+    }
+    if (resolvedField === ANNOTATION_FIELD.OPTION) {
+      const resolvedOptionIndex = normalizeOptionIndex(optionIndex);
+      if (resolvedOptionIndex === null) return '';
+      return typeof watchedOptions?.[resolvedOptionIndex]?.text === 'string'
+        ? watchedOptions[resolvedOptionIndex].text
+        : '';
+    }
+    return typeof content === 'string' ? content : '';
+  }, [content, explanationValue, watchedOptions]);
+
+  const getScopeLabel = React.useCallback((field, optionIndex = null) => {
+    const resolvedField = normalizeAnnotationField(field);
+    if (resolvedField === ANNOTATION_FIELD.EXPLANATION) {
+      return 'Giải thích';
+    }
+    if (resolvedField === ANNOTATION_FIELD.OPTION) {
+      const resolvedOptionIndex = normalizeOptionIndex(optionIndex);
+      if (resolvedOptionIndex === null) return 'Đáp án';
+      return `Đáp án ${String.fromCharCode(65 + resolvedOptionIndex)}`;
+    }
+    return 'Nội dung câu hỏi';
+  }, []);
 
   // Đánh dấu đáp án đúng
   const handleMarkCorrect = (index) => {
@@ -159,15 +635,131 @@ const QuestionForm = ({
     scrollToFirstError(errors);
   };
 
+  // Lấy đúng element nội dung câu hỏi theo cấu trúc hiện tại.
+  const getContentFieldElement = React.useCallback(
+    () => document.querySelector('.annotation-content-editable'),
+    []
+  );
+
   // State validation
   const [isCheckingContent, setIsCheckingContent] = useState(false);
   const [contentError, setContentError] = useState('');
 
   // Debounce nội dung để kiểm tra trùng lặp
-  const content = watch('content');
   const category = watch('category');
   const debouncedContent = useDebounce(content, 500);
   const debouncedOptions = useDebounce(watchedOptions, 500);
+  const debouncedDictionarySearchTerm = useDebounce(dictionarySearchTerm, 300);
+
+  React.useEffect(() => {
+    // Khóa tạm để các effect prune không chạy trước khi form hydrate xong.
+    startAnnotationHydrationLock();
+    setContentAnnotatedTerms(initialAnnotationsByField.content);
+    setExplanationAnnotatedTerms(initialAnnotationsByField.explanation);
+    setOptionAnnotatedTerms(initialAnnotationsByField.options);
+  }, [initialAnnotationsByField, startAnnotationHydrationLock]);
+
+  // Đồng bộ chú thích theo từng vùng nội dung để tránh lệch range sau khi người dùng sửa text.
+  React.useEffect(() => {
+    setContentAnnotatedTerms((prev) => {
+      if (annotationHydrationLockRef.current) return prev;
+      const source = typeof content === 'string' ? content : '';
+      const next = normalizeAnnotationList(prev, source).filter((item) => {
+        const selectedSegment = source.slice(item.startIndex, item.endIndex);
+        return normalizeQuestionContent(selectedSegment).toLowerCase() === normalizeQuestionContent(item.term).toLowerCase();
+      });
+      if (areAnnotationListsEqual(prev, next)) return prev;
+      return next;
+    });
+  }, [content]);
+
+  React.useEffect(() => {
+    setExplanationAnnotatedTerms((prev) => {
+      if (annotationHydrationLockRef.current) return prev;
+      const source = typeof explanationValue === 'string' ? explanationValue : '';
+      const next = normalizeAnnotationList(prev, source).filter((item) => {
+        const selectedSegment = source.slice(item.startIndex, item.endIndex);
+        return normalizeQuestionContent(selectedSegment).toLowerCase() === normalizeQuestionContent(item.term).toLowerCase();
+      });
+      if (areAnnotationListsEqual(prev, next)) return prev;
+      return next;
+    });
+  }, [explanationValue]);
+
+  React.useEffect(() => {
+    setOptionAnnotatedTerms((prev) => {
+      if (annotationHydrationLockRef.current) return prev;
+      const next = {};
+      const optionList = Array.isArray(watchedOptions) ? watchedOptions : [];
+
+      Object.entries(prev).forEach(([key, list]) => {
+        const optionIndex = normalizeOptionIndex(key);
+        if (optionIndex === null) return;
+        const source = typeof optionList[optionIndex]?.text === 'string' ? optionList[optionIndex].text : '';
+        const normalized = normalizeAnnotationList(list, source).filter((item) => {
+          const selectedSegment = source.slice(item.startIndex, item.endIndex);
+          return normalizeQuestionContent(selectedSegment).toLowerCase() === normalizeQuestionContent(item.term).toLowerCase();
+        });
+        if (normalized.length > 0) {
+          next[optionIndex] = normalized;
+        }
+      });
+
+      const prevKeys = Object.keys(prev);
+      const nextKeys = Object.keys(next);
+      if (prevKeys.length !== nextKeys.length) return next;
+      const hasDiff = nextKeys.some((key) => !areAnnotationListsEqual(prev[key] || [], next[key] || []));
+      return hasDiff ? next : prev;
+    });
+  }, [watchedOptions]);
+
+  // Tải định nghĩa từ điển để hiển thị khi hover lên cụm từ đã chú thích.
+  React.useEffect(() => {
+    const dictionaryIds = Array.from(
+      new Set(
+        [
+          ...contentAnnotatedTerms,
+          ...explanationAnnotatedTerms,
+          ...Object.values(optionAnnotatedTerms).flatMap((list) => (Array.isArray(list) ? list : [])),
+        ]
+          .map((item) => String(item?.dictionaryId || '').trim())
+          .filter(Boolean)
+      )
+    );
+    const missingIds = dictionaryIds.filter((id) => !fetchedDictionaryIdsRef.current.has(id));
+    if (missingIds.length === 0) return undefined;
+
+    missingIds.forEach((id) => fetchedDictionaryIdsRef.current.add(id));
+    let isActive = true;
+
+    Promise.all(
+      missingIds.map(async (id) => {
+        try {
+          const response = await getDictionary(id);
+          const payload = response?.data || response || {};
+          return {
+            id,
+            definition: normalizeQuestionContent(payload?.definition || ''),
+          };
+        } catch (error) {
+          return { id, definition: '' };
+        }
+      })
+    ).then((items) => {
+      if (!isActive) return;
+      setDictionaryDefinitionMap((prev) => {
+        const next = { ...prev };
+        items.forEach((item) => {
+          next[item.id] = item.definition || '';
+        });
+        return next;
+      });
+    });
+
+    return () => {
+      isActive = false;
+    };
+  }, [contentAnnotatedTerms, explanationAnnotatedTerms, optionAnnotatedTerms]);
 
   // Effect kiểm tra trùng lặp
   React.useEffect(() => {
@@ -283,19 +875,72 @@ const QuestionForm = ({
         type: 'manual',
         message: 'Nội dung câu hỏi phải có ít nhất 10 ký tự.'
       });
-      const contentField = document.querySelector('textarea[name="content"]');
+      const contentField = getContentFieldElement();
       if (contentField) contentField.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
     // Kiểm tra lỗi nội dung từ trạng thái cục bộ
     if (contentError) {
-      const contentField = document.querySelector('textarea[name="content"]');
+      const contentField = getContentFieldElement();
       if (contentField) contentField.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
-    onSave({ ...data, content: normalizedContent }, {
+    const contentAnnotationsForSave = mapAnnotationsToNormalizedContent(
+      contentAnnotatedTerms,
+      data.content || '',
+      normalizedContent
+    ).map((item) => ({
+      ...item,
+      field: ANNOTATION_FIELD.CONTENT,
+    }));
+
+    const explanationAnnotationsForSave = data.type === 'multiple-choice'
+      ? (() => {
+        const explanationSource = typeof data.explanation === 'string' ? data.explanation : '';
+        return mapAnnotationsToNormalizedContent(
+          explanationAnnotatedTerms,
+          explanationSource,
+          explanationSource
+        ).map((item) => ({
+          ...item,
+          field: ANNOTATION_FIELD.EXPLANATION,
+        }));
+      })()
+      : [];
+
+    const optionAnnotationsForSave = data.type === 'multiple-choice'
+      ? (() => {
+        const optionsSource = Array.isArray(data.options) ? data.options : [];
+        return Object.entries(optionAnnotatedTerms).flatMap(([key, list]) => {
+          const optionIndex = normalizeOptionIndex(key);
+          if (optionIndex === null || !Array.isArray(list) || list.length === 0) return [];
+
+          const rawOptionText = typeof optionsSource[optionIndex]?.text === 'string'
+            ? optionsSource[optionIndex].text
+            : '';
+          const normalizedOptionText = normalizeOptionText(
+            rawOptionText,
+            String.fromCharCode(65 + optionIndex)
+          );
+
+          return mapAnnotationsToNormalizedContent(list, rawOptionText, normalizedOptionText).map((item) => ({
+            ...item,
+            field: ANNOTATION_FIELD.OPTION,
+            optionIndex,
+          }));
+        });
+      })()
+      : [];
+
+    const annotationsForSave = [
+      ...contentAnnotationsForSave,
+      ...explanationAnnotationsForSave,
+      ...optionAnnotationsForSave,
+    ];
+
+    onSave({ ...data, content: normalizedContent, annotations: annotationsForSave }, {
       setError,
       resetForm: () => {
         const defaults = createDefaultValues();
@@ -307,12 +952,462 @@ const QuestionForm = ({
           isLawUpdating: data.isLawUpdating,
           isPriority: data.isPriority
         });
+        setContentAnnotatedTerms([]);
+        setExplanationAnnotatedTerms([]);
+        setOptionAnnotatedTerms({});
       }
     });
   };
 
   // Label cho đáp án A, B, C, D
   const getOptionLabel = (index) => String.fromCharCode(65 + index);
+
+  // Xử lý bôi đen trong các ô contentEditable để gán chú thích theo đúng vùng chọn.
+  const handleContentEditableSelection = React.useCallback((event, field = ANNOTATION_FIELD.CONTENT, optionIndex = null) => {
+    const container = event.currentTarget;
+    const selection = window.getSelection?.();
+    if (!container || !selection || selection.rangeCount === 0) {
+      setSelectionAction((prev) => ({ ...prev, visible: false }));
+      setDictionaryPanelState((prev) => ({ ...prev, visible: false }));
+      return;
+    }
+
+    const range = selection.getRangeAt(0);
+    if (range.collapsed || !container.contains(range.commonAncestorContainer)) {
+      setSelectionAction((prev) => ({ ...prev, visible: false }));
+      setDictionaryPanelState((prev) => ({ ...prev, visible: false }));
+      return;
+    }
+
+    const offsets = getSelectionOffsetsInElement(container, range);
+    if (!offsets) {
+      setSelectionAction((prev) => ({ ...prev, visible: false }));
+      setDictionaryPanelState((prev) => ({ ...prev, visible: false }));
+      return;
+    }
+
+    const contentValue = normalizeEditorText(container.innerText || '');
+    const trimmedOffsets = trimSelectionRangeByWhitespace(contentValue, offsets.startIndex, offsets.endIndex);
+    if (!trimmedOffsets) {
+      setSelectionAction((prev) => ({ ...prev, visible: false }));
+      setDictionaryPanelState((prev) => ({ ...prev, visible: false }));
+      return;
+    }
+
+    const selectedRawText = contentValue.slice(trimmedOffsets.startIndex, trimmedOffsets.endIndex);
+    const selectedText = normalizeQuestionContent(selectedRawText);
+    if (!selectedText || selectedText.length < 2) {
+      setSelectionAction((prev) => ({ ...prev, visible: false }));
+      setDictionaryPanelState((prev) => ({ ...prev, visible: false }));
+      return;
+    }
+
+    const safeWidth = 380;
+    const rect = range.getBoundingClientRect();
+    const x = Math.max(12, Math.min(rect.right + 8, window.innerWidth - safeWidth));
+    const y = Math.max(12, rect.top - 16);
+
+    const normalizedField = normalizeAnnotationField(field);
+    setSelectionAction({
+      visible: true,
+      text: selectedText,
+      field: normalizedField,
+      optionIndex: normalizedField === ANNOTATION_FIELD.OPTION ? normalizeOptionIndex(optionIndex) : null,
+      startIndex: trimmedOffsets.startIndex,
+      endIndex: trimmedOffsets.endIndex,
+      x,
+      y,
+    });
+    setDictionaryPanelState((prev) => ({ ...prev, visible: false }));
+  }, []);
+
+  const handleQuestionContentSelection = React.useCallback((event) => {
+    handleContentEditableSelection(event, ANNOTATION_FIELD.CONTENT, null);
+  }, [handleContentEditableSelection]);
+
+  const handleOptionSelection = React.useCallback((event, optionIndex) => {
+    handleContentEditableSelection(event, ANNOTATION_FIELD.OPTION, optionIndex);
+  }, [handleContentEditableSelection]);
+
+  const handleExplanationSelection = React.useCallback((event) => {
+    handleContentEditableSelection(event, ANNOTATION_FIELD.EXPLANATION, null);
+  }, [handleContentEditableSelection]);
+
+  // Click cụm từ đã chú thích để mở ngay popup chọn chú thích như lúc bôi đen.
+  const handleAnnotationTermClick = React.useCallback((payload, field = ANNOTATION_FIELD.CONTENT, optionIndex = null) => {
+    const term = normalizeQuestionContent(payload?.term || '');
+    if (!term) return;
+
+    const rect = payload?.rect;
+    const startIndex = Number.isInteger(payload?.startIndex) ? payload.startIndex : null;
+    const endIndex = Number.isInteger(payload?.endIndex) ? payload.endIndex : null;
+    const safeWidth = 380;
+    const safePanelHeight = 460;
+    const x = Math.max(12, Math.min((Number.isFinite(rect?.right) ? rect.right + 8 : 12), window.innerWidth - safeWidth));
+    const y = Math.max(12, Math.min((Number.isFinite(rect?.top) ? rect.top - 16 : 12), window.innerHeight - safePanelHeight));
+
+    setDictionarySearchTerm('');
+    setSelectionAction((prev) => ({ ...prev, visible: false }));
+    const normalizedField = normalizeAnnotationField(field);
+    setDictionaryPanelState({
+      visible: true,
+      text: term,
+      field: normalizedField,
+      optionIndex: normalizedField === ANNOTATION_FIELD.OPTION
+        ? normalizeOptionIndex(optionIndex)
+        : null,
+      startIndex,
+      endIndex,
+      x,
+      y,
+    });
+  }, []);
+
+  // Mở panel chọn chú thích sau khi người dùng bấm nút nhỏ từ vùng bôi đen.
+  const handleOpenDictionarySelectionPanel = React.useCallback(() => {
+    if (
+      !selectionAction.text ||
+      !Number.isInteger(selectionAction.startIndex) ||
+      !Number.isInteger(selectionAction.endIndex)
+    ) {
+      return;
+    }
+
+    const safePanelHeight = 460;
+    const panelY = Math.max(12, Math.min(selectionAction.y + 36, window.innerHeight - safePanelHeight));
+
+    setDictionarySearchTerm('');
+    setDictionaryPanelState({
+      visible: true,
+      text: selectionAction.text,
+      field: selectionAction.field,
+      optionIndex: selectionAction.optionIndex,
+      startIndex: selectionAction.startIndex,
+      endIndex: selectionAction.endIndex,
+      x: selectionAction.x,
+      y: panelY,
+    });
+    setSelectionAction((prev) => ({ ...prev, visible: false }));
+  }, [
+    selectionAction.text,
+    selectionAction.field,
+    selectionAction.optionIndex,
+    selectionAction.startIndex,
+    selectionAction.endIndex,
+    selectionAction.x,
+    selectionAction.y,
+  ]);
+
+  const handleOpenDictionaryModal = React.useCallback(() => {
+    const selectedTerm = dictionaryPanelState.text || selectionAction.text;
+    if (!selectedTerm) return;
+
+    setSelectedDictionaryTerm(selectedTerm);
+    setSelectedDictionaryRange({
+      text: selectedTerm,
+      field: normalizeAnnotationField(dictionaryPanelState.field),
+      optionIndex: normalizeAnnotationField(dictionaryPanelState.field) === ANNOTATION_FIELD.OPTION
+        ? normalizeOptionIndex(dictionaryPanelState.optionIndex)
+        : null,
+      startIndex: Number.isInteger(dictionaryPanelState.startIndex) ? dictionaryPanelState.startIndex : null,
+      endIndex: Number.isInteger(dictionaryPanelState.endIndex) ? dictionaryPanelState.endIndex : null,
+    });
+    setIsDictionaryModalOpen(true);
+    setSelectionAction((prev) => ({ ...prev, visible: false }));
+    setDictionaryPanelState((prev) => ({ ...prev, visible: false }));
+  }, [
+    dictionaryPanelState.text,
+    dictionaryPanelState.field,
+    dictionaryPanelState.optionIndex,
+    dictionaryPanelState.startIndex,
+    dictionaryPanelState.endIndex,
+    selectionAction.text,
+  ]);
+
+  const handleCloseDictionaryModal = React.useCallback(() => {
+    setIsDictionaryModalOpen(false);
+    setSelectedDictionaryRange({
+      startIndex: null,
+      endIndex: null,
+      text: '',
+      field: ANNOTATION_FIELD.CONTENT,
+      optionIndex: null,
+    });
+  }, []);
+
+  // Quản lý danh sách cụm đã chú thích theo từng vùng nội dung.
+  const upsertAnnotation = React.useCallback((input) => {
+    const field = normalizeAnnotationField(input?.field);
+    const optionIndex = field === ANNOTATION_FIELD.OPTION ? normalizeOptionIndex(input?.optionIndex) : null;
+    const source = getSourceByScope(field, optionIndex);
+    const normalized = normalizeAnnotationItem(input, source);
+    if (!normalized) return;
+
+    const upsertInList = (list) => {
+      const index = list.findIndex(
+        (item) =>
+          item.startIndex === normalized.startIndex &&
+          item.endIndex === normalized.endIndex
+      );
+
+      if (index >= 0) {
+        const next = [...list];
+        next[index] = {
+          ...next[index],
+          term: normalized.term,
+          dictionaryId: normalized.dictionaryId || next[index]?.dictionaryId || '',
+          startIndex: normalized.startIndex,
+          endIndex: normalized.endIndex,
+        };
+        return next.sort((a, b) => (a.startIndex - b.startIndex) || (a.endIndex - b.endIndex));
+      }
+
+      return [...list, normalized].sort((a, b) => (a.startIndex - b.startIndex) || (a.endIndex - b.endIndex));
+    };
+
+    if (field === ANNOTATION_FIELD.EXPLANATION) {
+      setExplanationAnnotatedTerms((prev) => upsertInList(prev));
+      return;
+    }
+
+    if (field === ANNOTATION_FIELD.OPTION) {
+      if (optionIndex === null) return;
+      setOptionAnnotatedTerms((prev) => {
+        const current = Array.isArray(prev[optionIndex]) ? prev[optionIndex] : [];
+        return {
+          ...prev,
+          [optionIndex]: upsertInList(current),
+        };
+      });
+      return;
+    }
+
+    setContentAnnotatedTerms((prev) => upsertInList(prev));
+  }, [getSourceByScope]);
+
+  // Xóa chú thích theo đúng vùng đã chọn hiện tại (field + option + range).
+  const removeAnnotation = React.useCallback((input) => {
+    const field = normalizeAnnotationField(input?.field);
+    const optionIndex = field === ANNOTATION_FIELD.OPTION ? normalizeOptionIndex(input?.optionIndex) : null;
+    const startIndex = Number.isInteger(input?.startIndex) ? input.startIndex : null;
+    const endIndex = Number.isInteger(input?.endIndex) ? input.endIndex : null;
+    if (startIndex === null || endIndex === null) return;
+
+    const removeInList = (list) =>
+      (Array.isArray(list) ? list : []).filter(
+        (item) => !(item.startIndex === startIndex && item.endIndex === endIndex)
+      );
+
+    if (field === ANNOTATION_FIELD.EXPLANATION) {
+      setExplanationAnnotatedTerms((prev) => removeInList(prev));
+      return;
+    }
+
+    if (field === ANNOTATION_FIELD.OPTION) {
+      if (optionIndex === null) return;
+      setOptionAnnotatedTerms((prev) => {
+        const current = Array.isArray(prev[optionIndex]) ? prev[optionIndex] : [];
+        return {
+          ...prev,
+          [optionIndex]: removeInList(current),
+        };
+      });
+      return;
+    }
+
+    setContentAnnotatedTerms((prev) => removeInList(prev));
+  }, []);
+
+  const handleCreateDictionary = React.useCallback(async (payload) => {
+    try {
+      const response = await createDictionary(payload);
+      const created = response?.data || null;
+      const createdId = String(created?.id || '').trim();
+      const createdDefinition = normalizeQuestionContent(created?.definition || payload?.definition || '');
+      if (createdId) {
+        fetchedDictionaryIdsRef.current.add(createdId);
+        setDictionaryDefinitionMap((prev) => ({
+          ...prev,
+          [createdId]: createdDefinition,
+        }));
+      }
+      const selectedText = normalizeQuestionContent(selectedDictionaryRange.text || payload.term);
+      const hasValidRange = Number.isInteger(selectedDictionaryRange.startIndex) && Number.isInteger(selectedDictionaryRange.endIndex);
+
+      if (hasValidRange) {
+        upsertAnnotation({
+          term: selectedText,
+          dictionaryId: created?.id || '',
+          field: selectedDictionaryRange.field,
+          optionIndex: selectedDictionaryRange.optionIndex,
+          startIndex: selectedDictionaryRange.startIndex,
+          endIndex: selectedDictionaryRange.endIndex,
+        });
+        toast.success(`Đã tạo chú thích cho cụm từ "${selectedText}".`);
+      } else {
+        toast.success(`Đã tạo mục từ "${created?.term || payload.term}".`);
+      }
+
+      setIsDictionaryModalOpen(false);
+      setSelectedDictionaryRange({
+        startIndex: null,
+        endIndex: null,
+        text: '',
+        field: ANNOTATION_FIELD.CONTENT,
+        optionIndex: null,
+      });
+    } catch (error) {
+      toast.error(error.message || 'Không thể tạo chú thích từ điển.');
+    }
+  }, [
+    selectedDictionaryRange.text,
+    selectedDictionaryRange.field,
+    selectedDictionaryRange.optionIndex,
+    selectedDictionaryRange.startIndex,
+    selectedDictionaryRange.endIndex,
+    upsertAnnotation,
+  ]);
+
+  const getSuggestionScore = React.useCallback((item, selectedText) => {
+    const normalizedSelected = normalizeQuestionContent(selectedText).toLowerCase();
+    const normalizedTerm = normalizeQuestionContent(item?.term || '').toLowerCase();
+    const normalizedDefinition = normalizeQuestionContent(item?.definition || '').toLowerCase();
+
+    if (!normalizedSelected || !normalizedTerm) return 99;
+    if (normalizedTerm === normalizedSelected) return 0;
+    if (normalizedTerm.startsWith(normalizedSelected)) return 1;
+    if (normalizedTerm.includes(normalizedSelected)) return 2;
+    if (normalizedDefinition.includes(normalizedSelected)) return 3;
+    return 10;
+  }, []);
+
+  const handleUseExistingDictionary = React.useCallback((item) => {
+    if (
+      !item?.id ||
+      !dictionaryPanelState.text ||
+      !Number.isInteger(dictionaryPanelState.startIndex) ||
+      !Number.isInteger(dictionaryPanelState.endIndex)
+    ) {
+      return;
+    }
+
+    const clickedDictionaryId = String(item?.id || '').trim();
+    const currentDictionaryId = String(currentSelectionAnnotation?.dictionaryId || '').trim();
+    if (clickedDictionaryId && currentDictionaryId && clickedDictionaryId === currentDictionaryId) {
+      removeAnnotation({
+        field: dictionaryPanelState.field,
+        optionIndex: dictionaryPanelState.optionIndex,
+        startIndex: dictionaryPanelState.startIndex,
+        endIndex: dictionaryPanelState.endIndex,
+      });
+      toast.success(`Đã bỏ chú thích cho cụm từ "${dictionaryPanelState.text}".`);
+      setSelectionAction((prev) => ({ ...prev, visible: false }));
+      setDictionaryPanelState((prev) => ({ ...prev, visible: false }));
+      return;
+    }
+
+    upsertAnnotation({
+      term: dictionaryPanelState.text,
+      dictionaryId: item.id,
+      field: dictionaryPanelState.field,
+      optionIndex: dictionaryPanelState.optionIndex,
+      startIndex: dictionaryPanelState.startIndex,
+      endIndex: dictionaryPanelState.endIndex,
+    });
+    const dictionaryId = String(item?.id || '').trim();
+    if (dictionaryId) {
+      fetchedDictionaryIdsRef.current.add(dictionaryId);
+      setDictionaryDefinitionMap((prev) => ({
+        ...prev,
+        [dictionaryId]: normalizeQuestionContent(item?.definition || ''),
+      }));
+    }
+    toast.success(`Đã gán chú thích cho cụm từ "${dictionaryPanelState.text}".`);
+    setSelectionAction((prev) => ({ ...prev, visible: false }));
+    setDictionaryPanelState((prev) => ({ ...prev, visible: false }));
+  }, [
+    dictionaryPanelState.text,
+    dictionaryPanelState.field,
+    dictionaryPanelState.optionIndex,
+    dictionaryPanelState.startIndex,
+    dictionaryPanelState.endIndex,
+    currentSelectionAnnotation?.dictionaryId,
+    removeAnnotation,
+    upsertAnnotation,
+  ]);
+
+  // Tải danh sách chú thích có sẵn. Có thể chọn tự do và dùng search theo nhu cầu.
+  React.useEffect(() => {
+    if (!dictionaryPanelState.visible) {
+      setDictionarySuggestions([]);
+      setDictionarySuggestionError('');
+      setIsLoadingSuggestions(false);
+      return undefined;
+    }
+
+    let isActive = true;
+
+    const loadDictionarySuggestions = async () => {
+      setIsLoadingSuggestions(true);
+      setDictionarySuggestionError('');
+
+      try {
+        const searchText = normalizeQuestionContent(debouncedDictionarySearchTerm);
+        const response = searchText
+          ? await fetchDictionaries({ search: searchText })
+          : await fetchDictionaries();
+        const items = Array.isArray(response?.data) ? response.data : [];
+
+        const rankedItems = searchText
+          ? items
+            .map((item) => ({
+              ...item,
+              score: getSuggestionScore(item, searchText),
+            }))
+            .sort((a, b) => {
+              if (a.score !== b.score) return a.score - b.score;
+              return String(a.term || '').localeCompare(String(b.term || ''), 'vi');
+            })
+          : items;
+
+        if (isActive) {
+          setDictionarySuggestions(rankedItems.slice(0, 40));
+        }
+      } catch (error) {
+        if (isActive) {
+          setDictionarySuggestions([]);
+          setDictionarySuggestionError('Không thể tải danh sách chú thích có sẵn.');
+        }
+      } finally {
+        if (isActive) {
+          setIsLoadingSuggestions(false);
+        }
+      }
+    };
+
+    loadDictionarySuggestions();
+
+    return () => {
+      isActive = false;
+    };
+  }, [dictionaryPanelState.visible, debouncedDictionarySearchTerm, getSuggestionScore]);
+
+  // Chỉ ẩn popup khi click ra ngoài popup.
+  React.useEffect(() => {
+    if (!selectionAction.visible && !dictionaryPanelState.visible) return undefined;
+
+    const handlePointerDown = (event) => {
+      if (actionMenuRef.current?.contains(event.target)) return;
+      setSelectionAction((prev) => ({ ...prev, visible: false }));
+      setDictionaryPanelState((prev) => ({ ...prev, visible: false }));
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [selectionAction.visible, dictionaryPanelState.visible]);
 
   return (
     <form className="question-form-container" onSubmit={handleSubmit(onSubmit, onInvalid)}>
@@ -509,14 +1604,16 @@ const QuestionForm = ({
           control={control}
           rules={{ required: 'Nội dung câu hỏi là bắt buộc' }}
           render={({ field }) => (
-            <div className="input-group-modern">
-              <AutoResizeTextarea
-                {...field}
-                className={`form-control modern-input ${errors.content || contentError ? 'is-invalid' : ''}`}
-                placeholder="Nhập nội dung câu hỏi..."
-                minRows={3}
-              />
-            </div>
+            <AnnotatedContentEditor
+              value={field.value || ''}
+              annotations={contentAnnotatedTerms}
+              dictionaryDefinitions={dictionaryDefinitionMap}
+              placeholder="Nhập nội dung câu hỏi..."
+              isInvalid={Boolean(errors.content || contentError)}
+              onChange={field.onChange}
+              onSelect={handleQuestionContentSelection}
+              onAnnotationClick={(payload) => handleAnnotationTermClick(payload, ANNOTATION_FIELD.CONTENT, null)}
+            />
           )}
         />
         {(errors.content || contentError) && (
@@ -613,9 +1710,19 @@ const QuestionForm = ({
                   getOptionLabel={getOptionLabel}
                   onRemove={handleRemoveOption}
                   canRemove={fields.length > 2}
+                  onTextSelection={handleOptionSelection}
+                  annotations={optionAnnotatedTerms[index]}
+                  dictionaryDefinitions={dictionaryDefinitionMap}
+                  onAnnotationClick={(payload, optionIndex) => handleAnnotationTermClick(payload, ANNOTATION_FIELD.OPTION, optionIndex)}
                 />
               ))}
             </div>
+
+            {totalOptionAnnotationCount > 0 && (
+              <div className="form-text small mt-2">
+                Đã chú thích đáp án: {totalOptionAnnotationCount} cụm từ ({optionAnnotationSummary}).
+              </div>
+            )}
 
             {/* Nút thêm đáp án */}
             <div className="d-flex justify-content-center mt-3">
@@ -639,11 +1746,16 @@ const QuestionForm = ({
                 name="explanation"
                 control={control}
                 render={({ field }) => (
-                  <AutoResizeTextarea
-                    {...field}
-                    className="form-control modern-input bg-light-blue"
+                  <AnnotatedContentEditor
+                    value={field.value || ''}
+                    annotations={explanationAnnotatedTerms}
+                    dictionaryDefinitions={dictionaryDefinitionMap}
+                    className="form-control modern-input bg-light-blue annotation-content-editable explanation-annotation-editor"
                     placeholder="Giải thích vì sao đáp án này đúng..."
-                    minRows={3}
+                    isInvalid={false}
+                    onChange={field.onChange}
+                    onSelect={handleExplanationSelection}
+                    onAnnotationClick={(payload) => handleAnnotationTermClick(payload, ANNOTATION_FIELD.EXPLANATION, null)}
                   />
                 )}
               />
@@ -668,6 +1780,101 @@ const QuestionForm = ({
         <QuestionPreviewModal
           question={{ ...draft, ...watch() }}
           onClose={() => setShowPreview(false)}
+        />
+      )}
+
+      {selectionAction.visible && (
+        <button
+          ref={actionMenuRef}
+          type="button"
+          className="dictionary-selection-trigger"
+          style={{ top: `${selectionAction.y}px`, left: `${selectionAction.x}px` }}
+          onClick={handleOpenDictionarySelectionPanel}
+        >
+          <FiBookOpen />
+          <span>Thêm chú thích</span>
+        </button>
+      )}
+
+      {dictionaryPanelState.visible && (
+        <div
+          ref={actionMenuRef}
+          className="dictionary-selection-panel"
+          style={{ top: `${dictionaryPanelState.y}px`, left: `${dictionaryPanelState.x}px` }}
+        >
+          <div className="dictionary-selection-panel-header">
+            <FiBookOpen />
+            <span>
+              {getScopeLabel(dictionaryPanelState.field, dictionaryPanelState.optionIndex)} - Cụm từ: "{dictionaryPanelState.text}"
+            </span>
+          </div>
+
+          <div className="dictionary-selection-panel-content">
+            <div className="dictionary-selection-search-wrap">
+              <input
+                type="text"
+                className="dictionary-selection-search-input"
+                placeholder="Tìm theo thuật ngữ hoặc định nghĩa..."
+                value={dictionarySearchTerm}
+                onChange={(event) => setDictionarySearchTerm(event.target.value)}
+              />
+            </div>
+
+            <p className="dictionary-selection-caption">Chú thích có sẵn</p>
+
+            {isLoadingSuggestions && (
+              <div className="dictionary-selection-loading">Đang tải chú thích...</div>
+            )}
+
+            {!isLoadingSuggestions && dictionarySuggestionError && (
+              <div className="dictionary-selection-error">{dictionarySuggestionError}</div>
+            )}
+
+            {!isLoadingSuggestions && !dictionarySuggestionError && dictionarySuggestions.length === 0 && (
+              <div className="dictionary-selection-empty">Không có chú thích phù hợp. Hãy thử từ khóa khác hoặc tạo mới.</div>
+            )}
+
+            {!isLoadingSuggestions && !dictionarySuggestionError && orderedDictionarySuggestions.length > 0 && (
+              <div className="dictionary-selection-list">
+                {orderedDictionarySuggestions.map((item) => {
+                  const isSelected = String(currentSelectionAnnotation?.dictionaryId || '') === String(item.id || '');
+                  return (
+                    <button
+                      key={item.id || `${item.term}-${item.definition}`}
+                      type="button"
+                      className={`dictionary-selection-item ${isSelected ? 'selected' : ''}`}
+                      title={isSelected ? 'Bấm lại để bỏ chú thích' : 'Bấm để chọn chú thích'}
+                      onClick={() => handleUseExistingDictionary(item)}
+                    >
+                      <span className="dictionary-selection-item-term">{item.term}</span>
+                      {isSelected && (
+                        <span className="dictionary-selection-item-badge">Đã chọn • Bấm lại để bỏ</span>
+                      )}
+                      <span className="dictionary-selection-item-definition">{item.definition}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="dictionary-selection-panel-actions">
+            <button type="button" className="dictionary-create-new-btn" onClick={handleOpenDictionaryModal}>
+              <FiPlus />
+              <span>Tạo chú thích mới</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isDictionaryModalOpen && (
+        <DictionaryModal
+          show={isDictionaryModalOpen}
+          isEditing={false}
+          isViewing={false}
+          dictionaryItem={{ term: selectedDictionaryTerm, definition: '' }}
+          onClose={handleCloseDictionaryModal}
+          onSubmit={handleCreateDictionary}
         />
       )}
     </form>

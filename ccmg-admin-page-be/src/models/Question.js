@@ -6,6 +6,43 @@ const optionSchema = new mongoose.Schema({
     isCorrect: { type: Boolean, default: false }
 });
 
+const annotationSchema = new mongoose.Schema(
+    {
+        term: {
+            type: String,
+            required: true,
+            trim: true,
+        },
+        dictionaryId: {
+            type: String,
+            default: '',
+            trim: true,
+        },
+        startIndex: {
+            type: Number,
+            required: true,
+            min: 0,
+        },
+        endIndex: {
+            type: Number,
+            required: true,
+            min: 1,
+        },
+        field: {
+            type: String,
+            enum: ['content', 'option', 'explanation'],
+            default: 'content',
+            index: true,
+        },
+        optionIndex: {
+            type: Number,
+            default: null,
+            min: 0,
+        },
+    },
+    { _id: false }
+);
+
 const questionSchema = new mongoose.Schema(
     {
         content: {
@@ -40,6 +77,10 @@ const questionSchema = new mongoose.Schema(
         youtubeUrl: {
             type: String,
             default: '',
+        },
+        annotations: {
+            type: [annotationSchema],
+            default: [],
         },
         lastEditedBy: {
             id: { type: String, default: '' },

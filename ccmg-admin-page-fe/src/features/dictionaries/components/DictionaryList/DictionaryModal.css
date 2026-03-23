@@ -1,0 +1,179 @@
+.dictionary-modal {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.dictionary-modal-content {
+  background: #fff;
+  width: 100%;
+  max-width: 720px;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dictionary-modal-header {
+  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  padding: 1.4rem 1.8rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #fff;
+}
+
+.dictionary-modal-header h3 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.dictionary-modal-header .close-btn-custom {
+  background: transparent;
+  border: none;
+  font-size: 1.5rem;
+  color: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+  line-height: 1;
+  transition: all 0.2s;
+}
+
+.dictionary-modal-header .close-btn-custom:hover {
+  color: #fff;
+  transform: scale(1.06);
+}
+
+.dictionary-modal-body {
+  padding: 1.8rem;
+}
+
+.dictionary-modal-body .form-group-custom {
+  margin-bottom: 1.2rem;
+}
+
+.dictionary-modal-body .form-group-custom label {
+  display: block;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 0.45rem;
+  font-size: 0.95rem;
+}
+
+.dictionary-modal-body .form-input-custom {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  font-size: 0.95rem;
+  transition: all 0.2s;
+  background: #f8fafc;
+}
+
+.dictionary-modal-body .form-input-custom:focus {
+  outline: none;
+  border-color: #6366f1;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
+}
+
+.dictionary-modal-body .form-input-custom[readonly] {
+  background: #f1f5f9;
+  border-color: transparent;
+  cursor: default;
+}
+
+.dictionary-modal-body .form-input-custom.input-error {
+  border-color: #ef4444;
+}
+
+.dictionary-definition-input {
+  min-height: 140px;
+  resize: vertical;
+}
+
+.dictionary-modal-footer {
+  padding: 0 1.8rem 1.8rem;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.8rem;
+}
+
+.dictionary-modal-footer .btn-cancel {
+  background: #f1f5f9;
+  color: #64748b;
+  border: none;
+  padding: 0.75rem 1.35rem;
+  border-radius: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.dictionary-modal-footer .btn-cancel:hover {
+  background: #e2e8f0;
+}
+
+.dictionary-modal-footer .btn-submit {
+  background: #4f46e5;
+  color: #fff;
+  border: none;
+  padding: 0.75rem 1.35rem;
+  border-radius: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 4px 6px -1px rgba(79, 70, 229, 0.1), 0 2px 4px -1px rgba(79, 70, 229, 0.06);
+}
+
+.dictionary-modal-footer .btn-submit:hover:not(:disabled) {
+  background: #4338ca;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.2);
+}
+
+.dictionary-modal-footer .btn-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (max-width: 768px) {
+  .dictionary-modal {
+    padding: 12px;
+    align-items: flex-end;
+  }
+
+  .dictionary-modal-content {
+    max-width: 100%;
+    border-radius: 16px 16px 0 0;
+  }
+}

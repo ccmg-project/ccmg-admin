@@ -2,6 +2,18 @@
 import Joi from 'joi';
 import { normalizeQuestionContent } from '../utils/textSanitizer.js';
 
+const annotationSchema = Joi.object({
+  term: Joi.string().trim().min(1).max(255).required().messages({
+    'string.empty': 'Thuật ngữ chú thích không được để trống.',
+    'any.required': 'Thuật ngữ chú thích là bắt buộc.',
+  }),
+  dictionaryId: Joi.string().trim().allow('').optional(),
+  startIndex: Joi.number().integer().min(0).optional(),
+  endIndex: Joi.number().integer().greater(Joi.ref('startIndex')).optional(),
+  field: Joi.string().trim().valid('content', 'option', 'explanation').optional().default('content'),
+  optionIndex: Joi.number().integer().min(0).allow(null).optional(),
+});
+
 // Schema tạo câu hỏi tự luận
 export const createEssaySchema = Joi.object({
   id: Joi.string().trim().allow('', null),
@@ -30,6 +42,7 @@ export const createEssaySchema = Joi.object({
   isLawUpdating: Joi.boolean().optional().default(false),
   isPriority: Joi.boolean().optional().default(false),
   isVerified: Joi.boolean().default(false),
+  annotations: Joi.array().items(annotationSchema).max(100).optional().default([]),
 });
 
 // Schema query tìm kiếm câu hỏi tự luận

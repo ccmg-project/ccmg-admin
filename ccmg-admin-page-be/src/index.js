@@ -25,6 +25,7 @@ import lessonRoutes from './routes/lessonRoutes.js';
 import bannerRoutes from './routes/bannerRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
 import videoAdRoutes from './routes/videoAdRoutes.js';
+import dictionaryRoutes from './routes/dictionaryRoutes.js';
 import { startCronJobs } from './services/cronJobService.js';
 
 const app = express();
@@ -117,6 +118,7 @@ app.use('/api', authenticate, examRoutes);
 app.use('/api', authenticate, userRoutes);
 app.use('/api', authenticate, validationRoutes);
 app.use('/api', authenticate, announcementRoutes);
+app.use('/api', authenticate, dictionaryRoutes);
 app.use('/api/categories/:category/topics', authenticate, topicRoutes);
 app.use('/api/categories/:category/topics/:topicId/lessons', authenticate, lessonRoutes);
 app.use('/api/banners', authenticate, bannerRoutes);
