@@ -1,6 +1,18 @@
 ﻿import Essay from '../models/Essay.js';
 import { normalizeQuestionContent } from '../utils/textSanitizer.js';
 
+const ANNOTATION_FIELD = {
+  CONTENT: 'content',
+  OPTION: 'option',
+  EXPLANATION: 'explanation',
+};
+
+const normalizeAnnotationField = (value) => {
+  if (value === ANNOTATION_FIELD.OPTION) return ANNOTATION_FIELD.OPTION;
+  if (value === ANNOTATION_FIELD.EXPLANATION) return ANNOTATION_FIELD.EXPLANATION;
+  return ANNOTATION_FIELD.CONTENT;
+};
+
 const escapeRegex = (str) => {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 };
@@ -19,6 +31,7 @@ const mapEssayDoc = (doc) => {
     content: doc.content,
     category: doc.category,
     topicNumber: doc.topicNumber ?? null,
+    annotations: Array.isArray(doc.annotations) ? doc.annotations : [],
     keywords: doc.keywords,
     isVerified: doc.isVerified,
     isLawUpdating: Boolean(doc.isLawUpdating),
@@ -27,6 +40,86 @@ const mapEssayDoc = (doc) => {
     updatedAt: doc.updatedAt,
     lastEditedBy: doc.lastEditedBy || null,
   };
+};
+
+const sanitizeAnnotations = (annotations = [], content = '') => {
+  if (!Array.isArray(annotations)) return [];
+
+  const source = typeof content === 'string' ? content : '';
+  const sourceLength = source.length;
+  const sourceLower = source.toLowerCase();
+  const usedRanges = new Set();
+
+  return annotations
+    .map((item) => {
+      const field = normalizeAnnotationField(item?.field);
+      // Câu hỏi tự luận chỉ cho phép chú thích vùng nội dung câu hỏi.
+      if (field !== ANNOTATION_FIELD.CONTENT) return null;
+
+      const term = normalizeQuestionContent(item?.term);
+      const dictionaryId = typeof item?.dictionaryId === 'string' ? item.dictionaryId.trim() : '';
+      if (!term) return null;
+
+      let startIndex = Number(item?.startIndex);
+      let endIndex = Number(item?.endIndex);
+      const hasValidRange =
+        Number.isInteger(startIndex) &&
+        Number.isInteger(endIndex) &&
+        startIndex >= 0 &&
+        endIndex > startIndex &&
+        (!source || endIndex <= sourceLength);
+
+      if (!hasValidRange && source) {
+        const termLower = term.toLowerCase();
+        let searchFrom = 0;
+        let foundRange = null;
+
+        while (searchFrom < sourceLength) {
+          const foundAt = sourceLower.indexOf(termLower, searchFrom);
+          if (foundAt < 0) break;
+
+          const candidateStart = foundAt;
+          const candidateEnd = foundAt + term.length;
+          const rangeKey = `${candidateStart}:${candidateEnd}`;
+
+          if (!usedRanges.has(rangeKey)) {
+            foundRange = { startIndex: candidateStart, endIndex: candidateEnd };
+            break;
+          }
+
+          searchFrom = foundAt + 1;
+        }
+
+        if (foundRange) {
+          startIndex = foundRange.startIndex;
+          endIndex = foundRange.endIndex;
+        }
+      }
+
+      if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex)) return null;
+      if (startIndex < 0 || endIndex <= startIndex) return null;
+      if (source && endIndex > sourceLength) return null;
+
+      const rangeKey = `${startIndex}:${endIndex}`;
+      if (usedRanges.has(rangeKey)) return null;
+      usedRanges.add(rangeKey);
+
+      const termFromRange = source
+        ? normalizeQuestionContent(source.slice(startIndex, endIndex))
+        : '';
+      const normalizedTerm = termFromRange || term;
+      if (!normalizedTerm) return null;
+
+      return {
+        term: normalizedTerm,
+        dictionaryId,
+        startIndex,
+        endIndex,
+        field: ANNOTATION_FIELD.CONTENT,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => (a.startIndex - b.startIndex) || (a.endIndex - b.endIndex));
 };
 
 const parseOptionalTopicNumber = (value) => {
@@ -73,6 +166,7 @@ export const createEssayQuestion = async (payload, editorInfo = null) => {
     content: normalizedContent,
     category: payload.category,
     topicNumber,
+    annotations: sanitizeAnnotations(payload.annotations, normalizedContent),
     keywords: dedupedKeywords,
     isVerified: Boolean(payload.isVerified),
     isLawUpdating: Boolean(payload.isLawUpdating),
@@ -126,6 +220,10 @@ export const updateEssayQuestion = async (id, payload, editorInfo = null) => {
 
   if (payload.isPriority !== undefined) {
     updateData.isPriority = Boolean(payload.isPriority);
+  }
+
+  if (payload.annotations !== undefined) {
+    updateData.annotations = sanitizeAnnotations(payload.annotations, normalizedContent);
   }
 
   // Cập nhật EssayQuestion

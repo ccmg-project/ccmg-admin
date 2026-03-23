@@ -3,7 +3,7 @@ import React, { useRef } from 'react';
 import { useDrag, useDrop } from 'react-dnd';
 import { FiGrid, FiTrash2 } from 'react-icons/fi';
 import { Controller } from 'react-hook-form';
-import AutoResizeTextarea from '../../../../components/common/AutoResizeTextarea';
+import AnnotatedContentEditor from './AnnotatedContentEditor';
 
 const DraggableOption = ({
     field,
@@ -15,7 +15,11 @@ const DraggableOption = ({
     handleMarkCorrect,
     getOptionLabel,
     onRemove,
-    canRemove
+    canRemove,
+    onTextSelection,
+    annotations,
+    dictionaryDefinitions,
+    onAnnotationClick,
 }) => {
     const ref = useRef(null);
 
@@ -89,12 +93,26 @@ const DraggableOption = ({
                     control={control}
                     rules={{ required: `Vui lòng nhập nội dung đáp án ${getOptionLabel(index)}` }}
                     render={({ field: inputField }) => (
-                        <AutoResizeTextarea
-                            {...inputField}
-                            className={`modern-text-input ${optionError ? 'text-danger' : ''}`}
+                        <AnnotatedContentEditor
+                            value={inputField.value || ''}
+                            annotations={annotations}
+                            dictionaryDefinitions={dictionaryDefinitions}
+                            className={`modern-text-input option-annotation-editor annotation-content-editable ${optionError ? 'is-invalid' : ''}`.trim()}
                             placeholder={`Nhập nội dung đáp án ${getOptionLabel(index)}...`}
-                            rows={1}
+                            isInvalid={Boolean(optionError)}
+                            onChange={inputField.onChange}
                             onClick={(e) => e.stopPropagation()}
+                            onSelect={(event) => {
+                                event.stopPropagation();
+                                if (typeof onTextSelection === 'function') {
+                                    onTextSelection(event, index);
+                                }
+                            }}
+                            onAnnotationClick={(payload) => {
+                                if (typeof onAnnotationClick === 'function') {
+                                    onAnnotationClick(payload, index);
+                                }
+                            }}
                         />
                     )}
                 />

@@ -2,6 +2,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import { FiX } from 'react-icons/fi';
+import AnnotatedText, { ANNOTATION_FIELD } from './AnnotatedText';
 import './QuestionPreviewModal.css';
 
 const QuestionPreviewModal = ({ question, onClose }) => {
@@ -9,8 +10,18 @@ const QuestionPreviewModal = ({ question, onClose }) => {
 
     // Lấy danh sách đáp án từ nhiều định dạng
     const getOptionsFromData = (q) => {
-        if (Array.isArray(q.options) && q.options.length > 0) return q.options;
-        if (Array.isArray(q.answers) && q.answers.length > 0) return q.answers;
+        if (Array.isArray(q.options) && q.options.length > 0) {
+            return q.options.map((opt, idx) => ({
+                ...opt,
+                optionIndex: idx,
+            }));
+        }
+        if (Array.isArray(q.answers) && q.answers.length > 0) {
+            return q.answers.map((ans, idx) => ({
+                ...(typeof ans === 'string' ? { text: ans } : ans),
+                optionIndex: idx,
+            }));
+        }
 
         if (q.answers && typeof q.answers === 'object') {
             const keys = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -21,14 +32,15 @@ const QuestionPreviewModal = ({ question, onClose }) => {
                 else correctKey = idxStr;
             }
 
-            return keys.map(key => {
+            return keys.map((key, idx) => {
                 const val = q.answers[key];
                 if (!val) return null;
                 return {
                     id: key,
                     text: val,
                     label: key,
-                    isCorrect: key === correctKey
+                    isCorrect: key === correctKey,
+                    optionIndex: idx,
                 };
             }).filter(Boolean);
         }
@@ -54,7 +66,11 @@ const QuestionPreviewModal = ({ question, onClose }) => {
                     <div className="question-preview-section">
                         <label>CÂU HỎI:</label>
                         <div className="question-text-box">
-                            {question.content}
+                            <AnnotatedText
+                                text={question.content}
+                                annotations={question.annotations}
+                                field={ANNOTATION_FIELD.CONTENT}
+                            />
                         </div>
                     </div>
 
@@ -108,7 +124,14 @@ const QuestionPreviewModal = ({ question, onClose }) => {
                                 {options.map((opt, index) => (
                                     <div key={index} className={`preview-option-item ${opt.isCorrect ? 'correct' : ''}`}>
                                         <span className="option-badge">{opt.label || String.fromCharCode(65 + index)}</span>
-                                        <span className="option-content">{opt.text}</span>
+                                        <span className="option-content">
+                                            <AnnotatedText
+                                                text={opt.text}
+                                                annotations={question.annotations}
+                                                field={ANNOTATION_FIELD.OPTION}
+                                                optionIndex={opt.optionIndex}
+                                            />
+                                        </span>
                                         {opt.isCorrect && <span className="option-check-icon">✓</span>}
                                     </div>
                                 ))}
@@ -121,7 +144,11 @@ const QuestionPreviewModal = ({ question, onClose }) => {
                         <div className="question-preview-section">
                             <label>GIẢI THÍCH:</label>
                             <div className="explanation-box">
-                                {question.explanation}
+                                <AnnotatedText
+                                    text={question.explanation}
+                                    annotations={question.annotations}
+                                    field={ANNOTATION_FIELD.EXPLANATION}
+                                />
                             </div>
                         </div>
                     )}

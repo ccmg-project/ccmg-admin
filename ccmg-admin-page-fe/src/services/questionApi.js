@@ -4,6 +4,188 @@ import { normalizeOptionText, normalizeOptionsForDuplicate, normalizeQuestionCon
 
 const getLabel = (index) => String.fromCharCode(65 + index);
 const FALLBACK_TEMPLATE_FILE_NAME = 'import_qbroker_template.xlsx';
+const ANNOTATION_FIELD = {
+    CONTENT: 'content',
+    OPTION: 'option',
+    EXPLANATION: 'explanation',
+};
+
+const normalizeAnnotationField = (value) => {
+    if (value === ANNOTATION_FIELD.OPTION) return ANNOTATION_FIELD.OPTION;
+    if (value === ANNOTATION_FIELD.EXPLANATION) return ANNOTATION_FIELD.EXPLANATION;
+    return ANNOTATION_FIELD.CONTENT;
+};
+
+const normalizeOptionIndex = (value) => {
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < 0) return null;
+    return parsed;
+};
+
+const getAnnotationSourceByField = (sources = {}, field, optionIndex = null) => {
+    if (field === ANNOTATION_FIELD.EXPLANATION) {
+        return typeof sources.explanation === 'string' ? sources.explanation : '';
+    }
+    if (field === ANNOTATION_FIELD.OPTION) {
+        const index = normalizeOptionIndex(optionIndex);
+        if (index === null) return '';
+        return typeof sources.options?.[index] === 'string' ? sources.options[index] : '';
+    }
+    return typeof sources.content === 'string' ? sources.content : '';
+};
+
+const sanitizeAnnotationsBySource = (annotations = [], sources = {}) => {
+    if (!Array.isArray(annotations)) return [];
+
+    const usedRangesByField = new Map();
+    const getUsedRanges = (fieldKey) => {
+        if (!usedRangesByField.has(fieldKey)) {
+            usedRangesByField.set(fieldKey, new Set());
+        }
+        return usedRangesByField.get(fieldKey);
+    };
+
+    return annotations
+        .map((item) => {
+            const field = normalizeAnnotationField(item?.field);
+            const optionIndex = field === ANNOTATION_FIELD.OPTION
+                ? normalizeOptionIndex(item?.optionIndex)
+                : null;
+            if (field === ANNOTATION_FIELD.OPTION && optionIndex === null) return null;
+
+            const source = getAnnotationSourceByField(sources, field, optionIndex);
+            const sourceLength = source.length;
+            const sourceLower = source.toLowerCase();
+            const fieldKey = field === ANNOTATION_FIELD.OPTION
+                ? `${ANNOTATION_FIELD.OPTION}:${optionIndex}`
+                : field;
+            const usedRanges = getUsedRanges(fieldKey);
+            const term = normalizeQuestionContent(item?.term);
+            const dictionaryId = typeof item?.dictionaryId === 'string' ? item.dictionaryId.trim() : '';
+            if (!term) return null;
+
+            let startIndex = Number(item?.startIndex);
+            let endIndex = Number(item?.endIndex);
+            const hasValidRange =
+                Number.isInteger(startIndex) &&
+                Number.isInteger(endIndex) &&
+                startIndex >= 0 &&
+                endIndex > startIndex &&
+                (!source || endIndex <= sourceLength);
+
+            // Tương thích dữ liệu cũ chưa có range: tìm vị trí xuất hiện đầu tiên chưa dùng.
+            if (!hasValidRange && source) {
+                const termLower = term.toLowerCase();
+                let searchFrom = 0;
+                let foundRange = null;
+
+                while (searchFrom < sourceLength) {
+                    const foundAt = sourceLower.indexOf(termLower, searchFrom);
+                    if (foundAt < 0) break;
+
+                    const candidateStart = foundAt;
+                    const candidateEnd = foundAt + term.length;
+                    const rangeKey = `${candidateStart}:${candidateEnd}`;
+
+                    if (!usedRanges.has(rangeKey)) {
+                        foundRange = { startIndex: candidateStart, endIndex: candidateEnd };
+                        break;
+                    }
+
+                    searchFrom = foundAt + 1;
+                }
+
+                if (foundRange) {
+                    startIndex = foundRange.startIndex;
+                    endIndex = foundRange.endIndex;
+                }
+            }
+
+            if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex)) return null;
+            if (startIndex < 0 || endIndex <= startIndex) return null;
+            if (source && endIndex > sourceLength) return null;
+
+            const rangeKey = `${startIndex}:${endIndex}`;
+            if (usedRanges.has(rangeKey)) return null;
+            usedRanges.add(rangeKey);
+
+            const termFromRange = source
+                ? normalizeQuestionContent(source.slice(startIndex, endIndex))
+                : '';
+            const normalizedTerm = termFromRange || term;
+            if (!normalizedTerm) return null;
+
+            const normalizedItem = {
+                term: normalizedTerm,
+                dictionaryId,
+                startIndex,
+                endIndex,
+                field,
+            };
+            if (field === ANNOTATION_FIELD.OPTION) {
+                normalizedItem.optionIndex = optionIndex;
+            }
+            return normalizedItem;
+        })
+        .filter(Boolean)
+        .sort((a, b) => {
+            const order = {
+                [ANNOTATION_FIELD.CONTENT]: 0,
+                [ANNOTATION_FIELD.OPTION]: 1,
+                [ANNOTATION_FIELD.EXPLANATION]: 2,
+            };
+            if (order[a.field] !== order[b.field]) return order[a.field] - order[b.field];
+            if ((a.optionIndex ?? -1) !== (b.optionIndex ?? -1)) return (a.optionIndex ?? -1) - (b.optionIndex ?? -1);
+            if (a.startIndex !== b.startIndex) return a.startIndex - b.startIndex;
+            return a.endIndex - b.endIndex;
+        });
+};
+
+const normalizeIncomingAnnotations = (annotations = []) => {
+    if (!Array.isArray(annotations)) return [];
+
+    return annotations
+        .map((item) => {
+            const field = normalizeAnnotationField(item?.field);
+            const optionIndex = field === ANNOTATION_FIELD.OPTION
+                ? normalizeOptionIndex(item?.optionIndex)
+                : null;
+            const term = typeof item?.term === 'string' ? item.term.trim() : '';
+            const dictionaryId = typeof item?.dictionaryId === 'string' ? item.dictionaryId.trim() : '';
+            const rawStart = Number(item?.startIndex);
+            const rawEnd = Number(item?.endIndex);
+            const startIndex = Number.isInteger(rawStart) && rawStart >= 0 ? rawStart : null;
+            const endIndex = Number.isInteger(rawEnd) && rawEnd > (startIndex ?? -1) ? rawEnd : null;
+
+            if (!term) return null;
+            if (field === ANNOTATION_FIELD.OPTION && optionIndex === null) return null;
+
+            return {
+                term,
+                dictionaryId,
+                startIndex,
+                endIndex,
+                field,
+                ...(field === ANNOTATION_FIELD.OPTION ? { optionIndex } : {}),
+            };
+        })
+        .filter(Boolean)
+        .sort((a, b) => {
+            const order = {
+                [ANNOTATION_FIELD.CONTENT]: 0,
+                [ANNOTATION_FIELD.OPTION]: 1,
+                [ANNOTATION_FIELD.EXPLANATION]: 2,
+            };
+            if (order[a.field] !== order[b.field]) return order[a.field] - order[b.field];
+            if ((a.optionIndex ?? -1) !== (b.optionIndex ?? -1)) return (a.optionIndex ?? -1) - (b.optionIndex ?? -1);
+            const aStart = Number.isInteger(a.startIndex) ? a.startIndex : Number.MAX_SAFE_INTEGER;
+            const bStart = Number.isInteger(b.startIndex) ? b.startIndex : Number.MAX_SAFE_INTEGER;
+            if (aStart !== bStart) return aStart - bStart;
+            const aEnd = Number.isInteger(a.endIndex) ? a.endIndex : Number.MAX_SAFE_INTEGER;
+            const bEnd = Number.isInteger(b.endIndex) ? b.endIndex : Number.MAX_SAFE_INTEGER;
+            return aEnd - bEnd;
+        });
+};
 
 const getFileNameFromContentDisposition = (value) => {
     if (!value) return '';
@@ -39,14 +221,16 @@ const mapOptionsFromFirestore = (apiQuestion) => {
 
 // Map câu hỏi trắc nghiệm từ API
 const mapQuestionFromApi = (apiQuestion, category) => {
+    const mappedOptions = mapOptionsFromFirestore(apiQuestion);
     return {
         id: apiQuestion._id || apiQuestion.id,
         type: 'multiple-choice',
         content: apiQuestion.content || '',
-        options: mapOptionsFromFirestore(apiQuestion),
+        options: mappedOptions,
         keywords: Array.isArray(apiQuestion.keywords) ? apiQuestion.keywords : [],
         category: apiQuestion.category || category || 'CO_SO',
         group: apiQuestion.group || '',
+        annotations: normalizeIncomingAnnotations(apiQuestion.annotations),
         isVerified: Boolean(apiQuestion.isVerified),
         explanation: apiQuestion.explanation || '',
         youtubeUrl: apiQuestion.youtubeUrl || '',
@@ -68,6 +252,7 @@ const mapEssayFromApi = (apiEssay, category) => {
         content: apiEssay.content || '',
         category: apiEssay.category || category || 'CO_SO',
         topicNumber: apiEssay.topicNumber ? Number(apiEssay.topicNumber) : null,
+        annotations: normalizeIncomingAnnotations(apiEssay.annotations),
         keywords: Array.isArray(apiEssay.keywords) ? apiEssay.keywords : [],
         isVerified: Boolean(apiEssay.isVerified),
         usedInExams: Array.isArray(apiEssay.usedInExams) ? apiEssay.usedInExams : [],
@@ -81,18 +266,26 @@ const mapEssayFromApi = (apiEssay, category) => {
 
 // Chuẩn bị payload tạo câu hỏi trắc nghiệm
 const buildMultipleChoicePayload = (question) => {
+    const normalizedContent = normalizeQuestionContent(question.content);
+    const normalizedOptions = question.options.map((opt, idx) => ({
+        text: normalizeOptionText(opt.text, opt.key || opt.label || getLabel(idx)),
+        isCorrect: opt.isCorrect,
+        key: opt.label || getLabel(idx)
+    }));
+
     return {
         id: question.id,
-        content: normalizeQuestionContent(question.content),
-        options: question.options.map((opt, idx) => ({
-            text: normalizeOptionText(opt.text, opt.key || opt.label || getLabel(idx)),
-            isCorrect: opt.isCorrect,
-            key: opt.label || getLabel(idx)
-        })),
+        content: normalizedContent,
+        options: normalizedOptions,
         keywords: Array.isArray(question.keywords) ? question.keywords : [],
         isVerified: Boolean(question.isVerified),
         isLawUpdating: Boolean(question.isLawUpdating),
         isPriority: Boolean(question.isPriority),
+        annotations: sanitizeAnnotationsBySource(question.annotations, {
+            content: normalizedContent,
+            explanation: question.explanation || '',
+            options: normalizedOptions.map((option) => option.text || ''),
+        }),
         explanation: question.explanation || '',
         youtubeUrl: question.youtubeUrl || question.explanationUrl || '', // Fallback từ explanationUrl
         category: question.category || 'CO_SO',
@@ -103,15 +296,21 @@ const buildMultipleChoicePayload = (question) => {
 
 // Chuẩn bị payload tạo câu hỏi tự luận
 const buildEssayPayload = (question) => {
+    const normalizedContent = normalizeQuestionContent(question.content);
     return {
         id: question.id,
-        content: normalizeQuestionContent(question.content),
+        content: normalizedContent,
         category: question.category || 'CO_SO',
         topicNumber: question.topicNumber ? Number(question.topicNumber) : null,
         keywords: Array.isArray(question.keywords) ? question.keywords : [],
         isVerified: Boolean(question.isVerified),
         isLawUpdating: Boolean(question.isLawUpdating),
         isPriority: Boolean(question.isPriority),
+        annotations: sanitizeAnnotationsBySource(question.annotations, {
+            content: normalizedContent,
+            explanation: '',
+            options: [],
+        }),
         createdAt: question.createdAt || new Date(),
         updatedAt: new Date()
     };

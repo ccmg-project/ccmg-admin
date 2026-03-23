@@ -2,9 +2,190 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import { FiEye, FiEdit2, FiTrash2 } from 'react-icons/fi';
+import AnnotatedText, { ANNOTATION_FIELD } from './AnnotatedText';
+import { getQuestionById } from '../../../../services/questionApi';
+import { getDictionary } from '../../../../services/dictionaryApi';
 import './QuestionListItem.css';
 
+const KNOWN_CATEGORIES = ['CO_SO', 'CHUYEN_MON'];
+const dictionaryDefinitionCache = new Map();
+const dictionaryDefinitionPending = new Map();
+
+// Chuẩn hóa category để gọi API chi tiết ổn định cho cả dữ liệu cũ/mới.
+const normalizeCategoryValue = (value) => {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+
+    const normalized = raw
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .replace(/[^a-zA-Z0-9]/g, '')
+        .toUpperCase();
+
+    if (normalized === 'COSO') return 'CO_SO';
+    if (normalized === 'CHUYENMON') return 'CHUYEN_MON';
+    if (KNOWN_CATEGORIES.includes(normalized)) return normalized;
+    return raw;
+};
+
+const getCategoryCandidates = (question) => {
+    const candidates = [];
+    const addCandidate = (value) => {
+        const normalized = normalizeCategoryValue(value);
+        if (!normalized) return;
+        if (!candidates.includes(normalized)) {
+            candidates.push(normalized);
+        }
+    };
+
+    // Ưu tiên category chuẩn, chỉ fallback sang group nếu cần.
+    addCandidate(question?.category);
+    addCandidate(question?.group);
+    KNOWN_CATEGORIES.forEach(addCandidate);
+
+    return candidates;
+};
+
+// Lấy definition theo dictionaryId và dùng cache để tránh gọi API lặp.
+const getDictionaryDefinitionById = async (dictionaryId) => {
+    const normalizedId = String(dictionaryId || '').trim();
+    if (!normalizedId) return '';
+
+    if (dictionaryDefinitionCache.has(normalizedId)) {
+        return dictionaryDefinitionCache.get(normalizedId) || '';
+    }
+
+    if (dictionaryDefinitionPending.has(normalizedId)) {
+        return dictionaryDefinitionPending.get(normalizedId);
+    }
+
+    const pendingPromise = (async () => {
+        try {
+            const payload = await getDictionary(normalizedId);
+            const definition = String(payload?.data?.definition || '').trim();
+            dictionaryDefinitionCache.set(normalizedId, definition);
+            return definition;
+        } catch {
+            dictionaryDefinitionCache.set(normalizedId, '');
+            return '';
+        } finally {
+            dictionaryDefinitionPending.delete(normalizedId);
+        }
+    })();
+
+    dictionaryDefinitionPending.set(normalizedId, pendingPromise);
+    return pendingPromise;
+};
+
 const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy }) => {
+    const [resolvedAnnotations, setResolvedAnnotations] = React.useState(() =>
+        Array.isArray(question?.annotations) ? question.annotations : []
+    );
+
+    const questionType = question?.type || 'multiple-choice';
+    const categoryCandidates = React.useMemo(
+        () => getCategoryCandidates(question),
+        [question?.category, question?.group]
+    );
+    const questionId = question?.id || '';
+
+    React.useEffect(() => {
+        const incomingAnnotations = Array.isArray(question?.annotations) ? question.annotations : [];
+        if (incomingAnnotations.length > 0) {
+            setResolvedAnnotations(incomingAnnotations);
+            return undefined;
+        }
+
+        if (!questionId) {
+            setResolvedAnnotations([]);
+            return undefined;
+        }
+
+        // List API có thể chưa kèm annotations; gọi detail để lấy đúng dữ liệu đã decode marker.
+        let isMounted = true;
+
+        const fetchQuestionDetails = async () => {
+            let fetchedAnnotations = [];
+
+            for (const category of categoryCandidates) {
+                try {
+                    const detail = await getQuestionById(questionId, category, questionType);
+                    const candidateAnnotations = Array.isArray(detail?.annotations) ? detail.annotations : [];
+                    fetchedAnnotations = candidateAnnotations;
+
+                    if (candidateAnnotations.length > 0) {
+                        break;
+                    }
+                } catch {
+                    // Thử category tiếp theo, không chặn UI.
+                }
+            }
+
+            if (!isMounted) return;
+            setResolvedAnnotations(fetchedAnnotations);
+        };
+
+        fetchQuestionDetails();
+
+        return () => {
+            isMounted = false;
+        };
+    }, [question?.annotations, questionId, questionType, categoryCandidates]);
+
+    React.useEffect(() => {
+        const missingDefinitionIds = Array.from(
+            new Set(
+                (Array.isArray(resolvedAnnotations) ? resolvedAnnotations : [])
+                    .filter((item) => !String(item?.definition || '').trim())
+                    .map((item) => String(item?.dictionaryId || '').trim())
+                    .filter(Boolean)
+            )
+        );
+
+        if (missingDefinitionIds.length === 0) return undefined;
+
+        let isMounted = true;
+        const fillDefinitions = async () => {
+            const definitionEntries = await Promise.all(
+                missingDefinitionIds.map(async (dictionaryId) => {
+                    const definition = await getDictionaryDefinitionById(dictionaryId);
+                    return [dictionaryId, definition];
+                })
+            );
+
+            if (!isMounted) return;
+            const definitionMap = Object.fromEntries(definitionEntries);
+
+            setResolvedAnnotations((prev) => {
+                if (!Array.isArray(prev) || prev.length === 0) return prev;
+
+                let changed = false;
+                const next = prev.map((item) => {
+                    const currentDefinition = String(item?.definition || '').trim();
+                    if (currentDefinition) return item;
+
+                    const dictionaryId = String(item?.dictionaryId || '').trim();
+                    if (!dictionaryId) return item;
+
+                    const nextDefinition = String(definitionMap[dictionaryId] || '').trim();
+                    if (!nextDefinition) return item;
+
+                    changed = true;
+                    return { ...item, definition: nextDefinition };
+                });
+
+                return changed ? next : prev;
+            });
+        };
+
+        fillDefinitions();
+        return () => {
+            isMounted = false;
+        };
+    }, [resolvedAnnotations]);
+
     // Format ngày giờ
     const formatDate = (date) => {
         if (!date) return null;
@@ -55,6 +236,7 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                 text: opt.text || opt.label || opt,
                 label: String.fromCharCode(65 + idx),
                 isCorrect: Boolean(opt.isCorrect),
+                optionIndex: idx,
             }));
         }
 
@@ -64,6 +246,7 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                 text: typeof ans === 'string' ? ans : (ans.text || ans.label || ''),
                 label: String.fromCharCode(65 + idx),
                 isCorrect: Boolean(ans.isCorrect),
+                optionIndex: idx,
             }));
         }
 
@@ -81,7 +264,7 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                 }
             }
 
-            return keys.map((key) => {
+            return keys.map((key, idx) => {
                 const val = q.answers[key];
                 if (!val) return null;
 
@@ -90,6 +273,7 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                     text: val,
                     label: key,
                     isCorrect: key === correctKey,
+                    optionIndex: idx,
                 };
             }).filter(Boolean);
         }
@@ -149,7 +333,7 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                         <button
                             type="button"
                             className="btn-icon btn-view"
-                            onClick={() => onPreview(question)}
+                            onClick={() => onPreview({ ...question, annotations: resolvedAnnotations })}
                             disabled={isBusy}
                             title="Xem chi tiết"
                         >
@@ -179,7 +363,14 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
 
             {/* Nội dung câu hỏi */}
             <div className="question-item-content">
-                <p className="question-text">{question.content}</p>
+                <p className="question-text">
+                    <AnnotatedText
+                        text={question.content}
+                        annotations={resolvedAnnotations}
+                        field={ANNOTATION_FIELD.CONTENT}
+                        termClassName="question-annotation-term"
+                    />
+                </p>
                 {question.type === 'essay' && Array.isArray(question.keywords) && question.keywords.length > 0 && (
                     <div className="question-keywords">
                         {question.keywords.slice(0, 5).map((kw, idx) => (
@@ -236,7 +427,15 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                             className={`option-preview-item ${opt.isCorrect ? 'correct' : ''}`}
                         >
                             <span className="option-icon">{opt.label}</span>
-                            <span className="option-text">{opt.text}</span>
+                            <span className="option-text">
+                                <AnnotatedText
+                                    text={opt.text}
+                                    annotations={resolvedAnnotations}
+                                    field={ANNOTATION_FIELD.OPTION}
+                                    optionIndex={opt.optionIndex}
+                                    termClassName="question-annotation-term"
+                                />
+                            </span>
                             {opt.isCorrect && <span className="option-check">✓</span>}
                         </div>
                     ))}
@@ -246,7 +445,14 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
             {explanationText && (
                 <div className="question-explanation-preview">
                     <p className="question-explanation-title">Giải thích</p>
-                    <p className="question-explanation-text">{explanationText}</p>
+                    <p className="question-explanation-text">
+                        <AnnotatedText
+                            text={explanationText}
+                            annotations={resolvedAnnotations}
+                            field={ANNOTATION_FIELD.EXPLANATION}
+                            termClassName="question-annotation-term"
+                        />
+                    </p>
                 </div>
             )}
         </div>

@@ -271,6 +271,15 @@
     font-size: 16px;
 }
 
+.question-annotation-term {
+    color: #2563eb;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    text-decoration-thickness: 1px;
+    cursor: help;
+}
+
 .btn-show-more {
     align-self: flex-start;
     background: transparent;
