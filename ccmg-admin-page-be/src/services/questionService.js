@@ -963,13 +963,22 @@ const questionService = {
     const sanitizedCategory = sanitizeId(category);
     const sanitizedQuestionId = sanitizeId(questionId);
 
-    if (!sanitizedCategory || !sanitizedQuestionId) {
-      const error = new Error('Thiếu thông tin danh mục hoặc ID câu hỏi.');
+    if (!sanitizedQuestionId) {
+      const error = new Error('Thiếu ID câu hỏi.');
       error.status = 400;
       throw error;
     }
 
-    const question = await Question.findOne({ _id: sanitizedQuestionId, category: sanitizedCategory });
+    // Ưu tiên khớp category + id để giữ hành vi cũ.
+    // Nếu category gửi lên bị lệch, fallback theo id để tránh trả 404 sai.
+    let question = null;
+    if (sanitizedCategory) {
+      question = await Question.findOne({ _id: sanitizedQuestionId, category: sanitizedCategory });
+    }
+    if (!question) {
+      question = await Question.findById(sanitizedQuestionId);
+    }
+
     if (!question) {
       const error = new Error('Không tìm thấy câu hỏi.');
       error.status = 404;
@@ -977,10 +986,13 @@ const questionService = {
     }
 
     const mapped = mapFirestoreDoc(question);
+    const actualCategory = sanitizeId(mapped?.category || question?.category);
 
     const examsMap = new Map();
     try {
-      const exams = await Exam.find({ category: sanitizedCategory }, 'name questions');
+      const exams = actualCategory
+        ? await Exam.find({ category: actualCategory }, 'name questions')
+        : await Exam.find({}, 'name questions');
       exams.forEach((exam) => {
         const examName = exam.name || 'Không tên';
         if (Array.isArray(exam.questions)) {
