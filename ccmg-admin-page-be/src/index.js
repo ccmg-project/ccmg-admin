@@ -9,6 +9,8 @@ import cookieParser from 'cookie-parser';
 
 // Import các routes
 import connectDB from './config/database.js';
+import { connectApprovalDB } from './config/approvalDatabase.js';
+import { connectProductionDB } from './config/productionDatabase.js';
 
 import authRoutes from './routes/authRoutes.js';
 import questionRoutes from './routes/questionRoutes.js';
@@ -26,7 +28,9 @@ import bannerRoutes from './routes/bannerRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
 import videoAdRoutes from './routes/videoAdRoutes.js';
 import dictionaryRoutes from './routes/dictionaryRoutes.js';
+import approvalRoutes from './routes/approvalRoutes.js';
 import { startCronJobs } from './services/cronJobService.js';
+import { isApprovalEnabled } from './services/approvalConfig.js';
 
 const app = express();
 const isProduction = process.env.NODE_ENV === 'production';
@@ -124,6 +128,9 @@ app.use('/api/categories/:category/topics/:topicId/lessons', authenticate, lesso
 app.use('/api/banners', authenticate, bannerRoutes);
 app.use('/api/video-ads', authenticate, videoAdRoutes);
 app.use('/api/upload', authenticate, uploadRoutes);
+if (isApprovalEnabled()) {
+  app.use('/api', authenticate, approvalRoutes);
+}
 
 // Xử lý lỗi 404 và lỗi chung
 app.use(notFoundHandler);
@@ -132,15 +139,24 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 4000;
 
 app.listen(PORT, async () => {
-  // Kết nối cơ sở dữ liệu
-  await connectDB();
+  try {
+    // Kết nối cơ sở dữ liệu
+    await connectDB();
+    if (isApprovalEnabled()) {
+      await connectApprovalDB();
+      await connectProductionDB();
+    }
 
-  console.log(`Server đang lắng nghe tại http://localhost:${PORT}`);
+    console.log(`Server đang lắng nghe tại http://localhost:${PORT}`);
 
-  // Khởi động các tác vụ nền (Cron Jobs)
-  startCronJobs();
+    // Khởi động các tác vụ nền (Cron Jobs)
+    startCronJobs();
 
-  if (!isProduction) {
-    console.log(`CORS cho phép: ${allowedOrigins.join(', ')}`);
+    if (!isProduction) {
+      console.log(`CORS cho phép: ${allowedOrigins.join(', ')}`);
+    }
+  } catch (error) {
+    console.error('Khoi dong server that bai:', error.message);
+    process.exit(1);
   }
 });

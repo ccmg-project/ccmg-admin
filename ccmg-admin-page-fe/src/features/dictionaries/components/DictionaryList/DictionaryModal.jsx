@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import useDebounce from '../../../../hooks/useDebounce';
-import { normalizeQuestionContent } from '../../../../utils/stringUtils';
+import { normalizeMultilineContent, normalizeQuestionContent } from '../../../../utils/stringUtils';
 import { checkDuplicateDictionary } from '../../../../services/dictionaryApi';
 import './DictionaryModal.css';
 
@@ -94,7 +94,7 @@ const DictionaryModal = ({ show, isEditing, isViewing, dictionaryItem, onClose, 
     }
 
     const normalizedTerm = normalizeQuestionContent(formData.term);
-    const normalizedDefinition = normalizeQuestionContent(formData.definition);
+    const normalizedDefinition = normalizeMultilineContent(formData.definition);
 
     if (!normalizedTerm) {
       toast.warning('Vui lòng nhập thuật ngữ.');

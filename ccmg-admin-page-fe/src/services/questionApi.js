@@ -4,6 +4,7 @@ import { normalizeOptionText, normalizeOptionsForDuplicate, normalizeQuestionCon
 
 const getLabel = (index) => String.fromCharCode(65 + index);
 const FALLBACK_TEMPLATE_FILE_NAME = 'import_qbroker_template.xlsx';
+const FALLBACK_EXPORT_FILE_NAME = 'export_qbroker_questions.xlsx';
 const ANNOTATION_FIELD = {
     CONTENT: 'content',
     OPTION: 'option',
@@ -199,6 +200,26 @@ const getFileNameFromContentDisposition = (value) => {
     return plainMatch?.[1] || '';
 };
 
+const downloadExcelFromApi = async (url, fallbackFileName) => {
+    const response = await apiFetch(url);
+    if (!response.ok) {
+        await handleResponse(response);
+    }
+
+    const fileName = getFileNameFromContentDisposition(response.headers.get('content-disposition'))
+        || fallbackFileName;
+    const blob = await response.blob();
+
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(objectUrl);
+};
+
 // Chuyển đổi dữ liệu đáp án từ API về format FE
 const mapOptionsFromFirestore = (apiQuestion) => {
     if (Array.isArray(apiQuestion.options) && apiQuestion.options.length > 0) {
@@ -294,6 +315,12 @@ const buildMultipleChoicePayload = (question) => {
     };
 };
 
+const isApprovalQueuePayload = (payload) => {
+    const requestId = payload?.data?.requestId;
+    const status = payload?.data?.status;
+    return Boolean(requestId && status);
+};
+
 // Chuẩn bị payload tạo câu hỏi tự luận
 const buildEssayPayload = (question) => {
     const normalizedContent = normalizeQuestionContent(question.content);
@@ -372,6 +399,13 @@ export const createOrUpdateQuestion = async (question) => {
             body: JSON.stringify(body),
         });
         const payload = await handleResponse(response);
+        if (isApprovalQueuePayload(payload)) {
+            return {
+                queued: true,
+                message: payload.message || 'Đã gửi yêu cầu chờ duyệt.',
+                request: payload.data,
+            };
+        }
         return mapEssayFromApi(payload?.data ?? {}, question.category);
     }
 
@@ -385,6 +419,13 @@ export const createOrUpdateQuestion = async (question) => {
         body: JSON.stringify(body),
     });
     const payload = await handleResponse(response);
+    if (isApprovalQueuePayload(payload)) {
+        return {
+            queued: true,
+            message: payload.message || 'Đã gửi yêu cầu chờ duyệt.',
+            request: payload.data,
+        };
+    }
     return mapQuestionFromApi(payload?.data ?? {}, resolvedCategory);
 };
 
@@ -392,10 +433,26 @@ export const createOrUpdateQuestion = async (question) => {
 export const deleteQuestion = async (category, questionId, type = 'multiple-choice') => {
     if (type === 'essay') {
         const response = await apiFetch(`/api/essays/${questionId}`, { method: 'DELETE' });
-        return handleResponse(response);
+        const payload = await handleResponse(response);
+        if (isApprovalQueuePayload(payload)) {
+            return {
+                queued: true,
+                message: payload.message || 'Đã gửi yêu cầu xóa chờ duyệt.',
+                request: payload.data,
+            };
+        }
+        return payload;
     }
     const response = await apiFetch(`/api/categories/${category}/questions/${questionId}`, { method: 'DELETE' });
-    return handleResponse(response);
+    const payload = await handleResponse(response);
+    if (isApprovalQueuePayload(payload)) {
+        return {
+            queued: true,
+            message: payload.message || 'Đã gửi yêu cầu xóa chờ duyệt.',
+            request: payload.data,
+        };
+    }
+    return payload;
 };
 
 // Kiểm tra câu hỏi có trùng không (trắc nghiệm: nội dung + đáp án)
@@ -481,23 +538,12 @@ export const confirmQuestionsImport = async (previewId, category) => {
 
 // Tải file Excel mẫu cho chức năng import câu hỏi
 export const downloadQuestionImportTemplate = async () => {
-    const response = await apiFetch('/api/questions/import/template');
-    if (!response.ok) {
-        await handleResponse(response);
-    }
+    await downloadExcelFromApi('/api/questions/import/template', FALLBACK_TEMPLATE_FILE_NAME);
+};
 
-    const fileName = getFileNameFromContentDisposition(response.headers.get('content-disposition'))
-        || FALLBACK_TEMPLATE_FILE_NAME;
-    const blob = await response.blob();
-
-    const objectUrl = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = objectUrl;
-    anchor.download = fileName;
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-    URL.revokeObjectURL(objectUrl);
+// Tải file Excel export toàn bộ ngân hàng câu hỏi
+export const downloadAllQuestionsExport = async () => {
+    await downloadExcelFromApi('/api/questions/export', FALLBACK_EXPORT_FILE_NAME);
 };
 
 export default {
@@ -512,4 +558,5 @@ export default {
     confirmQuestionsImport,
     checkQuestionUsage,
     downloadQuestionImportTemplate,
+    downloadAllQuestionsExport,
 };

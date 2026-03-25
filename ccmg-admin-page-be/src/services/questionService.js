@@ -8,7 +8,19 @@ import { randomUUID } from 'crypto';
 const IMPORT_PREVIEW_TTL_MS = 30 * 60 * 1000;
 const importPreviewStore = new Map();
 const IMPORT_TEMPLATE_FILE_NAME = 'import_qbroker_template.xlsx';
+const EXPORT_FILE_NAME = 'export_qbroker_questions.xlsx';
 const IMPORT_TEMPLATE_SHEET_NAME = 'Mau_Import';
+const MULTIPLE_CHOICE_SPREADSHEET_HEADERS = [
+  'STT',
+  'Câu Hỏi',
+  'Đáp án',
+  'Đáp án đúng',
+  'Giải thích',
+  'Sửa đổi',
+  'Ưu tiên',
+  'Chuyên đề',
+  'Import',
+];
 const ANNOTATION_FIELD = {
   CONTENT: 'content',
   OPTION: 'option',
@@ -129,39 +141,100 @@ const normalizeKey = (value) => {
     .trim();
 };
 
+// Chuẩn hóa chuỗi để so trùng:
+// - Gộp khoảng trắng dư
+// - Bỏ dấu câu/ký tự đặc biệt dư thừa
+// - So sánh không phân biệt hoa thường
+const normalizeTextForDuplicateCompare = (value) => {
+  const normalized = normalizeQuestionContent(value);
+  if (!normalized) return '';
+
+  return normalized
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+};
+
 const normalizeOptionsForDuplicate = (options) => {
   if (!Array.isArray(options)) return [];
 
   return options
     .map((option, index) => {
       const optionKey = option?.key || option?.label || String.fromCharCode(65 + index);
-      const text = normalizeOptionText(option?.text, optionKey).toLowerCase();
+      const text = normalizeTextForDuplicateCompare(
+        normalizeOptionText(option?.text, optionKey)
+      );
       if (!text) return null;
-      return {
-        text,
-        isCorrect: Boolean(option?.isCorrect),
-      };
+      return { text };
     })
     .filter(Boolean)
-    .sort((a, b) => {
-      const textCompare = a.text.localeCompare(b.text, 'vi');
-      if (textCompare !== 0) return textCompare;
-      return Number(b.isCorrect) - Number(a.isCorrect);
-    });
+    .sort((a, b) => a.text.localeCompare(b.text, 'vi'));
 };
 
 const buildMultipleChoiceDuplicateKey = (content, options) => {
-  const normalizedContent = normalizeQuestionContent(content).toLowerCase();
+  const normalizedContent = normalizeTextForDuplicateCompare(content);
   if (!normalizedContent) return '';
 
   const normalizedOptions = normalizeOptionsForDuplicate(options);
   if (!normalizedOptions.length) return normalizedContent;
 
   const optionKey = normalizedOptions
-    .map((option) => `${option.text}::${option.isCorrect ? '1' : '0'}`)
+    .map((option) => option.text)
     .join('||');
 
   return `${normalizedContent}__opts__${optionKey}`;
+};
+
+// Chuẩn hóa category để so sánh chống lệch dữ liệu cũ (CO_SO, co-so, cơ sở...).
+const normalizeCategoryForCompare = (value) => {
+  const normalized = sanitizeId(value)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9]/g, '');
+
+  if (!normalized) return '';
+  if (normalized.includes('coso')) return 'CO_SO';
+  if (normalized.includes('chuyenmon')) return 'CHUYEN_MON';
+  return normalized.toUpperCase();
+};
+
+const normalizeExplanationForCompare = (value) =>
+  normalizeTextForDuplicateCompare(value);
+
+// Lập index câu hỏi hiện có theo khóa trùng (content + options) để import đối chiếu nhanh.
+const buildExistingQuestionMapByDuplicateKey = async (category) => {
+  const normalizedCategory = normalizeCategoryForCompare(category);
+  const candidates = await Question.find({}, '_id category content options explanation updatedAt')
+    .sort({ updatedAt: -1 })
+    .lean();
+
+  const result = new Map();
+  candidates.forEach((item) => {
+    if (normalizedCategory && normalizeCategoryForCompare(item?.category) !== normalizedCategory) {
+      return;
+    }
+
+    const decodedContent = decodeTextWithAnnotationMarkup(item?.content || '').text;
+    const decodedOptions = Array.isArray(item?.options)
+      ? item.options.map((option) => ({
+        ...option,
+        text: decodeTextWithAnnotationMarkup(option?.text || '').text,
+      }))
+      : [];
+    const decodedExplanation = decodeTextWithAnnotationMarkup(item?.explanation || '').text;
+    const duplicateKey = buildMultipleChoiceDuplicateKey(decodedContent, decodedOptions);
+    if (!duplicateKey || result.has(duplicateKey)) return;
+
+    result.set(duplicateKey, {
+      id: sanitizeId(item?._id),
+      explanationKey: normalizeExplanationForCompare(decodedExplanation),
+    });
+  });
+
+  return result;
 };
 
 const sanitizeMultipleChoiceOptions = (options) => {
@@ -522,7 +595,7 @@ const mapFirestoreDoc = (doc) => {
 
 const buildImportTemplateWorkbookBuffer = () => {
   const sheetData = [
-    ['STT', 'Câu Hỏi', 'Đáp án', 'Đáp án đúng', 'Giải thích', 'Sửa đổi', 'Ưu tiên', 'Chuyên đề', 'Import'],
+    MULTIPLE_CHOICE_SPREADSHEET_HEADERS,
     [
       1,
       'Theo quy định hiện hành, cơ quan nào có thẩm quyền xử phạt vi phạm hành chính?',
@@ -565,6 +638,100 @@ const buildImportTemplateWorkbookBuffer = () => {
   return xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
 };
 
+const SPREADSHEET_COL_WIDTHS = [
+  { wch: 8 },
+  { wch: 58 },
+  { wch: 60 },
+  { wch: 12 },
+  { wch: 55 },
+  { wch: 12 },
+  { wch: 12 },
+  { wch: 12 },
+  { wch: 12 },
+];
+
+const toYesNo = (value) => (value ? 'Yes' : 'No');
+
+const normalizeCategoryForSheetName = (value) => {
+  const normalized = normalizeCategoryForCompare(value);
+  if (!normalized) return 'Khac';
+  return normalized.length > 31 ? normalized.slice(0, 31) : normalized;
+};
+
+const toSpreadsheetOptionsCell = (options = []) => {
+  if (!Array.isArray(options) || options.length === 0) return '';
+
+  const sortedOptions = [...options].sort((a, b) => {
+    const keyA = sanitizeId(a?.key || '').toUpperCase();
+    const keyB = sanitizeId(b?.key || '').toUpperCase();
+    return keyA.localeCompare(keyB, 'vi');
+  });
+
+  return sortedOptions
+    .map((option, index) => {
+      const key = sanitizeId(option?.key || '').toUpperCase() || String.fromCharCode(65 + index);
+      const text = normalizeQuestionContent(option?.text || '');
+      return text ? `${key}. ${text}` : `${key}.`;
+    })
+    .join('\n');
+};
+
+const buildMultipleChoiceExportWorkbookBuffer = (questions = []) => {
+  const workbook = xlsx.utils.book_new();
+
+  const questionsByCategory = new Map();
+  (Array.isArray(questions) ? questions : []).forEach((item) => {
+    const normalizedCategory = normalizeCategoryForCompare(item?.category) || 'KHAC';
+    if (!questionsByCategory.has(normalizedCategory)) {
+      questionsByCategory.set(normalizedCategory, []);
+    }
+    questionsByCategory.get(normalizedCategory).push(item);
+  });
+
+  const preferredOrder = ['CO_SO', 'CHUYEN_MON'];
+  const dynamicCategories = [...questionsByCategory.keys()]
+    .filter((category) => !preferredOrder.includes(category))
+    .sort((a, b) => a.localeCompare(b, 'vi'));
+  const categoryOrder = [...preferredOrder, ...dynamicCategories]
+    .filter((category) => questionsByCategory.has(category));
+
+  // Trường hợp không có dữ liệu, vẫn tạo 1 sheet rỗng đúng cấu trúc mẫu.
+  if (categoryOrder.length === 0) {
+    const emptyWorksheet = xlsx.utils.aoa_to_sheet([MULTIPLE_CHOICE_SPREADSHEET_HEADERS]);
+    emptyWorksheet['!cols'] = SPREADSHEET_COL_WIDTHS;
+    xlsx.utils.book_append_sheet(workbook, emptyWorksheet, IMPORT_TEMPLATE_SHEET_NAME);
+    return xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+  }
+
+  categoryOrder.forEach((category) => {
+    const rows = [MULTIPLE_CHOICE_SPREADSHEET_HEADERS];
+    const questionsInCategory = questionsByCategory.get(category) || [];
+
+    questionsInCategory.forEach((question, index) => {
+      const options = Array.isArray(question?.options) ? question.options : [];
+      const correctOption = options.find((option) => Boolean(option?.isCorrect));
+
+      rows.push([
+        index + 1,
+        normalizeQuestionContent(question?.content || ''),
+        toSpreadsheetOptionsCell(options),
+        sanitizeId(correctOption?.key || '').toUpperCase(),
+        normalizeQuestionContent(question?.explanation || ''),
+        toYesNo(Boolean(question?.isLawUpdating)),
+        toYesNo(Boolean(question?.isPriority)),
+        question?.topicNumber ?? '',
+        'Yes',
+      ]);
+    });
+
+    const worksheet = xlsx.utils.aoa_to_sheet(rows);
+    worksheet['!cols'] = SPREADSHEET_COL_WIDTHS;
+    xlsx.utils.book_append_sheet(workbook, worksheet, normalizeCategoryForSheetName(category));
+  });
+
+  return xlsx.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+};
+
 // Chuyển text thuần thành text có marker chú thích để lưu DB.
 const buildStoredMultipleChoicePayload = ({
   content = '',
@@ -597,6 +764,17 @@ const questionService = {
     return {
       fileName: IMPORT_TEMPLATE_FILE_NAME,
       buffer: buildImportTemplateWorkbookBuffer(),
+    };
+  },
+
+  // Xuất toàn bộ ngân hàng câu hỏi ra file Excel theo đúng cấu trúc mẫu import.
+  async generateMultipleChoiceExportWorkbook() {
+    const questionDocs = await Question.find({}, null, { sort: { category: 1, createdAt: 1, _id: 1 } });
+    const questions = questionDocs.map((doc) => mapFirestoreDoc(doc));
+
+    return {
+      fileName: EXPORT_FILE_NAME,
+      buffer: buildMultipleChoiceExportWorkbookBuffer(questions),
     };
   },
 
@@ -1125,12 +1303,7 @@ const questionService = {
       throw error;
     }
 
-    const existingQuestions = await Question.find({ category: sanitizedCategory }, 'content');
-    const existingKeys = new Set(
-      existingQuestions
-        .map((item) => normalizeKey(decodeTextWithAnnotationMarkup(item?.content || '').text))
-        .filter(Boolean)
-    );
+    const existingQuestionMap = await buildExistingQuestionMapByDuplicateKey(sanitizedCategory);
     const seenKeys = new Set();
 
     const results = [];
@@ -1175,17 +1348,6 @@ const questionService = {
         continue;
       }
 
-      const contentKey = normalizeKey(content);
-      if (existingKeys.has(contentKey)) {
-        results.push({ rowIndex, stt, status: 'error', message: 'Câu hỏi đã tồn tại trong hệ thống.' });
-        continue;
-      }
-
-      if (seenKeys.has(contentKey)) {
-        results.push({ rowIndex, stt, status: 'error', message: 'Câu hỏi bị trùng trong file import.' });
-        continue;
-      }
-
       const { options, error: optionError } = parseOptionsCell(row[columnIndex.options]);
       if (optionError) {
         results.push({ rowIndex, stt, status: 'error', message: optionError });
@@ -1206,6 +1368,17 @@ const questionService = {
 
       if (!normalizedOptions.some(opt => opt.isCorrect)) {
         results.push({ rowIndex, stt, status: 'error', message: 'Đáp án đúng không khớp với danh sách đáp án.' });
+        continue;
+      }
+
+      const duplicateKey = buildMultipleChoiceDuplicateKey(content, normalizedOptions);
+      if (!duplicateKey) {
+        results.push({ rowIndex, stt, status: 'error', message: 'Không thể chuẩn hóa dữ liệu để kiểm tra trùng.' });
+        continue;
+      }
+
+      if (seenKeys.has(duplicateKey)) {
+        results.push({ rowIndex, stt, status: 'error', message: 'Câu hỏi bị trùng trong file import (trùng nội dung và đáp án).' });
         continue;
       }
 
@@ -1246,23 +1419,69 @@ const questionService = {
 
       const explanationRaw = columnIndex.explanation !== undefined ? row[columnIndex.explanation] : '';
       const explanation = normalizeQuestionContent(explanationRaw);
+      const explanationKey = normalizeExplanationForCompare(explanation);
+      const payload = {
+        content,
+        options: normalizedOptions,
+        explanation,
+        isLawUpdating,
+        isPriority,
+        category: sanitizedCategory,
+        topicNumber,
+        ...(editorInfo ? { lastEditedBy: editorInfo } : {}),
+      };
+      const existingQuestion = existingQuestionMap.get(duplicateKey);
 
-      seenKeys.add(contentKey);
+      seenKeys.add(duplicateKey);
+      if (existingQuestion) {
+        if (!explanationKey) {
+          results.push({
+            rowIndex,
+            stt,
+            status: 'skip',
+            message: 'Đã tồn tại (trùng nội dung + đáp án), cột "Giải thích" trống nên bỏ qua cập nhật.',
+          });
+          continue;
+        }
+
+        const unchangedExplanation = existingQuestion.explanationKey === explanationKey;
+        if (unchangedExplanation) {
+          results.push({
+            rowIndex,
+            stt,
+            status: 'skip',
+            message: 'Đã tồn tại (trùng nội dung + đáp án), giải thích không đổi nên bỏ qua.',
+          });
+          continue;
+        }
+
+        const updateWarnings = [
+          ...warnings,
+          'Đã tồn tại (trùng nội dung + đáp án), sẽ cập nhật giải thích khi xác nhận.',
+        ];
+        importQueue.push({
+          rowIndex,
+          stt,
+          action: 'update',
+          targetId: existingQuestion.id,
+          payload,
+        });
+        results.push({
+          rowIndex,
+          stt,
+          status: 'warning',
+          message: updateWarnings.join(' '),
+        });
+        continue;
+      }
+
       importQueue.push({
         rowIndex,
         stt,
-        payload: {
-          content,
-          options: normalizedOptions,
-          explanation,
-          isLawUpdating,
-          isPriority,
-          category: sanitizedCategory,
-          topicNumber,
-          ...(editorInfo ? { lastEditedBy: editorInfo } : {}),
-        },
+        action: 'create',
+        targetId: '',
+        payload,
       });
-
       results.push({
         rowIndex,
         stt,
@@ -1271,10 +1490,14 @@ const questionService = {
       });
     }
 
+    const createReady = importQueue.filter((item) => item.action === 'create').length;
+    const updateReady = importQueue.filter((item) => item.action === 'update').length;
     const summary = {
       total: results.length,
       valid: results.filter(item => item.status === 'ok').length,
       savable: importQueue.length,
+      createReady,
+      updateReady,
       warnings: results.filter(item => item.status === 'warning').length,
       skipped: results.filter(item => item.status === 'skip').length,
       errors: results.filter(item => item.status === 'error').length,
@@ -1293,7 +1516,8 @@ const questionService = {
 
 
 
-    let importedCount = 0;
+    let createdCount = 0;
+    let updatedCount = 0;
 
     for (const item of importQueue) {
       const resultItem = results.find(
@@ -1304,19 +1528,38 @@ const questionService = {
           ...item.payload,
           ...(editorInfo ? { lastEditedBy: editorInfo } : {}),
         };
-        await Question.create(payload);
-        importedCount += 1;
+        if (item.action === 'update') {
+          const targetId = sanitizeId(item.targetId);
+          if (!targetId) {
+            const error = new Error('Thiếu targetId để cập nhật câu hỏi khi import.');
+            error.status = 400;
+            throw error;
+          }
+          await this.updateMultipleChoiceQuestion(sanitizedCategory, targetId, payload, editorInfo);
+          updatedCount += 1;
+          if (resultItem) {
+            resultItem.message = 'Đã cập nhật.';
+          }
+        } else {
+          await this.createMultipleChoiceQuestion(sanitizedCategory, payload, editorInfo);
+          createdCount += 1;
+          if (resultItem) {
+            resultItem.message = 'Đã tạo mới.';
+          }
+        }
       } catch (error) {
         if (resultItem) {
           resultItem.status = 'error';
-          resultItem.message = error.message || 'Không thể tạo câu hỏi.';
+          resultItem.message = error.message || 'Không thể xử lý câu hỏi import.';
         }
       }
     }
 
     const persistedSummary = {
       total: results.length,
-      imported: importedCount,
+      imported: createdCount + updatedCount,
+      created: createdCount,
+      updated: updatedCount,
       valid: results.filter(item => item.status === 'ok').length,
       savable: results.filter(item => item.status === 'ok' || item.status === 'warning').length,
       warnings: results.filter(item => item.status === 'warning').length,
@@ -1360,7 +1603,7 @@ const questionService = {
   },
 
   // Xác nhận lưu các câu hỏi hợp lệ từ phiên quét
-  async confirmMultipleChoiceImportFromSpreadsheet(category, previewId, editorInfo = null) {
+  async confirmMultipleChoiceImportFromSpreadsheet(category, previewId, confirmOptions = null) {
     const sanitizedCategory = sanitizeId(category);
     if (!sanitizedCategory) {
       const error = new Error('Thiếu thông tin danh mục câu hỏi.');
@@ -1388,57 +1631,143 @@ const questionService = {
       throw error;
     }
 
+    const normalizedConfirmOptions =
+      confirmOptions &&
+      typeof confirmOptions === 'object' &&
+      (
+        Object.prototype.hasOwnProperty.call(confirmOptions, 'mode') ||
+        Object.prototype.hasOwnProperty.call(confirmOptions, 'persistHandler') ||
+        Object.prototype.hasOwnProperty.call(confirmOptions, 'editorInfo')
+      )
+        ? confirmOptions
+        : { editorInfo: confirmOptions };
+    const mode = normalizedConfirmOptions?.mode === 'approval_queue' ? 'approval_queue' : 'direct';
+    const persistHandler = typeof normalizedConfirmOptions?.persistHandler === 'function'
+      ? normalizedConfirmOptions.persistHandler
+      : null;
+    const editorInfo = normalizedConfirmOptions?.editorInfo || null;
+
+    if (mode === 'approval_queue' && !persistHandler) {
+      const error = new Error('Thiếu hàm xử lý lưu hàng chờ duyệt import.');
+      error.status = 500;
+      throw error;
+    }
+
     const results = Array.isArray(previewData.results)
       ? previewData.results.map((item) => ({ ...item }))
       : [];
     const resultByRowIndex = new Map(results.map((item) => [item.rowIndex, item]));
-    const existingQuestions = await Question.find({ category: sanitizedCategory }, 'content');
-    const existingKeys = new Set(
-      existingQuestions
-        .map((item) => normalizeKey(decodeTextWithAnnotationMarkup(item?.content || '').text))
-        .filter(Boolean)
-    );
+    const existingQuestionMap = await buildExistingQuestionMapByDuplicateKey(sanitizedCategory);
     const seenKeysInConfirm = new Set();
 
     let importedCount = 0;
+    let createdCount = 0;
+    let updatedCount = 0;
+    let queuedCount = 0;
 
     for (const item of previewData.importQueue || []) {
       const resultItem = resultByRowIndex.get(item.rowIndex);
+      const action = item?.action === 'update' ? 'update' : 'create';
       const payload = {
         ...item.payload,
         ...(editorInfo ? { lastEditedBy: editorInfo } : {}),
       };
-      const contentKey = normalizeKey(payload.content);
+      const duplicateKey = buildMultipleChoiceDuplicateKey(payload.content, payload.options);
 
-      if (!contentKey) {
+      if (!duplicateKey) {
         if (resultItem) {
           resultItem.status = 'error';
-          resultItem.message = 'Nội dung câu hỏi không hợp lệ khi xác nhận import.';
+          resultItem.message = 'Dữ liệu câu hỏi không hợp lệ khi xác nhận import.';
         }
         continue;
       }
 
-      if (existingKeys.has(contentKey) || seenKeysInConfirm.has(contentKey)) {
+      if (seenKeysInConfirm.has(duplicateKey)) {
         if (resultItem) {
           resultItem.status = 'error';
-          resultItem.message = 'Câu hỏi đã tồn tại trong hệ thống tại thời điểm xác nhận.';
+          resultItem.message = 'Câu hỏi bị trùng trong phiên xác nhận import.';
         }
         continue;
       }
+
+      const existingQuestion = existingQuestionMap.get(duplicateKey) || null;
+      const normalizedExplanation = normalizeExplanationForCompare(payload.explanation || '');
 
       try {
-        await Question.create(payload);
-        importedCount += 1;
-        existingKeys.add(contentKey);
-        seenKeysInConfirm.add(contentKey);
+        if (action === 'update') {
+          const targetId = sanitizeId(item?.targetId || existingQuestion?.id);
+          if (!targetId) {
+            const error = new Error('Không tìm thấy câu hỏi đích để cập nhật khi xác nhận import.');
+            error.status = 404;
+            throw error;
+          }
 
-        if (resultItem) {
-          resultItem.message = 'Đã lưu';
+          if (existingQuestion && existingQuestion.explanationKey === normalizedExplanation) {
+            if (resultItem) {
+              resultItem.status = 'skip';
+              resultItem.message = 'Giải thích đã trùng với dữ liệu hiện tại, bỏ qua cập nhật.';
+            }
+            seenKeysInConfirm.add(duplicateKey);
+            continue;
+          }
+
+          if (mode === 'approval_queue') {
+            await persistHandler({
+              operation: 'UPDATE',
+              targetId,
+              payload,
+            });
+            queuedCount += 1;
+            updatedCount += 1;
+          } else {
+            await this.updateMultipleChoiceQuestion(sanitizedCategory, targetId, payload, editorInfo);
+            importedCount += 1;
+            updatedCount += 1;
+          }
+
+          existingQuestionMap.set(duplicateKey, {
+            id: targetId,
+            explanationKey: normalizedExplanation,
+          });
+          seenKeysInConfirm.add(duplicateKey);
+          if (resultItem) {
+            resultItem.message = mode === 'approval_queue' ? 'Đã gửi duyệt cập nhật' : 'Đã cập nhật';
+          }
+        } else {
+          if (existingQuestion) {
+            if (resultItem) {
+              resultItem.status = 'error';
+              resultItem.message = 'Câu hỏi đã tồn tại trong hệ thống (trùng nội dung và đáp án).';
+            }
+            continue;
+          }
+
+          if (mode === 'approval_queue') {
+            await persistHandler({
+              operation: 'CREATE',
+              targetId: '',
+              payload,
+            });
+            queuedCount += 1;
+            createdCount += 1;
+          } else {
+            const createdQuestion = await this.createMultipleChoiceQuestion(sanitizedCategory, payload, editorInfo);
+            importedCount += 1;
+            createdCount += 1;
+            existingQuestionMap.set(duplicateKey, {
+              id: sanitizeId(createdQuestion?.id),
+              explanationKey: normalizedExplanation,
+            });
+          }
+          seenKeysInConfirm.add(duplicateKey);
+          if (resultItem) {
+            resultItem.message = mode === 'approval_queue' ? 'Đã gửi duyệt tạo mới' : 'Đã lưu';
+          }
         }
       } catch (error) {
         if (resultItem) {
           resultItem.status = 'error';
-          resultItem.message = error.message || 'Không thể tạo câu hỏi.';
+          resultItem.message = error.message || 'Không thể xử lý câu hỏi import.';
         }
       }
     }
@@ -1448,6 +1777,9 @@ const questionService = {
     const summary = {
       total: results.length,
       imported: importedCount,
+      created: createdCount,
+      updated: updatedCount,
+      queued: queuedCount,
       valid: results.filter((item) => item.status === 'ok').length,
       savable: results.filter((item) => item.status === 'ok' || item.status === 'warning').length,
       warnings: results.filter((item) => item.status === 'warning').length,

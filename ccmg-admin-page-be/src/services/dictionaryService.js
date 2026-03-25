@@ -1,5 +1,5 @@
 import Dictionary from '../models/Dictionary.js';
-import { normalizeQuestionContent } from '../utils/textSanitizer.js';
+import { normalizeMultilineContent, normalizeQuestionContent } from '../utils/textSanitizer.js';
 
 const sanitizeId = (value) =>
   typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '';
@@ -24,7 +24,8 @@ const createHttpError = (message, status) => {
   return error;
 };
 
-const normalizeDictionaryText = (value) => normalizeQuestionContent(value);
+const normalizeDictionaryTerm = (value) => normalizeQuestionContent(value);
+const normalizeDictionaryDefinition = (value) => normalizeMultilineContent(value);
 
 const mapDictionaryDoc = (doc) => {
   if (!doc) return null;
@@ -39,7 +40,7 @@ const mapDictionaryDoc = (doc) => {
 };
 
 export const listDictionaries = async (search = '') => {
-  const normalizedSearch = normalizeDictionaryText(search);
+  const normalizedSearch = normalizeDictionaryTerm(search);
   const query = {};
 
   if (normalizedSearch) {
@@ -62,7 +63,7 @@ export const getDictionary = async (dictionaryId) => {
 };
 
 export const checkDuplicateTerm = async (term, excludeId = null) => {
-  const normalizedTerm = normalizeDictionaryText(term);
+  const normalizedTerm = normalizeDictionaryTerm(term);
   if (!normalizedTerm) return false;
 
   const query = {
@@ -79,8 +80,8 @@ export const checkDuplicateTerm = async (term, excludeId = null) => {
 };
 
 export const createDictionary = async (payload) => {
-  const term = normalizeDictionaryText(payload?.term);
-  const definition = normalizeDictionaryText(payload?.definition);
+  const term = normalizeDictionaryTerm(payload?.term);
+  const definition = normalizeDictionaryDefinition(payload?.definition);
 
   if (!term) throw createHttpError('Thuật ngữ không được để trống.', 400);
   if (!definition) throw createHttpError('Định nghĩa không được để trống.', 400);
@@ -102,7 +103,7 @@ export const updateDictionary = async (dictionaryId, payload) => {
   const updateData = {};
 
   if (Object.prototype.hasOwnProperty.call(payload, 'term')) {
-    const normalizedTerm = normalizeDictionaryText(payload.term);
+    const normalizedTerm = normalizeDictionaryTerm(payload.term);
     if (!normalizedTerm) throw createHttpError('Thuật ngữ không được để trống.', 400);
 
     const exists = await checkDuplicateTerm(normalizedTerm, sanitizedId);
@@ -112,7 +113,7 @@ export const updateDictionary = async (dictionaryId, payload) => {
   }
 
   if (Object.prototype.hasOwnProperty.call(payload, 'definition')) {
-    const normalizedDefinition = normalizeDictionaryText(payload.definition);
+    const normalizedDefinition = normalizeDictionaryDefinition(payload.definition);
     if (!normalizedDefinition) throw createHttpError('Định nghĩa không được để trống.', 400);
     updateData.definition = normalizedDefinition;
   }

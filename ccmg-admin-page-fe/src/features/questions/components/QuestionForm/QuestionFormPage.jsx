@@ -90,12 +90,17 @@ const QuestionFormPage = () => {
     const handleSave = async (question, { setError, resetForm }) => {
         setSaving(true);
         try {
-            await createOrUpdateQuestion(question);
-            toast.success(isEditing ? 'Đã cập nhật câu hỏi.' : 'Đã tạo câu hỏi mới.');
-            invalidate([QUERY_KEYS.QUESTIONS]);
-            invalidate([QUERY_KEYS.ESSAYS]);
-            if (isEditing && questionId) {
-                invalidate([QUERY_KEYS.QUESTION_DETAIL, questionId]);
+            const result = await createOrUpdateQuestion(question);
+
+            if (result?.queued) {
+                toast.success(result.message || 'Đã gửi yêu cầu chờ duyệt.');
+            } else {
+                toast.success(isEditing ? 'Đã cập nhật câu hỏi.' : 'Đã tạo câu hỏi mới.');
+                invalidate([QUERY_KEYS.QUESTIONS]);
+                invalidate([QUERY_KEYS.ESSAYS]);
+                if (isEditing && questionId) {
+                    invalidate([QUERY_KEYS.QUESTION_DETAIL, questionId]);
+                }
             }
 
             if (isEditing) {

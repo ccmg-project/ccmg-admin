@@ -3,6 +3,8 @@ import httpStatus from 'http-status';
 import questionService from '../services/questionService.js';
 import examService from '../services/examService.js';
 import { findAdminById } from '../services/authService.js';
+import approvalService from '../services/approvalService.js';
+import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 
 // Lấy thông tin người chỉnh sửa để lưu vào câu hỏi
 const buildEditorInfo = async (req) => {
@@ -20,14 +22,42 @@ const buildEditorInfo = async (req) => {
   };
 };
 
+// Tạo thông tin người tạo yêu cầu duyệt
+const buildRequesterInfo = async (req) => {
+  const editorInfo = await buildEditorInfo(req);
+  if (!editorInfo) return null;
+
+  return {
+    ...editorInfo,
+    roles: Array.isArray(req.user?.roles) ? req.user.roles : [],
+  };
+};
+
 // Tạo câu hỏi trắc nghiệm mới
 export const createMultipleChoiceQuestion = async (req, res, next) => {
   try {
     const { category } = req.params;
     const payload = req.validatedBody;
+
+    if (approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION)) {
+      const requester = await buildRequesterInfo(req);
+      const request = await approvalService.createChangeRequest({
+        module: CHANGE_MODULE.QUESTION,
+        operation: CHANGE_OPERATION.CREATE,
+        category,
+        payload,
+        requester,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã gửi yêu cầu tạo câu hỏi, chờ admin duyệt.',
+        data: request,
+      });
+    }
+
     const editorInfo = await buildEditorInfo(req);
     const question = await questionService.createMultipleChoiceQuestion(category, payload, editorInfo);
-    res.status(httpStatus.CREATED).json({
+    return res.status(httpStatus.CREATED).json({
       message: 'Tạo câu hỏi thành công',
       data: question,
     });
@@ -41,9 +71,27 @@ export const updateMultipleChoiceQuestion = async (req, res, next) => {
   try {
     const { category, questionId } = req.params;
     const payload = req.validatedBody;
+
+    if (approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION)) {
+      const requester = await buildRequesterInfo(req);
+      const request = await approvalService.createChangeRequest({
+        module: CHANGE_MODULE.QUESTION,
+        operation: CHANGE_OPERATION.UPDATE,
+        category,
+        targetId: questionId,
+        payload,
+        requester,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã gửi yêu cầu cập nhật câu hỏi, chờ admin duyệt.',
+        data: request,
+      });
+    }
+
     const editorInfo = await buildEditorInfo(req);
     const question = await questionService.updateMultipleChoiceQuestion(category, questionId, payload, editorInfo);
-    res.status(httpStatus.OK).json({
+    return res.status(httpStatus.OK).json({
       message: 'Cập nhật câu hỏi thành công',
       data: question,
     });
@@ -80,8 +128,25 @@ export const getQuestionById = async (req, res, next) => {
 export const deleteQuestion = async (req, res, next) => {
   try {
     const { category, questionId } = req.params;
+
+    if (approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION)) {
+      const requester = await buildRequesterInfo(req);
+      const request = await approvalService.createChangeRequest({
+        module: CHANGE_MODULE.QUESTION,
+        operation: CHANGE_OPERATION.DELETE,
+        category,
+        targetId: questionId,
+        requester,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã gửi yêu cầu xóa câu hỏi, chờ admin duyệt.',
+        data: request,
+      });
+    }
+
     await questionService.deleteQuestion(category, questionId);
-    res.status(httpStatus.NO_CONTENT).send();
+    return res.status(httpStatus.NO_CONTENT).send();
   } catch (error) {
     next(error);
   }
@@ -129,6 +194,19 @@ export const downloadMultipleChoiceImportTemplate = async (req, res, next) => {
   }
 };
 
+// Tải file Excel export toàn bộ ngân hàng câu hỏi
+export const downloadMultipleChoiceExportWorkbook = async (req, res, next) => {
+  try {
+    const { fileName, buffer } = await questionService.generateMultipleChoiceExportWorkbook();
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.status(httpStatus.OK).send(buffer);
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Import câu hỏi trắc nghiệm từ Excel/CSV
 export const importMultipleChoiceQuestions = async (req, res, next) => {
   try {
@@ -158,11 +236,36 @@ export const confirmImportMultipleChoiceQuestions = async (req, res, next) => {
   try {
     const { category } = req.params;
     const { previewId } = req.body || {};
-    const editorInfo = await buildEditorInfo(req);
-    const result = await questionService.confirmMultipleChoiceImportFromSpreadsheet(category, previewId, editorInfo);
+    const isQuestionApprovalEnabled = approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION);
+
+    let result = null;
+    let message = 'Lưu câu hỏi import thành công';
+
+    if (isQuestionApprovalEnabled) {
+      const requester = await buildRequesterInfo(req);
+      result = await questionService.confirmMultipleChoiceImportFromSpreadsheet(category, previewId, {
+        mode: 'approval_queue',
+        persistHandler: async ({ operation, targetId, payload }) => {
+          await approvalService.createChangeRequest({
+            module: CHANGE_MODULE.QUESTION,
+            operation: operation === CHANGE_OPERATION.UPDATE ? CHANGE_OPERATION.UPDATE : CHANGE_OPERATION.CREATE,
+            category,
+            targetId: targetId || '',
+            payload,
+            requester,
+          });
+        },
+      });
+      message = 'Đã gửi yêu cầu duyệt cho các câu hỏi import hợp lệ.';
+    } else {
+      const editorInfo = await buildEditorInfo(req);
+      result = await questionService.confirmMultipleChoiceImportFromSpreadsheet(category, previewId, {
+        editorInfo,
+      });
+    }
 
     res.status(httpStatus.OK).json({
-      message: 'Lưu câu hỏi import thành công',
+      message,
       data: result,
     });
   } catch (error) {
@@ -178,6 +281,7 @@ export default {
   deleteQuestion,
   checkQuestionsExistence,
   downloadMultipleChoiceImportTemplate,
+  downloadMultipleChoiceExportWorkbook,
   importMultipleChoiceQuestions,
   confirmImportMultipleChoiceQuestions,
   checkUsage,

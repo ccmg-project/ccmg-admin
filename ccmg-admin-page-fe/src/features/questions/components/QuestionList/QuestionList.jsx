@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useNavigate } from 'react-router-dom';
 import 'bootstrap/dist/css/bootstrap.min.css';
-import { FiSearch, FiRefreshCw, FiUploadCloud } from 'react-icons/fi';
+import { FiSearch, FiRefreshCw, FiUploadCloud, FiDownload } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import SearchInput from '../../../../components/common/SearchInput';
 import useSearch from '../../../../hooks/useSearch';
@@ -16,7 +16,7 @@ import Pagination from '../../../../components/common/Pagination';
 import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
 import QuestionImportModal from '../QuestionImportModal/QuestionImportModal';
-import { confirmQuestionsImport, importQuestionsFromSpreadsheet } from '../../../../services/questionApi';
+import { confirmQuestionsImport, downloadAllQuestionsExport, importQuestionsFromSpreadsheet } from '../../../../services/questionApi';
 import { QUESTION_CATEGORY_OPTIONS } from '../../constants';
 
 // Bộ lọc loại câu hỏi
@@ -61,6 +61,7 @@ const QuestionList = ({
     const [importPreviewResult, setImportPreviewResult] = useState(null);
     const [importCommitResult, setImportCommitResult] = useState(null);
     const [isImporting, setIsImporting] = useState(false);
+    const [isExporting, setIsExporting] = useState(false);
     const ITEMS_PER_PAGE = 15;
 
     const normalizedSearch = normalizeSpaces(debouncedSearchTerm).toLowerCase();
@@ -188,6 +189,18 @@ const QuestionList = ({
         setIsImportOpen(true);
     };
 
+    const handleExportQuestions = async () => {
+        setIsExporting(true);
+        try {
+            await downloadAllQuestionsExport();
+            toast.success('Đã xuất file Excel câu hỏi.');
+        } catch (error) {
+            toast.error(error.message || 'Không thể xuất file Excel câu hỏi.');
+        } finally {
+            setIsExporting(false);
+        }
+    };
+
     const handleImportPreview = async (file, category, sheetName = '') => {
         if (!file) {
             toast.error('Vui lòng chọn file để import.');
@@ -229,7 +242,15 @@ const QuestionList = ({
             }
 
             const summary = data?.summary || {};
-            toast.success(`Lưu xong: ${summary.imported || 0} câu, ${summary.warnings || 0} cảnh báo, ${summary.errors || 0} lỗi.`);
+            const queued = Number(summary.queued || 0);
+            const imported = Number(summary.imported || 0);
+            const created = Number(summary.created || 0);
+            const updated = Number(summary.updated || 0);
+            if (queued > 0) {
+                toast.success(`Đã gửi duyệt: ${queued} câu, ${summary.warnings || 0} cảnh báo, ${summary.errors || 0} lỗi.`);
+            } else {
+                toast.success(`Lưu xong: ${imported} câu (mới ${created}, cập nhật ${updated}), ${summary.warnings || 0} cảnh báo, ${summary.errors || 0} lỗi.`);
+            }
         } catch (error) {
             toast.error(error.message || 'Không thể lưu dữ liệu import.');
         } finally {
@@ -288,16 +309,6 @@ const QuestionList = ({
                         <div className="actions-group">
                             <button
                                 type="button"
-                                className={`question-refresh-btn ${isRefreshing ? 'spinning' : ''}`}
-                                onClick={handleRefreshClick}
-                                disabled={isRefreshing}
-                                title="Làm mới danh sách"
-                            >
-                                <FiRefreshCw />
-                            </button>
-
-                            <button
-                                type="button"
                                 className="btn btn-outline-primary question-import-btn"
                                 onClick={handleOpenImport}
                             >
@@ -306,7 +317,16 @@ const QuestionList = ({
 
                             <button
                                 type="button"
-                                className="btn btn-primary"
+                                className="btn btn-outline-secondary question-export-btn"
+                                onClick={handleExportQuestions}
+                                disabled={isExporting}
+                            >
+                                <FiDownload /> {isExporting ? 'Đang xuất...' : 'Export Excel'}
+                            </button>
+
+                            <button
+                                type="button"
+                                className="btn btn-primary question-create-btn"
                                 onClick={() => navigate('/questions/create')}
                             >
                                 + Thêm câu hỏi
@@ -332,12 +352,23 @@ const QuestionList = ({
 
                     {/* Hàng dưới: Ô tìm kiếm */}
                     <div className="toolbar-bottom-row">
-                        <SearchInput
-                            className="question-search-box"
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            placeholder="Tìm kiếm nội dung câu hỏi..."
-                        />
+                        <div className="toolbar-search-group">
+                            <SearchInput
+                                className="question-search-box"
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                placeholder="Tìm kiếm nội dung câu hỏi..."
+                            />
+                            <button
+                                type="button"
+                                className={`question-refresh-btn ${isRefreshing ? 'spinning' : ''}`}
+                                onClick={handleRefreshClick}
+                                disabled={isRefreshing}
+                                title="Làm mới danh sách"
+                            >
+                                <FiRefreshCw />
+                            </button>
+                        </div>
                     </div>
 
                     <div className="toolbar-count-row">
@@ -434,6 +465,17 @@ const QuestionList = ({
                         }}
                     >
                         <FiUploadCloud /> Import Excel
+                    </button>
+
+                    <button
+                        className="btn btn-outline-secondary w-100 mb-2"
+                        onClick={async () => {
+                            await handleExportQuestions();
+                            setIsMobileFilterOpen(false);
+                        }}
+                        disabled={isExporting}
+                    >
+                        <FiDownload /> {isExporting ? 'Đang xuất...' : 'Export Excel'}
                     </button>
 
                     <button className="drawer-btn refresh text-center justify-content-center" onClick={() => {

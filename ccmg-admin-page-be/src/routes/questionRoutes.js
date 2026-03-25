@@ -9,6 +9,7 @@ import {
   checkQuestionsExistence,
   checkUsage,
   downloadMultipleChoiceImportTemplate,
+  downloadMultipleChoiceExportWorkbook,
   importMultipleChoiceQuestions,
   confirmImportMultipleChoiceQuestions,
 } from '../controllers/questionController.js';
@@ -22,6 +23,7 @@ const router = Router();
 const authLaw = authorize(['admin', 'law']);
 
 router.get('/questions/import/template', authLaw, downloadMultipleChoiceImportTemplate);
+router.get('/questions/export', authLaw, downloadMultipleChoiceExportWorkbook);
 
 router.get('/categories/:category/questions', authLaw, listQuestions);
 router.get('/categories/:category/questions/:questionId', authLaw, getQuestionById);

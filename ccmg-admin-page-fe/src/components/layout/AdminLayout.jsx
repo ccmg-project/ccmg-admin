@@ -15,6 +15,7 @@ import LessonDetailPage from '../../features/topics/components/LessonDetail/Less
 import AnnouncementListPage from '../../features/announcements/components/AnnouncementListPage/AnnouncementListPage';
 import BannerListPage from '../../features/banners/components/BannerListPage/BannerListPage';
 import VideoAdListPage from '../../features/videoAds/components/VideoAdListPage/VideoAdListPage';
+import ApprovalRequestListPage from '../../features/approvals/components/ApprovalRequestListPage';
 import RoleBasedRoute from '../RoleBasedRoute';
 import './AdminLayout.css';
 
@@ -81,6 +82,7 @@ const AdminLayout = () => {
                     <Route path="/video-ads" element={<RoleBasedRoute allowedRoles={['admin']}><VideoAdListPage /></RoleBasedRoute>} />
                     <Route path="/announcements" element={<RoleBasedRoute allowedRoles={['admin']}><AnnouncementListPage /></RoleBasedRoute>} />
                     <Route path="/users" element={<RoleBasedRoute allowedRoles={['admin']}><UserListPage /></RoleBasedRoute>} />
+                    <Route path="/approval-requests" element={<RoleBasedRoute allowedRoles={['admin']}><ApprovalRequestListPage /></RoleBasedRoute>} />
                     <Route path="/" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><QuestionListPage /></RoleBasedRoute>} />
                 </Routes>
             </main>

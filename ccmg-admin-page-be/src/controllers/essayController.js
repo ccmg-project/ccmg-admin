@@ -10,6 +10,8 @@ import {
 import examService from '../services/examService.js';
 import { queryEssaySchema } from '../validators/essayValidator.js';
 import { findAdminById } from '../services/authService.js';
+import approvalService from '../services/approvalService.js';
+import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 
 // Lấy thông tin người chỉnh sửa để lưu vào câu hỏi
 const buildEditorInfo = async (req) => {
@@ -27,13 +29,40 @@ const buildEditorInfo = async (req) => {
   };
 };
 
+// Tạo thông tin người tạo yêu cầu duyệt
+const buildRequesterInfo = async (req) => {
+  const editorInfo = await buildEditorInfo(req);
+  if (!editorInfo) return null;
+
+  return {
+    ...editorInfo,
+    roles: Array.isArray(req.user?.roles) ? req.user.roles : [],
+  };
+};
+
 // Tạo câu hỏi tự luận mới
 export const createEssay = async (req, res, next) => {
   try {
     const payload = req.validatedBody;
+
+    if (approvalService.shouldQueueOperation(CHANGE_MODULE.ESSAY)) {
+      const requester = await buildRequesterInfo(req);
+      const request = await approvalService.createChangeRequest({
+        module: CHANGE_MODULE.ESSAY,
+        operation: CHANGE_OPERATION.CREATE,
+        payload,
+        requester,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã gửi yêu cầu tạo câu hỏi tự luận, chờ admin duyệt.',
+        data: request,
+      });
+    }
+
     const editorInfo = await buildEditorInfo(req);
     const essay = await createEssayQuestion(payload, editorInfo);
-    res.status(httpStatus.CREATED).json({
+    return res.status(httpStatus.CREATED).json({
       message: 'Tạo câu hỏi tự luận thành công',
       data: essay,
     });
@@ -47,9 +76,26 @@ export const updateEssay = async (req, res, next) => {
   try {
     const { id } = req.params;
     const payload = req.validatedBody;
+
+    if (approvalService.shouldQueueOperation(CHANGE_MODULE.ESSAY)) {
+      const requester = await buildRequesterInfo(req);
+      const request = await approvalService.createChangeRequest({
+        module: CHANGE_MODULE.ESSAY,
+        operation: CHANGE_OPERATION.UPDATE,
+        targetId: id,
+        payload,
+        requester,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã gửi yêu cầu cập nhật câu hỏi tự luận, chờ admin duyệt.',
+        data: request,
+      });
+    }
+
     const editorInfo = await buildEditorInfo(req);
     const essay = await updateEssayQuestion(id, payload, editorInfo);
-    res.status(httpStatus.OK).json({
+    return res.status(httpStatus.OK).json({
       message: 'Cập nhật câu hỏi tự luận thành công',
       data: essay,
     });
@@ -100,8 +146,24 @@ export const getEssayById = async (req, res, next) => {
 export const deleteEssay = async (req, res, next) => {
   try {
     const { id } = req.params;
+
+    if (approvalService.shouldQueueOperation(CHANGE_MODULE.ESSAY)) {
+      const requester = await buildRequesterInfo(req);
+      const request = await approvalService.createChangeRequest({
+        module: CHANGE_MODULE.ESSAY,
+        operation: CHANGE_OPERATION.DELETE,
+        targetId: id,
+        requester,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã gửi yêu cầu xóa câu hỏi tự luận, chờ admin duyệt.',
+        data: request,
+      });
+    }
+
     await deleteEssayQuestion(id);
-    res.json({ message: 'Đã xóa câu hỏi tự luận thành công.' });
+    return res.json({ message: 'Đã xóa câu hỏi tự luận thành công.' });
   } catch (error) {
     next(error);
   }
