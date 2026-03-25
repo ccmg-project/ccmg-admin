@@ -101,6 +101,8 @@
 .import-template-actions {
     display: flex;
     justify-content: flex-start;
+    gap: 8px;
+    flex-wrap: wrap;
 }
 
 .import-result {

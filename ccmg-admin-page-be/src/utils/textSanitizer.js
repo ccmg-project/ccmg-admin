@@ -1,15 +1,30 @@
 export const normalizeQuestionContent = (value) => {
   const raw = value == null ? '' : String(value);
+  const normalizedUnicode = raw.normalize('NFC');
 
-  return raw
+  return normalizedUnicode
     // Xử lý chuỗi escape từ dữ liệu import (ví dụ: "\n", "\t", "\r")
     .replace(/\\[nrt]/gi, ' ')
     // Bỏ dấu * để tránh khác biệt giả khi so nội dung
     .replace(/\*/g, ' ')
     // Bỏ ký tự ẩn có thể làm sai kiểm tra trùng
-    .replace(/[\u200B-\u200D\uFEFF]/g, ' ')
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, ' ')
     // Gộp mọi khoảng trắng (kể cả tab/xuống dòng) về 1 dấu cách
     .replace(/\s+/g, ' ')
+    .trim();
+};
+
+export const normalizeMultilineContent = (value) => {
+  const raw = value == null ? '' : String(value);
+  const normalizedUnicode = raw.normalize('NFC');
+
+  return normalizedUnicode
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+$/g, ''))
+    .join('\n')
     .trim();
 };
 
@@ -47,5 +62,6 @@ export const normalizeOptionText = (value, expectedKey = '') => {
 
 export default {
   normalizeQuestionContent,
+  normalizeMultilineContent,
   normalizeOptionText,
 };

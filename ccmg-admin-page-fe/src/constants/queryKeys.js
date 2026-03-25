@@ -8,6 +8,7 @@ export const QUERY_KEYS = {
     ANNOUNCEMENTS: 'announcements',
     BANNERS: 'banners',
     VIDEO_ADS: 'video_ads',
+    APPROVAL_REQUESTS: 'approval_requests',
     DICTIONARIES: 'dictionaries',
     TOPIC_DETAIL: 'topic_detail',
     QUESTION_DETAIL: 'question',

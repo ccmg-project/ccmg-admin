@@ -1,0 +1,113 @@
+import mongoose from 'mongoose';
+import { getApprovalConnection } from '../config/approvalDatabase.js';
+
+export const CHANGE_MODULE = {
+    QUESTION: 'question',
+    ESSAY: 'essay',
+};
+
+export const CHANGE_OPERATION = {
+    CREATE: 'CREATE',
+    UPDATE: 'UPDATE',
+    DELETE: 'DELETE',
+};
+
+export const CHANGE_STATUS = {
+    PENDING: 'PENDING',
+    APPROVED: 'APPROVED',
+    REJECTED: 'REJECTED',
+    APPLIED: 'APPLIED',
+    FAILED: 'FAILED',
+};
+
+const requesterSchema = new mongoose.Schema(
+    {
+        id: { type: String, required: true, trim: true },
+        username: { type: String, required: true, trim: true },
+        displayName: { type: String, default: '', trim: true },
+        roles: { type: [String], default: [] },
+    },
+    { _id: false }
+);
+
+const reviewSchema = new mongoose.Schema(
+    {
+        reviewedBy: { type: requesterSchema, default: null },
+        reviewedAt: { type: Date, default: null },
+        reviewNote: { type: String, default: '', trim: true },
+    },
+    { _id: false }
+);
+
+const applySchema = new mongoose.Schema(
+    {
+        appliedAt: { type: Date, default: null },
+        appliedBy: { type: requesterSchema, default: null },
+        applyResult: { type: mongoose.Schema.Types.Mixed, default: null },
+        lastError: { type: String, default: '', trim: true },
+    },
+    { _id: false }
+);
+
+const stagingSchema = new mongoose.Schema(
+    {
+        testTargetId: { type: String, default: '', trim: true },
+        stagedAt: { type: Date, default: null },
+    },
+    { _id: false }
+);
+
+const changeRequestSchema = new mongoose.Schema(
+    {
+        requestId: { type: String, required: true, unique: true, trim: true },
+        idempotencyKey: { type: String, required: true, unique: true, trim: true },
+        module: {
+            type: String,
+            enum: Object.values(CHANGE_MODULE),
+            required: true,
+        },
+        operation: {
+            type: String,
+            enum: Object.values(CHANGE_OPERATION),
+            required: true,
+        },
+        status: {
+            type: String,
+            enum: Object.values(CHANGE_STATUS),
+            default: CHANGE_STATUS.PENDING,
+            required: true,
+        },
+        category: { type: String, default: '', trim: true },
+        targetId: { type: String, default: '', trim: true },
+        payload: { type: mongoose.Schema.Types.Mixed, default: null },
+        requestedBy: { type: requesterSchema, required: true },
+        staging: { type: stagingSchema, default: () => ({}) },
+        review: { type: reviewSchema, default: () => ({}) },
+        apply: { type: applySchema, default: () => ({}) },
+    },
+    {
+        timestamps: true,
+        strict: true,
+    }
+);
+
+changeRequestSchema.index({ status: 1, createdAt: -1 });
+changeRequestSchema.index({ module: 1, targetId: 1 });
+changeRequestSchema.index({ 'requestedBy.username': 1, createdAt: -1 });
+
+let ChangeRequestModel = null;
+
+export const getChangeRequestModel = () => {
+    if (ChangeRequestModel) return ChangeRequestModel;
+
+    const approvalConnection = getApprovalConnection();
+    ChangeRequestModel = approvalConnection.model('ChangeRequest', changeRequestSchema, 'change_requests');
+    return ChangeRequestModel;
+};
+
+export default {
+    getChangeRequestModel,
+    CHANGE_MODULE,
+    CHANGE_OPERATION,
+    CHANGE_STATUS,
+};

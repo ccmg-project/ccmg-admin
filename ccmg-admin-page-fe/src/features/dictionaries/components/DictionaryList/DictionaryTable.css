@@ -60,6 +60,8 @@
 .dictionary-definition {
   color: #475569;
   line-height: 1.45;
+  white-space: pre-line;
+  word-break: break-word;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;

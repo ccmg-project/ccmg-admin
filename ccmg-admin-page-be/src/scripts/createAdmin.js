@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import { createAdminAccount } from '../services/authService.js';
 
 const [usernameArg, passwordArg, displayNameArg, roleArg] = process.argv.slice(2);
+const ALLOWED_ROLES = ['admin', 'law'];
 
 const run = async () => {
   if (!usernameArg || !passwordArg) {
@@ -12,8 +13,9 @@ const run = async () => {
     process.exit(1);
   }
 
-  // Nếu người dùng không nhập tham số thứ 4 (role), mặc định sẽ sử dụng logic cũ dưới DB (DEFAULT_ROLES=['admin']) 
-  const roles = roleArg ? [roleArg] : ['admin'];
+  // Chuẩn hóa role, chỉ cho phép admin/law để tránh tạo sai quyền.
+  const normalizedRole = typeof roleArg === 'string' ? roleArg.trim().toLowerCase() : '';
+  const roles = ALLOWED_ROLES.includes(normalizedRole) ? [normalizedRole] : ['admin'];
 
   await connectDB();
 

@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import Admin from '../models/Admin.js';
 
 const DEFAULT_ROLES = ['admin'];
+const ALLOWED_ROLES = ['admin', 'law'];
 const SALT_ROUNDS = Number.parseInt(process.env.BCRYPT_SALT_ROUNDS ?? '10', 10) || 10;
 const JWT_SECRET = process.env.JWT_SECRET;
 // Thời gian sống của token
@@ -19,10 +20,13 @@ const normalizeUsername = (value) => value?.toString().trim().toLowerCase() || '
 // Chuyển đổi roles thành mảng
 const parseRoles = (value) => {
   if (Array.isArray(value)) {
-    return value.map((role) => role?.toString().trim()).filter(Boolean);
+    return value
+      .map((role) => role?.toString().trim().toLowerCase())
+      .filter((role) => Boolean(role) && ALLOWED_ROLES.includes(role));
   }
   if (typeof value === 'string' && value.trim()) {
-    return [value.trim()];
+    const normalizedRole = value.trim().toLowerCase();
+    return ALLOWED_ROLES.includes(normalizedRole) ? [normalizedRole] : [];
   }
   return [];
 };
@@ -124,10 +128,12 @@ export const verifyRefreshToken = async (token) => {
 };
 
 export const invalidateRefreshToken = async (tokenId) => {
+  void tokenId;
   return true;
 };
 
 export const invalidateAllRefreshTokens = async (adminId) => {
+  void adminId;
   return 0;
 };
 

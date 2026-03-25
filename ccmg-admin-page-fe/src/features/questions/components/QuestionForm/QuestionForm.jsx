@@ -13,7 +13,13 @@ import { checkDuplicate } from '../../../../services/questionApi';
 import { createDictionary, fetchDictionaries, getDictionary } from '../../../../services/dictionaryApi';
 import useDebounce from '../../../../hooks/useDebounce';
 import DraggableOption from './DraggableOption';
-import { buildQuestionDuplicateKey, normalizeOptionText, normalizeOptionsForDuplicate, normalizeQuestionContent } from '../../../../utils/stringUtils';
+import {
+  buildQuestionDuplicateKey,
+  normalizeMultilineContent,
+  normalizeOptionText,
+  normalizeOptionsForDuplicate,
+  normalizeQuestionContent
+} from '../../../../utils/stringUtils';
 import { QUESTION_TOPICS } from '../../constants';
 import DictionaryModal from '../../../dictionaries/components/DictionaryList/DictionaryModal';
 import AnnotatedContentEditor, { getSelectionOffsetsInElement, normalizeEditorText } from './AnnotatedContentEditor';
@@ -739,7 +745,7 @@ const QuestionForm = ({
           const payload = response?.data || response || {};
           return {
             id,
-            definition: normalizeQuestionContent(payload?.definition || ''),
+            definition: normalizeMultilineContent(payload?.definition || ''),
           };
         } catch (error) {
           return { id, definition: '' };
@@ -1223,7 +1229,7 @@ const QuestionForm = ({
       const response = await createDictionary(payload);
       const created = response?.data || null;
       const createdId = String(created?.id || '').trim();
-      const createdDefinition = normalizeQuestionContent(created?.definition || payload?.definition || '');
+      const createdDefinition = normalizeMultilineContent(created?.definition || payload?.definition || '');
       if (createdId) {
         fetchedDictionaryIdsRef.current.add(createdId);
         setDictionaryDefinitionMap((prev) => ({
@@ -1316,12 +1322,12 @@ const QuestionForm = ({
     });
     const dictionaryId = String(item?.id || '').trim();
     if (dictionaryId) {
-      fetchedDictionaryIdsRef.current.add(dictionaryId);
-      setDictionaryDefinitionMap((prev) => ({
-        ...prev,
-        [dictionaryId]: normalizeQuestionContent(item?.definition || ''),
-      }));
-    }
+        fetchedDictionaryIdsRef.current.add(dictionaryId);
+        setDictionaryDefinitionMap((prev) => ({
+          ...prev,
+          [dictionaryId]: normalizeMultilineContent(item?.definition || ''),
+        }));
+      }
     toast.success(`Đã gán chú thích cho cụm từ "${dictionaryPanelState.text}".`);
     setSelectionAction((prev) => ({ ...prev, visible: false }));
     setDictionaryPanelState((prev) => ({ ...prev, visible: false }));

@@ -1,4 +1,4 @@
-// Trang quản lý danh sách câu hỏi - wrapper cho QuestionList
+﻿// Trang quản lý danh sách câu hỏi - wrapper cho QuestionList
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -68,18 +68,18 @@ const QuestionListPage = () => {
             const response = await checkQuestionUsage(category, question.id, question.type);
 
             if (response.data?.isUsed) {
-                // Show Warning
+                // Hiển thị cảnh báo
                 setWarningModal({
                     isOpen: true,
                     exams: response.data.exams || [],
-                    questionName: question.content
+                    questionName: question.content,
                 });
             } else {
                 // An toàn để xóa
                 setDeleteModal({ isOpen: true, question });
             }
         } catch (error) {
-            console.error("Check usage error:", error);
+            console.error('Check usage error:', error);
             setDeleteModal({ isOpen: true, question });
         } finally {
             setIsCheckingUsage(false);
@@ -95,16 +95,20 @@ const QuestionListPage = () => {
         setIsDeleting(true);
         try {
             const category = question.type === 'essay' ? question.category : (question.group || question.category);
-            await deleteQuestion(category, question.id, question.type);
+            const result = await deleteQuestion(category, question.id, question.type);
 
-            // Refresh lại danh sách
-            if (question.type === 'essay') {
-                invalidate([QUERY_KEYS.ESSAYS]);
+            if (result?.queued) {
+                toast.success(result.message || 'Đã gửi yêu cầu xóa cho admin duyệt.');
             } else {
-                invalidate([QUERY_KEYS.QUESTIONS, category]);
-            }
+                // Refresh lại danh sách
+                if (question.type === 'essay') {
+                    invalidate([QUERY_KEYS.ESSAYS]);
+                } else {
+                    invalidate([QUERY_KEYS.QUESTIONS, category]);
+                }
 
-            toast.success('Đã xóa câu hỏi thành công');
+                toast.success('Đã xóa câu hỏi thành công');
+            }
             setDeleteModal({ isOpen: false, question: null });
         } catch (error) {
             console.error('Delete error:', error);
@@ -118,7 +122,8 @@ const QuestionListPage = () => {
     // Làm mới danh sách
     const handleRefresh = async () => {
         refresh([QUERY_KEYS.QUESTIONS]);
-        invalidate([QUERY_KEYS.ESSAYS]); // Cập  nhật im lặng cho các câu hỏi tự luận để tránh thông báo kép
+        // Cập nhật im lặng cho các câu hỏi tự luận để tránh thông báo kép
+        invalidate([QUERY_KEYS.ESSAYS]);
     };
 
     if (isLoading) {
@@ -141,7 +146,8 @@ const QuestionListPage = () => {
                 busyQuestionId={busyQuestionId}
                 isRefreshing={isLoading}
             />
-            {/* Modal Cảnh báo (Không thể xóa) */}
+
+            {/* Modal cảnh báo (không thể xóa) */}
             <ConfirmationModal
                 isOpen={warningModal.isOpen}
                 onClose={() => setWarningModal({ isOpen: false, exams: [] })}
@@ -175,8 +181,8 @@ const QuestionListPage = () => {
                 onConfirm={onConfirmDelete}
                 title="Xóa câu hỏi"
                 message={`Bạn có chắc chắn muốn xóa câu hỏi này? "${deleteModal.question?.content?.substring(0, 100)}${deleteModal.question?.content?.length > 100 ? '...' : ''}"`}
-                confirmLabel="Xóa ngay"
-                isDanger={true}
+                confirmLabel="Xác nhận"
+                isDanger
                 isLoading={isDeleting}
             />
         </>

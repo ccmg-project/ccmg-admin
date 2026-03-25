@@ -4,15 +4,45 @@ export const normalizeSpaces = (str) => {
 
 export const normalizeQuestionContent = (value) => {
     const raw = value == null ? '' : String(value);
+    const normalizedUnicode = raw.normalize('NFC');
     return normalizeSpaces(
-        raw
+        normalizedUnicode
             // Xử lý chuỗi escape từ dữ liệu import (ví dụ: "\n", "\t", "\r")
             .replace(/\\[nrt]/gi, ' ')
             // Bỏ dấu * để tránh khác biệt giả khi so nội dung
             .replace(/\*/g, ' ')
             // Bỏ ký tự ẩn có thể làm sai kiểm tra trùng
-            .replace(/[\u200B-\u200D\uFEFF]/g, ' ')
+            .replace(/[\u200B-\u200D\u2060\uFEFF]/g, ' ')
     );
+};
+
+export const normalizeMultilineContent = (value) => {
+    const raw = value == null ? '' : String(value);
+    const normalizedUnicode = raw.normalize('NFC');
+
+    return normalizedUnicode
+        .replace(/\r\n/g, '\n')
+        .replace(/\r/g, '\n')
+        .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+        .split('\n')
+        .map((line) => line.replace(/[ \t]+$/g, ''))
+        .join('\n')
+        .trim();
+};
+
+// Chuẩn hóa chuỗi để so trùng:
+// - Bỏ dấu câu/ký tự đặc biệt dư thừa
+// - Gộp khoảng trắng
+// - Không phân biệt hoa thường
+const normalizeTextForDuplicateCompare = (value) => {
+    const normalized = normalizeQuestionContent(value);
+    if (!normalized) return '';
+
+    return normalized
+        .toLowerCase()
+        .replace(/[\p{P}\p{S}]+/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
 };
 
 // Chuẩn hóa text đáp án và bỏ tiền tố nhãn (A., B., C., D...) nếu có.
@@ -57,28 +87,21 @@ export const normalizeOptionsForDuplicate = (options) => {
                 typeof option === 'string'
                     ? ''
                     : (option?.key || option?.label || String.fromCharCode(65 + index));
-            const text = normalizeOptionText(
+            const text = normalizeTextForDuplicateCompare(
                 typeof option === 'string' ? option : option?.text,
                 optionKey
-            ).toLowerCase();
+            );
             if (!text) return null;
 
-            return {
-                text,
-                isCorrect: Boolean(option?.isCorrect),
-            };
+            return { text };
         })
         .filter(Boolean)
-        .sort((a, b) => {
-            const textCompare = a.text.localeCompare(b.text, 'vi');
-            if (textCompare !== 0) return textCompare;
-            return Number(b.isCorrect) - Number(a.isCorrect);
-        });
+        .sort((a, b) => a.text.localeCompare(b.text, 'vi'));
 };
 
 // Tạo key kiểm tra trùng cho câu hỏi:
 // - Tự luận: chỉ theo nội dung.
-// - Trắc nghiệm: theo nội dung + đáp án (text + isCorrect), đã chuẩn hóa.
+// - Trắc nghiệm: theo nội dung + đáp án (chỉ text), đã chuẩn hóa.
 export const buildQuestionDuplicateKey = (source, optionsArg) => {
     const isSourceObject = source && typeof source === 'object' && !Array.isArray(source);
     const contentValue = isSourceObject ? source.content : source;
@@ -86,14 +109,14 @@ export const buildQuestionDuplicateKey = (source, optionsArg) => {
         ? optionsArg
         : (isSourceObject ? source.options : []);
 
-    const normalizedContent = normalizeQuestionContent(contentValue).toLowerCase();
+    const normalizedContent = normalizeTextForDuplicateCompare(contentValue);
     if (!normalizedContent) return '';
 
     const normalizedOptions = normalizeOptionsForDuplicate(optionsValue);
     if (!normalizedOptions.length) return normalizedContent;
 
     const optionsKey = normalizedOptions
-        .map((option) => `${option.text}::${option.isCorrect ? '1' : '0'}`)
+        .map((option) => option.text)
         .join('||');
 
     return `${normalizedContent}__opts__${optionsKey}`;

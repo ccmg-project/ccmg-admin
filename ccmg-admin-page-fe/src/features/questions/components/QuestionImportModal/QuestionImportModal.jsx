@@ -185,24 +185,29 @@ const QuestionImportModal = ({
         const rows = Array.isArray(activeResult?.results) ? activeResult.results : [];
         const categoryLabel = QUESTION_CATEGORY_OPTIONS.find((option) => option.value === category)?.label || category;
         const sheetName = hasCommit ? (selectedSheetFromResult || selectedSheetName) : (activeResult?.selectedSheet || selectedSheetName);
+        const queued = Number(summary.queued || 0);
+        const created = Number(summary.created || 0);
+        const updated = Number(summary.updated || 0);
         const logLines = [
             '=== NHAT KY IMPORT CAU HOI ===',
             `Thoi gian: ${new Date().toLocaleString('vi-VN')}`,
-            `Trang thai: ${hasCommit ? 'Da luu vao he thong' : 'Da quet va kiem tra'}`,
+            `Trang thai: ${hasCommit ? (queued > 0 ? 'Da gui duyet' : 'Da luu vao he thong') : 'Da quet va kiem tra'}`,
             `Danh muc: ${toLogValue(categoryLabel)}`,
             `Sheet: ${toLogValue(sheetName)}`,
             '',
             '--- TONG HOP ---',
             `Tong: ${Number(summary.total || 0)}`,
             hasCommit
-                ? `Da luu: ${Number(summary.imported || 0)}`
+                ? (queued > 0 ? `Da gui duyet: ${queued}` : `Da luu: ${Number(summary.imported || 0)}`)
                 : `Co the luu: ${Number(summary.savable ?? summary.valid ?? 0)}`,
+            hasCommit ? `Tao moi: ${created}` : null,
+            hasCommit ? `Cap nhat: ${updated}` : null,
             `Canh bao: ${Number(summary.warnings || 0)}`,
             `Bo qua: ${Number(summary.skipped || 0)}`,
             `Loi: ${Number(summary.errors || 0)}`,
             '',
             '--- CHI TIET ---',
-        ];
+        ].filter(Boolean);
 
         if (!rows.length) {
             logLines.push('Khong co dong ket qua.');
@@ -235,10 +240,20 @@ const QuestionImportModal = ({
         if (!summary) return null;
 
         if (hasCommit) {
+            const queued = Number(summary.queued || 0);
+            const imported = Number(summary.imported || 0);
+            const created = Number(summary.created || 0);
+            const updated = Number(summary.updated || 0);
             return (
                 <>
                     <div><strong>Tổng:</strong> {summary.total || 0}</div>
-                    <div><strong>Đã lưu:</strong> {summary.imported || 0}</div>
+                    {queued > 0 ? (
+                        <div><strong>Đã gửi duyệt:</strong> {queued}</div>
+                    ) : (
+                        <div><strong>Đã lưu:</strong> {imported}</div>
+                    )}
+                    <div><strong>Tạo mới:</strong> {created}</div>
+                    <div><strong>Cập nhật:</strong> {updated}</div>
                     <div><strong>Bỏ qua:</strong> {summary.skipped || 0}</div>
                     <div><strong>Lỗi:</strong> {summary.errors || 0}</div>
                 </>
