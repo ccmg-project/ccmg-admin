@@ -4,6 +4,7 @@ import { getApprovalConnection } from '../config/approvalDatabase.js';
 export const CHANGE_MODULE = {
     QUESTION: 'question',
     ESSAY: 'essay',
+    DICTIONARY: 'dictionary',
 };
 
 export const CHANGE_OPERATION = {

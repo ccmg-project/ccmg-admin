@@ -1228,6 +1228,7 @@ const QuestionForm = ({
     try {
       const response = await createDictionary(payload);
       const created = response?.data || null;
+      const queuedApprovalRequestId = String(response?.approvalRequest?.requestId || '').trim();
       const createdId = String(created?.id || '').trim();
       const createdDefinition = normalizeMultilineContent(created?.definition || payload?.definition || '');
       if (createdId) {
@@ -1249,9 +1250,17 @@ const QuestionForm = ({
           startIndex: selectedDictionaryRange.startIndex,
           endIndex: selectedDictionaryRange.endIndex,
         });
-        toast.success(`Đã tạo chú thích cho cụm từ "${selectedText}".`);
+        if (queuedApprovalRequestId) {
+          toast.success(`Đã tạo chú thích cho cụm từ "${selectedText}" trên test và gửi duyệt production.`);
+        } else {
+          toast.success(`Đã tạo chú thích cho cụm từ "${selectedText}".`);
+        }
       } else {
-        toast.success(`Đã tạo mục từ "${created?.term || payload.term}".`);
+        if (queuedApprovalRequestId) {
+          toast.success(`Đã tạo mục từ "${created?.term || payload.term}" trên test và gửi duyệt production.`);
+        } else {
+          toast.success(`Đã tạo mục từ "${created?.term || payload.term}".`);
+        }
       }
 
       setIsDictionaryModalOpen(false);

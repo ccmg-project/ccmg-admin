@@ -1,17 +1,19 @@
 import Question from '../models/Question.js';
 import Essay from '../models/Essay.js';
+import Dictionary from '../models/Dictionary.js';
 import { getApprovalDataConnection } from '../config/approvalDatabase.js';
 import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 import {
     getMappedTestTargetId,
     upsertChangeTargetMap,
 } from './changeTargetMapService.js';
-import { getProductionEssayModel, getProductionQuestionModel } from './productionModelService.js';
+import { getProductionDictionaryModel, getProductionEssayModel, getProductionQuestionModel } from './productionModelService.js';
 import { decodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
-import { normalizeQuestionContent, normalizeOptionText } from '../utils/textSanitizer.js';
+import { normalizeMultilineContent, normalizeQuestionContent, normalizeOptionText } from '../utils/textSanitizer.js';
 
 let StagingQuestionModel = null;
 let StagingEssayModel = null;
+let StagingDictionaryModel = null;
 const isApprovalDebugEnabled = String(process.env.APPROVAL_DEBUG || '').toLowerCase() === 'true';
 
 const sanitizeId = (value) => {
@@ -31,9 +33,29 @@ const sanitizeId = (value) => {
 
 const normalizeComparableContent = (value) => normalizeQuestionContent(value).toLowerCase();
 const normalizeComparableCategory = (value) => sanitizeId(value).toUpperCase();
+const normalizeDictionaryTerm = (value) => normalizeQuestionContent(value);
+const normalizeDictionaryDefinition = (value) => normalizeMultilineContent(value);
 const debugLog = (...args) => {
     if (!isApprovalDebugEnabled) return;
     console.log('[approval-staging]', ...args);
+};
+
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const createFlexibleRegex = (value) => {
+    const escaped = escapeRegex(value.trim());
+    const flexibleSpaces = escaped.replace(/\s+/g, '\\s+');
+    return new RegExp(`^${flexibleSpaces}$`, 'i');
+};
+
+const mapDictionaryDoc = (doc) => {
+    if (!doc) return null;
+    return {
+        id: sanitizeId(doc.id || doc._id),
+        term: doc.term || '',
+        definition: doc.definition || '',
+        createdAt: doc.createdAt,
+        updatedAt: doc.updatedAt,
+    };
 };
 
 // Tạo chữ ký đáp án để phân biệt các câu có cùng content/category nhưng khác options.
@@ -82,6 +104,13 @@ const getStagingEssayModel = () => {
     const connection = getApprovalDataConnection();
     StagingEssayModel = connection.model('ApprovalStagingEssay', Essay.schema, 'essays');
     return StagingEssayModel;
+};
+
+const getStagingDictionaryModel = () => {
+    if (StagingDictionaryModel) return StagingDictionaryModel;
+    const connection = getApprovalDataConnection();
+    StagingDictionaryModel = connection.model('ApprovalStagingDictionary', Dictionary.schema, 'dictionaries');
+    return StagingDictionaryModel;
 };
 
 const stageCreateQuestion = async ({ category, payload, requester }) => {
@@ -411,6 +440,172 @@ const stageDeleteEssay = async ({ targetId }) => {
     return { id: resolvedTestTargetId };
 };
 
+const checkDuplicateDictionaryTerm = async (DictionaryModel, term, excludeId = '') => {
+    const normalizedTerm = normalizeDictionaryTerm(term);
+    if (!normalizedTerm) return false;
+
+    const query = {
+        term: { $regex: createFlexibleRegex(normalizedTerm) },
+    };
+
+    const normalizedExcludeId = sanitizeId(excludeId);
+    if (normalizedExcludeId) {
+        query._id = { $ne: normalizedExcludeId };
+    }
+
+    const exists = await DictionaryModel.exists(query);
+    return Boolean(exists);
+};
+
+const findDictionaryTestIdByTerm = async (term) => {
+    const normalizedTerm = normalizeDictionaryTerm(term);
+    if (!normalizedTerm) return '';
+
+    const DictionaryModel = getStagingDictionaryModel();
+    const found = await DictionaryModel.findOne({
+        term: { $regex: createFlexibleRegex(normalizedTerm) },
+    }).sort({ updatedAt: -1 });
+
+    return sanitizeId(found?._id);
+};
+
+const resolveDictionaryTestTargetId = async ({ targetId, payload = null }) => {
+    const normalizedTargetId = sanitizeId(targetId);
+    if (!normalizedTargetId) {
+        const error = new Error('Thiếu targetId khi lưu dữ liệu test.');
+        error.status = 400;
+        throw error;
+    }
+
+    const DictionaryModel = getStagingDictionaryModel();
+    const mappedTargetId = sanitizeId(await getMappedTestTargetId(CHANGE_MODULE.DICTIONARY, normalizedTargetId));
+    if (mappedTargetId) {
+        const hasMappedDoc = await DictionaryModel.exists({ _id: mappedTargetId });
+        if (hasMappedDoc) return mappedTargetId;
+    }
+
+    const hasDirectDoc = await DictionaryModel.exists({ _id: normalizedTargetId });
+    if (hasDirectDoc) {
+        await upsertResolvedMap(CHANGE_MODULE.DICTIONARY, normalizedTargetId, normalizedTargetId);
+        return normalizedTargetId;
+    }
+
+    const payloadTerm = sanitizeId(payload?.term);
+    if (payloadTerm) {
+        const foundByPayloadTerm = await findDictionaryTestIdByTerm(payloadTerm);
+        if (foundByPayloadTerm) {
+            await upsertResolvedMap(CHANGE_MODULE.DICTIONARY, normalizedTargetId, foundByPayloadTerm);
+            return foundByPayloadTerm;
+        }
+    }
+
+    const ProductionDictionaryModel = getProductionDictionaryModel();
+    const productionDoc = await ProductionDictionaryModel.findById(normalizedTargetId, 'term');
+    if (productionDoc?.term) {
+        const foundByProductionTerm = await findDictionaryTestIdByTerm(productionDoc.term);
+        if (foundByProductionTerm) {
+            await upsertResolvedMap(CHANGE_MODULE.DICTIONARY, normalizedTargetId, foundByProductionTerm);
+            return foundByProductionTerm;
+        }
+    }
+
+    return '';
+};
+
+const stageCreateDictionary = async ({ payload }) => {
+    const term = normalizeDictionaryTerm(payload?.term);
+    const definition = normalizeDictionaryDefinition(payload?.definition);
+    if (!term) {
+        const error = new Error('Thuật ngữ không được để trống.');
+        error.status = 400;
+        throw error;
+    }
+    if (!definition) {
+        const error = new Error('Định nghĩa không được để trống.');
+        error.status = 400;
+        throw error;
+    }
+
+    const DictionaryModel = getStagingDictionaryModel();
+    const duplicated = await checkDuplicateDictionaryTerm(DictionaryModel, term);
+    if (duplicated) {
+        const error = new Error('Thuật ngữ đã tồn tại trong từ điển.');
+        error.status = 409;
+        throw error;
+    }
+
+    const createdDoc = await DictionaryModel.create({ term, definition });
+    return createdDoc;
+};
+
+const stageUpdateDictionary = async ({ targetId, payload }) => {
+    const DictionaryModel = getStagingDictionaryModel();
+    const resolvedTestTargetId = await resolveDictionaryTestTargetId({ targetId, payload });
+    if (!resolvedTestTargetId) {
+        const error = new Error('Không tìm thấy mục từ trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
+
+    const updateData = {};
+
+    if (Object.prototype.hasOwnProperty.call(payload || {}, 'term')) {
+        const term = normalizeDictionaryTerm(payload?.term);
+        if (!term) {
+            const error = new Error('Thuật ngữ không được để trống.');
+            error.status = 400;
+            throw error;
+        }
+
+        const duplicated = await checkDuplicateDictionaryTerm(DictionaryModel, term, resolvedTestTargetId);
+        if (duplicated) {
+            const error = new Error('Thuật ngữ đã tồn tại trong từ điển.');
+            error.status = 409;
+            throw error;
+        }
+
+        updateData.term = term;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(payload || {}, 'definition')) {
+        const definition = normalizeDictionaryDefinition(payload?.definition);
+        if (!definition) {
+            const error = new Error('Định nghĩa không được để trống.');
+            error.status = 400;
+            throw error;
+        }
+        updateData.definition = definition;
+    }
+
+    const updatedDoc = await DictionaryModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
+    if (!updatedDoc) {
+        const error = new Error('Không tìm thấy mục từ trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
+
+    return updatedDoc;
+};
+
+const stageDeleteDictionary = async ({ targetId }) => {
+    const DictionaryModel = getStagingDictionaryModel();
+    const resolvedTestTargetId = await resolveDictionaryTestTargetId({ targetId });
+    if (!resolvedTestTargetId) {
+        const error = new Error('Không tìm thấy mục từ trên server test để xóa.');
+        error.status = 404;
+        throw error;
+    }
+
+    const deletedDoc = await DictionaryModel.findByIdAndDelete(resolvedTestTargetId);
+    if (!deletedDoc) {
+        const error = new Error('Không tìm thấy mục từ trên server test để xóa.');
+        error.status = 404;
+        throw error;
+    }
+
+    return { id: resolvedTestTargetId };
+};
+
 export const stageChangeOnTestBeforeApproval = async ({
     module,
     operation,
@@ -446,6 +641,29 @@ export const stageChangeOnTestBeforeApproval = async ({
         if (operation === CHANGE_OPERATION.DELETE) {
             const stagedResult = await stageDeleteEssay({ targetId });
             return { staged: true, testTargetId: sanitizeId(stagedResult?.id) };
+        }
+    }
+
+    if (module === CHANGE_MODULE.DICTIONARY) {
+        if (operation === CHANGE_OPERATION.CREATE) {
+            const stagedDoc = await stageCreateDictionary({ payload: payload || {} });
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedDoc?.id),
+                stagedData: mapDictionaryDoc(stagedDoc),
+            };
+        }
+        if (operation === CHANGE_OPERATION.UPDATE) {
+            const stagedDoc = await stageUpdateDictionary({ targetId, payload: payload || {} });
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedDoc?.id),
+                stagedData: mapDictionaryDoc(stagedDoc),
+            };
+        }
+        if (operation === CHANGE_OPERATION.DELETE) {
+            const stagedResult = await stageDeleteDictionary({ targetId });
+            return { staged: true, testTargetId: sanitizeId(stagedResult?.id), stagedData: null };
         }
     }
 

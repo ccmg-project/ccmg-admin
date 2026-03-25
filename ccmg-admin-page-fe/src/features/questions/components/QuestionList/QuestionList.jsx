@@ -18,6 +18,7 @@ import MobileFab from '../../../../components/common/MobileFab';
 import QuestionImportModal from '../QuestionImportModal/QuestionImportModal';
 import { confirmQuestionsImport, downloadAllQuestionsExport, importQuestionsFromSpreadsheet } from '../../../../services/questionApi';
 import { QUESTION_CATEGORY_OPTIONS } from '../../constants';
+import { useAuth } from '../../../../context/AuthContext';
 
 // Bộ lọc loại câu hỏi
 const QUESTION_TYPE_FILTERS = [
@@ -51,6 +52,7 @@ const QuestionList = ({
     isRefreshing,
 }) => {
     const navigate = useNavigate();
+    const { user } = useAuth();
     const [filterType, setFilterType] = useState('all');
     const [filterCategory, setFilterCategory] = useState('all');
     const [sortBy, setSortBy] = useState('newest');
@@ -63,6 +65,7 @@ const QuestionList = ({
     const [isImporting, setIsImporting] = useState(false);
     const [isExporting, setIsExporting] = useState(false);
     const ITEMS_PER_PAGE = 15;
+    const canExportQuestions = Array.isArray(user?.roles) && user.roles.includes('admin');
 
     const normalizedSearch = normalizeSpaces(debouncedSearchTerm).toLowerCase();
     const getSortButtonClass = (option) => {
@@ -315,14 +318,16 @@ const QuestionList = ({
                                 <FiUploadCloud /> Import Excel
                             </button>
 
-                            <button
-                                type="button"
-                                className="btn btn-outline-secondary question-export-btn"
-                                onClick={handleExportQuestions}
-                                disabled={isExporting}
-                            >
-                                <FiDownload /> {isExporting ? 'Đang xuất...' : 'Export Excel'}
-                            </button>
+                            {canExportQuestions && (
+                                <button
+                                    type="button"
+                                    className="btn btn-outline-secondary question-export-btn"
+                                    onClick={handleExportQuestions}
+                                    disabled={isExporting}
+                                >
+                                    <FiDownload /> {isExporting ? 'Đang xuất...' : 'Export Excel'}
+                                </button>
+                            )}
 
                             <button
                                 type="button"
@@ -467,16 +472,18 @@ const QuestionList = ({
                         <FiUploadCloud /> Import Excel
                     </button>
 
-                    <button
-                        className="btn btn-outline-secondary w-100 mb-2"
-                        onClick={async () => {
-                            await handleExportQuestions();
-                            setIsMobileFilterOpen(false);
-                        }}
-                        disabled={isExporting}
-                    >
-                        <FiDownload /> {isExporting ? 'Đang xuất...' : 'Export Excel'}
-                    </button>
+                    {canExportQuestions && (
+                        <button
+                            className="btn btn-outline-secondary w-100 mb-2"
+                            onClick={async () => {
+                                await handleExportQuestions();
+                                setIsMobileFilterOpen(false);
+                            }}
+                            disabled={isExporting}
+                        >
+                            <FiDownload /> {isExporting ? 'Đang xuất...' : 'Export Excel'}
+                        </button>
+                    )}
 
                     <button className="drawer-btn refresh text-center justify-content-center" onClick={() => {
                         handleRefreshClick();

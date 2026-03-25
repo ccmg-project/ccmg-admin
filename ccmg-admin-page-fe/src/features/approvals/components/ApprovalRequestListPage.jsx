@@ -27,6 +27,7 @@ const MODULE_OPTIONS = [
     { value: '', label: 'Tất cả module' },
     { value: 'question', label: 'Question' },
     { value: 'essay', label: 'Essay' },
+    { value: 'dictionary', label: 'Dictionary' },
 ];
 
 const formatDateTime = (value) => {
@@ -52,6 +53,9 @@ const buildTargetLabel = (item) => {
         return `${item?.category || '--'} / ${item?.targetId || 'CREATE'}`;
     }
     if (item?.module === 'essay') {
+        return item?.targetId || 'CREATE';
+    }
+    if (item?.module === 'dictionary') {
         return item?.targetId || 'CREATE';
     }
     return item?.targetId || '--';
