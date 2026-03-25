@@ -7,7 +7,8 @@ import {
     upsertChangeTargetMap,
     removeChangeTargetMap,
 } from './changeTargetMapService.js';
-import { getProductionEssayModel, getProductionQuestionModel } from './productionModelService.js';
+import { getProductionDictionaryModel, getProductionEssayModel, getProductionQuestionModel } from './productionModelService.js';
+import { normalizeMultilineContent, normalizeQuestionContent } from '../utils/textSanitizer.js';
 import {
     getChangeRequestModel,
     CHANGE_MODULE,
@@ -39,6 +40,15 @@ const sanitizeRequester = (requester = {}) => {
 const sanitizePayloadObject = (value) => (
     value && typeof value === 'object' && !Array.isArray(value) ? { ...value } : {}
 );
+
+const normalizeDictionaryTerm = (value) => normalizeQuestionContent(value);
+const normalizeDictionaryDefinition = (value) => normalizeMultilineContent(value);
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const createFlexibleRegex = (value) => {
+    const escaped = escapeRegex(value.trim());
+    const flexibleSpaces = escaped.replace(/\s+/g, '\\s+');
+    return new RegExp(`^${flexibleSpaces}$`, 'i');
+};
 
 const toObjectIdIfValid = (value) => {
     const normalizedValue = sanitizeId(value);
@@ -145,12 +155,14 @@ const getQuestionCategory = (changeRequest) => {
 const getModuleLabel = (moduleName) => {
     if (moduleName === CHANGE_MODULE.QUESTION) return 'question';
     if (moduleName === CHANGE_MODULE.ESSAY) return 'essay';
+    if (moduleName === CHANGE_MODULE.DICTIONARY) return 'dictionary';
     return 'dữ liệu';
 };
 
 const getProductionModelByModule = (moduleName) => {
     if (moduleName === CHANGE_MODULE.QUESTION) return getProductionQuestionModel();
     if (moduleName === CHANGE_MODULE.ESSAY) return getProductionEssayModel();
+    if (moduleName === CHANGE_MODULE.DICTIONARY) return getProductionDictionaryModel();
     return null;
 };
 
@@ -180,13 +192,34 @@ const ensureNoBlockingPreviousRequests = async (requestDoc) => {
         ],
     }).sort({ createdAt: 1 });
 
-    if (!blockingRequest) return;
+    if (blockingRequest) {
+        const error = new Error(
+            `Không thể duyệt request này vì request trước đó (${blockingRequest.requestId}) cho cùng dữ liệu chưa hoàn tất.`
+        );
+        error.status = 409;
+        throw error;
+    }
 
-    const error = new Error(
-        `Không thể duyệt request này vì request trước đó (${blockingRequest.requestId}) cho cùng dữ liệu chưa hoàn tất.`
-    );
-    error.status = 409;
-    throw error;
+    // Ngăn duyệt UPDATE/DELETE sau khi dữ liệu đã bị xóa thành công ở request trước.
+    const appliedDeleteRequest = await ChangeRequest.findOne({
+        module: requestDoc.module,
+        operation: CHANGE_OPERATION.DELETE,
+        requestId: { $ne: requestDoc.requestId },
+        createdAt: { $lt: requestDoc.createdAt },
+        status: CHANGE_STATUS.APPLIED,
+        $or: [
+            { 'staging.testTargetId': testTargetId },
+            { targetId: testTargetId },
+        ],
+    }).sort({ createdAt: -1 });
+
+    if (appliedDeleteRequest) {
+        const error = new Error(
+            `Không thể duyệt request này vì dữ liệu đã bị xóa ở request trước đó (${appliedDeleteRequest.requestId}).`
+        );
+        error.status = 409;
+        throw error;
+    }
 };
 
 const resolveProductionTargetIdForApply = async (requestDoc) => {
@@ -410,12 +443,140 @@ const applyEssayChange = async (changeRequest) => {
     throw error;
 };
 
+const checkDuplicateDictionaryTerm = async (model, term, excludeId = '') => {
+    const normalizedTerm = normalizeDictionaryTerm(term);
+    if (!normalizedTerm) return false;
+
+    const query = {
+        term: { $regex: createFlexibleRegex(normalizedTerm) },
+    };
+    const normalizedExcludeId = sanitizeId(excludeId);
+    if (normalizedExcludeId) {
+        query._id = { $ne: normalizedExcludeId };
+    }
+
+    const exists = await model.exists(query);
+    return Boolean(exists);
+};
+
+const applyDictionaryChange = async (changeRequest) => {
+    const ProductionDictionaryModel = getProductionDictionaryModel();
+    const payload = sanitizePayloadObject(changeRequest.payload);
+    const testTargetId = getRequestTestTargetId(changeRequest);
+
+    if (changeRequest.operation === CHANGE_OPERATION.CREATE) {
+        const term = normalizeDictionaryTerm(payload.term);
+        const definition = normalizeDictionaryDefinition(payload.definition);
+        if (!term) {
+            const error = new Error('Thuật ngữ không được để trống.');
+            error.status = 400;
+            throw error;
+        }
+        if (!definition) {
+            const error = new Error('Định nghĩa không được để trống.');
+            error.status = 400;
+            throw error;
+        }
+
+        const createData = { term, definition };
+        const forcedId = toObjectIdIfValid(testTargetId);
+        if (forcedId) {
+            createData._id = forcedId;
+            const existed = await ProductionDictionaryModel.findById(forcedId);
+            if (existed) {
+                return { id: sanitizeId(existed._id) };
+            }
+        }
+
+        const duplicated = await checkDuplicateDictionaryTerm(ProductionDictionaryModel, term);
+        if (duplicated) {
+            const error = new Error('Thuật ngữ đã tồn tại trong từ điển production.');
+            error.status = 409;
+            throw error;
+        }
+
+        const createdDoc = await ProductionDictionaryModel.create(createData);
+        return { id: sanitizeId(createdDoc._id) };
+    }
+
+    const productionTargetId = await resolveProductionTargetIdForApply(changeRequest);
+    changeRequest.targetId = productionTargetId;
+
+    if (changeRequest.operation === CHANGE_OPERATION.UPDATE) {
+        const updateData = {};
+
+        if (Object.prototype.hasOwnProperty.call(payload, 'term')) {
+            const term = normalizeDictionaryTerm(payload.term);
+            if (!term) {
+                const error = new Error('Thuật ngữ không được để trống.');
+                error.status = 400;
+                throw error;
+            }
+
+            const duplicated = await checkDuplicateDictionaryTerm(
+                ProductionDictionaryModel,
+                term,
+                productionTargetId
+            );
+            if (duplicated) {
+                const error = new Error('Thuật ngữ đã tồn tại trong từ điển production.');
+                error.status = 409;
+                throw error;
+            }
+
+            updateData.term = term;
+        }
+
+        if (Object.prototype.hasOwnProperty.call(payload, 'definition')) {
+            const definition = normalizeDictionaryDefinition(payload.definition);
+            if (!definition) {
+                const error = new Error('Định nghĩa không được để trống.');
+                error.status = 400;
+                throw error;
+            }
+            updateData.definition = definition;
+        }
+
+        const updatedDoc = await ProductionDictionaryModel.findByIdAndUpdate(
+            toObjectIdIfValid(productionTargetId),
+            updateData,
+            { new: true }
+        );
+
+        if (!updatedDoc) {
+            const error = new Error('Không tìm thấy dictionary trên production để cập nhật.');
+            error.status = 404;
+            throw error;
+        }
+
+        return { id: sanitizeId(updatedDoc._id) };
+    }
+
+    if (changeRequest.operation === CHANGE_OPERATION.DELETE) {
+        const deletedDoc = await ProductionDictionaryModel.findByIdAndDelete(toObjectIdIfValid(productionTargetId));
+        if (!deletedDoc) {
+            const error = new Error('Không tìm thấy dictionary trên production để xóa.');
+            error.status = 404;
+            throw error;
+        }
+
+        return { id: sanitizeId(deletedDoc._id) };
+    }
+
+    const error = new Error('Loại thao tác dictionary không được hỗ trợ.');
+    error.status = 400;
+    throw error;
+};
+
 const applyChangeByModule = async (changeRequest) => {
     if (changeRequest.module === CHANGE_MODULE.QUESTION) {
         return applyQuestionChange(changeRequest);
     }
     if (changeRequest.module === CHANGE_MODULE.ESSAY) {
         return applyEssayChange(changeRequest);
+    }
+    if (changeRequest.module === CHANGE_MODULE.DICTIONARY) {
+        return applyDictionaryChange(changeRequest);
     }
     const error = new Error('Module thay đổi không được hỗ trợ.');
     error.status = 400;
@@ -520,7 +681,10 @@ export const createChangeRequest = async ({
         status: CHANGE_STATUS.PENDING,
     });
 
-    return mapChangeRequest(requestDoc);
+    return {
+        ...mapChangeRequest(requestDoc),
+        stagingData: stageResult?.stagedData || null,
+    };
 };
 
 export const listChangeRequests = async (query = {}) => {
@@ -753,4 +917,3 @@ export default {
     CHANGE_OPERATION,
     CHANGE_STATUS,
 };
-

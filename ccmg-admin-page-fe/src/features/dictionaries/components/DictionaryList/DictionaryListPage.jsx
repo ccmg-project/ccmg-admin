@@ -87,12 +87,21 @@ const DictionaryListPage = () => {
 
   const handleSubmit = async (formData) => {
     try {
+      let response = null;
       if (isEditing && currentDictionary?.id) {
-        await dictionaryApi.updateDictionary(currentDictionary.id, formData);
-        toast.success('Cập nhật từ điển thành công.');
+        response = await dictionaryApi.updateDictionary(currentDictionary.id, formData);
+        if (response?.approvalRequest?.requestId) {
+          toast.success(response.message || 'Đã cập nhật trên server test và gửi duyệt production.');
+        } else {
+          toast.success('Cập nhật từ điển thành công.');
+        }
       } else {
-        await dictionaryApi.createDictionary(formData);
-        toast.success('Tạo từ điển thành công.');
+        response = await dictionaryApi.createDictionary(formData);
+        if (response?.approvalRequest?.requestId) {
+          toast.success(response.message || 'Đã tạo trên server test và gửi duyệt production.');
+        } else {
+          toast.success('Tạo từ điển thành công.');
+        }
       }
 
       await invalidate([QUERY_KEYS.DICTIONARIES]);
@@ -116,9 +125,13 @@ const DictionaryListPage = () => {
 
     setIsDeleting(true);
     try {
-      await dictionaryApi.deleteDictionary(item.id);
+      const response = await dictionaryApi.deleteDictionary(item.id);
       await invalidate([QUERY_KEYS.DICTIONARIES]);
-      toast.success('Xóa từ điển thành công.');
+      if (response?.approvalRequest?.requestId) {
+        toast.success(response.message || 'Đã xóa trên server test và gửi duyệt production.');
+      } else {
+        toast.success('Xóa từ điển thành công.');
+      }
       setDeleteModal({ isOpen: false, item: null });
     } catch (error) {
       console.error(error);

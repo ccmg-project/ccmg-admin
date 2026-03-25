@@ -415,11 +415,36 @@ const parseYesNoOptional = (value) => {
   return parsed;
 };
 
-const parseCorrectKey = (value) => {
+const parseCorrectKey = (value, validKeys = []) => {
   const text = getCellText(value).toUpperCase();
   if (!text) return null;
-  const match = text.match(/[A-Z]/);
-  return match ? match[0] : null;
+
+  const normalizedValidKeys = Array.from(new Set(
+    (Array.isArray(validKeys) ? validKeys : [])
+      .map((key) => getCellText(key).toUpperCase())
+      .filter((key) => /^[A-Z]$/.test(key))
+  ));
+  const validKeySet = new Set(normalizedValidKeys);
+
+  // Chỉ nhận key đứng độc lập (A/B/C/...) để tránh bắt nhầm chữ cái trong câu chữ.
+  const standaloneMatches = Array.from(
+    text.matchAll(/(?:^|[^A-Z0-9])([A-Z])(?:[^A-Z0-9]|$)/g)
+  ).map((match) => match[1]);
+
+  const candidates = standaloneMatches.filter((key) => (
+    validKeySet.size === 0 || validKeySet.has(key)
+  ));
+  const uniqueCandidates = Array.from(new Set(candidates));
+
+  if (uniqueCandidates.length === 1) return uniqueCandidates[0];
+  if (uniqueCandidates.length > 1) return null;
+
+  if (/^[A-Z]$/.test(text)) {
+    if (validKeySet.size === 0 || validKeySet.has(text)) return text;
+    return null;
+  }
+
+  return null;
 };
 
 const parseOptionsCell = (value) => {
@@ -1173,40 +1198,63 @@ const questionService = {
       });
     };
 
-    const buildRowScore = (row) => {
-      let score = 0;
-      row.forEach((cell) => {
+    const buildHeaderMatchSummary = (row) => {
+      const fields = [
+        'stt',
+        'content',
+        'options',
+        'correct',
+        'explanation',
+        'isLawUpdating',
+        'isPriority',
+        'topicNumber',
+        'importFlag',
+      ];
+      const matched = {};
+
+      row.forEach((cell, index) => {
         const key = normalizeHeader(cell);
         if (!key) return;
-        if (key.includes('stt')) score += 1;
-        if (key.includes('cauhoi')) score += 2;
-        if (key.includes('dapan') && !key.includes('dung')) score += 2;
-        if (key.includes('dapan') && key.includes('dung')) score += 2;
-        if (key.includes('giaithich')) score += 1;
-        if (key.includes('suadoi')) score += 1;
-        if (key.includes('uutien')) score += 1;
-        if (key.includes('chuyende') || (key.includes('chuyen') && key.includes('de'))) score += 2;
-        if (key.includes('import')) score += 1;
+        fields.forEach((field) => {
+          if (matched[field] === undefined && doesHeaderMatchField(key, field)) {
+            matched[field] = index;
+          }
+        });
       });
-      return score;
+
+      const requiredFields = ['content', 'options', 'correct', 'topicNumber', 'importFlag'];
+      const requiredCount = requiredFields.filter((field) => matched[field] !== undefined).length;
+      const totalCount = Object.keys(matched).length;
+
+      return { requiredCount, totalCount };
     };
 
-    const detectHeaderIndex = (rowSet, scanLimit = 50) => {
+    const detectHeaderIndex = (rowSet, scanLimit = 120) => {
       let bestIndex = 0;
-      let bestScore = 0;
+      let bestRequiredCount = -1;
+      let bestTotalCount = -1;
 
       for (let i = 0; i < Math.min(rowSet.length, scanLimit); i += 1) {
         const entry = rowSet[i] || {};
         if (entry.isHidden) continue;
         const row = entry.cells || [];
-        const score = buildRowScore(row);
-        if (score > bestScore) {
-          bestScore = score;
+        const { requiredCount, totalCount } = buildHeaderMatchSummary(row);
+
+        if (
+          requiredCount > bestRequiredCount ||
+          (requiredCount === bestRequiredCount && totalCount > bestTotalCount)
+        ) {
+          bestRequiredCount = requiredCount;
+          bestTotalCount = totalCount;
           bestIndex = i;
+        }
+
+        if (requiredCount >= 5 && totalCount >= 7) {
+          break;
         }
       }
 
-      return { index: bestIndex, score: bestScore };
+      return { index: bestIndex, score: bestRequiredCount };
     };
 
     // Bật cellStyles để thư viện đọc được metadata dòng (bao gồm trạng thái ẩn)
@@ -1239,7 +1287,7 @@ const questionService = {
       const sheetEntries = buildSheetEntries(worksheet);
       if (!Array.isArray(sheetEntries) || sheetEntries.length === 0) return;
 
-      const detected = detectHeaderIndex(sheetEntries, 50);
+      const detected = detectHeaderIndex(sheetEntries, 120);
 
       if (detected.score > bestScore) {
         bestScore = detected.score;
@@ -1366,7 +1414,10 @@ const questionService = {
         continue;
       }
 
-      const correctKey = parseCorrectKey(row[columnIndex.correct]);
+      const correctKey = parseCorrectKey(
+        row[columnIndex.correct],
+        options.map((option) => option.key)
+      );
       if (!correctKey) {
         results.push({ rowIndex, stt, status: 'error', message: 'Cột "Đáp án đúng" không hợp lệ.' });
         continue;

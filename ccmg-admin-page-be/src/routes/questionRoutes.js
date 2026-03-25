@@ -21,9 +21,11 @@ import { createQuestionSchema } from '../validators/questionValidator.js';
 const router = Router();
 
 const authLaw = authorize(['admin', 'law']);
+const authAdmin = authorize(['admin']);
 
 router.get('/questions/import/template', authLaw, downloadMultipleChoiceImportTemplate);
-router.get('/questions/export', authLaw, downloadMultipleChoiceExportWorkbook);
+// Chỉ admin được phép export toàn bộ ngân hàng câu hỏi.
+router.get('/questions/export', authAdmin, downloadMultipleChoiceExportWorkbook);
 
 router.get('/categories/:category/questions', authLaw, listQuestions);
 router.get('/categories/:category/questions/:questionId', authLaw, getQuestionById);
