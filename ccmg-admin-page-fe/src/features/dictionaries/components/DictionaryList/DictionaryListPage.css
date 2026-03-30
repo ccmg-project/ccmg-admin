@@ -96,6 +96,25 @@
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
 }
 
+.dictionary-list-page .import-btn {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  padding: 0.85rem 1.2rem;
+  border-radius: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  transition: all 0.2s ease;
+}
+
+.dictionary-list-page .import-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+  transform: translateY(-1px);
+}
+
 .dictionary-list-page .add-btn:hover {
   transform: translateY(-2px);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
@@ -143,6 +162,13 @@
   }
 
   .dictionary-list-page .add-btn {
+    width: 100%;
+    justify-content: center;
+    padding: 1rem;
+    font-size: 1rem;
+  }
+
+  .dictionary-list-page .import-btn {
     width: 100%;
     justify-content: center;
     padding: 1rem;

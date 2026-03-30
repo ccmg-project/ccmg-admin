@@ -1,4 +1,4 @@
-import httpStatus from 'http-status';
+﻿import httpStatus from 'http-status';
 import { findAdminById } from '../services/authService.js';
 import approvalService from '../services/approvalService.js';
 import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
@@ -9,9 +9,12 @@ import {
   updateDictionary,
   deleteDictionary,
   checkDuplicateTerm,
+  generateDictionaryImportTemplate,
+  previewDictionaryImportFromSpreadsheet,
+  confirmDictionaryImportFromSpreadsheet,
 } from '../services/dictionaryService.js';
 
-// Lấy thông tin người tạo yêu cầu duyệt
+// Lấy thông tin người tạo yêu cầu duyệt.
 const buildRequesterInfo = async (req) => {
   const userId = req.user?.id;
   if (!userId) return null;
@@ -28,7 +31,7 @@ const buildRequesterInfo = async (req) => {
   };
 };
 
-// Lấy danh sách từ điển (hỗ trợ tìm kiếm theo thuật ngữ/định nghĩa)
+// Lấy danh sách từ điển (hỗ trợ tìm kiếm theo thuật ngữ/định nghĩa).
 export const listDictionariesController = async (req, res, next) => {
   try {
     const { search = '' } = req.query;
@@ -40,7 +43,7 @@ export const listDictionariesController = async (req, res, next) => {
   }
 };
 
-// Lấy chi tiết một từ điển
+// Lấy chi tiết một mục từ.
 export const getDictionaryController = async (req, res, next) => {
   try {
     const dictionary = await getDictionary(req.params.id);
@@ -50,7 +53,7 @@ export const getDictionaryController = async (req, res, next) => {
   }
 };
 
-// Tạo mới từ điển
+// Tạo mới mục từ.
 export const createDictionaryController = async (req, res, next) => {
   try {
     if (approvalService.shouldQueueOperation(CHANGE_MODULE.DICTIONARY)) {
@@ -70,7 +73,7 @@ export const createDictionaryController = async (req, res, next) => {
     }
 
     const dictionary = await createDictionary(req.validatedBody);
-    res.status(httpStatus.CREATED).json({
+    return res.status(httpStatus.CREATED).json({
       message: 'Tạo từ điển thành công.',
       data: dictionary,
     });
@@ -79,7 +82,7 @@ export const createDictionaryController = async (req, res, next) => {
   }
 };
 
-// Cập nhật từ điển
+// Cập nhật mục từ.
 export const updateDictionaryController = async (req, res, next) => {
   try {
     if (approvalService.shouldQueueOperation(CHANGE_MODULE.DICTIONARY)) {
@@ -100,7 +103,7 @@ export const updateDictionaryController = async (req, res, next) => {
     }
 
     const dictionary = await updateDictionary(req.params.id, req.validatedBody);
-    res.json({
+    return res.json({
       message: 'Cập nhật từ điển thành công.',
       data: dictionary,
     });
@@ -109,7 +112,7 @@ export const updateDictionaryController = async (req, res, next) => {
   }
 };
 
-// Xóa từ điển
+// Xóa mục từ.
 export const deleteDictionaryController = async (req, res, next) => {
   try {
     if (approvalService.shouldQueueOperation(CHANGE_MODULE.DICTIONARY)) {
@@ -122,20 +125,23 @@ export const deleteDictionaryController = async (req, res, next) => {
       });
 
       return res.status(httpStatus.ACCEPTED).json({
-        message: 'Đã xóa mục từ trên server test và gửi yêu cầu duyệt đồng bộ production.',
-        data: { id: request?.staging?.testTargetId || req.params.id },
+        message: 'Đã xóa mục từ trên server test, gỡ chú thích liên quan trong questions/essays và gửi yêu cầu duyệt đồng bộ production.',
+        data: {
+          id: request?.staging?.testTargetId || req.params.id,
+          linkedAnnotationCleanup: request?.stagingData?.linkedAnnotationCleanup || null,
+        },
         approvalRequest: request,
       });
     }
 
     await deleteDictionary(req.params.id);
-    res.status(httpStatus.NO_CONTENT).send();
+    return res.status(httpStatus.NO_CONTENT).send();
   } catch (error) {
     next(error);
   }
 };
 
-// Kiểm tra thuật ngữ trùng
+// Kiểm tra thuật ngữ trùng.
 export const checkDuplicateDictionaryController = async (req, res, next) => {
   try {
     const { term, excludeId } = req.query;
@@ -144,7 +150,86 @@ export const checkDuplicateDictionaryController = async (req, res, next) => {
     }
 
     const exists = await checkDuplicateTerm(term, excludeId);
-    res.json({ exists });
+    return res.json({ exists });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Tải file Excel mẫu import từ điển.
+export const downloadDictionaryImportTemplateController = async (req, res, next) => {
+  try {
+    const { fileName, buffer } = generateDictionaryImportTemplate();
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    return res.status(httpStatus.OK).send(buffer);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Quét file import từ điển.
+export const importDictionariesFromSpreadsheetController = async (req, res, next) => {
+  try {
+    const file = req.file;
+    const sheetName = typeof req.body?.sheetName === 'string' ? req.body.sheetName.trim() : '';
+
+    if (!file) {
+      const error = new Error('Vui lòng chọn file để import.');
+      error.status = 400;
+      throw error;
+    }
+
+    const result = await previewDictionaryImportFromSpreadsheet(file.buffer, sheetName);
+
+    return res.status(httpStatus.OK).json({
+      message: 'Quét file import từ điển thành công.',
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Xác nhận lưu dữ liệu từ phiên quét import từ điển.
+export const confirmImportDictionariesFromSpreadsheetController = async (req, res, next) => {
+  try {
+    const previewId = typeof req.body?.previewId === 'string' ? req.body.previewId.trim() : '';
+    if (!previewId) {
+      const error = new Error('Thiếu mã phiên quét import.');
+      error.status = 400;
+      throw error;
+    }
+
+    const isDictionaryApprovalEnabled = approvalService.shouldQueueOperation(CHANGE_MODULE.DICTIONARY);
+
+    let result = null;
+    let message = 'Lưu import từ điển thành công.';
+
+    if (isDictionaryApprovalEnabled) {
+      const requester = await buildRequesterInfo(req);
+      result = await confirmDictionaryImportFromSpreadsheet(previewId, {
+        mode: 'approval_queue',
+        persistHandler: async ({ operation, targetId, payload }) => {
+          await approvalService.createChangeRequest({
+            module: CHANGE_MODULE.DICTIONARY,
+            operation: operation === CHANGE_OPERATION.UPDATE ? CHANGE_OPERATION.UPDATE : CHANGE_OPERATION.CREATE,
+            targetId: targetId || '',
+            payload,
+            requester,
+          });
+        },
+      });
+      message = 'Đã gửi yêu cầu duyệt cho các thuật ngữ import hợp lệ.';
+    } else {
+      result = await confirmDictionaryImportFromSpreadsheet(previewId);
+    }
+
+    return res.status(httpStatus.OK).json({
+      message,
+      data: result,
+    });
   } catch (error) {
     next(error);
   }
@@ -157,4 +242,7 @@ export default {
   updateDictionaryController,
   deleteDictionaryController,
   checkDuplicateDictionaryController,
+  downloadDictionaryImportTemplateController,
+  importDictionariesFromSpreadsheetController,
+  confirmImportDictionariesFromSpreadsheetController,
 };

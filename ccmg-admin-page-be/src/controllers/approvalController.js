@@ -1,7 +1,7 @@
 import httpStatus from 'http-status';
 import {
     listChangeRequests,
-    getChangeRequestByRequestId,
+    getChangeRequestDetailByRequestId,
     approveChangeRequest,
     rejectChangeRequest,
     retryChangeRequest,
@@ -52,24 +52,8 @@ export const getApprovalRequests = async (req, res, next) => {
 
 export const getApprovalRequestDetail = async (req, res, next) => {
     try {
-        const requestDoc = await getChangeRequestByRequestId(req.params.requestId);
-        return res.status(httpStatus.OK).json({
-            data: {
-                id: requestDoc.id,
-                requestId: requestDoc.requestId,
-                module: requestDoc.module,
-                operation: requestDoc.operation,
-                status: requestDoc.status,
-                category: requestDoc.category || '',
-                targetId: requestDoc.targetId || '',
-                payload: requestDoc.payload || null,
-                requestedBy: requestDoc.requestedBy || null,
-                review: requestDoc.review || {},
-                apply: requestDoc.apply || {},
-                createdAt: requestDoc.createdAt,
-                updatedAt: requestDoc.updatedAt,
-            },
-        });
+        const requestDetail = await getChangeRequestDetailByRequestId(req.params.requestId);
+        return res.status(httpStatus.OK).json({ data: requestDetail });
     } catch (error) {
         return next(error);
     }

@@ -40,8 +40,6 @@ const normalizeTextForDuplicateCompare = (value) => {
 
     return normalized
         .toLowerCase()
-        .replace(/[\p{P}\p{S}]+/gu, ' ')
-        .replace(/\s+/g, ' ')
         .trim();
 };
 
@@ -85,18 +83,31 @@ export const normalizeOptionsForDuplicate = (options) => {
         .map((option, index) => {
             const optionKey =
                 typeof option === 'string'
-                    ? ''
+                    ? String.fromCharCode(65 + index)
                     : (option?.key || option?.label || String.fromCharCode(65 + index));
-            const text = normalizeTextForDuplicateCompare(
+            const normalizedText = normalizeOptionText(
                 typeof option === 'string' ? option : option?.text,
                 optionKey
             );
+            const text = normalizeTextForDuplicateCompare(normalizedText);
             if (!text) return null;
 
-            return { text };
+            return {
+                key: String(optionKey || '').trim().toUpperCase(),
+                text,
+                isCorrect: typeof option === 'string' ? false : Boolean(option?.isCorrect),
+            };
         })
         .filter(Boolean)
-        .sort((a, b) => a.text.localeCompare(b.text, 'vi'));
+        .sort((a, b) => {
+            const keyCompare = a.key.localeCompare(b.key, 'vi');
+            if (keyCompare !== 0) return keyCompare;
+
+            const textCompare = a.text.localeCompare(b.text, 'vi');
+            if (textCompare !== 0) return textCompare;
+
+            return Number(b.isCorrect) - Number(a.isCorrect);
+        });
 };
 
 // Tạo key kiểm tra trùng cho câu hỏi:
@@ -108,15 +119,19 @@ export const buildQuestionDuplicateKey = (source, optionsArg) => {
     const optionsValue = optionsArg !== undefined
         ? optionsArg
         : (isSourceObject ? source.options : []);
+    const questionType = isSourceObject ? source?.type : '';
 
     const normalizedContent = normalizeTextForDuplicateCompare(contentValue);
     if (!normalizedContent) return '';
 
     const normalizedOptions = normalizeOptionsForDuplicate(optionsValue);
+    if (questionType === 'multiple-choice' && normalizedOptions.length < 2) {
+        return '';
+    }
     if (!normalizedOptions.length) return normalizedContent;
 
     const optionsKey = normalizedOptions
-        .map((option) => option.text)
+        .map((option) => `${option.key}|${option.isCorrect ? '1' : '0'}|${option.text}`)
         .join('||');
 
     return `${normalizedContent}__opts__${optionsKey}`;

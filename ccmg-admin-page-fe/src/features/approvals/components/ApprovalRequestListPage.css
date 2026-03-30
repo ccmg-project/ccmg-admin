@@ -129,6 +129,27 @@
     color: #0f172a;
 }
 
+.request-summary {
+    font-weight: 600;
+    color: #1e293b;
+    margin-bottom: 4px;
+}
+
+.request-target {
+    font-size: 0.82rem;
+    color: #64748b;
+    margin-bottom: 4px;
+}
+
+.dependency-line {
+    color: #b45309;
+    font-size: 0.78rem;
+    max-width: 420px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .status-badge {
     display: inline-flex;
     padding: 4px 10px;
@@ -203,6 +224,11 @@
 .action-btn.retry {
     color: #1d4ed8;
     background: #dbeafe;
+}
+
+.action-btn.detail {
+    color: #334155;
+    background: #e2e8f0;
 }
 
 .action-btn:disabled {

@@ -11,6 +11,7 @@ export const createDictionarySchema = Joi.object({
     'string.empty': 'Định nghĩa không được để trống.',
     'any.required': 'Định nghĩa là bắt buộc.',
   }),
+  autoAnnotateEnabled: Joi.boolean(),
 });
 
 // Schema cập nhật từ điển
@@ -22,6 +23,7 @@ export const updateDictionarySchema = Joi.object({
   definition: Joi.string().trim().min(1).messages({
     'string.empty': 'Định nghĩa không được để trống.',
   }),
+  autoAnnotateEnabled: Joi.boolean(),
 })
   .min(1)
   .messages({

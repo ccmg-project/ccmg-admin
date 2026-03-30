@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
-import { FiPlus, FiRefreshCw, FiSearch } from 'react-icons/fi';
+import { FiPlus, FiRefreshCw, FiSearch, FiUploadCloud } from 'react-icons/fi';
 import SearchInput from '../../../../components/common/SearchInput';
 import Pagination from '../../../../components/common/Pagination';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
@@ -13,6 +13,7 @@ import { QUERY_KEYS } from '../../../../constants/queryKeys';
 import dictionaryApi from '../../../../services/dictionaryApi';
 import DictionaryTable from './DictionaryTable';
 import DictionaryModal from './DictionaryModal';
+import DictionaryImportModal from './DictionaryImportModal';
 import './DictionaryListPage.css';
 
 const DictionaryListPage = () => {
@@ -28,6 +29,12 @@ const DictionaryListPage = () => {
   const [currentDictionary, setCurrentDictionary] = useState(null);
   const [deleteModal, setDeleteModal] = useState({ isOpen: false, item: null });
   const [isDeleting, setIsDeleting] = useState(false);
+  const [togglingId, setTogglingId] = useState('');
+
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [importPreviewResult, setImportPreviewResult] = useState(null);
+  const [importCommitResult, setImportCommitResult] = useState(null);
+  const [isImporting, setIsImporting] = useState(false);
 
   const {
     data: dictionaries = [],
@@ -112,6 +119,28 @@ const DictionaryListPage = () => {
     }
   };
 
+  const handleToggleAutoAnnotate = async (item) => {
+    if (!item?.id || togglingId) return;
+    const nextEnabled = !Boolean(item.autoAnnotateEnabled);
+
+    setTogglingId(item.id);
+    try {
+      const response = await dictionaryApi.toggleDictionaryAutoAnnotate(item.id, nextEnabled);
+      await invalidate([QUERY_KEYS.DICTIONARIES]);
+
+      if (response?.approvalRequest?.requestId) {
+        toast.success(response.message || 'Đã cập nhật trên server test và gửi duyệt production.');
+      } else {
+        toast.success(nextEnabled ? 'Đã bật tự động chú thích.' : 'Đã tắt tự động chú thích.');
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error(error.message || 'Không thể cập nhật trạng thái tự động chú thích.');
+    } finally {
+      setTogglingId('');
+    }
+  };
+
   const handleDelete = (itemId) => {
     const item = dictionaries.find((dictionary) => dictionary.id === itemId);
     if (item) {
@@ -139,6 +168,64 @@ const DictionaryListPage = () => {
       setDeleteModal({ isOpen: false, item: null });
     } finally {
       setIsDeleting(false);
+    }
+  };
+
+  const handleOpenImport = () => {
+    setImportPreviewResult(null);
+    setImportCommitResult(null);
+    setIsImportOpen(true);
+  };
+
+  const handleImportPreview = async (file, sheetName = '') => {
+    if (!file) {
+      toast.error('Vui lòng chọn file để import.');
+      return;
+    }
+
+    setIsImporting(true);
+    try {
+      const payload = await dictionaryApi.importDictionariesFromSpreadsheet(file, sheetName);
+      const data = payload?.data || payload;
+      setImportPreviewResult(data);
+      setImportCommitResult(null);
+
+      const summary = data?.summary || {};
+      const savable = Number(summary.savable ?? summary.valid ?? 0);
+      const warnings = Number(summary.warnings || 0);
+      toast.success(`Quét xong: ${savable} có thể lưu, ${warnings} cảnh báo, ${summary.errors || 0} lỗi.`);
+    } catch (error) {
+      toast.error(error.message || 'Không thể quét file import từ điển.');
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
+  const handleImportConfirm = async (previewId) => {
+    if (!previewId) {
+      toast.error('Thiếu mã phiên quét import.');
+      return;
+    }
+
+    setIsImporting(true);
+    try {
+      const payload = await dictionaryApi.confirmDictionariesImport(previewId);
+      const data = payload?.data || payload;
+      setImportCommitResult(data);
+      await invalidate([QUERY_KEYS.DICTIONARIES]);
+
+      const summary = data?.summary || {};
+      const queued = Number(summary.queued || 0);
+      const imported = Number(summary.imported || 0);
+      if (queued > 0) {
+        toast.success(`Đã gửi duyệt: ${queued} thuật ngữ, ${summary.warnings || 0} cảnh báo, ${summary.errors || 0} lỗi.`);
+      } else {
+        toast.success(`Lưu xong: ${imported} thuật ngữ, ${summary.warnings || 0} cảnh báo, ${summary.errors || 0} lỗi.`);
+      }
+    } catch (error) {
+      toast.error(error.message || 'Không thể lưu dữ liệu import từ điển.');
+    } finally {
+      setIsImporting(false);
     }
   };
 
@@ -171,6 +258,9 @@ const DictionaryListPage = () => {
           >
             <FiRefreshCw />
           </button>
+          <button className="import-btn" onClick={handleOpenImport}>
+            <FiUploadCloud /> Import Excel
+          </button>
           <button className="add-btn" onClick={() => handleOpenModal()}>
             <FiPlus /> Thêm mục từ
           </button>
@@ -200,6 +290,16 @@ const DictionaryListPage = () => {
         <button
           className="drawer-add-btn"
           onClick={() => {
+            handleOpenImport();
+            setIsMobileFilterOpen(false);
+          }}
+        >
+          <FiUploadCloud /> Import Excel
+        </button>
+
+        <button
+          className="drawer-add-btn"
+          onClick={() => {
             handleOpenModal();
             setIsMobileFilterOpen(false);
           }}
@@ -214,6 +314,8 @@ const DictionaryListPage = () => {
         onView={handleViewModal}
         onEdit={handleOpenModal}
         onDelete={handleDelete}
+        onToggleAutoAnnotate={handleToggleAutoAnnotate}
+        togglingId={togglingId}
       />
 
       <Pagination
@@ -232,6 +334,20 @@ const DictionaryListPage = () => {
         onSubmit={handleSubmit}
       />
 
+      <DictionaryImportModal
+        isOpen={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+        onPreview={handleImportPreview}
+        onConfirm={handleImportConfirm}
+        isLoading={isImporting}
+        previewResult={importPreviewResult}
+        commitResult={importCommitResult}
+        onResetResult={() => {
+          setImportPreviewResult(null);
+          setImportCommitResult(null);
+        }}
+      />
+
       <ConfirmationModal
         isOpen={deleteModal.isOpen}
         onClose={() => setDeleteModal({ isOpen: false, item: null })}
@@ -239,7 +355,7 @@ const DictionaryListPage = () => {
         title="Xóa mục từ"
         message={`Bạn có chắc chắn muốn xóa thuật ngữ "${deleteModal.item?.term}"? Hành động này không thể hoàn tác.`}
         confirmLabel="Xóa mục từ"
-        isDanger={true}
+        isDanger
         isLoading={isDeleting}
       />
     </div>
