@@ -21,6 +21,10 @@ const parseMarkerPayload = (payload = '') => {
   return { term, dictionaryId };
 };
 
+const sanitizeId = (value) => (
+  typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : ''
+);
+
 // Gắn marker chú thích vào text để lưu DB theo định dạng {{term - dictionaryId}}.
 export const encodeTextWithAnnotationMarkup = (sourceText = '', annotations = []) => {
   const source = typeof sourceText === 'string' ? sourceText : '';
@@ -102,7 +106,40 @@ export const decodeTextWithAnnotationMarkup = (storedText = '') => {
   };
 };
 
+// Gỡ marker theo dictionaryId và giữ lại đúng text term gốc.
+export const stripAnnotationMarkupByDictionaryId = (storedText = '', dictionaryId = '') => {
+  const raw = typeof storedText === 'string' ? storedText : '';
+  const normalizedDictionaryId = sanitizeId(dictionaryId);
+  if (!raw || !normalizedDictionaryId) return raw;
+
+  return raw.replace(MARKUP_REGEX, (fullMatch, markerBody) => {
+    const parsed = parseMarkerPayload(markerBody);
+    if (!parsed) return fullMatch;
+    if (sanitizeId(parsed.dictionaryId) !== normalizedDictionaryId) return fullMatch;
+    return parsed.term;
+  });
+};
+
+// Đếm số marker thuộc dictionaryId trong chuỗi đã lưu DB.
+export const countAnnotationMarkupByDictionaryId = (storedText = '', dictionaryId = '') => {
+  const raw = typeof storedText === 'string' ? storedText : '';
+  const normalizedDictionaryId = sanitizeId(dictionaryId);
+  if (!raw || !normalizedDictionaryId) return 0;
+
+  let count = 0;
+  raw.replace(MARKUP_REGEX, (fullMatch, markerBody) => {
+    const parsed = parseMarkerPayload(markerBody);
+    if (parsed && sanitizeId(parsed.dictionaryId) === normalizedDictionaryId) {
+      count += 1;
+    }
+    return fullMatch;
+  });
+  return count;
+};
+
 export default {
   encodeTextWithAnnotationMarkup,
   decodeTextWithAnnotationMarkup,
+  stripAnnotationMarkupByDictionaryId,
+  countAnnotationMarkupByDictionaryId,
 };

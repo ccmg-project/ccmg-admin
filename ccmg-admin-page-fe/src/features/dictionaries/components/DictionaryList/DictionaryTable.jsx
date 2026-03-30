@@ -16,7 +16,15 @@ const formatDateTime = (value) => {
   });
 };
 
-const DictionaryTable = ({ dictionaries, isLoading, onView, onEdit, onDelete }) => {
+const DictionaryTable = ({
+  dictionaries,
+  isLoading,
+  onView,
+  onEdit,
+  onDelete,
+  onToggleAutoAnnotate,
+  togglingId = '',
+}) => {
   return (
     <div className="dictionary-table-container">
       <table className="dictionary-data-table">
@@ -24,6 +32,9 @@ const DictionaryTable = ({ dictionaries, isLoading, onView, onEdit, onDelete }) 
           <tr>
             <th style={{ width: '25%' }}>Thuật ngữ</th>
             <th>Định nghĩa</th>
+            <th className="text-center" style={{ width: '155px' }}>
+              Tự động chú thích
+            </th>
             <th className="text-center" style={{ width: '180px' }}>
               Cập nhật
             </th>
@@ -35,7 +46,7 @@ const DictionaryTable = ({ dictionaries, isLoading, onView, onEdit, onDelete }) 
         <tbody>
           {isLoading ? (
             <tr>
-              <td colSpan="4" className="text-center py-5">
+              <td colSpan="5" className="text-center py-5">
                 <div className="spinner-border text-primary" role="status">
                   <span className="visually-hidden">Loading...</span>
                 </div>
@@ -43,7 +54,7 @@ const DictionaryTable = ({ dictionaries, isLoading, onView, onEdit, onDelete }) 
             </tr>
           ) : dictionaries.length === 0 ? (
             <tr>
-              <td colSpan="4" className="text-center empty-cell">
+              <td colSpan="5" className="text-center empty-cell">
                 <div className="empty-state">
                   <FiFileText className="empty-icon" />
                   <p>Chưa có mục từ nào phù hợp</p>
@@ -63,6 +74,17 @@ const DictionaryTable = ({ dictionaries, isLoading, onView, onEdit, onDelete }) 
                   <div className="dictionary-definition" title={item.definition}>
                     {item.definition}
                   </div>
+                </td>
+                <td data-label="Tự động chú thích" className="text-center">
+                  <button
+                    type="button"
+                    className={`auto-annotate-toggle ${item.autoAnnotateEnabled ? 'active' : ''}`}
+                    onClick={() => onToggleAutoAnnotate(item)}
+                    disabled={togglingId === item.id}
+                    title={item.autoAnnotateEnabled ? 'Tắt tự động chú thích' : 'Bật tự động chú thích'}
+                  >
+                    <span className="toggle-dot" />
+                  </button>
                 </td>
                 <td data-label="Cập nhật" className="text-center">
                   {formatDateTime(item.updatedAt || item.createdAt)}

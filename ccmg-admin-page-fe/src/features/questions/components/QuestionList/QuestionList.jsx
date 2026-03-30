@@ -86,34 +86,63 @@ const QuestionList = ({
         return lower;
     };
 
-    // Tạo tập key nội dung trùng sau khi chuẩn hóa để lọc nhanh.
+    const getDuplicateScopeKey = (question) => {
+        const normalizedCategory = normalizeCategory(question?.category);
+        const questionType = sanitizeQuestionType(question?.type);
+        const duplicateKey = buildQuestionDuplicateKey(question);
+        if (!duplicateKey) return '';
+        return `${questionType}::${normalizedCategory}::${duplicateKey}`;
+    };
+
+    const sanitizeQuestionType = (value) => {
+        if (value === 'essay') return 'essay';
+        return 'multiple-choice';
+    };
+
+    // Tạo tập key trùng trong đúng phạm vi lọc loại/lĩnh vực hiện tại.
     const duplicateContentKeys = useMemo(() => {
-        const keyCountMap = new Map();
+        const keyToIdSetMap = new Map();
 
         questions.forEach((question) => {
-            const normalizedKey = buildQuestionDuplicateKey(question);
-            if (!normalizedKey) return;
-            keyCountMap.set(normalizedKey, (keyCountMap.get(normalizedKey) || 0) + 1);
+            const questionType = sanitizeQuestionType(question?.type);
+            const normalizedCategory = normalizeCategory(question?.category);
+
+            if (filterType !== 'all' && questionType !== filterType) return;
+            if (filterCategory !== 'all' && normalizedCategory !== filterCategory) return;
+            if (normalizedSearch) {
+                const content = normalizeSpaces(question.content || '').toLowerCase();
+                if (!content.includes(normalizedSearch)) return;
+            }
+
+            const scopedKey = getDuplicateScopeKey(question);
+            if (!scopedKey) return;
+            const normalizedId = String(question?.id || '').trim();
+            if (!normalizedId) return;
+
+            if (!keyToIdSetMap.has(scopedKey)) {
+                keyToIdSetMap.set(scopedKey, new Set());
+            }
+            keyToIdSetMap.get(scopedKey).add(normalizedId);
         });
 
         const duplicatedKeys = new Set();
-        keyCountMap.forEach((count, key) => {
-            if (count > 1) {
+        keyToIdSetMap.forEach((idSet, key) => {
+            if (idSet.size > 1) {
                 duplicatedKeys.add(key);
             }
         });
 
         return duplicatedKeys;
-    }, [questions]);
+    }, [questions, filterType, filterCategory, normalizedSearch]);
 
     // Lọc câu hỏi theo các điều kiện
     const filteredQuestions = useMemo(() => {
         return questions.filter((question) => {
             const usageCount = Array.isArray(question.usedInExams) ? question.usedInExams.length : 0;
-            const normalizedContentKey = buildQuestionDuplicateKey(question);
+            const normalizedContentKey = getDuplicateScopeKey(question);
 
             // Lọc theo loại
-            if (filterType !== 'all' && question.type !== filterType) return false;
+            if (filterType !== 'all' && sanitizeQuestionType(question.type) !== filterType) return false;
 
             // Lọc theo lĩnh vực
             if (filterCategory !== 'all') {

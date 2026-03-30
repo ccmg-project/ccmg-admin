@@ -13,6 +13,10 @@ const dictionarySchema = new mongoose.Schema(
             required: true,
             trim: true,
         },
+        autoAnnotateEnabled: {
+            type: Boolean,
+            default: false,
+        },
     },
     {
         timestamps: true,

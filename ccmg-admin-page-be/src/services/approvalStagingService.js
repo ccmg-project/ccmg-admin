@@ -7,9 +7,12 @@ import {
     getMappedTestTargetId,
     upsertChangeTargetMap,
 } from './changeTargetMapService.js';
+import { cleanupDictionaryReferencesByModels } from './dictionaryAnnotationCleanupService.js';
 import { getProductionDictionaryModel, getProductionEssayModel, getProductionQuestionModel } from './productionModelService.js';
 import { decodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
 import { normalizeMultilineContent, normalizeQuestionContent, normalizeOptionText } from '../utils/textSanitizer.js';
+import { buildStoredEssayPayloadWithMarkup, buildStoredQuestionPayloadWithMarkup } from '../utils/questionAnnotationStorage.js';
+import { syncDictionaryAutoAnnotationForQuestions } from './dictionaryAutoAnnotationService.js';
 
 let StagingQuestionModel = null;
 let StagingEssayModel = null;
@@ -53,8 +56,52 @@ const mapDictionaryDoc = (doc) => {
         id: sanitizeId(doc.id || doc._id),
         term: doc.term || '',
         definition: doc.definition || '',
+        autoAnnotateEnabled: Boolean(doc.autoAnnotateEnabled),
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
+    };
+};
+
+const mapQuestionDoc = (doc) => {
+    if (!doc) return null;
+    const plainDoc = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+
+    return {
+        id: sanitizeId(plainDoc.id || plainDoc._id),
+        category: sanitizeId(plainDoc.category),
+        topicNumber: Number.isInteger(plainDoc.topicNumber) ? plainDoc.topicNumber : null,
+        content: decodeTextWithAnnotationMarkup(plainDoc.content || '').text,
+        options: Array.isArray(plainDoc.options)
+            ? plainDoc.options.map((option, index) => ({
+                key: sanitizeId(option?.key || String.fromCharCode(65 + index)).toUpperCase(),
+                text: decodeTextWithAnnotationMarkup(option?.text || '').text,
+                isCorrect: Boolean(option?.isCorrect),
+            }))
+            : [],
+        explanation: decodeTextWithAnnotationMarkup(plainDoc.explanation || '').text,
+        isLawUpdating: Boolean(plainDoc.isLawUpdating),
+        isPriority: Boolean(plainDoc.isPriority),
+        youtubeUrl: sanitizeId(plainDoc.youtubeUrl),
+        updatedAt: plainDoc.updatedAt || null,
+    };
+};
+
+const mapEssayDoc = (doc) => {
+    if (!doc) return null;
+    const plainDoc = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+
+    return {
+        id: sanitizeId(plainDoc.id || plainDoc._id),
+        category: sanitizeId(plainDoc.category),
+        topicNumber: Number.isInteger(plainDoc.topicNumber) ? plainDoc.topicNumber : null,
+        content: decodeTextWithAnnotationMarkup(plainDoc.content || '').text,
+        keywords: Array.isArray(plainDoc.keywords)
+            ? plainDoc.keywords.map((item) => sanitizeId(item)).filter(Boolean)
+            : [],
+        isLawUpdating: Boolean(plainDoc.isLawUpdating),
+        isPriority: Boolean(plainDoc.isPriority),
+        isVerified: Boolean(plainDoc.isVerified),
+        updatedAt: plainDoc.updatedAt || null,
     };
 };
 
@@ -121,10 +168,30 @@ const stageCreateQuestion = async ({ category, payload, requester }) => {
         throw error;
     }
 
+
+    const duplicatedTestTargetId = await findQuestionTestId({
+        category: normalizedCategory,
+        content: payload?.content || '',
+        options: Array.isArray(payload?.options) ? payload.options : [],
+    });
+    if (duplicatedTestTargetId) {
+        const error = new Error('Câu hỏi trắc nghiệm đã tồn tại (trùng nội dung và đáp án).');
+        error.status = 409;
+        throw error;
+    }
+
     const QuestionModel = getStagingQuestionModel();
     const editorInfo = toEditorInfo(requester);
+    const sanitizedPayload = payload && typeof payload === 'object' ? payload : {};
+    const storedPayload = buildStoredQuestionPayloadWithMarkup({
+        content: sanitizedPayload.content,
+        explanation: sanitizedPayload.explanation,
+        options: sanitizedPayload.options,
+        annotations: sanitizedPayload.annotations,
+    });
     const createdDoc = await QuestionModel.create({
-        ...payload,
+        ...sanitizedPayload,
+        ...storedPayload,
         category: normalizedCategory,
         lastEditedBy: editorInfo,
     });
@@ -141,8 +208,14 @@ const stageCreateEssay = async ({ payload, requester }) => {
 
     const EssayModel = getStagingEssayModel();
     const editorInfo = toEditorInfo(requester);
+    const sanitizedPayload = payload && typeof payload === 'object' ? payload : {};
+    const storedPayload = buildStoredEssayPayloadWithMarkup({
+        content: sanitizedPayload.content,
+        annotations: sanitizedPayload.annotations,
+    });
     const createdDoc = await EssayModel.create({
-        ...payload,
+        ...sanitizedPayload,
+        ...storedPayload,
         category: normalizedCategory,
         lastEditedBy: editorInfo,
     });
@@ -225,7 +298,8 @@ const findEssayTestIdByContent = async (category, content) => {
         .lean();
 
     const matched = candidates.find((item) => {
-        return normalizeComparableContent(item?.content || '') === normalizedContent;
+        const decodedContent = decodeTextWithAnnotationMarkup(item?.content || '').text;
+        return normalizeComparableContent(decodedContent) === normalizedContent;
     });
 
     return sanitizeId(matched?._id);
@@ -359,14 +433,35 @@ const stageUpdateQuestion = async ({ category, targetId, payload, requester }) =
         throw error;
     }
 
+
+    const duplicatedTestTargetId = await findQuestionTestId({
+        category: normalizedCategory,
+        content: payload?.content || '',
+        options: Array.isArray(payload?.options) ? payload.options : [],
+    });
+    if (duplicatedTestTargetId && duplicatedTestTargetId !== resolvedTestTargetId) {
+        const error = new Error('Câu hỏi trắc nghiệm đã tồn tại (trùng nội dung và đáp án).');
+        error.status = 409;
+        throw error;
+    }
+
+    const sanitizedPayload = payload && typeof payload === 'object' ? payload : {};
+    const storedPayload = buildStoredQuestionPayloadWithMarkup({
+        content: sanitizedPayload.content,
+        explanation: sanitizedPayload.explanation,
+        options: sanitizedPayload.options,
+        annotations: sanitizedPayload.annotations,
+    });
     const updateData = {
-        ...(payload || {}),
+        ...sanitizedPayload,
+        ...storedPayload,
         lastEditedBy: editorInfo,
     };
     if (normalizedCategory) {
         updateData.category = normalizedCategory;
     }
 
+    const beforeDoc = await QuestionModel.findById(resolvedTestTargetId).lean();
     const updatedDoc = await QuestionModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
     if (!updatedDoc) {
         const error = new Error('Không tìm thấy question trên server test để cập nhật.');
@@ -374,7 +469,11 @@ const stageUpdateQuestion = async ({ category, targetId, payload, requester }) =
         throw error;
     }
 
-    return updatedDoc;
+    return {
+        testTargetId: resolvedTestTargetId,
+        before: beforeDoc,
+        after: updatedDoc,
+    };
 };
 
 const stageDeleteQuestion = async ({ targetId }) => {
@@ -393,7 +492,10 @@ const stageDeleteQuestion = async ({ targetId }) => {
         throw error;
     }
 
-    return { id: resolvedTestTargetId };
+    return {
+        testTargetId: resolvedTestTargetId,
+        before: deletedDoc,
+    };
 };
 
 const stageUpdateEssay = async ({ targetId, payload, requester }) => {
@@ -406,11 +508,18 @@ const stageUpdateEssay = async ({ targetId, payload, requester }) => {
         throw error;
     }
 
+    const sanitizedPayload = payload && typeof payload === 'object' ? payload : {};
+    const storedPayload = buildStoredEssayPayloadWithMarkup({
+        content: sanitizedPayload.content,
+        annotations: sanitizedPayload.annotations,
+    });
     const updateData = {
-        ...(payload || {}),
+        ...sanitizedPayload,
+        ...storedPayload,
         lastEditedBy: editorInfo,
     };
 
+    const beforeDoc = await EssayModel.findById(resolvedTestTargetId).lean();
     const updatedDoc = await EssayModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
     if (!updatedDoc) {
         const error = new Error('Không tìm thấy essay trên server test để cập nhật.');
@@ -418,7 +527,11 @@ const stageUpdateEssay = async ({ targetId, payload, requester }) => {
         throw error;
     }
 
-    return updatedDoc;
+    return {
+        testTargetId: resolvedTestTargetId,
+        before: beforeDoc,
+        after: updatedDoc,
+    };
 };
 
 const stageDeleteEssay = async ({ targetId }) => {
@@ -437,7 +550,10 @@ const stageDeleteEssay = async ({ targetId }) => {
         throw error;
     }
 
-    return { id: resolvedTestTargetId };
+    return {
+        testTargetId: resolvedTestTargetId,
+        before: deletedDoc,
+    };
 };
 
 const checkDuplicateDictionaryTerm = async (DictionaryModel, term, excludeId = '') => {
@@ -515,6 +631,7 @@ const resolveDictionaryTestTargetId = async ({ targetId, payload = null }) => {
 const stageCreateDictionary = async ({ payload }) => {
     const term = normalizeDictionaryTerm(payload?.term);
     const definition = normalizeDictionaryDefinition(payload?.definition);
+    const autoAnnotateEnabled = Boolean(payload?.autoAnnotateEnabled);
     if (!term) {
         const error = new Error('Thuật ngữ không được để trống.');
         error.status = 400;
@@ -525,7 +642,6 @@ const stageCreateDictionary = async ({ payload }) => {
         error.status = 400;
         throw error;
     }
-
     const DictionaryModel = getStagingDictionaryModel();
     const duplicated = await checkDuplicateDictionaryTerm(DictionaryModel, term);
     if (duplicated) {
@@ -533,11 +649,25 @@ const stageCreateDictionary = async ({ payload }) => {
         error.status = 409;
         throw error;
     }
-
-    const createdDoc = await DictionaryModel.create({ term, definition });
-    return createdDoc;
+    const createdDoc = await DictionaryModel.create({
+        term,
+        definition,
+        autoAnnotateEnabled,
+    });
+    let autoAnnotationSync = null;
+    if (autoAnnotateEnabled) {
+        autoAnnotationSync = await syncDictionaryAutoAnnotationForQuestions({
+            questionModel: getStagingQuestionModel(),
+            dictionaryId: sanitizeId(createdDoc?._id),
+            term,
+            enabled: true,
+        });
+    }
+    return {
+        createdDoc,
+        autoAnnotationSync,
+    };
 };
-
 const stageUpdateDictionary = async ({ targetId, payload }) => {
     const DictionaryModel = getStagingDictionaryModel();
     const resolvedTestTargetId = await resolveDictionaryTestTargetId({ targetId, payload });
@@ -546,9 +676,13 @@ const stageUpdateDictionary = async ({ targetId, payload }) => {
         error.status = 404;
         throw error;
     }
-
+    const beforeDoc = await DictionaryModel.findById(resolvedTestTargetId).lean();
+    if (!beforeDoc) {
+        const error = new Error('Không tìm thấy mục từ trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
     const updateData = {};
-
     if (Object.prototype.hasOwnProperty.call(payload || {}, 'term')) {
         const term = normalizeDictionaryTerm(payload?.term);
         if (!term) {
@@ -556,17 +690,14 @@ const stageUpdateDictionary = async ({ targetId, payload }) => {
             error.status = 400;
             throw error;
         }
-
         const duplicated = await checkDuplicateDictionaryTerm(DictionaryModel, term, resolvedTestTargetId);
         if (duplicated) {
             const error = new Error('Thuật ngữ đã tồn tại trong từ điển.');
             error.status = 409;
             throw error;
         }
-
         updateData.term = term;
     }
-
     if (Object.prototype.hasOwnProperty.call(payload || {}, 'definition')) {
         const definition = normalizeDictionaryDefinition(payload?.definition);
         if (!definition) {
@@ -576,19 +707,44 @@ const stageUpdateDictionary = async ({ targetId, payload }) => {
         }
         updateData.definition = definition;
     }
-
+    const hasAutoAnnotateFlag = Object.prototype.hasOwnProperty.call(payload || {}, 'autoAnnotateEnabled');
+    if (hasAutoAnnotateFlag) {
+        updateData.autoAnnotateEnabled = Boolean(payload?.autoAnnotateEnabled);
+    }
     const updatedDoc = await DictionaryModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
     if (!updatedDoc) {
         const error = new Error('Không tìm thấy mục từ trên server test để cập nhật.');
         error.status = 404;
         throw error;
     }
-
-    return updatedDoc;
+    const beforeTerm = normalizeDictionaryTerm(beforeDoc?.term);
+    const afterTerm = normalizeDictionaryTerm(updatedDoc?.term);
+    const termChanged = beforeTerm !== afterTerm;
+    const beforeAutoAnnotateEnabled = Boolean(beforeDoc?.autoAnnotateEnabled);
+    const afterAutoAnnotateEnabled = Boolean(updatedDoc?.autoAnnotateEnabled);
+    let autoAnnotationSync = null;
+    if (
+        hasAutoAnnotateFlag
+        || (termChanged && (beforeAutoAnnotateEnabled || afterAutoAnnotateEnabled))
+    ) {
+        autoAnnotationSync = await syncDictionaryAutoAnnotationForQuestions({
+            questionModel: getStagingQuestionModel(),
+            dictionaryId: resolvedTestTargetId,
+            term: afterTerm,
+            enabled: afterAutoAnnotateEnabled,
+        });
+    }
+    return {
+        testTargetId: resolvedTestTargetId,
+        before: beforeDoc,
+        after: updatedDoc,
+        autoAnnotationSync,
+    };
 };
-
 const stageDeleteDictionary = async ({ targetId }) => {
     const DictionaryModel = getStagingDictionaryModel();
+    const QuestionModel = getStagingQuestionModel();
+    const EssayModel = getStagingEssayModel();
     const resolvedTestTargetId = await resolveDictionaryTestTargetId({ targetId });
     if (!resolvedTestTargetId) {
         const error = new Error('Không tìm thấy mục từ trên server test để xóa.');
@@ -603,7 +759,17 @@ const stageDeleteDictionary = async ({ targetId }) => {
         throw error;
     }
 
-    return { id: resolvedTestTargetId };
+    const linkedAnnotationCleanup = await cleanupDictionaryReferencesByModels({
+        questionModel: QuestionModel,
+        essayModel: EssayModel,
+        dictionaryId: resolvedTestTargetId,
+    });
+
+    return {
+        testTargetId: resolvedTestTargetId,
+        before: deletedDoc,
+        linkedAnnotationCleanup,
+    };
 };
 
 export const stageChangeOnTestBeforeApproval = async ({
@@ -617,53 +783,127 @@ export const stageChangeOnTestBeforeApproval = async ({
     if (module === CHANGE_MODULE.QUESTION) {
         if (operation === CHANGE_OPERATION.CREATE) {
             const stagedDoc = await stageCreateQuestion({ category, payload: payload || {}, requester });
-            return { staged: true, testTargetId: sanitizeId(stagedDoc?.id) };
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedDoc?.id),
+                preview: {
+                    before: null,
+                    after: mapQuestionDoc(stagedDoc),
+                },
+            };
         }
         if (operation === CHANGE_OPERATION.UPDATE) {
             const stagedDoc = await stageUpdateQuestion({ category, targetId, payload: payload || {}, requester });
-            return { staged: true, testTargetId: sanitizeId(stagedDoc?.id) };
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedDoc?.testTargetId),
+                preview: {
+                    before: mapQuestionDoc(stagedDoc?.before),
+                    after: mapQuestionDoc(stagedDoc?.after),
+                },
+            };
         }
         if (operation === CHANGE_OPERATION.DELETE) {
             const stagedResult = await stageDeleteQuestion({ targetId });
-            return { staged: true, testTargetId: sanitizeId(stagedResult?.id) };
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedResult?.testTargetId),
+                preview: {
+                    before: mapQuestionDoc(stagedResult?.before),
+                    after: null,
+                },
+            };
         }
     }
 
     if (module === CHANGE_MODULE.ESSAY) {
         if (operation === CHANGE_OPERATION.CREATE) {
             const stagedDoc = await stageCreateEssay({ payload: payload || {}, requester });
-            return { staged: true, testTargetId: sanitizeId(stagedDoc?.id) };
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedDoc?.id),
+                preview: {
+                    before: null,
+                    after: mapEssayDoc(stagedDoc),
+                },
+            };
         }
         if (operation === CHANGE_OPERATION.UPDATE) {
             const stagedDoc = await stageUpdateEssay({ targetId, payload: payload || {}, requester });
-            return { staged: true, testTargetId: sanitizeId(stagedDoc?.id) };
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedDoc?.testTargetId),
+                preview: {
+                    before: mapEssayDoc(stagedDoc?.before),
+                    after: mapEssayDoc(stagedDoc?.after),
+                },
+            };
         }
         if (operation === CHANGE_OPERATION.DELETE) {
             const stagedResult = await stageDeleteEssay({ targetId });
-            return { staged: true, testTargetId: sanitizeId(stagedResult?.id) };
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedResult?.testTargetId),
+                preview: {
+                    before: mapEssayDoc(stagedResult?.before),
+                    after: null,
+                },
+            };
         }
     }
 
     if (module === CHANGE_MODULE.DICTIONARY) {
         if (operation === CHANGE_OPERATION.CREATE) {
-            const stagedDoc = await stageCreateDictionary({ payload: payload || {} });
+            const stagedResult = await stageCreateDictionary({ payload: payload || {} });
+            const mappedDoc = mapDictionaryDoc(stagedResult?.createdDoc);
             return {
                 staged: true,
-                testTargetId: sanitizeId(stagedDoc?.id),
-                stagedData: mapDictionaryDoc(stagedDoc),
+                testTargetId: sanitizeId(stagedResult?.createdDoc?.id),
+                stagedData: {
+                    ...mappedDoc,
+                    autoAnnotationSync: stagedResult?.autoAnnotationSync || null,
+                },
+                preview: {
+                    before: null,
+                    after: mappedDoc,
+                },
             };
         }
         if (operation === CHANGE_OPERATION.UPDATE) {
             const stagedDoc = await stageUpdateDictionary({ targetId, payload: payload || {} });
+            const mappedAfterDoc = mapDictionaryDoc(stagedDoc?.after);
             return {
                 staged: true,
-                testTargetId: sanitizeId(stagedDoc?.id),
-                stagedData: mapDictionaryDoc(stagedDoc),
+                testTargetId: sanitizeId(stagedDoc?.testTargetId),
+                stagedData: {
+                    ...mappedAfterDoc,
+                    autoAnnotationSync: stagedDoc?.autoAnnotationSync || null,
+                },
+                preview: {
+                    before: mapDictionaryDoc(stagedDoc?.before),
+                    after: mappedAfterDoc,
+                },
             };
         }
         if (operation === CHANGE_OPERATION.DELETE) {
             const stagedResult = await stageDeleteDictionary({ targetId });
-            return { staged: true, testTargetId: sanitizeId(stagedResult?.id), stagedData: null };
+            const mappedBeforeDoc = mapDictionaryDoc(stagedResult?.before);
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedResult?.testTargetId),
+                stagedData: {
+                    linkedAnnotationCleanup: stagedResult?.linkedAnnotationCleanup || null,
+                },
+                preview: {
+                    before: mappedBeforeDoc
+                        ? {
+                            ...mappedBeforeDoc,
+                            linkedAnnotationCleanup: stagedResult?.linkedAnnotationCleanup || null,
+                        }
+                        : null,
+                    after: null,
+                },
+            };
         }
     }
 
@@ -673,3 +913,4 @@ export const stageChangeOnTestBeforeApproval = async ({
 export default {
     stageChangeOnTestBeforeApproval,
 };
+

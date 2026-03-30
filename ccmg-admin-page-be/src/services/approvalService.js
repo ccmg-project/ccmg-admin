@@ -7,8 +7,12 @@ import {
     upsertChangeTargetMap,
     removeChangeTargetMap,
 } from './changeTargetMapService.js';
+import { cleanupDictionaryReferencesByModels } from './dictionaryAnnotationCleanupService.js';
 import { getProductionDictionaryModel, getProductionEssayModel, getProductionQuestionModel } from './productionModelService.js';
-import { normalizeMultilineContent, normalizeQuestionContent } from '../utils/textSanitizer.js';
+import { normalizeMultilineContent, normalizeOptionText, normalizeQuestionContent } from '../utils/textSanitizer.js';
+import { buildStoredEssayPayloadWithMarkup, buildStoredQuestionPayloadWithMarkup } from '../utils/questionAnnotationStorage.js';
+import { decodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
+import { syncDictionaryAutoAnnotationForQuestions } from './dictionaryAutoAnnotationService.js';
 import {
     getChangeRequestModel,
     CHANGE_MODULE,
@@ -59,6 +63,130 @@ const toObjectIdIfValid = (value) => {
 const getRequestTestTargetId = (requestDoc) =>
     sanitizeId(requestDoc?.staging?.testTargetId || requestDoc?.targetId);
 
+const MODULE_LABELS = {
+    [CHANGE_MODULE.QUESTION]: 'câu hỏi',
+    [CHANGE_MODULE.ESSAY]: 'tự luận',
+    [CHANGE_MODULE.DICTIONARY]: 'từ điển',
+};
+
+const OPERATION_LABELS = {
+    [CHANGE_OPERATION.CREATE]: 'Tạo mới',
+    [CHANGE_OPERATION.UPDATE]: 'Cập nhật',
+    [CHANGE_OPERATION.DELETE]: 'Xóa',
+};
+
+const toShortText = (value, maxLength = 96) => {
+    const text = sanitizeId(value).replace(/\s+/g, ' ').trim();
+    if (!text) return '';
+    return text.length > maxLength ? `${text.slice(0, maxLength - 3)}...` : text;
+};
+
+const toPlainClone = (value) => {
+    if (value === null || value === undefined) return null;
+    try {
+        return JSON.parse(JSON.stringify(value));
+    } catch {
+        return null;
+    }
+};
+
+const normalizePreview = (preview) => {
+    const normalizedBefore = toPlainClone(preview?.before);
+    const normalizedAfter = toPlainClone(preview?.after);
+    const changedFieldsFromSource = Array.isArray(preview?.changedFields)
+        ? preview.changedFields.map((item) => sanitizeId(item)).filter(Boolean)
+        : [];
+
+    const changedFields = changedFieldsFromSource.length > 0
+        ? Array.from(new Set(changedFieldsFromSource))
+        : (() => {
+            if (!normalizedBefore || !normalizedAfter) return [];
+            const keys = new Set([
+                ...Object.keys(normalizedBefore),
+                ...Object.keys(normalizedAfter),
+            ]);
+            return Array.from(keys).filter((key) => {
+                const beforeValue = normalizedBefore[key] ?? null;
+                const afterValue = normalizedAfter[key] ?? null;
+                return JSON.stringify(beforeValue) !== JSON.stringify(afterValue);
+            });
+        })();
+
+    return {
+        before: normalizedBefore,
+        after: normalizedAfter,
+        changedFields,
+    };
+};
+
+const extractTargetSnippet = (moduleName, preview, payload = {}) => {
+    const afterData = preview?.after || {};
+    const beforeData = preview?.before || {};
+    const payloadData = sanitizePayloadObject(payload);
+
+    if (moduleName === CHANGE_MODULE.DICTIONARY) {
+        return (
+            toShortText(afterData.term, 72)
+            || toShortText(beforeData.term, 72)
+            || toShortText(payloadData.term, 72)
+        );
+    }
+
+    if (moduleName === CHANGE_MODULE.QUESTION || moduleName === CHANGE_MODULE.ESSAY) {
+        return (
+            toShortText(afterData.content, 88)
+            || toShortText(beforeData.content, 88)
+            || toShortText(payloadData.content, 88)
+        );
+    }
+
+    return '';
+};
+
+const buildTargetLabel = ({
+    module,
+    operation,
+    category,
+    targetId,
+    testTargetId,
+    payload,
+    preview,
+}) => {
+    const moduleName = sanitizeId(module);
+    const normalizedCategory = sanitizeId(
+        category || payload?.category || preview?.after?.category || preview?.before?.category
+    );
+    const snippet = extractTargetSnippet(moduleName, preview, payload);
+    const resolvedTargetId = sanitizeId(testTargetId || targetId);
+
+    if (moduleName === CHANGE_MODULE.QUESTION) {
+        const categoryLabel = normalizedCategory || '--';
+        if (snippet) return `${categoryLabel} | ${snippet}`;
+        return `${categoryLabel} | ${operation === CHANGE_OPERATION.CREATE ? 'CREATE' : (resolvedTargetId || '--')}`;
+    }
+
+    if (moduleName === CHANGE_MODULE.ESSAY) {
+        if (snippet) return snippet;
+        return operation === CHANGE_OPERATION.CREATE ? 'CREATE' : (resolvedTargetId || '--');
+    }
+
+    if (moduleName === CHANGE_MODULE.DICTIONARY) {
+        if (snippet) return `Thuật ngữ: ${snippet}`;
+        return operation === CHANGE_OPERATION.CREATE ? 'CREATE' : (resolvedTargetId || '--');
+    }
+
+    return resolvedTargetId || '--';
+};
+
+const buildRequestSummary = ({ module, operation, targetLabel }) => {
+    const operationLabel = OPERATION_LABELS[operation] || 'Thao tác';
+    const moduleLabel = MODULE_LABELS[module] || 'dữ liệu';
+    const targetText = toShortText(targetLabel, 140);
+    return targetText
+        ? `${operationLabel} ${moduleLabel}: ${targetText}`
+        : `${operationLabel} ${moduleLabel}`;
+};
+
 const mapChangeRequest = (doc) => {
     if (!doc) return null;
     return {
@@ -69,7 +197,10 @@ const mapChangeRequest = (doc) => {
         status: doc.status,
         category: doc.category || '',
         targetId: doc.targetId || '',
+        targetLabel: doc.targetLabel || '',
+        summary: doc.summary || '',
         payload: doc.payload || null,
+        preview: normalizePreview(doc.preview || {}),
         requestedBy: doc.requestedBy || null,
         staging: doc.staging || {},
         review: doc.review || {},
@@ -89,12 +220,38 @@ const mapChangeRequestSummary = (doc) => {
         status: doc.status,
         category: doc.category || '',
         targetId: doc.targetId || '',
+        targetLabel: doc.targetLabel || '',
+        summary: doc.summary || '',
         requestedBy: doc.requestedBy || null,
         staging: doc.staging || {},
         review: doc.review || {},
         apply: doc.apply || {},
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
+    };
+};
+
+const enrichChangeRequestSummary = async (doc) => {
+    const mappedDoc = mapChangeRequestSummary(doc);
+    if (!mappedDoc) return null;
+
+    const dependencyState = [CHANGE_STATUS.PENDING, CHANGE_STATUS.FAILED].includes(mappedDoc.status)
+        ? await getRequestDependencyState(doc)
+        : { isBlocked: false, blockingRequestId: '', reason: '' };
+
+    return {
+        ...mappedDoc,
+        dependency: dependencyState,
+    };
+};
+
+const enrichChangeRequestDetail = async (doc) => {
+    const mappedDoc = mapChangeRequest(doc);
+    if (!mappedDoc) return null;
+    const dependencyState = await getRequestDependencyState(doc);
+    return {
+        ...mappedDoc,
+        dependency: dependencyState,
     };
 };
 
@@ -133,6 +290,8 @@ const buildListFilter = ({ status, module, operation, search }) => {
         filter.$or = [
             { requestId: { $regex: regex } },
             { targetId: { $regex: regex } },
+            { targetLabel: { $regex: regex } },
+            { summary: { $regex: regex } },
             { category: { $regex: regex } },
             { 'requestedBy.username': { $regex: regex } },
             { 'requestedBy.displayName': { $regex: regex } },
@@ -173,53 +332,66 @@ const existsById = async (model, id) => {
     return Boolean(exists);
 };
 
-const ensureNoBlockingPreviousRequests = async (requestDoc) => {
-    if (!requestDoc) return;
-    if (requestDoc.operation === CHANGE_OPERATION.CREATE) return;
+const getRequestDependencyState = async (requestDoc) => {
+    if (!requestDoc || requestDoc.operation === CHANGE_OPERATION.CREATE) {
+        return { isBlocked: false, blockingRequestId: '', reason: '' };
+    }
 
     const testTargetId = getRequestTestTargetId(requestDoc);
-    if (!testTargetId) return;
+    if (!testTargetId) {
+        return { isBlocked: false, blockingRequestId: '', reason: '' };
+    }
 
     const ChangeRequest = getChangeRequestModel();
-    const blockingRequest = await ChangeRequest.findOne({
+    const sameTargetFilter = {
         module: requestDoc.module,
         requestId: { $ne: requestDoc.requestId },
         createdAt: { $lt: requestDoc.createdAt },
-        status: { $in: [CHANGE_STATUS.PENDING, CHANGE_STATUS.APPROVED, CHANGE_STATUS.FAILED] },
         $or: [
             { 'staging.testTargetId': testTargetId },
             { targetId: testTargetId },
         ],
+    };
+
+    const blockingRequest = await ChangeRequest.findOne({
+        ...sameTargetFilter,
+        status: { $in: [CHANGE_STATUS.PENDING, CHANGE_STATUS.APPROVED, CHANGE_STATUS.FAILED] },
     }).sort({ createdAt: 1 });
 
     if (blockingRequest) {
-        const error = new Error(
-            `Không thể duyệt request này vì request trước đó (${blockingRequest.requestId}) cho cùng dữ liệu chưa hoàn tất.`
-        );
-        error.status = 409;
-        throw error;
+        return {
+            isBlocked: true,
+            blockingRequestId: sanitizeId(blockingRequest.requestId),
+            reason: `Bị chặn bởi request trước đó (${blockingRequest.requestId}) chưa hoàn tất.`,
+        };
     }
 
-    // Ngăn duyệt UPDATE/DELETE sau khi dữ liệu đã bị xóa thành công ở request trước.
+    // Chặn duyệt UPDATE/DELETE sau khi dữ liệu đã bị xóa ở request trước.
     const appliedDeleteRequest = await ChangeRequest.findOne({
-        module: requestDoc.module,
+        ...sameTargetFilter,
         operation: CHANGE_OPERATION.DELETE,
-        requestId: { $ne: requestDoc.requestId },
-        createdAt: { $lt: requestDoc.createdAt },
         status: CHANGE_STATUS.APPLIED,
-        $or: [
-            { 'staging.testTargetId': testTargetId },
-            { targetId: testTargetId },
-        ],
     }).sort({ createdAt: -1 });
 
     if (appliedDeleteRequest) {
-        const error = new Error(
-            `Không thể duyệt request này vì dữ liệu đã bị xóa ở request trước đó (${appliedDeleteRequest.requestId}).`
-        );
-        error.status = 409;
-        throw error;
+        return {
+            isBlocked: true,
+            blockingRequestId: sanitizeId(appliedDeleteRequest.requestId),
+            reason: `Dữ liệu đã bị xóa bởi request trước đó (${appliedDeleteRequest.requestId}).`,
+        };
     }
+
+    return { isBlocked: false, blockingRequestId: '', reason: '' };
+};
+
+const ensureNoBlockingPreviousRequests = async (requestDoc) => {
+    const dependencyState = await getRequestDependencyState(requestDoc);
+    if (!dependencyState.isBlocked) return;
+
+    const error = new Error(dependencyState.reason || 'Request đang bị chặn bởi quan hệ phụ thuộc.');
+    error.status = 409;
+    error.details = dependencyState;
+    throw error;
 };
 
 const resolveProductionTargetIdForApply = async (requestDoc) => {
@@ -297,16 +469,90 @@ const resolveProductionTargetIdForApply = async (requestDoc) => {
     throw error;
 };
 
+
+const normalizeComparableContent = (value) => normalizeQuestionContent(value).toLowerCase();
+
+const buildQuestionOptionsSignature = (options = []) => {
+    if (!Array.isArray(options)) return '';
+
+    return options
+        .map((option, index) => {
+            const key = sanitizeId(option?.key || option?.label || String.fromCharCode(65 + index)).toUpperCase();
+            const decodedOptionText = decodeTextWithAnnotationMarkup(option?.text || '').text;
+            const normalizedText = normalizeOptionText(decodedOptionText, key).toLowerCase();
+            if (!key || !normalizedText) return null;
+            return {
+                key,
+                text: normalizedText,
+                isCorrect: Boolean(option?.isCorrect),
+            };
+        })
+        .filter(Boolean)
+        .sort((a, b) => {
+            const keyCompare = a.key.localeCompare(b.key);
+            if (keyCompare !== 0) return keyCompare;
+            const textCompare = a.text.localeCompare(b.text, 'vi');
+            if (textCompare !== 0) return textCompare;
+            return Number(b.isCorrect) - Number(a.isCorrect);
+        })
+        .map((item) => `${item.key}|${item.isCorrect ? '1' : '0'}|${item.text}`)
+        .join('||');
+};
+
+const checkDuplicateQuestionOnProduction = async (model, category, content, options, excludeId = '') => {
+    const normalizedCategory = sanitizeId(category);
+    const normalizedContent = normalizeQuestionContent(content);
+    if (!normalizedCategory || !normalizedContent) return false;
+
+    const inputKey = buildQuestionOptionsSignature(options);
+    if (!inputKey) return false;
+
+    const query = { category: normalizedCategory };
+    const normalizedExcludeId = sanitizeId(excludeId);
+    if (normalizedExcludeId) {
+        query._id = { $ne: normalizedExcludeId };
+    }
+
+    const candidates = await model.find(query, 'content options');
+    return candidates.some((item) => {
+        const decodedContent = decodeTextWithAnnotationMarkup(item?.content || '').text;
+        if (normalizeComparableContent(decodedContent) !== normalizeComparableContent(normalizedContent)) {
+            return false;
+        }
+        const candidateKey = buildQuestionOptionsSignature(item?.options || []);
+        return candidateKey && candidateKey === inputKey;
+    });
+};
+
 const applyQuestionChange = async (changeRequest) => {
     const ProductionQuestionModel = getProductionQuestionModel();
     const category = getQuestionCategory(changeRequest);
     const payload = sanitizePayloadObject(changeRequest.payload);
+    const storedPayload = buildStoredQuestionPayloadWithMarkup({
+        content: payload.content,
+        explanation: payload.explanation,
+        options: payload.options,
+        annotations: payload.annotations,
+    });
     const requesterInfo = changeRequest.requestedBy || null;
     const testTargetId = getRequestTestTargetId(changeRequest);
 
     if (changeRequest.operation === CHANGE_OPERATION.CREATE) {
+        const duplicated = await checkDuplicateQuestionOnProduction(
+            ProductionQuestionModel,
+            category,
+            payload.content,
+            payload.options
+        );
+        if (duplicated) {
+            const error = new Error('Câu hỏi trắc nghiệm đã tồn tại (trùng nội dung và đáp án).');
+            error.status = 409;
+            throw error;
+        }
+
         const createData = {
             ...payload,
+            ...storedPayload,
             category,
             ...(requesterInfo ? { lastEditedBy: requesterInfo } : {}),
         };
@@ -329,8 +575,22 @@ const applyQuestionChange = async (changeRequest) => {
     changeRequest.targetId = productionTargetId;
 
     if (changeRequest.operation === CHANGE_OPERATION.UPDATE) {
+        const duplicated = await checkDuplicateQuestionOnProduction(
+            ProductionQuestionModel,
+            category,
+            payload.content,
+            payload.options,
+            productionTargetId
+        );
+        if (duplicated) {
+            const error = new Error('Câu hỏi trắc nghiệm đã tồn tại (trùng nội dung và đáp án).');
+            error.status = 409;
+            throw error;
+        }
+
         const updateData = {
             ...payload,
+            ...storedPayload,
             category,
             ...(requesterInfo ? { lastEditedBy: requesterInfo } : {}),
         };
@@ -371,6 +631,10 @@ const applyQuestionChange = async (changeRequest) => {
 const applyEssayChange = async (changeRequest) => {
     const ProductionEssayModel = getProductionEssayModel();
     const payload = sanitizePayloadObject(changeRequest.payload);
+    const storedPayload = buildStoredEssayPayloadWithMarkup({
+        content: payload.content,
+        annotations: payload.annotations,
+    });
     const requesterInfo = changeRequest.requestedBy || null;
     const testTargetId = getRequestTestTargetId(changeRequest);
 
@@ -384,6 +648,7 @@ const applyEssayChange = async (changeRequest) => {
 
         const createData = {
             ...payload,
+            ...storedPayload,
             category,
             ...(requesterInfo ? { lastEditedBy: requesterInfo } : {}),
         };
@@ -408,6 +673,7 @@ const applyEssayChange = async (changeRequest) => {
     if (changeRequest.operation === CHANGE_OPERATION.UPDATE) {
         const updateData = {
             ...payload,
+            ...storedPayload,
             ...(requesterInfo ? { lastEditedBy: requesterInfo } : {}),
         };
         delete updateData.id;
@@ -461,12 +727,13 @@ const checkDuplicateDictionaryTerm = async (model, term, excludeId = '') => {
 
 const applyDictionaryChange = async (changeRequest) => {
     const ProductionDictionaryModel = getProductionDictionaryModel();
+    const ProductionQuestionModel = getProductionQuestionModel();
     const payload = sanitizePayloadObject(changeRequest.payload);
     const testTargetId = getRequestTestTargetId(changeRequest);
-
     if (changeRequest.operation === CHANGE_OPERATION.CREATE) {
         const term = normalizeDictionaryTerm(payload.term);
         const definition = normalizeDictionaryDefinition(payload.definition);
+        const autoAnnotateEnabled = Boolean(payload.autoAnnotateEnabled);
         if (!term) {
             const error = new Error('Thuật ngữ không được để trống.');
             error.status = 400;
@@ -477,8 +744,7 @@ const applyDictionaryChange = async (changeRequest) => {
             error.status = 400;
             throw error;
         }
-
-        const createData = { term, definition };
+        const createData = { term, definition, autoAnnotateEnabled };
         const forcedId = toObjectIdIfValid(testTargetId);
         if (forcedId) {
             createData._id = forcedId;
@@ -487,24 +753,37 @@ const applyDictionaryChange = async (changeRequest) => {
                 return { id: sanitizeId(existed._id) };
             }
         }
-
         const duplicated = await checkDuplicateDictionaryTerm(ProductionDictionaryModel, term);
         if (duplicated) {
             const error = new Error('Thuật ngữ đã tồn tại trong từ điển production.');
             error.status = 409;
             throw error;
         }
-
         const createdDoc = await ProductionDictionaryModel.create(createData);
-        return { id: sanitizeId(createdDoc._id) };
+        let autoAnnotationSync = null;
+        if (autoAnnotateEnabled) {
+            autoAnnotationSync = await syncDictionaryAutoAnnotationForQuestions({
+                questionModel: ProductionQuestionModel,
+                dictionaryId: sanitizeId(createdDoc?._id),
+                term,
+                enabled: true,
+            });
+        }
+        return {
+            id: sanitizeId(createdDoc._id),
+            autoAnnotationSync,
+        };
     }
-
     const productionTargetId = await resolveProductionTargetIdForApply(changeRequest);
     changeRequest.targetId = productionTargetId;
-
     if (changeRequest.operation === CHANGE_OPERATION.UPDATE) {
+        const beforeDoc = await ProductionDictionaryModel.findById(toObjectIdIfValid(productionTargetId));
+        if (!beforeDoc) {
+            const error = new Error('Không tìm thấy dictionary trên production để cập nhật.');
+            error.status = 404;
+            throw error;
+        }
         const updateData = {};
-
         if (Object.prototype.hasOwnProperty.call(payload, 'term')) {
             const term = normalizeDictionaryTerm(payload.term);
             if (!term) {
@@ -512,7 +791,6 @@ const applyDictionaryChange = async (changeRequest) => {
                 error.status = 400;
                 throw error;
             }
-
             const duplicated = await checkDuplicateDictionaryTerm(
                 ProductionDictionaryModel,
                 term,
@@ -523,10 +801,8 @@ const applyDictionaryChange = async (changeRequest) => {
                 error.status = 409;
                 throw error;
             }
-
             updateData.term = term;
         }
-
         if (Object.prototype.hasOwnProperty.call(payload, 'definition')) {
             const definition = normalizeDictionaryDefinition(payload.definition);
             if (!definition) {
@@ -536,22 +812,42 @@ const applyDictionaryChange = async (changeRequest) => {
             }
             updateData.definition = definition;
         }
-
+        const hasAutoAnnotateFlag = Object.prototype.hasOwnProperty.call(payload, 'autoAnnotateEnabled');
+        if (hasAutoAnnotateFlag) {
+            updateData.autoAnnotateEnabled = Boolean(payload.autoAnnotateEnabled);
+        }
         const updatedDoc = await ProductionDictionaryModel.findByIdAndUpdate(
             toObjectIdIfValid(productionTargetId),
             updateData,
             { new: true }
         );
-
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy dictionary trên production để cập nhật.');
             error.status = 404;
             throw error;
         }
-
-        return { id: sanitizeId(updatedDoc._id) };
+        const beforeTerm = normalizeDictionaryTerm(beforeDoc?.term);
+        const afterTerm = normalizeDictionaryTerm(updatedDoc?.term);
+        const termChanged = beforeTerm !== afterTerm;
+        const beforeAutoAnnotateEnabled = Boolean(beforeDoc?.autoAnnotateEnabled);
+        const afterAutoAnnotateEnabled = Boolean(updatedDoc?.autoAnnotateEnabled);
+        let autoAnnotationSync = null;
+        if (
+            hasAutoAnnotateFlag
+            || (termChanged && (beforeAutoAnnotateEnabled || afterAutoAnnotateEnabled))
+        ) {
+            autoAnnotationSync = await syncDictionaryAutoAnnotationForQuestions({
+                questionModel: ProductionQuestionModel,
+                dictionaryId: productionTargetId,
+                term: afterTerm,
+                enabled: afterAutoAnnotateEnabled,
+            });
+        }
+        return {
+            id: sanitizeId(updatedDoc._id),
+            autoAnnotationSync,
+        };
     }
-
     if (changeRequest.operation === CHANGE_OPERATION.DELETE) {
         const deletedDoc = await ProductionDictionaryModel.findByIdAndDelete(toObjectIdIfValid(productionTargetId));
         if (!deletedDoc) {
@@ -559,10 +855,16 @@ const applyDictionaryChange = async (changeRequest) => {
             error.status = 404;
             throw error;
         }
-
-        return { id: sanitizeId(deletedDoc._id) };
+        const linkedAnnotationCleanup = await cleanupDictionaryReferencesByModels({
+            questionModel: getProductionQuestionModel(),
+            essayModel: getProductionEssayModel(),
+            dictionaryId: productionTargetId,
+        });
+        return {
+            id: sanitizeId(deletedDoc._id),
+            linkedAnnotationCleanup,
+        };
     }
-
     const error = new Error('Loại thao tác dictionary không được hỗ trợ.');
     error.status = 400;
     throw error;
@@ -663,6 +965,22 @@ export const createChangeRequest = async ({
         payload,
         requester: sanitizedRequester,
     });
+    const normalizedPayload = payload && typeof payload === 'object' ? payload : null;
+    const normalizedPreview = normalizePreview(stageResult?.preview || {});
+    const targetLabel = buildTargetLabel({
+        module,
+        operation,
+        category: sanitizeId(category),
+        targetId: sanitizeId(targetId),
+        testTargetId: sanitizeId(stageResult?.testTargetId),
+        payload: normalizedPayload,
+        preview: normalizedPreview,
+    });
+    const summary = buildRequestSummary({
+        module,
+        operation,
+        targetLabel,
+    });
 
     const ChangeRequest = getChangeRequestModel();
     const requestDoc = await ChangeRequest.create({
@@ -672,7 +990,10 @@ export const createChangeRequest = async ({
         operation,
         category: sanitizeId(category),
         targetId: sanitizeId(targetId),
-        payload,
+        targetLabel,
+        summary,
+        payload: normalizedPayload,
+        preview: normalizedPreview,
         requestedBy: sanitizedRequester,
         staging: {
             testTargetId: sanitizeId(stageResult?.testTargetId),
@@ -697,9 +1018,10 @@ export const listChangeRequests = async (query = {}) => {
         ChangeRequest.find(filter).sort({ createdAt: -1 }).skip(skip).limit(parsedQuery.limit),
         ChangeRequest.countDocuments(filter),
     ]);
+    const mappedItems = await Promise.all(items.map((item) => enrichChangeRequestSummary(item)));
 
     return {
-        items: items.map(mapChangeRequestSummary),
+        items: mappedItems,
         page: parsedQuery.page,
         limit: parsedQuery.limit,
         total,
@@ -724,6 +1046,11 @@ export const getChangeRequestByRequestId = async (requestId) => {
     }
 
     return requestDoc;
+};
+
+export const getChangeRequestDetailByRequestId = async (requestId) => {
+    const requestDoc = await getChangeRequestByRequestId(requestId);
+    return enrichChangeRequestDetail(requestDoc);
 };
 
 const saveApplyFailed = async (requestDoc, error, reviewer) => {
@@ -910,6 +1237,7 @@ export default {
     createChangeRequest,
     listChangeRequests,
     getChangeRequestByRequestId,
+    getChangeRequestDetailByRequestId,
     approveChangeRequest,
     rejectChangeRequest,
     retryChangeRequest,
@@ -917,3 +1245,4 @@ export default {
     CHANGE_OPERATION,
     CHANGE_STATUS,
 };
+

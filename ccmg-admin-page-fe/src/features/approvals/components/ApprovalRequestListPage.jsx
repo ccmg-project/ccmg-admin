@@ -1,15 +1,17 @@
-import React from 'react';
+﻿import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
-import { FiCheck, FiClock, FiRefreshCw, FiRotateCw, FiX } from 'react-icons/fi';
+import { FiCheck, FiClock, FiEye, FiRefreshCw, FiRotateCw, FiX } from 'react-icons/fi';
 import SearchInput from '../../../components/common/SearchInput';
 import Pagination from '../../../components/common/Pagination';
 import ConfirmationModal from '../../../components/common/ConfirmationModal';
+import ApprovalRequestDetailModal from './ApprovalRequestDetailModal';
 import useAppRefresh from '../../../hooks/useAppRefresh';
 import useDebounce from '../../../hooks/useDebounce';
 import { QUERY_KEYS } from '../../../constants/queryKeys';
 import {
     listApprovalRequests,
+    getApprovalRequestById,
     approveApprovalRequest,
     rejectApprovalRequest,
     retryApprovalRequest,
@@ -48,7 +50,16 @@ const getStatusLabel = (status) => {
     return status || '--';
 };
 
+const getOperationLabel = (operation) => {
+    if (operation === 'CREATE') return 'Tạo mới';
+    if (operation === 'UPDATE') return 'Cập nhật';
+    if (operation === 'DELETE') return 'Xóa';
+    return operation || '--';
+};
+
 const buildTargetLabel = (item) => {
+    if (item?.targetLabel) return item.targetLabel;
+
     if (item?.module === 'question') {
         return `${item?.category || '--'} / ${item?.targetId || 'CREATE'}`;
     }
@@ -62,13 +73,15 @@ const buildTargetLabel = (item) => {
 };
 
 const getActionState = (item) => {
+    const isBlocked = Boolean(item?.dependency?.isBlocked);
+
     if (item?.status === 'PENDING') {
-        return { canApprove: true, canReject: true, canRetry: false };
+        return { canApprove: !isBlocked, canReject: true, canRetry: false, isBlocked };
     }
     if (item?.status === 'FAILED') {
-        return { canApprove: false, canReject: true, canRetry: true };
+        return { canApprove: false, canReject: true, canRetry: !isBlocked, isBlocked };
     }
-    return { canApprove: false, canReject: false, canRetry: false };
+    return { canApprove: false, canReject: false, canRetry: false, isBlocked: false };
 };
 
 const ApprovalRequestListPage = () => {
@@ -82,6 +95,12 @@ const ApprovalRequestListPage = () => {
         isOpen: false,
         type: '',
         item: null,
+    });
+    const [detailState, setDetailState] = React.useState({
+        isOpen: false,
+        isLoading: false,
+        item: null,
+        data: null,
     });
 
     const debouncedSearch = useDebounce(searchInput, 300);
@@ -107,6 +126,41 @@ const ApprovalRequestListPage = () => {
 
     const closeConfirm = () => {
         setConfirmState({ isOpen: false, type: '', item: null });
+    };
+
+    const closeDetail = () => {
+        setDetailState({
+            isOpen: false,
+            isLoading: false,
+            item: null,
+            data: null,
+        });
+    };
+
+    const openDetail = async (item) => {
+        if (!item?.requestId) return;
+
+        setDetailState({
+            isOpen: true,
+            isLoading: true,
+            item,
+            data: null,
+        });
+
+        try {
+            const detailData = await getApprovalRequestById(item.requestId);
+            setDetailState((prevState) => ({
+                ...prevState,
+                isLoading: false,
+                data: detailData,
+            }));
+        } catch (error) {
+            toast.error(error.message || 'Không thể tải chi tiết request.');
+            setDetailState((prevState) => ({
+                ...prevState,
+                isLoading: false,
+            }));
+        }
     };
 
     const runAction = async () => {
@@ -205,7 +259,7 @@ const ApprovalRequestListPage = () => {
                             <th>Request</th>
                             <th>Module</th>
                             <th>Thao tác</th>
-                            <th>Mục tiêu</th>
+                            <th>Tóm tắt</th>
                             <th>Người tạo</th>
                             <th>Trạng thái</th>
                             <th>Thời gian</th>
@@ -228,6 +282,9 @@ const ApprovalRequestListPage = () => {
                         {!isLoading && items.map((item) => {
                             const actionState = getActionState(item);
                             const isBusy = busyRequestId === item.requestId;
+                            const targetLabel = buildTargetLabel(item);
+                            const summaryText = item.summary || `${getOperationLabel(item.operation)} ${item.module || 'dữ liệu'}: ${targetLabel}`;
+                            const blockReason = item?.dependency?.reason || '';
 
                             return (
                                 <tr key={item.requestId}>
@@ -235,8 +292,16 @@ const ApprovalRequestListPage = () => {
                                         <div className="request-code">{item.requestId}</div>
                                     </td>
                                     <td>{item.module || '--'}</td>
-                                    <td>{item.operation || '--'}</td>
-                                    <td>{buildTargetLabel(item)}</td>
+                                    <td>{getOperationLabel(item.operation)}</td>
+                                    <td>
+                                        <div className="request-summary">{summaryText}</div>
+                                        <div className="request-target">{targetLabel}</div>
+                                        {actionState.isBlocked && (
+                                            <div className="dependency-line" title={blockReason}>
+                                                Bị chặn: {blockReason}
+                                            </div>
+                                        )}
+                                    </td>
                                     <td>{item.requestedBy?.displayName || item.requestedBy?.username || '--'}</td>
                                     <td>
                                         <span className={`status-badge status-${String(item.status || '').toLowerCase()}`}>
@@ -253,6 +318,16 @@ const ApprovalRequestListPage = () => {
                                     </td>
                                     <td>
                                         <div className="action-group">
+                                            <button
+                                                type="button"
+                                                className="action-btn detail"
+                                                title="Xem chi tiết"
+                                                disabled={isBusy}
+                                                onClick={() => openDetail(item)}
+                                            >
+                                                <FiEye />
+                                            </button>
+
                                             {actionState.canApprove && (
                                                 <button
                                                     type="button"
@@ -320,6 +395,14 @@ const ApprovalRequestListPage = () => {
                 cancelLabel="Hủy"
                 isDanger={confirmState.type === 'reject'}
                 isLoading={Boolean(busyRequestId)}
+            />
+
+            <ApprovalRequestDetailModal
+                isOpen={detailState.isOpen}
+                isLoading={detailState.isLoading}
+                data={detailState.data}
+                fallbackItem={detailState.item}
+                onClose={closeDetail}
             />
         </div>
     );

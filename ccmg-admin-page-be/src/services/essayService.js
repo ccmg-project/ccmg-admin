@@ -1,6 +1,9 @@
 ﻿import Essay from '../models/Essay.js';
 import { normalizeQuestionContent } from '../utils/textSanitizer.js';
 
+import { decodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
+import { buildStoredEssayPayloadWithMarkup } from '../utils/questionAnnotationStorage.js';
+
 const ANNOTATION_FIELD = {
   CONTENT: 'content',
   OPTION: 'option',
@@ -13,25 +16,59 @@ const normalizeAnnotationField = (value) => {
   return ANNOTATION_FIELD.CONTENT;
 };
 
-const escapeRegex = (str) => {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-};
+const mergeEssayAnnotations = (docAnnotations = [], markerAnnotations = []) => {
+  const mergedMap = new Map();
 
-const createFlexibleRegex = (str) => {
-  const escaped = escapeRegex(str.trim());
-  const flexibleSpaces = escaped.replace(/\s+/g, '\\s+');
-  return new RegExp(`^${flexibleSpaces}$`, 'i');
+  const pushAnnotation = (item = {}) => {
+    const term = normalizeQuestionContent(item?.term);
+    const dictionaryId = typeof item?.dictionaryId === 'string' ? item.dictionaryId.trim() : '';
+    const startIndex = Number(item?.startIndex);
+    const endIndex = Number(item?.endIndex);
+    if (!term) return;
+    if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex) || startIndex < 0 || endIndex <= startIndex) {
+      return;
+    }
+
+    const key = `${startIndex}:${endIndex}`;
+    if (!mergedMap.has(key)) {
+      mergedMap.set(key, {
+        term,
+        dictionaryId,
+        startIndex,
+        endIndex,
+        field: ANNOTATION_FIELD.CONTENT,
+      });
+      return;
+    }
+
+    const current = mergedMap.get(key);
+    if (!current.dictionaryId && dictionaryId) {
+      current.dictionaryId = dictionaryId;
+    }
+  };
+
+  (Array.isArray(markerAnnotations) ? markerAnnotations : []).forEach(pushAnnotation);
+  (Array.isArray(docAnnotations) ? docAnnotations : []).forEach(pushAnnotation);
+
+  return Array.from(mergedMap.values()).sort((a, b) => (a.startIndex - b.startIndex) || (a.endIndex - b.endIndex));
 };
 
 // Tạo EssayDoc
 const mapEssayDoc = (doc) => {
   if (!doc) return null;
+
+  const decodedContent = decodeTextWithAnnotationMarkup(doc.content || '');
+  const mergedAnnotations = mergeEssayAnnotations(
+    Array.isArray(doc.annotations) ? doc.annotations : [],
+    decodedContent.annotations
+  );
+
   return {
     id: doc.id,
-    content: doc.content,
+    content: decodedContent.text,
     category: doc.category,
     topicNumber: doc.topicNumber ?? null,
-    annotations: Array.isArray(doc.annotations) ? doc.annotations : [],
+    annotations: mergedAnnotations,
     keywords: doc.keywords,
     isVerified: doc.isVerified,
     isLawUpdating: Boolean(doc.isLawUpdating),
@@ -161,12 +198,17 @@ export const createEssayQuestion = async (payload, editorInfo = null) => {
       .map((k) => (typeof k === 'string' ? k.trim() : ''))
       .filter((k) => k.length > 0)
   )].slice(0, 20);
+  const sanitizedAnnotations = sanitizeAnnotations(payload.annotations, normalizedContent);
+  const storedPayload = buildStoredEssayPayloadWithMarkup({
+    content: normalizedContent,
+    annotations: sanitizedAnnotations,
+  });
 
   const essay = await Essay.create({
-    content: normalizedContent,
+    content: storedPayload.content || normalizedContent,
     category: payload.category,
     topicNumber,
-    annotations: sanitizeAnnotations(payload.annotations, normalizedContent),
+    annotations: sanitizedAnnotations,
     keywords: dedupedKeywords,
     isVerified: Boolean(payload.isVerified),
     isLawUpdating: Boolean(payload.isLawUpdating),
@@ -197,8 +239,13 @@ export const updateEssayQuestion = async (id, payload, editorInfo = null) => {
     }
   }
 
+  const sanitizedAnnotations = sanitizeAnnotations(payload.annotations, normalizedContent);
+  const storedPayload = buildStoredEssayPayloadWithMarkup({
+    content: normalizedContent,
+    annotations: sanitizedAnnotations,
+  });
   const updateData = { ...payload };
-  updateData.content = normalizedContent;
+  updateData.content = storedPayload.content || normalizedContent;
   updateData.topicNumber = parseOptionalTopicNumber(payload.topicNumber);
 
   if (payload.keywords !== undefined) {
@@ -223,7 +270,7 @@ export const updateEssayQuestion = async (id, payload, editorInfo = null) => {
   }
 
   if (payload.annotations !== undefined) {
-    updateData.annotations = sanitizeAnnotations(payload.annotations, normalizedContent);
+    updateData.annotations = sanitizedAnnotations;
   }
 
   // Cập nhật EssayQuestion
@@ -309,12 +356,14 @@ export const deleteEssayQuestion = async (id) => {
 export const checkContentExists = async (content, excludeId = null) => {
   const normalizedContent = normalizeQuestionContent(content);
   if (!normalizedContent) return false;
-
-  const regex = createFlexibleRegex(normalizedContent);
-  const query = { content: { $regex: regex } };
+  const query = {};
   if (excludeId) query._id = { $ne: excludeId };
-  const exists = await Essay.exists(query);
-  return !!exists;
+  const candidates = await Essay.find(query, 'content');
+
+  return candidates.some((item) => {
+    const decodedContent = decodeTextWithAnnotationMarkup(item?.content || '').text;
+    return normalizeQuestionContent(decodedContent).toLowerCase() === normalizedContent.toLowerCase();
+  });
 };
 
 export default {
