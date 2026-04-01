@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { FiCheck, FiClock, FiEye, FiRefreshCw, FiRotateCw, FiX } from 'react-icons/fi';
@@ -169,15 +169,16 @@ const ApprovalRequestListPage = () => {
 
         setBusyRequestId(item.requestId);
         try {
+            let response = null;
             if (type === 'approve') {
-                await approveApprovalRequest(item.requestId);
-                toast.success('Đã duyệt và xử lý yêu cầu.');
+                response = await approveApprovalRequest(item.requestId);
+                toast.success(response?.message || 'Đã duyệt và xử lý yêu cầu.');
             } else if (type === 'reject') {
-                await rejectApprovalRequest(item.requestId);
-                toast.success('Đã từ chối yêu cầu.');
+                response = await rejectApprovalRequest(item.requestId);
+                toast.success(response?.message || 'Đã từ chối yêu cầu.');
             } else if (type === 'retry') {
-                await retryApprovalRequest(item.requestId);
-                toast.success('Đã thử lại yêu cầu.');
+                response = await retryApprovalRequest(item.requestId);
+                toast.success(response?.message || 'Đã thử lại yêu cầu.');
             }
 
             await invalidate([QUERY_KEYS.APPROVAL_REQUESTS]);
@@ -285,6 +286,8 @@ const ApprovalRequestListPage = () => {
                             const targetLabel = buildTargetLabel(item);
                             const summaryText = item.summary || `${getOperationLabel(item.operation)} ${item.module || 'dữ liệu'}: ${targetLabel}`;
                             const blockReason = item?.dependency?.reason || '';
+                            const rollbackStatus = item?.rollback?.status || '';
+                            const rollbackError = item?.rollback?.lastError || '';
 
                             return (
                                 <tr key={item.requestId}>
@@ -313,6 +316,14 @@ const ApprovalRequestListPage = () => {
                                         {item.apply?.lastError && (
                                             <div className="error-line" title={item.apply.lastError}>
                                                 Lỗi: {item.apply.lastError}
+                                            </div>
+                                        )}
+                                        {item.status === 'REJECTED' && rollbackStatus === 'SUCCESS' && (
+                                            <div className="success-line">Rollback test: Thành công</div>
+                                        )}
+                                        {item.status === 'REJECTED' && rollbackStatus === 'FAILED' && (
+                                            <div className="error-line" title={rollbackError}>
+                                                Rollback test lỗi: {rollbackError || 'Không xác định'}
                                             </div>
                                         )}
                                     </td>

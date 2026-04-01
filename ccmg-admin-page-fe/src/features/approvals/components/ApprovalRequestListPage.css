@@ -193,6 +193,12 @@
     white-space: nowrap;
 }
 
+.success-line {
+    margin-top: 4px;
+    color: #15803d;
+    font-size: 0.75rem;
+}
+
 .action-group {
     display: flex;
     align-items: center;

@@ -9,10 +9,14 @@ import {
 } from './changeTargetMapService.js';
 import { cleanupDictionaryReferencesByModels } from './dictionaryAnnotationCleanupService.js';
 import { getProductionDictionaryModel, getProductionEssayModel, getProductionQuestionModel } from './productionModelService.js';
+import { getApprovalDataConnection } from '../config/approvalDatabase.js';
 import { normalizeMultilineContent, normalizeOptionText, normalizeQuestionContent } from '../utils/textSanitizer.js';
 import { buildStoredEssayPayloadWithMarkup, buildStoredQuestionPayloadWithMarkup } from '../utils/questionAnnotationStorage.js';
 import { decodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
 import { syncDictionaryAutoAnnotationForQuestions } from './dictionaryAutoAnnotationService.js';
+import Question from '../models/Question.js';
+import Essay from '../models/Essay.js';
+import Dictionary from '../models/Dictionary.js';
 import {
     getChangeRequestModel,
     CHANGE_MODULE,
@@ -20,7 +24,34 @@ import {
     CHANGE_STATUS,
 } from '../models/ChangeRequest.js';
 
+let StagingQuestionModel = null;
+let StagingEssayModel = null;
+let StagingDictionaryModel = null;
+
 const sanitizeId = (value) => (typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '');
+
+const sanitizeText = (value) => (typeof value === 'string' ? value.trim() : '');
+
+const getStagingQuestionModel = () => {
+    if (StagingQuestionModel) return StagingQuestionModel;
+    const connection = getApprovalDataConnection();
+    StagingQuestionModel = connection.model('ApprovalStagingQuestion', Question.schema, 'questions');
+    return StagingQuestionModel;
+};
+
+const getStagingEssayModel = () => {
+    if (StagingEssayModel) return StagingEssayModel;
+    const connection = getApprovalDataConnection();
+    StagingEssayModel = connection.model('ApprovalStagingEssay', Essay.schema, 'essays');
+    return StagingEssayModel;
+};
+
+const getStagingDictionaryModel = () => {
+    if (StagingDictionaryModel) return StagingDictionaryModel;
+    const connection = getApprovalDataConnection();
+    StagingDictionaryModel = connection.model('ApprovalStagingDictionary', Dictionary.schema, 'dictionaries');
+    return StagingDictionaryModel;
+};
 
 const sanitizeRequester = (requester = {}) => {
     const id = sanitizeId(requester.id);
@@ -205,6 +236,7 @@ const mapChangeRequest = (doc) => {
         staging: doc.staging || {},
         review: doc.review || {},
         apply: doc.apply || {},
+        rollback: doc.rollback || {},
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
     };
@@ -226,6 +258,7 @@ const mapChangeRequestSummary = (doc) => {
         staging: doc.staging || {},
         review: doc.review || {},
         apply: doc.apply || {},
+        rollback: doc.rollback || {},
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
     };
@@ -378,6 +411,20 @@ const getRequestDependencyState = async (requestDoc) => {
             isBlocked: true,
             blockingRequestId: sanitizeId(appliedDeleteRequest.requestId),
             reason: `Dữ liệu đã bị xóa bởi request trước đó (${appliedDeleteRequest.requestId}).`,
+        };
+    }
+
+    const rejectedButRollbackFailedRequest = await ChangeRequest.findOne({
+        ...sameTargetFilter,
+        status: CHANGE_STATUS.REJECTED,
+        'rollback.status': 'FAILED',
+    }).sort({ createdAt: -1 });
+
+    if (rejectedButRollbackFailedRequest) {
+        return {
+            isBlocked: true,
+            blockingRequestId: sanitizeId(rejectedButRollbackFailedRequest.requestId),
+            reason: `Request trước đó (${rejectedButRollbackFailedRequest.requestId}) đã bị từ chối nhưng rollback test thất bại.`,
         };
     }
 
@@ -930,6 +977,396 @@ const syncTargetMapAfterApply = async (requestDoc, applyResult) => {
     }
 };
 
+const normalizeAnnotationItems = (annotations = []) => (
+    Array.isArray(annotations)
+        ? annotations
+            .map((item) => ({
+                term: sanitizeText(item?.term),
+                dictionaryId: sanitizeId(item?.dictionaryId),
+                startIndex: Number.isInteger(item?.startIndex) ? item.startIndex : null,
+                endIndex: Number.isInteger(item?.endIndex) ? item.endIndex : null,
+                field: sanitizeId(item?.field),
+                optionIndex: Number.isInteger(item?.optionIndex) ? item.optionIndex : null,
+            }))
+            .filter((item) => (
+                item.term
+                && item.dictionaryId
+                && Number.isInteger(item.startIndex)
+                && Number.isInteger(item.endIndex)
+                && item.field
+            ))
+        : []
+);
+
+const buildRollbackQuestionUpdateData = (snapshot = {}, fallbackCategory = '') => {
+    if (!Array.isArray(snapshot?.annotations)) {
+        const error = new Error('Không thể rollback question vì snapshot thiếu danh sách chú thích.');
+        error.status = 409;
+        throw error;
+    }
+
+    const content = decodeTextWithAnnotationMarkup(snapshot?.content || '').text;
+    const explanation = decodeTextWithAnnotationMarkup(snapshot?.explanation || '').text;
+    const options = Array.isArray(snapshot?.options)
+        ? snapshot.options.map((option, index) => ({
+            key: sanitizeId(option?.key || String.fromCharCode(65 + index)).toUpperCase(),
+            text: decodeTextWithAnnotationMarkup(option?.text || '').text,
+            isCorrect: Boolean(option?.isCorrect),
+        }))
+        : [];
+    const annotations = normalizeAnnotationItems(snapshot?.annotations || []);
+    const storedPayload = buildStoredQuestionPayloadWithMarkup({
+        content,
+        explanation,
+        options,
+        annotations,
+    });
+
+    const updateData = {
+        category: sanitizeId(snapshot?.category || fallbackCategory),
+        topicNumber: Number.isInteger(snapshot?.topicNumber) ? snapshot.topicNumber : null,
+        content,
+        explanation,
+        options,
+        annotations,
+        isLawUpdating: Boolean(snapshot?.isLawUpdating),
+        isPriority: Boolean(snapshot?.isPriority),
+        youtubeUrl: sanitizeId(snapshot?.youtubeUrl),
+    };
+    if (!updateData.category) {
+        const error = new Error('Không thể rollback question vì thiếu category hợp lệ.');
+        error.status = 400;
+        throw error;
+    }
+
+    if (snapshot?.lastEditedBy && typeof snapshot.lastEditedBy === 'object') {
+        updateData.lastEditedBy = {
+            id: sanitizeId(snapshot.lastEditedBy.id),
+            username: sanitizeId(snapshot.lastEditedBy.username),
+            displayName: sanitizeId(snapshot.lastEditedBy.displayName),
+        };
+    }
+
+    return {
+        ...updateData,
+        ...storedPayload,
+    };
+};
+
+const buildRollbackEssayUpdateData = (snapshot = {}, fallbackCategory = '') => {
+    if (!Array.isArray(snapshot?.annotations)) {
+        const error = new Error('Không thể rollback tự luận vì snapshot thiếu danh sách chú thích.');
+        error.status = 409;
+        throw error;
+    }
+
+    const content = decodeTextWithAnnotationMarkup(snapshot?.content || '').text;
+    const annotations = normalizeAnnotationItems(snapshot?.annotations || []);
+    const storedPayload = buildStoredEssayPayloadWithMarkup({
+        content,
+        annotations,
+    });
+
+    const updateData = {
+        category: sanitizeId(snapshot?.category || fallbackCategory),
+        topicNumber: Number.isInteger(snapshot?.topicNumber) ? snapshot.topicNumber : null,
+        content,
+        annotations,
+        keywords: Array.isArray(snapshot?.keywords)
+            ? snapshot.keywords.map((item) => sanitizeText(item)).filter(Boolean)
+            : [],
+        isLawUpdating: Boolean(snapshot?.isLawUpdating),
+        isPriority: Boolean(snapshot?.isPriority),
+        isVerified: Boolean(snapshot?.isVerified),
+    };
+    if (!updateData.category) {
+        const error = new Error('Không thể rollback tự luận vì thiếu category hợp lệ.');
+        error.status = 400;
+        throw error;
+    }
+
+    if (snapshot?.lastEditedBy && typeof snapshot.lastEditedBy === 'object') {
+        updateData.lastEditedBy = {
+            id: sanitizeId(snapshot.lastEditedBy.id),
+            username: sanitizeId(snapshot.lastEditedBy.username),
+            displayName: sanitizeId(snapshot.lastEditedBy.displayName),
+        };
+    }
+
+    return {
+        ...updateData,
+        ...storedPayload,
+    };
+};
+
+const buildRollbackDictionaryUpdateData = (snapshot = {}) => {
+    const term = normalizeDictionaryTerm(snapshot?.term);
+    const definition = normalizeDictionaryDefinition(snapshot?.definition);
+    const autoAnnotateEnabled = Boolean(snapshot?.autoAnnotateEnabled);
+
+    if (!term) {
+        const error = new Error('Không thể rollback vì thiếu thuật ngữ trong dữ liệu trước thay đổi.');
+        error.status = 400;
+        throw error;
+    }
+    if (!definition) {
+        const error = new Error('Không thể rollback vì thiếu định nghĩa trong dữ liệu trước thay đổi.');
+        error.status = 400;
+        throw error;
+    }
+
+    return {
+        term,
+        definition,
+        autoAnnotateEnabled,
+    };
+};
+
+const ensureRollbackSnapshot = (requestDoc) => {
+    const beforeSnapshot = requestDoc?.preview?.before;
+    if (beforeSnapshot && typeof beforeSnapshot === 'object') return beforeSnapshot;
+    const error = new Error('Thiếu dữ liệu snapshot trước thay đổi để rollback.');
+    error.status = 409;
+    throw error;
+};
+
+const rollbackQuestionOnTest = async (requestDoc) => {
+    const QuestionModel = getStagingQuestionModel();
+    const testTargetId = getRequestTestTargetId(requestDoc);
+    const testTargetObjectId = toObjectIdIfValid(testTargetId);
+    if (!testTargetObjectId) {
+        const error = new Error('Không xác định được testTargetId của request question.');
+        error.status = 400;
+        throw error;
+    }
+
+    if (requestDoc.operation === CHANGE_OPERATION.CREATE) {
+        const deletedDoc = await QuestionModel.findByIdAndDelete(testTargetObjectId);
+        return {
+            module: CHANGE_MODULE.QUESTION,
+            operation: CHANGE_OPERATION.CREATE,
+            testTargetId,
+            removed: Boolean(deletedDoc),
+        };
+    }
+
+    const beforeSnapshot = ensureRollbackSnapshot(requestDoc);
+    const rollbackData = buildRollbackQuestionUpdateData(
+        beforeSnapshot,
+        requestDoc?.category || requestDoc?.payload?.category
+    );
+
+    if (requestDoc.operation === CHANGE_OPERATION.UPDATE) {
+        const updatedDoc = await QuestionModel.findByIdAndUpdate(testTargetObjectId, rollbackData, { new: true });
+        if (!updatedDoc) {
+            const error = new Error('Không tìm thấy question trên server test để rollback cập nhật.');
+            error.status = 404;
+            throw error;
+        }
+        return {
+            module: CHANGE_MODULE.QUESTION,
+            operation: CHANGE_OPERATION.UPDATE,
+            testTargetId,
+            restored: true,
+        };
+    }
+
+    if (requestDoc.operation === CHANGE_OPERATION.DELETE) {
+        const restoredDoc = await QuestionModel.findByIdAndUpdate(
+            testTargetObjectId,
+            rollbackData,
+            { new: true, upsert: true, setDefaultsOnInsert: true }
+        );
+        return {
+            module: CHANGE_MODULE.QUESTION,
+            operation: CHANGE_OPERATION.DELETE,
+            testTargetId: sanitizeId(restoredDoc?._id) || testTargetId,
+            restored: true,
+        };
+    }
+
+    const error = new Error('Loại thao tác question không hợp lệ để rollback.');
+    error.status = 400;
+    throw error;
+};
+
+const rollbackEssayOnTest = async (requestDoc) => {
+    const EssayModel = getStagingEssayModel();
+    const testTargetId = getRequestTestTargetId(requestDoc);
+    const testTargetObjectId = toObjectIdIfValid(testTargetId);
+    if (!testTargetObjectId) {
+        const error = new Error('Không xác định được testTargetId của request tự luận.');
+        error.status = 400;
+        throw error;
+    }
+
+    if (requestDoc.operation === CHANGE_OPERATION.CREATE) {
+        const deletedDoc = await EssayModel.findByIdAndDelete(testTargetObjectId);
+        return {
+            module: CHANGE_MODULE.ESSAY,
+            operation: CHANGE_OPERATION.CREATE,
+            testTargetId,
+            removed: Boolean(deletedDoc),
+        };
+    }
+
+    const beforeSnapshot = ensureRollbackSnapshot(requestDoc);
+    const rollbackData = buildRollbackEssayUpdateData(
+        beforeSnapshot,
+        requestDoc?.category || requestDoc?.payload?.category
+    );
+
+    if (requestDoc.operation === CHANGE_OPERATION.UPDATE) {
+        const updatedDoc = await EssayModel.findByIdAndUpdate(testTargetObjectId, rollbackData, { new: true });
+        if (!updatedDoc) {
+            const error = new Error('Không tìm thấy bài tự luận trên server test để rollback cập nhật.');
+            error.status = 404;
+            throw error;
+        }
+        return {
+            module: CHANGE_MODULE.ESSAY,
+            operation: CHANGE_OPERATION.UPDATE,
+            testTargetId,
+            restored: true,
+        };
+    }
+
+    if (requestDoc.operation === CHANGE_OPERATION.DELETE) {
+        const restoredDoc = await EssayModel.findByIdAndUpdate(
+            testTargetObjectId,
+            rollbackData,
+            { new: true, upsert: true, setDefaultsOnInsert: true }
+        );
+        return {
+            module: CHANGE_MODULE.ESSAY,
+            operation: CHANGE_OPERATION.DELETE,
+            testTargetId: sanitizeId(restoredDoc?._id) || testTargetId,
+            restored: true,
+        };
+    }
+
+    const error = new Error('Loại thao tác tự luận không hợp lệ để rollback.');
+    error.status = 400;
+    throw error;
+};
+
+const rollbackDictionaryOnTest = async (requestDoc) => {
+    const DictionaryModel = getStagingDictionaryModel();
+    const QuestionModel = getStagingQuestionModel();
+    const EssayModel = getStagingEssayModel();
+    const testTargetId = getRequestTestTargetId(requestDoc);
+    const testTargetObjectId = toObjectIdIfValid(testTargetId);
+    if (!testTargetObjectId) {
+        const error = new Error('Không xác định được testTargetId của request từ điển.');
+        error.status = 400;
+        throw error;
+    }
+
+    if (requestDoc.operation === CHANGE_OPERATION.CREATE) {
+        const deletedDoc = await DictionaryModel.findByIdAndDelete(testTargetObjectId);
+        const linkedAnnotationCleanup = await cleanupDictionaryReferencesByModels({
+            questionModel: QuestionModel,
+            essayModel: EssayModel,
+            dictionaryId: testTargetId,
+        });
+
+        return {
+            module: CHANGE_MODULE.DICTIONARY,
+            operation: CHANGE_OPERATION.CREATE,
+            testTargetId,
+            removed: Boolean(deletedDoc),
+            linkedAnnotationCleanup,
+        };
+    }
+
+    const beforeSnapshot = ensureRollbackSnapshot(requestDoc);
+    const rollbackData = buildRollbackDictionaryUpdateData(beforeSnapshot);
+
+    if (requestDoc.operation === CHANGE_OPERATION.UPDATE) {
+        const updatedDoc = await DictionaryModel.findByIdAndUpdate(testTargetObjectId, rollbackData, { new: true });
+        if (!updatedDoc) {
+            const error = new Error('Không tìm thấy thuật ngữ trên server test để rollback cập nhật.');
+            error.status = 404;
+            throw error;
+        }
+
+        const autoAnnotationSync = await syncDictionaryAutoAnnotationForQuestions({
+            questionModel: QuestionModel,
+            dictionaryId: testTargetId,
+            term: rollbackData.term,
+            enabled: rollbackData.autoAnnotateEnabled,
+        });
+
+        return {
+            module: CHANGE_MODULE.DICTIONARY,
+            operation: CHANGE_OPERATION.UPDATE,
+            testTargetId,
+            restored: true,
+            autoAnnotationSync,
+        };
+    }
+
+    if (requestDoc.operation === CHANGE_OPERATION.DELETE) {
+        const restoredDoc = await DictionaryModel.findByIdAndUpdate(
+            testTargetObjectId,
+            rollbackData,
+            { new: true, upsert: true, setDefaultsOnInsert: true }
+        );
+        const autoAnnotationSync = await syncDictionaryAutoAnnotationForQuestions({
+            questionModel: QuestionModel,
+            dictionaryId: sanitizeId(restoredDoc?._id) || testTargetId,
+            term: rollbackData.term,
+            enabled: rollbackData.autoAnnotateEnabled,
+        });
+
+        return {
+            module: CHANGE_MODULE.DICTIONARY,
+            operation: CHANGE_OPERATION.DELETE,
+            testTargetId: sanitizeId(restoredDoc?._id) || testTargetId,
+            restored: true,
+            autoAnnotationSync,
+        };
+    }
+
+    const error = new Error('Loại thao tác từ điển không hợp lệ để rollback.');
+    error.status = 400;
+    throw error;
+};
+
+const rollbackRejectedRequestOnTest = async (requestDoc) => {
+    const attemptedAt = new Date();
+    try {
+        let rollbackResult = null;
+        if (requestDoc?.module === CHANGE_MODULE.QUESTION) {
+            rollbackResult = await rollbackQuestionOnTest(requestDoc);
+        } else if (requestDoc?.module === CHANGE_MODULE.ESSAY) {
+            rollbackResult = await rollbackEssayOnTest(requestDoc);
+        } else if (requestDoc?.module === CHANGE_MODULE.DICTIONARY) {
+            rollbackResult = await rollbackDictionaryOnTest(requestDoc);
+        } else {
+            const error = new Error('Module không hợp lệ để rollback.');
+            error.status = 400;
+            throw error;
+        }
+
+        return {
+            attemptedAt,
+            rolledBackAt: new Date(),
+            status: 'SUCCESS',
+            rollbackResult,
+            lastError: '',
+        };
+    } catch (error) {
+        return {
+            attemptedAt,
+            rolledBackAt: null,
+            status: 'FAILED',
+            rollbackResult: null,
+            lastError: error?.message || 'Rollback dữ liệu test thất bại.',
+        };
+    }
+};
+
 export const shouldQueueOperation = (moduleName) => {
     return isModuleApprovalEnabled(moduleName);
 };
@@ -1183,9 +1620,18 @@ export const rejectChangeRequest = async (requestId, reviewer, reviewNote = '') 
         throw error;
     }
 
+    const rollbackState = await rollbackRejectedRequestOnTest(requestDoc);
+    requestDoc.rollback = {
+        attemptedAt: rollbackState.attemptedAt,
+        rolledBackAt: rollbackState.rolledBackAt,
+        status: rollbackState.status,
+        rollbackResult: rollbackState.rollbackResult,
+        lastError: rollbackState.lastError,
+    };
+    await requestDoc.save();
+
     return mapChangeRequest(requestDoc);
 };
-
 export const retryChangeRequest = async (requestId, reviewer, reviewNote = '') => {
     const sanitizedReviewer = sanitizeRequester(reviewer);
     const normalizedRequestId = sanitizeId(requestId);

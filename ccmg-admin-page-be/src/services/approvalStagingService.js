@@ -79,9 +79,27 @@ const mapQuestionDoc = (doc) => {
             }))
             : [],
         explanation: decodeTextWithAnnotationMarkup(plainDoc.explanation || '').text,
+        annotations: Array.isArray(plainDoc.annotations)
+            ? plainDoc.annotations.map((item) => ({
+                term: sanitizeId(item?.term),
+                dictionaryId: sanitizeId(item?.dictionaryId),
+                startIndex: Number.isInteger(item?.startIndex) ? item.startIndex : null,
+                endIndex: Number.isInteger(item?.endIndex) ? item.endIndex : null,
+                field: sanitizeId(item?.field),
+                optionIndex: Number.isInteger(item?.optionIndex) ? item.optionIndex : null,
+            }))
+            : [],
         isLawUpdating: Boolean(plainDoc.isLawUpdating),
         isPriority: Boolean(plainDoc.isPriority),
         youtubeUrl: sanitizeId(plainDoc.youtubeUrl),
+        lastEditedBy: plainDoc.lastEditedBy
+            ? {
+                id: sanitizeId(plainDoc.lastEditedBy.id),
+                username: sanitizeId(plainDoc.lastEditedBy.username),
+                displayName: sanitizeId(plainDoc.lastEditedBy.displayName),
+            }
+            : null,
+        createdAt: plainDoc.createdAt || null,
         updatedAt: plainDoc.updatedAt || null,
     };
 };
@@ -95,12 +113,30 @@ const mapEssayDoc = (doc) => {
         category: sanitizeId(plainDoc.category),
         topicNumber: Number.isInteger(plainDoc.topicNumber) ? plainDoc.topicNumber : null,
         content: decodeTextWithAnnotationMarkup(plainDoc.content || '').text,
+        annotations: Array.isArray(plainDoc.annotations)
+            ? plainDoc.annotations.map((item) => ({
+                term: sanitizeId(item?.term),
+                dictionaryId: sanitizeId(item?.dictionaryId),
+                startIndex: Number.isInteger(item?.startIndex) ? item.startIndex : null,
+                endIndex: Number.isInteger(item?.endIndex) ? item.endIndex : null,
+                field: sanitizeId(item?.field),
+                optionIndex: Number.isInteger(item?.optionIndex) ? item.optionIndex : null,
+            }))
+            : [],
         keywords: Array.isArray(plainDoc.keywords)
             ? plainDoc.keywords.map((item) => sanitizeId(item)).filter(Boolean)
             : [],
         isLawUpdating: Boolean(plainDoc.isLawUpdating),
         isPriority: Boolean(plainDoc.isPriority),
         isVerified: Boolean(plainDoc.isVerified),
+        lastEditedBy: plainDoc.lastEditedBy
+            ? {
+                id: sanitizeId(plainDoc.lastEditedBy.id),
+                username: sanitizeId(plainDoc.lastEditedBy.username),
+                displayName: sanitizeId(plainDoc.lastEditedBy.displayName),
+            }
+            : null,
+        createdAt: plainDoc.createdAt || null,
         updatedAt: plainDoc.updatedAt || null,
     };
 };
