@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import PropTypes from 'prop-types';
 import { FiX } from 'react-icons/fi';
 import './ApprovalRequestDetailModal.css';
@@ -21,6 +21,12 @@ const FIELD_LABELS = {
     updatedAt: 'Cập nhật lúc',
     autoAnnotateEnabled: 'Tự động chú thích',
     annotations: 'Danh sách chú thích',
+    topicName: 'Tên chủ đề',
+    lessonName: 'Tên bài học',
+    description: 'Mô tả',
+    order: 'Thứ tự',
+    topicId: 'ID chủ đề',
+    imageUrl: 'Ảnh minh họa',
 };
 
 const STATUS_LABELS = {

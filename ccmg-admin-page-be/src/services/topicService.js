@@ -1,4 +1,4 @@
-import Topic from '../models/Topic.js';
+﻿import Topic from '../models/Topic.js';
 
 // Làm sạch ID
 const sanitizeId = (value) => (typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '');
@@ -109,7 +109,7 @@ export const checkDuplicateTopicName = async (category, topicName, excludeId = n
     }
 
     const exists = await Topic.exists(query);
-    return !!topic;
+    return Boolean(exists);
 };
 
 export default {

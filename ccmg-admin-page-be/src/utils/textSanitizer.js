@@ -29,6 +29,38 @@ export const normalizeMultilineContent = (value) => {
 };
 
 // Chuẩn hóa text đáp án và bỏ tiền tố nhãn (A., B., C., D...) nếu có.
+export const normalizeExplanationText = (value) => {
+  const normalized = normalizeMultilineContent(value);
+  if (!normalized) return '';
+
+  const cleanedLines = [];
+  let previousLineBlank = false;
+
+  normalized.split('\n').forEach((rawLine) => {
+    let line = String(rawLine || '').replace(/[ \t]+$/g, '');
+    const trimmed = line.trim();
+
+    if (/^[;\uFF1B]+$/.test(trimmed)) {
+      line = '';
+    } else if (/^[;\uFF1B]+\s+\S/.test(trimmed)) {
+      line = trimmed.replace(/^[;\uFF1B]+\s+/, '');
+    }
+
+    if (!line.trim()) {
+      if (!previousLineBlank && cleanedLines.length > 0) {
+        cleanedLines.push('');
+      }
+      previousLineBlank = true;
+      return;
+    }
+
+    cleanedLines.push(line);
+    previousLineBlank = false;
+  });
+
+  return cleanedLines.join('\n').trim();
+};
+
 export const normalizeOptionText = (value, expectedKey = '') => {
   const normalized = normalizeQuestionContent(value);
   if (!normalized) return '';
@@ -63,5 +95,6 @@ export const normalizeOptionText = (value, expectedKey = '') => {
 export default {
   normalizeQuestionContent,
   normalizeMultilineContent,
+  normalizeExplanationText,
   normalizeOptionText,
 };

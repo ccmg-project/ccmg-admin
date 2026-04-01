@@ -1,4 +1,4 @@
-// Trang quản lý danh sách chủ đề - phân theo Cơ sở và Chuyên môn
+﻿// Trang quản lý danh sách chủ đề - phân theo Cơ sở và Chuyên môn
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

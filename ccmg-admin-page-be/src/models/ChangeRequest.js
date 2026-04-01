@@ -5,6 +5,8 @@ export const CHANGE_MODULE = {
     QUESTION: 'question',
     ESSAY: 'essay',
     DICTIONARY: 'dictionary',
+    TOPIC: 'topic',
+    LESSON: 'lesson',
 };
 
 export const CHANGE_OPERATION = {
