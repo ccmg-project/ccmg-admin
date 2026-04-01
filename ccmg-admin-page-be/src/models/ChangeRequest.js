@@ -50,6 +50,21 @@ const applySchema = new mongoose.Schema(
     { _id: false }
 );
 
+const rollbackSchema = new mongoose.Schema(
+    {
+        attemptedAt: { type: Date, default: null },
+        rolledBackAt: { type: Date, default: null },
+        status: {
+            type: String,
+            enum: ['', 'SUCCESS', 'FAILED'],
+            default: '',
+        },
+        rollbackResult: { type: mongoose.Schema.Types.Mixed, default: null },
+        lastError: { type: String, default: '', trim: true },
+    },
+    { _id: false }
+);
+
 const stagingSchema = new mongoose.Schema(
     {
         testTargetId: { type: String, default: '', trim: true },
@@ -92,6 +107,7 @@ const changeRequestSchema = new mongoose.Schema(
         staging: { type: stagingSchema, default: () => ({}) },
         review: { type: reviewSchema, default: () => ({}) },
         apply: { type: applySchema, default: () => ({}) },
+        rollback: { type: rollbackSchema, default: () => ({}) },
     },
     {
         timestamps: true,

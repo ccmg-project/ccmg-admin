@@ -88,8 +88,15 @@ export const rejectApprovalRequest = async (req, res, next) => {
             req.validatedBody?.reviewNote || ''
         );
 
+        const rollbackStatus = result?.rollback?.status || '';
+        const message = rollbackStatus === 'SUCCESS'
+            ? 'Đã từ chối yêu cầu và rollback dữ liệu test thành công.'
+            : rollbackStatus === 'FAILED'
+                ? 'Đã từ chối yêu cầu nhưng rollback dữ liệu test thất bại.'
+                : 'Đã từ chối yêu cầu thay đổi.';
+
         return res.status(httpStatus.OK).json({
-            message: 'Đã từ chối yêu cầu thay đổi.',
+            message,
             data: result,
         });
     } catch (error) {

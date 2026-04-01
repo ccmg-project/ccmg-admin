@@ -19,6 +19,8 @@ const FIELD_LABELS = {
     keywords: 'Từ khóa',
     isVerified: 'Đã xác thực',
     updatedAt: 'Cập nhật lúc',
+    autoAnnotateEnabled: 'Tự động chú thích',
+    annotations: 'Danh sách chú thích',
 };
 
 const STATUS_LABELS = {
@@ -119,6 +121,7 @@ const ApprovalRequestDetailModal = ({
     const changedFields = Array.isArray(requestData.preview?.changedFields)
         ? requestData.preview.changedFields
         : [];
+    const rollback = requestData.rollback || {};
 
     return (
         <div className="approval-detail-overlay" onClick={onClose}>
@@ -144,6 +147,12 @@ const ApprovalRequestDetailModal = ({
                                 <div><strong>Trạng thái:</strong> {STATUS_LABELS[requestData.status] || requestData.status || '--'}</div>
                                 <div><strong>Mục tiêu:</strong> {targetLabel}</div>
                                 <div className="approval-detail-meta-full"><strong>Tóm tắt:</strong> {summary}</div>
+                                {requestData.status === 'REJECTED' && rollback.status && (
+                                    <div className="approval-detail-meta-full">
+                                        <strong>Rollback test:</strong> {rollback.status === 'SUCCESS' ? 'Thành công' : 'Thất bại'}
+                                        {rollback.lastError ? ` - ${rollback.lastError}` : ''}
+                                    </div>
+                                )}
                             </div>
 
                             {dependency?.isBlocked && (
