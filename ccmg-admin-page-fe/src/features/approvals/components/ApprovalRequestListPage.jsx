@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { FiCheck, FiClock, FiEye, FiRefreshCw, FiRotateCw, FiX } from 'react-icons/fi';
@@ -27,9 +27,11 @@ const STATUS_OPTIONS = [
 
 const MODULE_OPTIONS = [
     { value: '', label: 'Tất cả module' },
-    { value: 'question', label: 'Question' },
-    { value: 'essay', label: 'Essay' },
-    { value: 'dictionary', label: 'Dictionary' },
+    { value: 'question', label: 'Câu hỏi' },
+    { value: 'essay', label: 'Tự luận' },
+    { value: 'dictionary', label: 'Từ điển' },
+    { value: 'topic', label: 'Chủ đề' },
+    { value: 'lesson', label: 'Bài học' },
 ];
 
 const formatDateTime = (value) => {
@@ -57,6 +59,15 @@ const getOperationLabel = (operation) => {
     return operation || '--';
 };
 
+const getModuleLabel = (moduleName) => {
+    if (moduleName === 'question') return 'Câu hỏi';
+    if (moduleName === 'essay') return 'Tự luận';
+    if (moduleName === 'dictionary') return 'Từ điển';
+    if (moduleName === 'topic') return 'Chủ đề';
+    if (moduleName === 'lesson') return 'Bài học';
+    return moduleName || '--';
+};
+
 const buildTargetLabel = (item) => {
     if (item?.targetLabel) return item.targetLabel;
 
@@ -68,6 +79,12 @@ const buildTargetLabel = (item) => {
     }
     if (item?.module === 'dictionary') {
         return item?.targetId || 'CREATE';
+    }
+    if (item?.module === 'topic') {
+        return `${item?.category || '--'} / ${item?.targetId || 'CREATE'}`;
+    }
+    if (item?.module === 'lesson') {
+        return `${item?.category || '--'} / ${item?.targetId || 'CREATE'}`;
     }
     return item?.targetId || '--';
 };
@@ -294,7 +311,7 @@ const ApprovalRequestListPage = () => {
                                     <td>
                                         <div className="request-code">{item.requestId}</div>
                                     </td>
-                                    <td>{item.module || '--'}</td>
+                                    <td>{getModuleLabel(item.module)}</td>
                                     <td>{getOperationLabel(item.operation)}</td>
                                     <td>
                                         <div className="request-summary">{summaryText}</div>

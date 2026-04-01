@@ -1,6 +1,6 @@
-import Question from '../models/Question.js';
+﻿import Question from '../models/Question.js';
 import Exam from '../models/Exam.js';
-import { normalizeOptionText, normalizeQuestionContent } from '../utils/textSanitizer.js';
+import { normalizeExplanationText, normalizeOptionText, normalizeQuestionContent } from '../utils/textSanitizer.js';
 import { decodeTextWithAnnotationMarkup, encodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
 import * as xlsx from 'xlsx';
 import { randomUUID } from 'crypto';
@@ -207,7 +207,7 @@ const normalizeExplanationForCompare = (value) =>
 // Lập index câu hỏi hiện có theo khóa trùng (content + options) để import đối chiếu nhanh.
 const buildExistingQuestionMapByDuplicateKey = async (category) => {
   const normalizedCategory = normalizeCategoryForCompare(category);
-  const candidates = await Question.find({}, '_id category content options explanation updatedAt')
+  const candidates = await Question.find({}, '_id category content options explanation isPriority updatedAt')
     .sort({ updatedAt: -1 })
     .lean();
 
@@ -230,7 +230,9 @@ const buildExistingQuestionMapByDuplicateKey = async (category) => {
 
     result.set(duplicateKey, {
       id: sanitizeId(item?._id),
+      explanation: decodedExplanation,
       explanationKey: normalizeExplanationForCompare(decodedExplanation),
+      isPriority: Boolean(item?.isPriority),
     });
   });
 
@@ -823,7 +825,7 @@ const questionService = {
     }
 
     const normalizedContent = normalizeQuestionContent(payload.content);
-    const normalizedExplanation = typeof payload.explanation === 'string' ? payload.explanation : '';
+    const normalizedExplanation = normalizeExplanationText(payload.explanation);
     const sanitizedAnnotations = sanitizeAnnotations(payload.annotations, {
       content: normalizedContent,
       explanation: normalizedExplanation,
@@ -878,7 +880,7 @@ const questionService = {
     const sanitizedOptions = sanitizeMultipleChoiceOptions(payload.options);
     const correctOptionCount = sanitizedOptions.filter((option) => option.isCorrect).length;
     const normalizedContent = normalizeQuestionContent(payload.content);
-    const normalizedExplanation = typeof payload.explanation === 'string' ? payload.explanation : '';
+    const normalizedExplanation = normalizeExplanationText(payload.explanation);
     const sanitizedAnnotations = sanitizeAnnotations(payload.annotations, {
       content: normalizedContent,
       explanation: normalizedExplanation,
@@ -1461,9 +1463,7 @@ const questionService = {
       const lawRawValue = columnIndex.isLawUpdating !== undefined ? row[columnIndex.isLawUpdating] : '';
       const lawRawText = getCellText(lawRawValue);
       const isLawUpdating = parseYesNoOptional(lawRawValue);
-      if (columnIndex.isLawUpdating !== undefined && !lawRawText) {
-        warnings.push('Cột "Sửa đổi" trống, mặc định lưu false.');
-      }
+      // Cột "Sửa đổi" là tùy chọn: để trống thì mặc định false, không tạo cảnh báo gây nhiễu.
       if (lawRawText && isLawUpdating === null) {
         results.push({ rowIndex, stt, status: 'error', message: 'Cột "Sửa đổi" chỉ nhận Yes hoặc No.' });
         continue;
@@ -1471,24 +1471,25 @@ const questionService = {
 
       const priorityRawValue = columnIndex.isPriority !== undefined ? row[columnIndex.isPriority] : '';
       const priorityRawText = getCellText(priorityRawValue);
+      const hasPriorityInput = Boolean(priorityRawText);
       const isPriority = parseYesNoOptional(priorityRawValue);
       if (columnIndex.isPriority !== undefined && !priorityRawText) {
         warnings.push('Cột "Ưu tiên" trống, mặc định lưu false.');
       }
-      if (priorityRawText && isPriority === null) {
+      if (hasPriorityInput && isPriority === null) {
         results.push({ rowIndex, stt, status: 'error', message: 'Cột "Ưu tiên" chỉ nhận Yes hoặc No.' });
         continue;
       }
 
       const explanationRaw = columnIndex.explanation !== undefined ? row[columnIndex.explanation] : '';
-      const explanation = normalizeQuestionContent(explanationRaw);
+      const explanation = normalizeExplanationText(explanationRaw);
       const explanationKey = normalizeExplanationForCompare(explanation);
       const payload = {
         content,
         options: normalizedOptions,
         explanation,
         isLawUpdating,
-        isPriority,
+        isPriority: Boolean(isPriority),
         category: sanitizedCategory,
         topicNumber,
         ...(editorInfo ? { lastEditedBy: editorInfo } : {}),
@@ -1497,30 +1498,33 @@ const questionService = {
 
       seenKeys.add(duplicateKey);
       if (existingQuestion) {
-        if (!explanationKey) {
+        const explanationChanged = Boolean(explanationKey) && existingQuestion.explanationKey !== explanationKey;
+        const priorityChanged = hasPriorityInput && Boolean(existingQuestion.isPriority) !== Boolean(payload.isPriority);
+
+        if (!explanationChanged && !priorityChanged) {
           results.push({
             rowIndex,
             stt,
             status: 'skip',
-            message: 'Đã tồn tại (trùng nội dung + đáp án), cột "Giải thích" trống nên bỏ qua cập nhật.',
+            message: 'Đã tồn tại (trùng nội dung + đáp án), giải thích và ưu tiên không đổi nên bỏ qua.',
           });
           continue;
         }
 
-        const unchangedExplanation = existingQuestion.explanationKey === explanationKey;
-        if (unchangedExplanation) {
-          results.push({
-            rowIndex,
-            stt,
-            status: 'skip',
-            message: 'Đã tồn tại (trùng nội dung + đáp án), giải thích không đổi nên bỏ qua.',
-          });
-          continue;
+        if (!explanationChanged) {
+          payload.explanation = existingQuestion.explanation || '';
         }
+        if (!priorityChanged) {
+          payload.isPriority = Boolean(existingQuestion.isPriority);
+        }
+
+        const changedFields = [];
+        if (explanationChanged) changedFields.push('giải thích');
+        if (priorityChanged) changedFields.push('ưu tiên');
 
         const updateWarnings = [
           ...warnings,
-          'Đã tồn tại (trùng nội dung + đáp án), sẽ cập nhật giải thích khi xác nhận.',
+          `Đã tồn tại (trùng nội dung + đáp án), sẽ cập nhật ${changedFields.join(' và ')} khi xác nhận.`,
         ];
         importQueue.push({
           rowIndex,
@@ -1528,6 +1532,10 @@ const questionService = {
           action: 'update',
           targetId: existingQuestion.id,
           payload,
+          updateFields: {
+            explanation: explanationChanged,
+            isPriority: priorityChanged,
+          },
         });
         results.push({
           rowIndex,
@@ -1755,6 +1763,7 @@ const questionService = {
 
       const existingQuestion = existingQuestionMap.get(duplicateKey) || null;
       const normalizedExplanation = normalizeExplanationForCompare(payload.explanation || '');
+      const normalizedPriority = Boolean(payload.isPriority);
 
       try {
         if (action === 'update') {
@@ -1765,14 +1774,39 @@ const questionService = {
             throw error;
           }
 
-          if (existingQuestion && existingQuestion.explanationKey === normalizedExplanation) {
+          const shouldUpdateExplanation =
+            item?.updateFields && Object.prototype.hasOwnProperty.call(item.updateFields, 'explanation')
+              ? Boolean(item.updateFields.explanation)
+              : true;
+          const shouldUpdatePriority = Boolean(item?.updateFields?.isPriority);
+
+          const explanationChanged =
+            shouldUpdateExplanation &&
+            (!existingQuestion || existingQuestion.explanationKey !== normalizedExplanation);
+          const priorityChanged =
+            shouldUpdatePriority &&
+            (!existingQuestion || Boolean(existingQuestion.isPriority) !== normalizedPriority);
+          const changedFields = [];
+          if (explanationChanged) changedFields.push('giải thích');
+          if (priorityChanged) changedFields.push('ưu tiên');
+
+          if (!explanationChanged && !priorityChanged) {
             if (resultItem) {
               resultItem.status = 'skip';
-              resultItem.message = 'Giải thích đã trùng với dữ liệu hiện tại, bỏ qua cập nhật.';
+              resultItem.message = 'Giải thích và ưu tiên đã trùng với dữ liệu hiện tại, bỏ qua cập nhật.';
             }
             seenKeysInConfirm.add(duplicateKey);
             continue;
           }
+
+          if (!explanationChanged && existingQuestion) {
+            payload.explanation = existingQuestion.explanation || '';
+          }
+          if (!priorityChanged && existingQuestion) {
+            payload.isPriority = Boolean(existingQuestion.isPriority);
+          }
+          const finalExplanationKey = normalizeExplanationForCompare(payload.explanation || '');
+          const finalPriority = Boolean(payload.isPriority);
 
           if (mode === 'approval_queue') {
             await persistHandler({
@@ -1790,11 +1824,14 @@ const questionService = {
 
           existingQuestionMap.set(duplicateKey, {
             id: targetId,
-            explanationKey: normalizedExplanation,
+            explanation: payload.explanation || '',
+            explanationKey: finalExplanationKey,
+            isPriority: finalPriority,
           });
           seenKeysInConfirm.add(duplicateKey);
           if (resultItem) {
-            resultItem.message = mode === 'approval_queue' ? 'Đã gửi duyệt cập nhật' : 'Đã cập nhật';
+            const suffix = changedFields.length > 0 ? ` ${changedFields.join(' và ')}` : '';
+            resultItem.message = mode === 'approval_queue' ? `Đã gửi duyệt cập nhật${suffix}` : `Đã cập nhật${suffix}`;
           }
         } else {
           if (existingQuestion) {
@@ -1819,7 +1856,9 @@ const questionService = {
             createdCount += 1;
             existingQuestionMap.set(duplicateKey, {
               id: sanitizeId(createdQuestion?.id),
+              explanation: payload.explanation || '',
               explanationKey: normalizedExplanation,
+              isPriority: Boolean(payload.isPriority),
             });
           }
           seenKeysInConfirm.add(duplicateKey);

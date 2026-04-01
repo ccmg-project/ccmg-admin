@@ -1,4 +1,4 @@
-// Routes quản lý chủ đề (topics)
+﻿// Routes quản lý chủ đề (topics)
 import { Router } from 'express';
 import validateRequest from '../middlewares/validateRequest.js';
 import authorize from '../middlewares/authorize.js';

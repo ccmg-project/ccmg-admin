@@ -1,11 +1,15 @@
 import Question from '../models/Question.js';
 import Essay from '../models/Essay.js';
 import Dictionary from '../models/Dictionary.js';
+import Topic from '../models/Topic.js';
+import Lesson from '../models/Lesson.js';
 import { getProductionConnection } from '../config/productionDatabase.js';
 
 let ProductionQuestionModel = null;
 let ProductionEssayModel = null;
 let ProductionDictionaryModel = null;
+let ProductionTopicModel = null;
+let ProductionLessonModel = null;
 
 export const getProductionQuestionModel = () => {
     if (ProductionQuestionModel) return ProductionQuestionModel;
@@ -28,8 +32,24 @@ export const getProductionDictionaryModel = () => {
     return ProductionDictionaryModel;
 };
 
+export const getProductionTopicModel = () => {
+    if (ProductionTopicModel) return ProductionTopicModel;
+    const connection = getProductionConnection();
+    ProductionTopicModel = connection.model('ProductionTopic', Topic.schema, 'topics');
+    return ProductionTopicModel;
+};
+
+export const getProductionLessonModel = () => {
+    if (ProductionLessonModel) return ProductionLessonModel;
+    const connection = getProductionConnection();
+    ProductionLessonModel = connection.model('ProductionLesson', Lesson.schema, 'lessons');
+    return ProductionLessonModel;
+};
+
 export default {
     getProductionQuestionModel,
     getProductionEssayModel,
     getProductionDictionaryModel,
+    getProductionTopicModel,
+    getProductionLessonModel,
 };

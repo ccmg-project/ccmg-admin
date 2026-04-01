@@ -1,6 +1,6 @@
 ﻿// Cấu hình chung cho cơ chế duyệt thay đổi dữ liệu
 
-const DEFAULT_MODULES = ['question', 'essay'];
+const DEFAULT_MODULES = ['question', 'essay', 'dictionary', 'topic', 'lesson'];
 
 const parseBoolean = (value, fallback = false) => {
     if (typeof value === 'boolean') return value;

@@ -1,7 +1,27 @@
-// Controller quản lý chủ đề (topics)
+﻿import httpStatus from 'http-status';
 import topicService from '../services/topicService.js';
+import { findAdminById } from '../services/authService.js';
+import approvalService from '../services/approvalService.js';
+import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 
-// Lấy danh sách chủ đề
+// Tạo thông tin người tạo yêu cầu duyệt.
+const buildRequesterInfo = async (req) => {
+    const userId = req.user?.id;
+    if (!userId) return null;
+
+    const admin = await findAdminById(userId);
+    const username = admin?.username || req.user?.username || '';
+    const displayName = admin?.displayName || username;
+
+    return {
+        id: userId,
+        username,
+        displayName,
+        roles: Array.isArray(req.user?.roles) ? req.user.roles : [],
+    };
+};
+
+// Lấy danh sách chủ đề.
 export const listTopics = async (req, res, next) => {
     try {
         const { category } = req.params;
@@ -12,7 +32,7 @@ export const listTopics = async (req, res, next) => {
     }
 };
 
-// Lấy thông tin 1 chủ đề
+// Lấy chi tiết một chủ đề.
 export const getTopic = async (req, res, next) => {
     try {
         const { category, topicId } = req.params;
@@ -23,50 +43,108 @@ export const getTopic = async (req, res, next) => {
     }
 };
 
-// Tạo chủ đề mới
+// Tạo chủ đề mới.
 export const createTopic = async (req, res, next) => {
     try {
         const { category } = req.params;
-        const topic = await topicService.createTopic(category, req.validatedBody);
-        res.status(201).json(topic);
+        const payload = req.validatedBody;
+
+        if (approvalService.shouldQueueOperation(CHANGE_MODULE.TOPIC)) {
+            const requester = await buildRequesterInfo(req);
+            const request = await approvalService.createChangeRequest({
+                module: CHANGE_MODULE.TOPIC,
+                operation: CHANGE_OPERATION.CREATE,
+                category,
+                payload,
+                requester,
+            });
+
+            return res.status(httpStatus.ACCEPTED).json({
+                message: 'Đã tạo chủ đề trên server test và gửi yêu cầu duyệt đồng bộ production.',
+                data: request?.stagingData || null,
+                approvalRequest: request,
+            });
+        }
+
+        const topic = await topicService.createTopic(category, payload);
+        return res.status(httpStatus.CREATED).json(topic);
     } catch (error) {
         next(error);
     }
 };
 
-// Cập nhật chủ đề
+// Cập nhật chủ đề.
 export const updateTopic = async (req, res, next) => {
     try {
         const { category, topicId } = req.params;
-        const topic = await topicService.updateTopic(category, topicId, req.validatedBody);
-        res.json(topic);
+        const payload = req.validatedBody;
+
+        if (approvalService.shouldQueueOperation(CHANGE_MODULE.TOPIC)) {
+            const requester = await buildRequesterInfo(req);
+            const request = await approvalService.createChangeRequest({
+                module: CHANGE_MODULE.TOPIC,
+                operation: CHANGE_OPERATION.UPDATE,
+                category,
+                targetId: topicId,
+                payload,
+                requester,
+            });
+
+            return res.status(httpStatus.ACCEPTED).json({
+                message: 'Đã cập nhật chủ đề trên server test và gửi yêu cầu duyệt đồng bộ production.',
+                data: request?.stagingData || null,
+                approvalRequest: request,
+            });
+        }
+
+        const topic = await topicService.updateTopic(category, topicId, payload);
+        return res.json(topic);
     } catch (error) {
         next(error);
     }
 };
 
-// Xóa chủ đề
+// Xóa chủ đề.
 export const deleteTopic = async (req, res, next) => {
     try {
         const { category, topicId } = req.params;
+
+        if (approvalService.shouldQueueOperation(CHANGE_MODULE.TOPIC)) {
+            const requester = await buildRequesterInfo(req);
+            const request = await approvalService.createChangeRequest({
+                module: CHANGE_MODULE.TOPIC,
+                operation: CHANGE_OPERATION.DELETE,
+                category,
+                targetId: topicId,
+                requester,
+            });
+
+            return res.status(httpStatus.ACCEPTED).json({
+                message: 'Đã xóa chủ đề trên server test và gửi yêu cầu duyệt đồng bộ production.',
+                data: request?.stagingData || null,
+                approvalRequest: request,
+            });
+        }
+
         await topicService.deleteTopic(category, topicId);
-        res.status(204).send();
+        return res.status(httpStatus.NO_CONTENT).send();
     } catch (error) {
         next(error);
     }
 };
-// Kiểm tra trùng tên chủ đề
+
+// Kiểm tra trùng tên chủ đề.
 export const checkDuplicateController = async (req, res, next) => {
     try {
         const { category } = req.params;
         const { name, excludeId } = req.query;
 
         if (!name) {
-            return res.status(400).json({ message: 'Missing name parameter' });
+            return res.status(httpStatus.BAD_REQUEST).json({ message: 'Thiếu tham số name.' });
         }
 
         const exists = await topicService.checkDuplicateTopicName(category, name, excludeId);
-        res.json({ exists });
+        return res.json({ exists });
     } catch (error) {
         next(error);
     }
