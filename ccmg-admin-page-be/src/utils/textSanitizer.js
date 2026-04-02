@@ -28,6 +28,16 @@ export const normalizeMultilineContent = (value) => {
     .trim();
 };
 
+export const normalizeHtmlContent = (value) => {
+  const raw = value == null ? '' : String(value);
+
+  return raw
+    .normalize('NFC')
+    .replace(/\u00A0/g, ' ')
+    .replace(/&(nbsp|#160|#xA0);/gi, ' ')
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '');
+};
+
 // Chuẩn hóa text đáp án và bỏ tiền tố nhãn (A., B., C., D...) nếu có.
 export const normalizeExplanationText = (value) => {
   const normalized = normalizeMultilineContent(value);
@@ -95,6 +105,7 @@ export const normalizeOptionText = (value, expectedKey = '') => {
 export default {
   normalizeQuestionContent,
   normalizeMultilineContent,
+  normalizeHtmlContent,
   normalizeExplanationText,
   normalizeOptionText,
 };

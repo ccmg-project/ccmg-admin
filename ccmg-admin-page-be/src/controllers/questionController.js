@@ -213,6 +213,7 @@ export const importMultipleChoiceQuestions = async (req, res, next) => {
     const { category } = req.params;
     const file = req.file;
     const sheetName = typeof req.body?.sheetName === 'string' ? req.body.sheetName.trim() : '';
+    const isQuestionApprovalEnabled = approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION);
 
     if (!file) {
       const error = new Error('Vui lòng chọn file để import.');
@@ -220,7 +221,15 @@ export const importMultipleChoiceQuestions = async (req, res, next) => {
       throw error;
     }
 
-    const result = await questionService.previewMultipleChoiceImportFromSpreadsheet(category, file.buffer, sheetName);
+    const result = await questionService.previewMultipleChoiceImportFromSpreadsheet(
+      category,
+      file.buffer,
+      sheetName,
+      {
+        // Khi bật duyệt, preview cần quét trùng theo DB test/staging để khớp lúc xác nhận lưu.
+        useApprovalData: isQuestionApprovalEnabled,
+      }
+    );
 
     res.status(httpStatus.OK).json({
       message: 'Quét file import thành công',

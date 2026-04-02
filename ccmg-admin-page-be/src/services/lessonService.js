@@ -1,5 +1,7 @@
 ﻿import Lesson from '../models/Lesson.js';
 
+import { normalizeHtmlContent } from '../utils/textSanitizer.js';
+
 // Làm sạch ID
 const sanitizeId = (value) => (typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '');
 
@@ -70,6 +72,7 @@ export const createLesson = async (category, topicId, payload) => {
 
     const lesson = await Lesson.create({
         ...payload,
+        content: normalizeHtmlContent(payload?.content || ''),
         category: sanitizedCategory,
         topicId: sanitizedTopicId
     });
@@ -101,6 +104,10 @@ export const updateLesson = async (category, topicId, lessonId, payload) => {
             error.status = 400;
             throw error;
         }
+    }
+
+    if (Object.prototype.hasOwnProperty.call(payload || {}, 'content')) {
+        payload.content = normalizeHtmlContent(payload?.content || '');
     }
 
     const lesson = await Lesson.findByIdAndUpdate(sanitizedLessonId, payload, { new: true });
