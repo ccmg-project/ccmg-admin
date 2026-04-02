@@ -18,7 +18,12 @@ import {
     getProductionLessonModel,
 } from './productionModelService.js';
 import { decodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
-import { normalizeMultilineContent, normalizeQuestionContent, normalizeOptionText } from '../utils/textSanitizer.js';
+import {
+    normalizeHtmlContent,
+    normalizeMultilineContent,
+    normalizeOptionText,
+    normalizeQuestionContent,
+} from '../utils/textSanitizer.js';
 import { buildStoredEssayPayloadWithMarkup, buildStoredQuestionPayloadWithMarkup } from '../utils/questionAnnotationStorage.js';
 import { syncDictionaryAutoAnnotationForQuestions } from './dictionaryAutoAnnotationService.js';
 
@@ -265,6 +270,7 @@ const stageCreateQuestion = async ({ category, payload, requester }) => {
         category: normalizedCategory,
         content: payload?.content || '',
         options: Array.isArray(payload?.options) ? payload.options : [],
+        allowContentOnlyFallback: false,
     });
     if (duplicatedTestTargetId) {
         const error = new Error('Câu hỏi trắc nghiệm đã tồn tại (trùng nội dung và đáp án).');
@@ -326,7 +332,7 @@ const upsertResolvedMap = async (module, productionTargetId, testTargetId) => {
     });
 };
 
-const findQuestionTestId = async ({ category, content, options = [] }) => {
+const findQuestionTestId = async ({ category, content, options = [], allowContentOnlyFallback = true }) => {
     const normalizedCategory = normalizeComparableCategory(category);
     const normalizedContent = normalizeComparableContent(content);
     if (!normalizedCategory || !normalizedContent) return '';
@@ -365,7 +371,7 @@ const findQuestionTestId = async ({ category, content, options = [] }) => {
     }
 
     // Fallback an toàn: chỉ dùng theo content/category khi chỉ có duy nhất 1 bản ghi.
-    if (contentMatched.length === 1) {
+    if (allowContentOnlyFallback && contentMatched.length === 1) {
         debugLog('findQuestionTestId contentOnlyMatched', contentMatched[0]?._id?.toString());
         return sanitizeId(contentMatched[0]?._id);
     }
@@ -530,6 +536,7 @@ const stageUpdateQuestion = async ({ category, targetId, payload, requester }) =
         category: normalizedCategory,
         content: payload?.content || '',
         options: Array.isArray(payload?.options) ? payload.options : [],
+        allowContentOnlyFallback: false,
     });
     if (duplicatedTestTargetId && duplicatedTestTargetId !== resolvedTestTargetId) {
         const error = new Error('Câu hỏi trắc nghiệm đã tồn tại (trùng nội dung và đáp án).');
@@ -1108,7 +1115,7 @@ const stageCreateLesson = async ({ category, topicId, payload }) => {
         topicId: resolvedTopicId,
         category: normalizedCategory,
         description: payload?.description || '',
-        content: payload?.content || '',
+        content: normalizeHtmlContent(payload?.content || ''),
         imageUrl: payload?.imageUrl || '',
     });
 
@@ -1170,7 +1177,7 @@ const stageUpdateLesson = async ({ category, topicId, targetId, payload }) => {
         updateData.description = payload?.description || '';
     }
     if (Object.prototype.hasOwnProperty.call(payload || {}, 'content')) {
-        updateData.content = payload?.content || '';
+        updateData.content = normalizeHtmlContent(payload?.content || '');
     }
     if (Object.prototype.hasOwnProperty.call(payload || {}, 'imageUrl')) {
         updateData.imageUrl = payload?.imageUrl || '';

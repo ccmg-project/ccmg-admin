@@ -4,9 +4,11 @@ import { normalizeExplanationText, normalizeOptionText, normalizeQuestionContent
 import { decodeTextWithAnnotationMarkup, encodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
 import * as xlsx from 'xlsx';
 import { randomUUID } from 'crypto';
+import { getApprovalDataConnection } from '../config/approvalDatabase.js';
 
 const IMPORT_PREVIEW_TTL_MS = 30 * 60 * 1000;
 const importPreviewStore = new Map();
+let ApprovalImportQuestionModel = null;
 const IMPORT_TEMPLATE_FILE_NAME = 'import_qbroker_template.xlsx';
 const EXPORT_FILE_NAME = 'export_qbroker_questions.xlsx';
 const IMPORT_TEMPLATE_SHEET_NAME = 'Mau_Import';
@@ -64,7 +66,29 @@ const removeImportPreview = (previewId) => {
   importPreviewStore.delete(previewId);
 };
 
-const sanitizeId = (value) => (typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '');
+// Chuẩn hóa ID, hỗ trợ cả ObjectId để tránh mất targetId khi xác nhận import.
+const sanitizeId = (value) => {
+  if (value === null || value === undefined) return '';
+
+  if (typeof value === 'string' || typeof value === 'number') {
+    return value.toString().trim();
+  }
+
+  if (typeof value === 'object') {
+    if (typeof value.toHexString === 'function') {
+      return value.toHexString().trim();
+    }
+
+    if (typeof value.toString === 'function') {
+      const normalized = value.toString().trim();
+      if (normalized && normalized !== '[object Object]') {
+        return normalized;
+      }
+    }
+  }
+
+  return '';
+};
 
 // Chuẩn hóa chuyên đề (1-14)
 const parseTopicNumber = (value) => {
@@ -204,10 +228,26 @@ const normalizeCategoryForCompare = (value) => {
 const normalizeExplanationForCompare = (value) =>
   normalizeTextForDuplicateCompare(value);
 
+const getApprovalImportQuestionModel = () => {
+  if (ApprovalImportQuestionModel) return ApprovalImportQuestionModel;
+
+  const connection = getApprovalDataConnection();
+  if (!connection) return null;
+
+  ApprovalImportQuestionModel = connection.model(
+    'ApprovalImportQuestion',
+    Question.schema,
+    'questions'
+  );
+  return ApprovalImportQuestionModel;
+};
+
 // Lập index câu hỏi hiện có theo khóa trùng (content + options) để import đối chiếu nhanh.
-const buildExistingQuestionMapByDuplicateKey = async (category) => {
+const buildExistingQuestionMapByDuplicateKey = async (category, options = {}) => {
+  const useApprovalData = Boolean(options?.useApprovalData);
   const normalizedCategory = normalizeCategoryForCompare(category);
-  const candidates = await Question.find({}, '_id category content options explanation isPriority updatedAt')
+  const questionModel = useApprovalData ? getApprovalImportQuestionModel() || Question : Question;
+  const candidates = await questionModel.find({}, '_id category content options explanation isPriority updatedAt')
     .sort({ updatedAt: -1 })
     .lean();
 
@@ -1156,6 +1196,7 @@ const questionService = {
 
     const persist = options?.persist !== false;
     const requestedSheetName = sanitizeId(options?.sheetName);
+    const useApprovalData = Boolean(options?.useApprovalData);
 
     const ensureColumnsFromCsv = (rowSet) => {
       const firstRow = rowSet[0] || [];
@@ -1365,7 +1406,9 @@ const questionService = {
       throw error;
     }
 
-    const existingQuestionMap = await buildExistingQuestionMapByDuplicateKey(sanitizedCategory);
+    const existingQuestionMap = await buildExistingQuestionMapByDuplicateKey(sanitizedCategory, {
+      useApprovalData,
+    });
     const seenKeys = new Set();
 
     const results = [];
@@ -1649,10 +1692,11 @@ const questionService = {
   },
 
   // Quét file import để người dùng xem trước
-  async previewMultipleChoiceImportFromSpreadsheet(category, fileBuffer, sheetName = '') {
+  async previewMultipleChoiceImportFromSpreadsheet(category, fileBuffer, sheetName = '', options = {}) {
     const scanResult = await this.importMultipleChoiceFromSpreadsheet(category, fileBuffer, null, {
       persist: false,
       sheetName,
+      useApprovalData: Boolean(options?.useApprovalData),
     });
 
     const { previewId, expiresAt } = saveImportPreview({
@@ -1728,7 +1772,10 @@ const questionService = {
       ? previewData.results.map((item) => ({ ...item }))
       : [];
     const resultByRowIndex = new Map(results.map((item) => [item.rowIndex, item]));
-    const existingQuestionMap = await buildExistingQuestionMapByDuplicateKey(sanitizedCategory);
+    const existingQuestionMap = await buildExistingQuestionMapByDuplicateKey(sanitizedCategory, {
+      // Luồng duyệt thao tác trên DB test/staging, cần đối chiếu đúng nguồn để tránh lệch preview/confirm.
+      useApprovalData: mode === 'approval_queue',
+    });
     const seenKeysInConfirm = new Set();
 
     let importedCount = 0;

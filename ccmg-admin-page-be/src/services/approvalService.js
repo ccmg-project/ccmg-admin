@@ -16,7 +16,12 @@ import {
     getProductionLessonModel,
 } from './productionModelService.js';
 import { getApprovalDataConnection } from '../config/approvalDatabase.js';
-import { normalizeMultilineContent, normalizeOptionText, normalizeQuestionContent } from '../utils/textSanitizer.js';
+import {
+    normalizeHtmlContent,
+    normalizeMultilineContent,
+    normalizeOptionText,
+    normalizeQuestionContent,
+} from '../utils/textSanitizer.js';
 import { buildStoredEssayPayloadWithMarkup, buildStoredQuestionPayloadWithMarkup } from '../utils/questionAnnotationStorage.js';
 import { decodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
 import { syncDictionaryAutoAnnotationForQuestions } from './dictionaryAutoAnnotationService.js';
@@ -1300,7 +1305,7 @@ const applyLessonChange = async (changeRequest) => {
             topicId: productionTopicId,
             category: requestCategory,
             description: payload.description || '',
-            content: payload.content || '',
+            content: normalizeHtmlContent(payload.content || ''),
             imageUrl: payload.imageUrl || '',
         };
 
@@ -1368,7 +1373,7 @@ const applyLessonChange = async (changeRequest) => {
             updateData.description = payload.description || '';
         }
         if (Object.prototype.hasOwnProperty.call(payload, 'content')) {
-            updateData.content = payload.content || '';
+            updateData.content = normalizeHtmlContent(payload.content || '');
         }
         if (Object.prototype.hasOwnProperty.call(payload, 'imageUrl')) {
             updateData.imageUrl = payload.imageUrl || '';
@@ -1696,7 +1701,7 @@ const buildRollbackLessonUpdateData = (snapshot = {}, fallbackCategory = '') => 
         topicId,
         category,
         description: snapshot?.description || '',
-        content: snapshot?.content || '',
+        content: normalizeHtmlContent(snapshot?.content || ''),
         imageUrl: snapshot?.imageUrl || '',
     };
 };
@@ -2406,4 +2411,3 @@ export default {
     CHANGE_OPERATION,
     CHANGE_STATUS,
 };
-
