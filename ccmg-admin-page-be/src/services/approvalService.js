@@ -34,6 +34,7 @@ import {
     getChangeRequestModel,
     CHANGE_MODULE,
     CHANGE_OPERATION,
+    CHANGE_BATCH_TYPE,
     CHANGE_STATUS,
 } from '../models/ChangeRequest.js';
 
@@ -292,6 +293,9 @@ const mapChangeRequest = (doc) => {
         status: doc.status,
         category: doc.category || '',
         targetId: doc.targetId || '',
+        batchId: doc.batchId || '',
+        batchType: doc.batchType || '',
+        batchOrder: Number.isInteger(doc.batchOrder) ? doc.batchOrder : 0,
         targetLabel: doc.targetLabel || '',
         summary: doc.summary || '',
         payload: doc.payload || null,
@@ -316,6 +320,9 @@ const mapChangeRequestSummary = (doc) => {
         status: doc.status,
         category: doc.category || '',
         targetId: doc.targetId || '',
+        batchId: doc.batchId || '',
+        batchType: doc.batchType || '',
+        batchOrder: Number.isInteger(doc.batchOrder) ? doc.batchOrder : 0,
         targetLabel: doc.targetLabel || '',
         summary: doc.summary || '',
         requestedBy: doc.requestedBy || null,
@@ -2085,6 +2092,9 @@ export const createChangeRequest = async ({
     category = '',
     topicId = '',
     targetId = '',
+    batchId = '',
+    batchType = '',
+    batchOrder = 0,
     payload = null,
     requester,
 }) => {
@@ -2096,6 +2106,25 @@ export const createChangeRequest = async ({
 
     if (!Object.values(CHANGE_OPERATION).includes(operation)) {
         const error = new Error('Loại thao tác không hợp lệ.');
+        error.status = 400;
+        throw error;
+    }
+
+    const normalizedBatchId = sanitizeId(batchId);
+    const normalizedBatchType = sanitizeId(batchType);
+    const parsedBatchOrder = Number.parseInt(batchOrder, 10);
+    const normalizedBatchOrder = Number.isInteger(parsedBatchOrder) && parsedBatchOrder >= 0
+        ? parsedBatchOrder
+        : 0;
+
+    if (normalizedBatchType && !Object.values(CHANGE_BATCH_TYPE).includes(normalizedBatchType)) {
+        const error = new Error('Loại lô duyệt không hợp lệ.');
+        error.status = 400;
+        throw error;
+    }
+
+    if ((normalizedBatchId && !normalizedBatchType) || (!normalizedBatchId && normalizedBatchType)) {
+        const error = new Error('Thiếu thông tin lô duyệt import.');
         error.status = 400;
         throw error;
     }
@@ -2147,6 +2176,9 @@ export const createChangeRequest = async ({
         operation,
         category: sanitizeId(category),
         targetId: sanitizeId(targetId),
+        batchId: normalizedBatchId,
+        batchType: normalizedBatchId ? normalizedBatchType : '',
+        batchOrder: normalizedBatchId ? normalizedBatchOrder : 0,
         targetLabel,
         summary,
         payload: payloadForStage,

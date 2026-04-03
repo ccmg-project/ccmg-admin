@@ -123,6 +123,7 @@ export const logout = async (req, res, next) => {
           await invalidateRefreshToken(payload.jti);
         }
       } catch {
+        // Không làm gián đoạn luồng đăng xuất nếu token refresh lỗi định dạng.
       }
     }
 

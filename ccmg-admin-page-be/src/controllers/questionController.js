@@ -4,7 +4,8 @@ import questionService from '../services/questionService.js';
 import examService from '../services/examService.js';
 import { findAdminById } from '../services/authService.js';
 import approvalService from '../services/approvalService.js';
-import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
+import approvalBatchService from '../services/approvalBatchService.js';
+import { CHANGE_BATCH_TYPE, CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 
 // Lấy thông tin người chỉnh sửa để lưu vào câu hỏi
 const buildEditorInfo = async (req) => {
@@ -228,6 +229,7 @@ export const importMultipleChoiceQuestions = async (req, res, next) => {
       {
         // Khi bật duyệt, preview cần quét trùng theo DB test/staging để khớp lúc xác nhận lưu.
         useApprovalData: isQuestionApprovalEnabled,
+        sourceFileName: file.originalname || '',
       }
     );
 
@@ -252,9 +254,19 @@ export const confirmImportMultipleChoiceQuestions = async (req, res, next) => {
 
     if (isQuestionApprovalEnabled) {
       const requester = await buildRequesterInfo(req);
+      const previewInfo = await questionService.getMultipleChoiceImportPreviewInfo(category, previewId);
+      const importBatch = await approvalBatchService.createImportQuestionBatch({
+        module: CHANGE_MODULE.QUESTION,
+        category,
+        fileName: previewInfo.sourceFileName,
+        sheetName: previewInfo.selectedSheet,
+        createdBy: requester,
+        summary: previewInfo.summary,
+      });
+
       result = await questionService.confirmMultipleChoiceImportFromSpreadsheet(category, previewId, {
         mode: 'approval_queue',
-        persistHandler: async ({ operation, targetId, payload }) => {
+        persistHandler: async ({ operation, targetId, payload, rowIndex }) => {
           await approvalService.createChangeRequest({
             module: CHANGE_MODULE.QUESTION,
             operation: operation === CHANGE_OPERATION.UPDATE ? CHANGE_OPERATION.UPDATE : CHANGE_OPERATION.CREATE,
@@ -262,9 +274,21 @@ export const confirmImportMultipleChoiceQuestions = async (req, res, next) => {
             targetId: targetId || '',
             payload,
             requester,
+            batchId: importBatch.batchId,
+            batchType: CHANGE_BATCH_TYPE.IMPORT_QUESTION,
+            batchOrder: Number.isInteger(rowIndex) ? rowIndex : 0,
           });
         },
       });
+      const updatedBatch = await approvalBatchService.setImportBatchSummary(importBatch.batchId, {
+        total: result.summary?.total || 0,
+        createCount: result.summary?.created || 0,
+        updateCount: result.summary?.updated || 0,
+        warningCount: result.summary?.warnings || 0,
+        errorCount: result.summary?.errors || 0,
+        skippedCount: result.summary?.skipped || 0,
+      });
+      result.batch = updatedBatch;
       message = 'Đã gửi yêu cầu duyệt cho các câu hỏi import hợp lệ.';
     } else {
       const editorInfo = await buildEditorInfo(req);
