@@ -1,4 +1,4 @@
-﻿// Controller quản lý câu hỏi trắc nghiệm
+// Controller quản lý câu hỏi trắc nghiệm
 import httpStatus from 'http-status';
 import questionService from '../services/questionService.js';
 import examService from '../services/examService.js';
@@ -32,6 +32,19 @@ const buildRequesterInfo = async (req) => {
     ...editorInfo,
     roles: Array.isArray(req.user?.roles) ? req.user.roles : [],
   };
+};
+
+// Parse cờ boolean linh hoạt từ body/query (true/false, 1/0, yes/no).
+const parseBooleanFlag = (value, defaultValue = false) => {
+  if (value === undefined || value === null || value === '') return defaultValue;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (['1', 'true', 'yes', 'y', 'on'].includes(normalized)) return true;
+    if (['0', 'false', 'no', 'n', 'off'].includes(normalized)) return false;
+  }
+  return defaultValue;
 };
 
 // Tạo câu hỏi trắc nghiệm mới
@@ -246,16 +259,36 @@ export const importMultipleChoiceQuestions = async (req, res, next) => {
 export const confirmImportMultipleChoiceQuestions = async (req, res, next) => {
   try {
     const { category } = req.params;
-    const { previewId } = req.body || {};
+    const { previewId, async: asyncFlag } = req.body || {};
+    const shouldRunAsync = parseBooleanFlag(asyncFlag, false);
     const isQuestionApprovalEnabled = approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION);
 
-    let result = null;
-    let message = 'Lưu câu hỏi import thành công';
+    let confirmOptions = null;
+    let batch = null;
+    let message = 'Lưu câu hỏi import thành công.';
+
+    const attachBatchSummary = async (result) => {
+      if (!batch?.batchId) return result;
+
+      const updatedBatch = await approvalBatchService.setImportBatchSummary(batch.batchId, {
+        total: result?.summary?.total || 0,
+        createCount: result?.summary?.created || 0,
+        updateCount: result?.summary?.updated || 0,
+        warningCount: result?.summary?.warnings || 0,
+        errorCount: result?.summary?.errors || 0,
+        skippedCount: result?.summary?.skipped || 0,
+      });
+
+      return {
+        ...(result || {}),
+        batch: updatedBatch,
+      };
+    };
 
     if (isQuestionApprovalEnabled) {
       const requester = await buildRequesterInfo(req);
       const previewInfo = await questionService.getMultipleChoiceImportPreviewInfo(category, previewId);
-      const importBatch = await approvalBatchService.createImportQuestionBatch({
+      batch = await approvalBatchService.createImportQuestionBatch({
         module: CHANGE_MODULE.QUESTION,
         category,
         fileName: previewInfo.sourceFileName,
@@ -264,8 +297,9 @@ export const confirmImportMultipleChoiceQuestions = async (req, res, next) => {
         summary: previewInfo.summary,
       });
 
-      result = await questionService.confirmMultipleChoiceImportFromSpreadsheet(category, previewId, {
+      confirmOptions = {
         mode: 'approval_queue',
+        batch,
         persistHandler: async ({ operation, targetId, payload, rowIndex }) => {
           await approvalService.createChangeRequest({
             module: CHANGE_MODULE.QUESTION,
@@ -274,32 +308,59 @@ export const confirmImportMultipleChoiceQuestions = async (req, res, next) => {
             targetId: targetId || '',
             payload,
             requester,
-            batchId: importBatch.batchId,
+            batchId: batch.batchId,
             batchType: CHANGE_BATCH_TYPE.IMPORT_QUESTION,
             batchOrder: Number.isInteger(rowIndex) ? rowIndex : 0,
           });
         },
-      });
-      const updatedBatch = await approvalBatchService.setImportBatchSummary(importBatch.batchId, {
-        total: result.summary?.total || 0,
-        createCount: result.summary?.created || 0,
-        updateCount: result.summary?.updated || 0,
-        warningCount: result.summary?.warnings || 0,
-        errorCount: result.summary?.errors || 0,
-        skippedCount: result.summary?.skipped || 0,
-      });
-      result.batch = updatedBatch;
+        onCompleted: attachBatchSummary,
+      };
       message = 'Đã gửi yêu cầu duyệt cho các câu hỏi import hợp lệ.';
     } else {
       const editorInfo = await buildEditorInfo(req);
-      result = await questionService.confirmMultipleChoiceImportFromSpreadsheet(category, previewId, {
+      confirmOptions = {
         editorInfo,
+      };
+      message = 'Lưu câu hỏi import thành công.';
+    }
+
+    if (shouldRunAsync) {
+      const job = await questionService.startMultipleChoiceImportConfirmJob(category, previewId, confirmOptions);
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã nhận yêu cầu xác nhận import. Hệ thống đang xử lý nền.',
+        data: {
+          mode: 'async',
+          ...job,
+        },
       });
+    }
+
+    let result = await questionService.confirmMultipleChoiceImportFromSpreadsheet(
+      category,
+      previewId,
+      confirmOptions
+    );
+    if (typeof confirmOptions?.onCompleted === 'function') {
+      result = await confirmOptions.onCompleted(result);
     }
 
     res.status(httpStatus.OK).json({
       message,
       data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Lấy trạng thái job xác nhận import để frontend polling.
+export const getImportMultipleChoiceConfirmJobStatus = async (req, res, next) => {
+  try {
+    const { category, jobId } = req.params;
+    const data = await questionService.getMultipleChoiceImportConfirmJobStatus(category, jobId);
+    res.status(httpStatus.OK).json({
+      message: 'Lấy trạng thái xác nhận import thành công.',
+      data,
     });
   } catch (error) {
     next(error);
@@ -317,5 +378,6 @@ export default {
   downloadMultipleChoiceExportWorkbook,
   importMultipleChoiceQuestions,
   confirmImportMultipleChoiceQuestions,
+  getImportMultipleChoiceConfirmJobStatus,
   checkUsage,
 };

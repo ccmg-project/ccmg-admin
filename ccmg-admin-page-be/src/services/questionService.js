@@ -1,4 +1,4 @@
-﻿import Question from '../models/Question.js';
+import Question from '../models/Question.js';
 import Exam from '../models/Exam.js';
 import { normalizeExplanationText, normalizeOptionText, normalizeQuestionContent } from '../utils/textSanitizer.js';
 import { decodeTextWithAnnotationMarkup, encodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
@@ -15,6 +15,15 @@ import {
 
 const IMPORT_PREVIEW_TTL_MS = 30 * 60 * 1000;
 const importPreviewStore = new Map();
+const IMPORT_CONFIRM_JOB_TTL_MS = 60 * 60 * 1000;
+const importConfirmJobStore = new Map();
+const importConfirmJobByPreviewId = new Map();
+const IMPORT_CONFIRM_JOB_STATUS = Object.freeze({
+  PENDING: 'pending',
+  RUNNING: 'running',
+  COMPLETED: 'completed',
+  FAILED: 'failed',
+});
 let ApprovalImportQuestionModel = null;
 const IMPORT_TEMPLATE_FILE_NAME = 'import_qbroker_template.xlsx';
 const EXPORT_FILE_NAME = 'export_qbroker_questions.xlsx';
@@ -71,6 +80,50 @@ const getImportPreview = (previewId) => {
 
 const removeImportPreview = (previewId) => {
   importPreviewStore.delete(previewId);
+};
+
+const cleanupExpiredImportConfirmJobs = () => {
+  const now = Date.now();
+  for (const [jobId, item] of importConfirmJobStore.entries()) {
+    if (!item) {
+      importConfirmJobStore.delete(jobId);
+      continue;
+    }
+
+    // Không xóa job đang chạy để tránh mất trạng thái khi client đang polling.
+    if (item.status === IMPORT_CONFIRM_JOB_STATUS.RUNNING) continue;
+    if (!item.expiresAt || item.expiresAt > now) continue;
+
+    importConfirmJobStore.delete(jobId);
+    if (item.previewId && importConfirmJobByPreviewId.get(item.previewId) === jobId) {
+      importConfirmJobByPreviewId.delete(item.previewId);
+    }
+  }
+};
+
+const getImportConfirmJob = (jobId) => {
+  cleanupExpiredImportConfirmJobs();
+  const normalizedJobId = sanitizeId(jobId);
+  if (!normalizedJobId) return null;
+  return importConfirmJobStore.get(normalizedJobId) || null;
+};
+
+const buildImportConfirmJobResponse = (job) => {
+  if (!job) return null;
+
+  return {
+    jobId: sanitizeId(job.jobId),
+    category: sanitizeId(job.category),
+    previewId: sanitizeId(job.previewId),
+    status: sanitizeId(job.status),
+    createdAt: job.createdAt || null,
+    startedAt: job.startedAt || null,
+    finishedAt: job.finishedAt || null,
+    expiresAt: job.expiresAt || null,
+    batch: job.batch || null,
+    result: job.status === IMPORT_CONFIRM_JOB_STATUS.COMPLETED ? (job.result || null) : null,
+    error: job.status === IMPORT_CONFIRM_JOB_STATUS.FAILED ? (job.error || null) : null,
+  };
 };
 
 // Chuẩn hóa ID, hỗ trợ cả ObjectId để tránh mất targetId khi xác nhận import.
@@ -2012,6 +2065,174 @@ const questionService = {
         skippedCount: results.filter((item) => item?.status === 'skip').length,
       },
     };
+  },
+
+  // Khởi tạo job xác nhận import chạy nền để tránh request confirm bị timeout (504).
+  async startMultipleChoiceImportConfirmJob(category, previewId, confirmOptions = null) {
+    const sanitizedCategory = sanitizeId(category);
+    if (!sanitizedCategory) {
+      const error = new Error('Thiếu thông tin danh mục câu hỏi.');
+      error.status = 400;
+      throw error;
+    }
+
+    const normalizedPreviewId = sanitizeId(previewId);
+    if (!normalizedPreviewId) {
+      const error = new Error('Thiếu mã phiên quét import.');
+      error.status = 400;
+      throw error;
+    }
+
+    const previewData = getImportPreview(normalizedPreviewId);
+    if (!previewData) {
+      const error = new Error('Phiên quét import không còn hiệu lực. Vui lòng quét lại file.');
+      error.status = 404;
+      throw error;
+    }
+    if (previewData.category !== sanitizedCategory) {
+      const error = new Error('Danh mục xác nhận không khớp với phiên quét import.');
+      error.status = 400;
+      throw error;
+    }
+
+    cleanupExpiredImportConfirmJobs();
+    const existingJobId = importConfirmJobByPreviewId.get(normalizedPreviewId);
+    if (existingJobId) {
+      const existingJob = importConfirmJobStore.get(existingJobId);
+      if (
+        existingJob &&
+        (
+          existingJob.status === IMPORT_CONFIRM_JOB_STATUS.PENDING
+          || existingJob.status === IMPORT_CONFIRM_JOB_STATUS.RUNNING
+        )
+      ) {
+        return buildImportConfirmJobResponse(existingJob);
+      }
+    }
+
+    const normalizedConfirmOptions =
+      confirmOptions &&
+      typeof confirmOptions === 'object' &&
+      (
+        Object.prototype.hasOwnProperty.call(confirmOptions, 'mode') ||
+        Object.prototype.hasOwnProperty.call(confirmOptions, 'persistHandler') ||
+        Object.prototype.hasOwnProperty.call(confirmOptions, 'editorInfo') ||
+        Object.prototype.hasOwnProperty.call(confirmOptions, 'onCompleted') ||
+        Object.prototype.hasOwnProperty.call(confirmOptions, 'onFailed') ||
+        Object.prototype.hasOwnProperty.call(confirmOptions, 'batch')
+      )
+        ? confirmOptions
+        : { editorInfo: confirmOptions };
+
+    const executionOptions = {
+      mode: normalizedConfirmOptions?.mode,
+      persistHandler: normalizedConfirmOptions?.persistHandler,
+      editorInfo: normalizedConfirmOptions?.editorInfo,
+    };
+    const onCompleted = typeof normalizedConfirmOptions?.onCompleted === 'function'
+      ? normalizedConfirmOptions.onCompleted
+      : null;
+    const onFailed = typeof normalizedConfirmOptions?.onFailed === 'function'
+      ? normalizedConfirmOptions.onFailed
+      : null;
+    const batch = normalizedConfirmOptions?.batch || null;
+
+    const createdAt = Date.now();
+    const jobId = randomUUID();
+    const jobRecord = {
+      jobId,
+      category: sanitizedCategory,
+      previewId: normalizedPreviewId,
+      status: IMPORT_CONFIRM_JOB_STATUS.PENDING,
+      createdAt,
+      startedAt: null,
+      finishedAt: null,
+      expiresAt: createdAt + IMPORT_CONFIRM_JOB_TTL_MS,
+      batch,
+      result: null,
+      error: null,
+    };
+
+    importConfirmJobStore.set(jobId, jobRecord);
+    importConfirmJobByPreviewId.set(normalizedPreviewId, jobId);
+
+    setImmediate(async () => {
+      const runningJob = importConfirmJobStore.get(jobId);
+      if (!runningJob) return;
+
+      runningJob.status = IMPORT_CONFIRM_JOB_STATUS.RUNNING;
+      runningJob.startedAt = Date.now();
+      runningJob.expiresAt = runningJob.startedAt + IMPORT_CONFIRM_JOB_TTL_MS;
+
+      try {
+        const confirmResult = await this.confirmMultipleChoiceImportFromSpreadsheet(
+          sanitizedCategory,
+          normalizedPreviewId,
+          executionOptions
+        );
+
+        const finalResult = onCompleted
+          ? (await onCompleted(confirmResult)) || confirmResult
+          : confirmResult;
+
+        const completedAt = Date.now();
+        runningJob.status = IMPORT_CONFIRM_JOB_STATUS.COMPLETED;
+        runningJob.finishedAt = completedAt;
+        runningJob.expiresAt = completedAt + IMPORT_CONFIRM_JOB_TTL_MS;
+        runningJob.result = finalResult;
+        runningJob.error = null;
+      } catch (error) {
+        if (onFailed) {
+          try {
+            await onFailed(error);
+          } catch {
+            // Không chặn luồng trả trạng thái failed nếu callback dọn dẹp gặp lỗi.
+          }
+        }
+
+        const failedAt = Date.now();
+        runningJob.status = IMPORT_CONFIRM_JOB_STATUS.FAILED;
+        runningJob.finishedAt = failedAt;
+        runningJob.expiresAt = failedAt + IMPORT_CONFIRM_JOB_TTL_MS;
+        runningJob.error = {
+          message: error?.message || 'Xác nhận import thất bại.',
+          status: Number.isInteger(error?.status) ? error.status : 500,
+        };
+      }
+    });
+
+    return buildImportConfirmJobResponse(jobRecord);
+  },
+
+  // Lấy trạng thái job xác nhận import để frontend polling.
+  async getMultipleChoiceImportConfirmJobStatus(category, jobId) {
+    const sanitizedCategory = sanitizeId(category);
+    if (!sanitizedCategory) {
+      const error = new Error('Thiếu thông tin danh mục câu hỏi.');
+      error.status = 400;
+      throw error;
+    }
+
+    const normalizedJobId = sanitizeId(jobId);
+    if (!normalizedJobId) {
+      const error = new Error('Thiếu mã job xác nhận import.');
+      error.status = 400;
+      throw error;
+    }
+
+    const job = getImportConfirmJob(normalizedJobId);
+    if (!job) {
+      const error = new Error('Không tìm thấy job xác nhận import hoặc job đã hết hạn.');
+      error.status = 404;
+      throw error;
+    }
+    if (sanitizeId(job.category) !== sanitizedCategory) {
+      const error = new Error('Danh mục không khớp với job xác nhận import.');
+      error.status = 400;
+      throw error;
+    }
+
+    return buildImportConfirmJobResponse(job);
   },
 
   // Xác nhận lưu các câu hỏi hợp lệ từ phiên quét
