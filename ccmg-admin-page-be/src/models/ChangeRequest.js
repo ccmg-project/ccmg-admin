@@ -15,6 +15,10 @@ export const CHANGE_OPERATION = {
     DELETE: 'DELETE',
 };
 
+export const CHANGE_BATCH_TYPE = {
+    IMPORT_QUESTION: 'IMPORT_QUESTION',
+};
+
 export const CHANGE_STATUS = {
     PENDING: 'PENDING',
     APPROVED: 'APPROVED',
@@ -97,6 +101,13 @@ const changeRequestSchema = new mongoose.Schema(
         },
         category: { type: String, default: '', trim: true },
         targetId: { type: String, default: '', trim: true },
+        batchId: { type: String, default: '', trim: true },
+        batchType: {
+            type: String,
+            enum: ['', ...Object.values(CHANGE_BATCH_TYPE)],
+            default: '',
+        },
+        batchOrder: { type: Number, default: 0, min: 0 },
         targetLabel: { type: String, default: '', trim: true },
         summary: { type: String, default: '', trim: true },
         payload: { type: mongoose.Schema.Types.Mixed, default: null },
@@ -119,6 +130,7 @@ const changeRequestSchema = new mongoose.Schema(
 
 changeRequestSchema.index({ status: 1, createdAt: -1 });
 changeRequestSchema.index({ module: 1, targetId: 1 });
+changeRequestSchema.index({ batchId: 1, batchOrder: 1, createdAt: 1 });
 changeRequestSchema.index({ 'requestedBy.username': 1, createdAt: -1 });
 
 let ChangeRequestModel = null;
@@ -135,5 +147,6 @@ export default {
     getChangeRequestModel,
     CHANGE_MODULE,
     CHANGE_OPERATION,
+    CHANGE_BATCH_TYPE,
     CHANGE_STATUS,
 };

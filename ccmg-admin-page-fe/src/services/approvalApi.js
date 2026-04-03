@@ -54,10 +54,58 @@ export const retryApprovalRequest = async (requestId, reviewNote = '') => {
     return handleResponse(response);
 };
 
+export const listApprovalBatches = async (query = {}) => {
+    const response = await apiFetch(`/api/approval/import-batches${toQueryString(query)}`);
+    const payload = await handleResponse(response);
+    return payload?.data || {
+        items: [],
+        page: 1,
+        limit: 20,
+        total: 0,
+        totalPages: 1,
+    };
+};
+
+export const getApprovalBatchById = async (batchId) => {
+    const response = await apiFetch(`/api/approval/import-batches/${batchId}`);
+    const payload = await handleResponse(response);
+    return payload?.data || null;
+};
+
+const batchActionPost = async (batchId, action, body = {}) => {
+    const response = await apiFetch(`/api/approval/import-batches/${batchId}/${action}`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+    });
+    return handleResponse(response);
+};
+
+export const approveAllApprovalBatchRequests = async (batchId, payload = {}) => (
+    batchActionPost(batchId, 'approve-all', payload)
+);
+
+export const rejectAllApprovalBatchRequests = async (batchId, payload = {}) => (
+    batchActionPost(batchId, 'reject-all', payload)
+);
+
+export const approveSelectedApprovalBatchRequests = async (batchId, payload = {}) => (
+    batchActionPost(batchId, 'approve-selected', payload)
+);
+
+export const rejectSelectedApprovalBatchRequests = async (batchId, payload = {}) => (
+    batchActionPost(batchId, 'reject-selected', payload)
+);
+
 export default {
     listApprovalRequests,
     getApprovalRequestById,
     approveApprovalRequest,
     rejectApprovalRequest,
     retryApprovalRequest,
+    listApprovalBatches,
+    getApprovalBatchById,
+    approveAllApprovalBatchRequests,
+    rejectAllApprovalBatchRequests,
+    approveSelectedApprovalBatchRequests,
+    rejectSelectedApprovalBatchRequests,
 };

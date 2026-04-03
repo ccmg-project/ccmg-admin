@@ -100,7 +100,7 @@ const mapExamDoc = (doc, defaults = {}) => {
 };
 
 // Kiểm tra xem câu hỏi có được sử dụng trong kỳ thi hay không
-export const isQuestionUsed = async (category, questionId, type = 'multiple-choice') => {
+export const isQuestionUsed = async (category, questionId) => {
   const sanitizedContextId = sanitizeId(category);
   const sanitizedQuestionId = sanitizeId(questionId);
   if (!sanitizedContextId || !sanitizedQuestionId) return { isUsed: false, exams: [] };
@@ -328,7 +328,7 @@ export const deleteMultipleChoiceExam = async (category, examId) => {
   return true;
 };
 
-export const listMultipleChoiceExams = async (category, options = {}) => {
+export const listMultipleChoiceExams = async (category) => {
   const sanitizedCourseId = sanitizeId(category);
   if (!sanitizedCourseId) throw Object.assign(new Error('Thiếu khóa học.'), { status: 400 });
 

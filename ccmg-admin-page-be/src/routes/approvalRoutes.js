@@ -7,8 +7,18 @@ import {
     approveApprovalRequest,
     rejectApprovalRequest,
     retryApprovalRequest,
+    getApprovalBatches,
+    getApprovalBatchDetail,
+    approveAllApprovalBatchRequests,
+    rejectAllApprovalBatchRequests,
+    approveSelectedApprovalBatchRequests,
+    rejectSelectedApprovalBatchRequests,
 } from '../controllers/approvalController.js';
-import { approvalActionSchema } from '../validators/approvalValidator.js';
+import {
+    approvalActionSchema,
+    approvalBatchActionSchema,
+    approvalBatchSelectedActionSchema,
+} from '../validators/approvalValidator.js';
 
 const router = Router();
 const authAdmin = authorize(['admin']);
@@ -18,5 +28,11 @@ router.get('/approval/change-requests/:requestId', authAdmin, getApprovalRequest
 router.post('/approval/change-requests/:requestId/approve', authAdmin, validateRequest(approvalActionSchema), approveApprovalRequest);
 router.post('/approval/change-requests/:requestId/reject', authAdmin, validateRequest(approvalActionSchema), rejectApprovalRequest);
 router.post('/approval/change-requests/:requestId/retry', authAdmin, validateRequest(approvalActionSchema), retryApprovalRequest);
+router.get('/approval/import-batches', authAdmin, getApprovalBatches);
+router.get('/approval/import-batches/:batchId', authAdmin, getApprovalBatchDetail);
+router.post('/approval/import-batches/:batchId/approve-all', authAdmin, validateRequest(approvalBatchActionSchema), approveAllApprovalBatchRequests);
+router.post('/approval/import-batches/:batchId/reject-all', authAdmin, validateRequest(approvalBatchActionSchema), rejectAllApprovalBatchRequests);
+router.post('/approval/import-batches/:batchId/approve-selected', authAdmin, validateRequest(approvalBatchSelectedActionSchema), approveSelectedApprovalBatchRequests);
+router.post('/approval/import-batches/:batchId/reject-selected', authAdmin, validateRequest(approvalBatchSelectedActionSchema), rejectSelectedApprovalBatchRequests);
 
 export default router;
