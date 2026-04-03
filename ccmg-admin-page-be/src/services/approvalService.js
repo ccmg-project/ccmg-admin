@@ -1,4 +1,4 @@
-﻿import mongoose from 'mongoose';
+import mongoose from 'mongoose';
 import { randomUUID } from 'crypto';
 import { isModuleApprovalEnabled } from './approvalConfig.js';
 import { stageChangeOnTestBeforeApproval } from './approvalStagingService.js';
@@ -1530,6 +1530,23 @@ const normalizeAnnotationItems = (annotations = []) => (
         : []
 );
 
+// Chuẩn hóa thời gian từ snapshot để dùng lại khi rollback.
+const parseSnapshotDate = (value) => {
+    if (!value) return null;
+    const parsed = value instanceof Date ? value : new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+// Gắn lại updatedAt cũ từ snapshot (nếu có) để tránh gây nhầm lẫn timeline chỉnh sửa.
+const attachRollbackUpdatedAtFromSnapshot = (snapshot = {}, updateData = {}) => {
+    const snapshotUpdatedAt = parseSnapshotDate(snapshot?.updatedAt);
+    if (!snapshotUpdatedAt) return updateData;
+    return {
+        ...updateData,
+        updatedAt: snapshotUpdatedAt,
+    };
+};
+
 const buildRollbackQuestionUpdateData = (snapshot = {}, fallbackCategory = '') => {
     if (!Array.isArray(snapshot?.annotations)) {
         const error = new Error('Không thể rollback question vì snapshot thiếu danh sách chú thích.');
@@ -1579,10 +1596,10 @@ const buildRollbackQuestionUpdateData = (snapshot = {}, fallbackCategory = '') =
         };
     }
 
-    return {
+    return attachRollbackUpdatedAtFromSnapshot(snapshot, {
         ...updateData,
         ...storedPayload,
-    };
+    });
 };
 
 const buildRollbackEssayUpdateData = (snapshot = {}, fallbackCategory = '') => {
@@ -1625,10 +1642,10 @@ const buildRollbackEssayUpdateData = (snapshot = {}, fallbackCategory = '') => {
         };
     }
 
-    return {
+    return attachRollbackUpdatedAtFromSnapshot(snapshot, {
         ...updateData,
         ...storedPayload,
-    };
+    });
 };
 
 const buildRollbackDictionaryUpdateData = (snapshot = {}) => {
@@ -1647,11 +1664,11 @@ const buildRollbackDictionaryUpdateData = (snapshot = {}) => {
         throw error;
     }
 
-    return {
+    return attachRollbackUpdatedAtFromSnapshot(snapshot, {
         term,
         definition,
         autoAnnotateEnabled,
-    };
+    });
 };
 
 const buildRollbackTopicUpdateData = (snapshot = {}, fallbackCategory = '') => {
@@ -1668,11 +1685,11 @@ const buildRollbackTopicUpdateData = (snapshot = {}, fallbackCategory = '') => {
         throw error;
     }
 
-    return {
+    return attachRollbackUpdatedAtFromSnapshot(snapshot, {
         topicName,
         category,
         description: snapshot?.description || '',
-    };
+    });
 };
 
 const buildRollbackLessonUpdateData = (snapshot = {}, fallbackCategory = '') => {
@@ -1702,7 +1719,7 @@ const buildRollbackLessonUpdateData = (snapshot = {}, fallbackCategory = '') => 
         throw error;
     }
 
-    return {
+    return attachRollbackUpdatedAtFromSnapshot(snapshot, {
         lessonName,
         order,
         topicId,
@@ -1710,7 +1727,7 @@ const buildRollbackLessonUpdateData = (snapshot = {}, fallbackCategory = '') => 
         description: snapshot?.description || '',
         content: normalizeHtmlContent(snapshot?.content || ''),
         imageUrl: snapshot?.imageUrl || '',
-    };
+    });
 };
 
 const ensureRollbackSnapshot = (requestDoc) => {
@@ -1748,7 +1765,11 @@ const rollbackQuestionOnTest = async (requestDoc) => {
     );
 
     if (requestDoc.operation === CHANGE_OPERATION.UPDATE) {
-        const updatedDoc = await QuestionModel.findByIdAndUpdate(testTargetObjectId, rollbackData, { new: true });
+        const updatedDoc = await QuestionModel.findByIdAndUpdate(
+            testTargetObjectId,
+            rollbackData,
+            { new: true, timestamps: false }
+        );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy question trên server test để rollback cập nhật.');
             error.status = 404;
@@ -1766,7 +1787,7 @@ const rollbackQuestionOnTest = async (requestDoc) => {
         const restoredDoc = await QuestionModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, upsert: true, setDefaultsOnInsert: true }
+            { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
         );
         return {
             module: CHANGE_MODULE.QUESTION,
@@ -1808,7 +1829,11 @@ const rollbackEssayOnTest = async (requestDoc) => {
     );
 
     if (requestDoc.operation === CHANGE_OPERATION.UPDATE) {
-        const updatedDoc = await EssayModel.findByIdAndUpdate(testTargetObjectId, rollbackData, { new: true });
+        const updatedDoc = await EssayModel.findByIdAndUpdate(
+            testTargetObjectId,
+            rollbackData,
+            { new: true, timestamps: false }
+        );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy bài tự luận trên server test để rollback cập nhật.');
             error.status = 404;
@@ -1826,7 +1851,7 @@ const rollbackEssayOnTest = async (requestDoc) => {
         const restoredDoc = await EssayModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, upsert: true, setDefaultsOnInsert: true }
+            { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
         );
         return {
             module: CHANGE_MODULE.ESSAY,
@@ -1874,7 +1899,11 @@ const rollbackDictionaryOnTest = async (requestDoc) => {
     const rollbackData = buildRollbackDictionaryUpdateData(beforeSnapshot);
 
     if (requestDoc.operation === CHANGE_OPERATION.UPDATE) {
-        const updatedDoc = await DictionaryModel.findByIdAndUpdate(testTargetObjectId, rollbackData, { new: true });
+        const updatedDoc = await DictionaryModel.findByIdAndUpdate(
+            testTargetObjectId,
+            rollbackData,
+            { new: true, timestamps: false }
+        );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy thuật ngữ trên server test để rollback cập nhật.');
             error.status = 404;
@@ -1901,7 +1930,7 @@ const rollbackDictionaryOnTest = async (requestDoc) => {
         const restoredDoc = await DictionaryModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, upsert: true, setDefaultsOnInsert: true }
+            { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
         );
         const autoAnnotationSync = await syncDictionaryAutoAnnotationForQuestions({
             questionModel: QuestionModel,
@@ -1951,7 +1980,11 @@ const rollbackTopicOnTest = async (requestDoc) => {
     );
 
     if (requestDoc.operation === CHANGE_OPERATION.UPDATE) {
-        const updatedDoc = await TopicModel.findByIdAndUpdate(testTargetObjectId, rollbackData, { new: true });
+        const updatedDoc = await TopicModel.findByIdAndUpdate(
+            testTargetObjectId,
+            rollbackData,
+            { new: true, timestamps: false }
+        );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy chủ đề trên server test để rollback cập nhật.');
             error.status = 404;
@@ -1969,7 +2002,7 @@ const rollbackTopicOnTest = async (requestDoc) => {
         const restoredDoc = await TopicModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, upsert: true, setDefaultsOnInsert: true }
+            { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
         );
         return {
             module: CHANGE_MODULE.TOPIC,
@@ -2011,7 +2044,11 @@ const rollbackLessonOnTest = async (requestDoc) => {
     );
 
     if (requestDoc.operation === CHANGE_OPERATION.UPDATE) {
-        const updatedDoc = await LessonModel.findByIdAndUpdate(testTargetObjectId, rollbackData, { new: true });
+        const updatedDoc = await LessonModel.findByIdAndUpdate(
+            testTargetObjectId,
+            rollbackData,
+            { new: true, timestamps: false }
+        );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy bài học trên server test để rollback cập nhật.');
             error.status = 404;
@@ -2029,7 +2066,7 @@ const rollbackLessonOnTest = async (requestDoc) => {
         const restoredDoc = await LessonModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, upsert: true, setDefaultsOnInsert: true }
+            { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
         );
         return {
             module: CHANGE_MODULE.LESSON,

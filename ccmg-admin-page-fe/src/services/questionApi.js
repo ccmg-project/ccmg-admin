@@ -1,15 +1,21 @@
-﻿// API quản lý câu hỏi - trắc nghiệm và tự luận
+// API quản lý câu hỏi - trắc nghiệm và tự luận
 import { apiFetch, handleResponse } from './apiClient';
 import { normalizeOptionText, normalizeOptionsForDuplicate, normalizeQuestionContent } from '../utils/stringUtils';
 
 const getLabel = (index) => String.fromCharCode(65 + index);
 const FALLBACK_TEMPLATE_FILE_NAME = 'import_qbroker_template.xlsx';
 const FALLBACK_EXPORT_FILE_NAME = 'export_qbroker_questions.xlsx';
+const IMPORT_CONFIRM_POLL_INTERVAL_MS = 1500;
+const IMPORT_CONFIRM_POLL_TIMEOUT_MS = 10 * 60 * 1000;
 const ANNOTATION_FIELD = {
     CONTENT: 'content',
     OPTION: 'option',
     EXPLANATION: 'explanation',
 };
+
+const wait = (ms) => new Promise((resolve) => {
+    setTimeout(resolve, ms);
+});
 
 const normalizeAnnotationField = (value) => {
     if (value === ANNOTATION_FIELD.OPTION) return ANNOTATION_FIELD.OPTION;
@@ -529,11 +535,44 @@ export const confirmQuestionsImport = async (previewId, category) => {
         throw new Error('Thiếu danh mục câu hỏi để xác nhận import.');
     }
 
+    // Gửi xác nhận theo chế độ async để tránh timeout khi import file lớn.
     const response = await apiFetch(`/api/categories/${category}/questions/import/confirm`, {
         method: 'POST',
-        body: JSON.stringify({ previewId }),
+        body: JSON.stringify({ previewId, async: true }),
     });
-    return handleResponse(response);
+    const payload = await handleResponse(response);
+    const data = payload?.data || payload;
+    const mode = typeof data?.mode === 'string' ? data.mode.trim().toLowerCase() : '';
+    const jobId = typeof data?.jobId === 'string' ? data.jobId.trim() : '';
+
+    // Tương thích ngược: backend cũ/sync vẫn trả kết quả trực tiếp.
+    if (mode !== 'async' || !jobId) {
+        return payload;
+    }
+
+    const startedAt = Date.now();
+    while (Date.now() - startedAt <= IMPORT_CONFIRM_POLL_TIMEOUT_MS) {
+        const jobResponse = await apiFetch(`/api/categories/${category}/questions/import/confirm/jobs/${jobId}`);
+        const jobPayload = await handleResponse(jobResponse);
+        const jobData = jobPayload?.data || jobPayload;
+        const status = typeof jobData?.status === 'string' ? jobData.status.trim().toLowerCase() : '';
+
+        if (status === 'completed') {
+            return {
+                ...payload,
+                message: jobPayload?.message || payload?.message || 'Lưu câu hỏi import thành công.',
+                data: jobData?.result || null,
+            };
+        }
+
+        if (status === 'failed') {
+            throw new Error(jobData?.error?.message || 'Xác nhận import thất bại.');
+        }
+
+        await wait(IMPORT_CONFIRM_POLL_INTERVAL_MS);
+    }
+
+    throw new Error('Hệ thống đang xử lý import nhưng vượt thời gian chờ. Vui lòng kiểm tra lại sau ít phút.');
 };
 
 // Tải file Excel mẫu cho chức năng import câu hỏi

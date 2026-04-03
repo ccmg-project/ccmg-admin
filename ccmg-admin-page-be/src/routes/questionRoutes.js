@@ -1,4 +1,4 @@
-﻿// Routes quản lý câu hỏi trắc nghiệm
+// Routes quản lý câu hỏi trắc nghiệm
 import { Router } from 'express';
 import {
   createMultipleChoiceQuestion,
@@ -12,6 +12,7 @@ import {
   downloadMultipleChoiceExportWorkbook,
   importMultipleChoiceQuestions,
   confirmImportMultipleChoiceQuestions,
+  getImportMultipleChoiceConfirmJobStatus,
 } from '../controllers/questionController.js';
 import validateRequest from '../middlewares/validateRequest.js';
 import authorize from '../middlewares/authorize.js';
@@ -53,6 +54,11 @@ router.post(
   importMultipleChoiceQuestions
 );
 router.post('/categories/:category/questions/import/confirm', authLaw, confirmImportMultipleChoiceQuestions);
+router.get(
+  '/categories/:category/questions/import/confirm/jobs/:jobId',
+  authLaw,
+  getImportMultipleChoiceConfirmJobStatus
+);
 
 router.get('/categories/:category/questions/:questionId/usage', authLaw, checkUsage);
 router.delete('/categories/:category/questions/:questionId', authLaw, deleteQuestion);
