@@ -1,5 +1,5 @@
 ﻿import Essay from '../models/Essay.js';
-import { normalizeQuestionContent } from '../utils/textSanitizer.js';
+import { capitalizeFirstCharacter, normalizeQuestionContent } from '../utils/textSanitizer.js';
 
 import { decodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
 import { buildStoredEssayPayloadWithMarkup } from '../utils/questionAnnotationStorage.js';
@@ -176,7 +176,7 @@ const parseOptionalTopicNumber = (value) => {
 
 export const createEssayQuestion = async (payload, editorInfo = null) => {
   const topicNumber = parseOptionalTopicNumber(payload.topicNumber);
-  const normalizedContent = normalizeQuestionContent(payload.content);
+  const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(payload.content));
   if (!normalizedContent || normalizedContent.length < 10) {
     const error = new Error('Nội dung câu hỏi tự luận phải có ít nhất 10 ký tự.');
     error.status = 400;
@@ -222,7 +222,7 @@ export const createEssayQuestion = async (payload, editorInfo = null) => {
 // Cập nhật EssayQuestion
 export const updateEssayQuestion = async (id, payload, editorInfo = null) => {
   if (!id) throw new Error('Cần có ID để cập nhật câu hỏi tự luận.');
-  const normalizedContent = normalizeQuestionContent(payload.content);
+  const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(payload.content));
 
   if (!normalizedContent || normalizedContent.length < 10) {
     const error = new Error('Nội dung câu hỏi tự luận phải có ít nhất 10 ký tự.');

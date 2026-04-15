@@ -23,12 +23,16 @@ import {
 } from './productionModelService.js';
 import { decodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
 import {
+    capitalizeFirstCharacter,
     normalizeHtmlContent,
     normalizeMultilineContent,
     normalizeQuestionContent,
 } from '../utils/textSanitizer.js';
 import { buildStoredEssayPayloadWithMarkup, buildStoredQuestionPayloadWithMarkup } from '../utils/questionAnnotationStorage.js';
-import { syncDictionaryAutoAnnotationForQuestions } from './dictionaryAutoAnnotationService.js';
+import {
+    syncDictionaryAutoAnnotationForQuestions,
+    syncBulkDictionaryAutoAnnotationForQuestions,
+} from './dictionaryAutoAnnotationService.js';
 import { normalizeAnnouncementPriorities } from './announcementPriorityService.js';
 
 let StagingQuestionModel = null;
@@ -59,6 +63,7 @@ const normalizeComparableContent = (value) => normalizeQuestionContent(value).to
 const normalizeComparableCategory = (value) => sanitizeId(value).toUpperCase();
 const normalizeDictionaryTerm = (value) => normalizeQuestionContent(value);
 const normalizeDictionaryDefinition = (value) => normalizeMultilineContent(value);
+const DICTIONARY_BULK_AUTO_ANNOTATE_ACTION = 'bulk_auto_annotate';
 const normalizeTopicName = (value) => normalizeQuestionContent(value);
 const normalizeLessonName = (value) => normalizeQuestionContent(value);
 const normalizeAnnouncementTitle = (value) => normalizeQuestionContent(value);
@@ -112,6 +117,23 @@ const normalizeExamQuestions = (questions = []) => {
             questionId,
         };
     });
+};
+
+// Chuẩn hóa dữ liệu nội dung câu hỏi trước khi ghi vào server test.
+const normalizeQuestionPayloadForSave = (payload = {}) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    return {
+        ...safePayload,
+        content: capitalizeFirstCharacter(normalizeQuestionContent(safePayload.content)),
+    };
+};
+
+const normalizeEssayPayloadForSave = (payload = {}) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    return {
+        ...safePayload,
+        content: capitalizeFirstCharacter(normalizeQuestionContent(safePayload.content)),
+    };
 };
 const normalizeAnnouncementDate = (value, fallback = null) => {
     if (value === null || value === undefined || value === '') return fallback;
@@ -177,6 +199,33 @@ const mapDictionaryDoc = (doc) => {
         autoAnnotateEnabled: Boolean(doc.autoAnnotateEnabled),
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
+    };
+};
+const mapDictionaryAutoAnnotateSnapshotItem = (doc) => {
+    if (!doc) return null;
+    return {
+        id: sanitizeId(doc.id || doc._id),
+        term: doc.term || '',
+        autoAnnotateEnabled: Boolean(doc.autoAnnotateEnabled),
+        updatedAt: doc.updatedAt || null,
+    };
+};
+const normalizeDictionaryIdList = (dictionaryIds = []) => (
+    Array.from(new Set(
+        (Array.isArray(dictionaryIds) ? dictionaryIds : [])
+            .map((item) => sanitizeId(item))
+            .filter(Boolean)
+    ))
+);
+const parseDictionaryBulkAutoAnnotatePayload = (payload = {}) => {
+    const action = sanitizeId(payload?.action);
+    if (action !== DICTIONARY_BULK_AUTO_ANNOTATE_ACTION) return null;
+
+    return {
+        action,
+        enabled: Boolean(payload?.enabled),
+        dictionaryIds: normalizeDictionaryIdList(payload?.dictionaryIds),
+        totalTargets: Number.parseInt(payload?.totalTargets, 10) || 0,
     };
 };
 
@@ -411,7 +460,7 @@ const stageCreateQuestion = async ({ category, payload, requester }) => {
 
     const QuestionModel = getStagingQuestionModel();
     const editorInfo = toEditorInfo(requester);
-    const sanitizedPayload = payload && typeof payload === 'object' ? payload : {};
+    const sanitizedPayload = normalizeQuestionPayloadForSave(payload);
     const storedPayload = buildStoredQuestionPayloadWithMarkup({
         content: sanitizedPayload.content,
         explanation: sanitizedPayload.explanation,
@@ -437,7 +486,7 @@ const stageCreateEssay = async ({ payload, requester }) => {
 
     const EssayModel = getStagingEssayModel();
     const editorInfo = toEditorInfo(requester);
-    const sanitizedPayload = payload && typeof payload === 'object' ? payload : {};
+    const sanitizedPayload = normalizeEssayPayloadForSave(payload);
     const storedPayload = buildStoredEssayPayloadWithMarkup({
         content: sanitizedPayload.content,
         annotations: sanitizedPayload.annotations,
@@ -642,7 +691,7 @@ const stageUpdateQuestion = async ({ category, targetId, payload, requester }) =
         throw error;
     }
 
-    const sanitizedPayload = payload && typeof payload === 'object' ? payload : {};
+    const sanitizedPayload = normalizeQuestionPayloadForSave(payload);
     const storedPayload = buildStoredQuestionPayloadWithMarkup({
         content: sanitizedPayload.content,
         explanation: sanitizedPayload.explanation,
@@ -705,7 +754,7 @@ const stageUpdateEssay = async ({ targetId, payload, requester }) => {
         throw error;
     }
 
-    const sanitizedPayload = payload && typeof payload === 'object' ? payload : {};
+    const sanitizedPayload = normalizeEssayPayloadForSave(payload);
     const storedPayload = buildStoredEssayPayloadWithMarkup({
         content: sanitizedPayload.content,
         annotations: sanitizedPayload.annotations,
@@ -2021,6 +2070,89 @@ const stageUpdateDictionary = async ({ targetId, payload }) => {
         autoAnnotationSync,
     };
 };
+const stageBulkUpdateDictionaryAutoAnnotate = async ({ payload = {} }) => {
+    const parsedPayload = parseDictionaryBulkAutoAnnotatePayload(payload);
+    if (!parsedPayload) {
+        const error = new Error('Payload bật/tắt tự động chú thích hàng loạt không hợp lệ.');
+        error.status = 400;
+        throw error;
+    }
+
+    if (!parsedPayload.dictionaryIds.length) {
+        const error = new Error('Danh sách thuật ngữ cần cập nhật đang trống.');
+        error.status = 400;
+        throw error;
+    }
+
+    const DictionaryModel = getStagingDictionaryModel();
+    const QuestionModel = getStagingQuestionModel();
+    const resolvedTestTargetIds = Array.from(new Set(
+        (await Promise.all(
+            parsedPayload.dictionaryIds.map((sourceDictionaryId) => (
+                resolveDictionaryTestTargetId({
+                    targetId: sourceDictionaryId,
+                    payload: null,
+                })
+            ))
+        ))
+            .map((item) => sanitizeId(item))
+            .filter(Boolean)
+    ));
+
+    if (!resolvedTestTargetIds.length) {
+        const error = new Error('Không tìm thấy thuật ngữ nào trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
+
+    const beforeDocs = await DictionaryModel.find(
+        { _id: { $in: resolvedTestTargetIds } },
+        '_id term autoAnnotateEnabled updatedAt'
+    ).lean();
+
+    const changedDocs = beforeDocs.filter(
+        (item) => Boolean(item?.autoAnnotateEnabled) !== parsedPayload.enabled
+    );
+    if (!changedDocs.length) {
+        const error = new Error('Không có thuật ngữ nào cần thay đổi trạng thái tự động chú thích.');
+        error.status = 409;
+        throw error;
+    }
+
+    const changedIds = changedDocs.map((item) => sanitizeId(item?._id)).filter(Boolean);
+    await DictionaryModel.updateMany(
+        { _id: { $in: changedIds } },
+        { $set: { autoAnnotateEnabled: parsedPayload.enabled, updatedAt: new Date() } }
+    );
+
+    const afterDocs = await DictionaryModel.find(
+        { _id: { $in: changedIds } },
+        '_id term autoAnnotateEnabled updatedAt'
+    ).lean();
+
+    const autoAnnotationSync = await syncBulkDictionaryAutoAnnotationForQuestions({
+        questionModel: QuestionModel,
+        dictionaries: afterDocs.map((item) => ({
+            dictionaryId: sanitizeId(item?._id),
+            term: item?.term || '',
+            enabled: Boolean(item?.autoAnnotateEnabled),
+        })),
+    });
+
+    return {
+        action: DICTIONARY_BULK_AUTO_ANNOTATE_ACTION,
+        enabled: parsedPayload.enabled,
+        totalTargets: parsedPayload.totalTargets || parsedPayload.dictionaryIds.length,
+        resolvedTargets: resolvedTestTargetIds.length,
+        changedCount: changedIds.length,
+        skippedCount: Math.max(0, resolvedTestTargetIds.length - changedIds.length),
+        sourceDictionaryIds: parsedPayload.dictionaryIds,
+        changedDictionaryIds: changedIds,
+        beforeItems: changedDocs.map((item) => mapDictionaryAutoAnnotateSnapshotItem(item)).filter(Boolean),
+        afterItems: afterDocs.map((item) => mapDictionaryAutoAnnotateSnapshotItem(item)).filter(Boolean),
+        autoAnnotationSync,
+    };
+};
 const stageDeleteDictionary = async ({ targetId }) => {
     const DictionaryModel = getStagingDictionaryModel();
     const QuestionModel = getStagingQuestionModel();
@@ -2352,6 +2484,50 @@ export const stageChangeOnTestBeforeApproval = async ({
             };
         }
         if (operation === CHANGE_OPERATION.UPDATE) {
+            const bulkPayload = parseDictionaryBulkAutoAnnotatePayload(payload || {});
+            if (bulkPayload) {
+                const stagedResult = await stageBulkUpdateDictionaryAutoAnnotate({
+                    payload: payload || {},
+                });
+                return {
+                    staged: true,
+                    testTargetId: '',
+                    stagedData: {
+                        action: stagedResult.action,
+                        enabled: stagedResult.enabled,
+                        totalTargets: stagedResult.totalTargets,
+                        resolvedTargets: stagedResult.resolvedTargets,
+                        changedCount: stagedResult.changedCount,
+                        skippedCount: stagedResult.skippedCount,
+                        autoAnnotationSync: stagedResult.autoAnnotationSync || null,
+                    },
+                    preview: {
+                        before: {
+                            action: stagedResult.action,
+                            enabled: stagedResult.enabled,
+                            totalTargets: stagedResult.totalTargets,
+                            resolvedTargets: stagedResult.resolvedTargets,
+                            changedCount: stagedResult.changedCount,
+                            skippedCount: stagedResult.skippedCount,
+                            sourceDictionaryIds: stagedResult.sourceDictionaryIds,
+                            changedDictionaryIds: stagedResult.changedDictionaryIds,
+                            items: stagedResult.beforeItems,
+                        },
+                        after: {
+                            action: stagedResult.action,
+                            enabled: stagedResult.enabled,
+                            totalTargets: stagedResult.totalTargets,
+                            resolvedTargets: stagedResult.resolvedTargets,
+                            changedCount: stagedResult.changedCount,
+                            skippedCount: stagedResult.skippedCount,
+                            sourceDictionaryIds: stagedResult.sourceDictionaryIds,
+                            changedDictionaryIds: stagedResult.changedDictionaryIds,
+                            items: stagedResult.afterItems,
+                        },
+                    },
+                };
+            }
+
             const stagedDoc = await stageUpdateDictionary({ targetId, payload: payload || {} });
             const mappedAfterDoc = mapDictionaryDoc(stagedDoc?.after);
             return {

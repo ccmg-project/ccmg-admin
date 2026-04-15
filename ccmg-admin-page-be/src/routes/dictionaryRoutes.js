@@ -8,6 +8,7 @@ import {
   createDictionaryController,
   updateDictionaryController,
   deleteDictionaryController,
+  bulkAutoAnnotateDictionariesController,
   checkDuplicateDictionaryController,
   downloadDictionaryImportTemplateController,
   importDictionariesFromSpreadsheetController,
@@ -16,6 +17,7 @@ import {
 import {
   createDictionarySchema,
   updateDictionarySchema,
+  bulkDictionaryAutoAnnotateSchema,
 } from '../validators/dictionaryValidator.js';
 
 const router = express.Router();
@@ -26,6 +28,11 @@ router.get('/dictionaries/import/template', downloadDictionaryImportTemplateCont
 router.post('/dictionaries/import', uploadExcel.single('file'), importDictionariesFromSpreadsheetController);
 router.post('/dictionaries/import/confirm', confirmImportDictionariesFromSpreadsheetController);
 router.get('/dictionaries/check-duplicate', checkDuplicateDictionaryController);
+router.post(
+  '/dictionaries/auto-annotate/bulk',
+  validateRequest(bulkDictionaryAutoAnnotateSchema),
+  bulkAutoAnnotateDictionariesController
+);
 router.get('/dictionaries', listDictionariesController);
 router.get('/dictionaries/:id', getDictionaryController);
 router.post('/dictionaries', validateRequest(createDictionarySchema), createDictionaryController);

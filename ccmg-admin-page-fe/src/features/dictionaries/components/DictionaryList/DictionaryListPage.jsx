@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
-import { FiPlus, FiRefreshCw, FiSearch, FiUploadCloud } from 'react-icons/fi';
+import { FiPlus, FiRefreshCw, FiSearch, FiToggleRight, FiUploadCloud } from 'react-icons/fi';
 import SearchInput from '../../../../components/common/SearchInput';
 import Pagination from '../../../../components/common/Pagination';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
@@ -30,6 +30,11 @@ const DictionaryListPage = () => {
   const [deleteModal, setDeleteModal] = useState({ isOpen: false, item: null });
   const [isDeleting, setIsDeleting] = useState(false);
   const [togglingId, setTogglingId] = useState('');
+  const [bulkAutoAnnotateModal, setBulkAutoAnnotateModal] = useState({
+    isOpen: false,
+    enabled: true,
+  });
+  const [isBulkAutoAnnotating, setIsBulkAutoAnnotating] = useState(false);
 
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [importPreviewResult, setImportPreviewResult] = useState(null);
@@ -58,6 +63,13 @@ const DictionaryListPage = () => {
   const paginatedDictionaries = dictionaries.slice(
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage
+  );
+  const bulkEnableCandidateIds = useMemo(
+    () => dictionaries
+      .filter((item) => !Boolean(item?.autoAnnotateEnabled))
+      .map((item) => item?.id)
+      .filter(Boolean),
+    [dictionaries]
   );
 
   const handleRefresh = async () => {
@@ -138,6 +150,47 @@ const DictionaryListPage = () => {
       toast.error(error.message || 'Không thể cập nhật trạng thái tự động chú thích.');
     } finally {
       setTogglingId('');
+    }
+  };
+  const handleOpenBulkEnableAutoAnnotate = () => {
+    if (!bulkEnableCandidateIds.length) {
+      toast.info('Không còn thuật ngữ nào đang tắt tự động chú thích trong danh sách hiện tại.');
+      return;
+    }
+
+    setBulkAutoAnnotateModal({
+      isOpen: true,
+      enabled: true,
+    });
+  };
+  const handleConfirmBulkEnableAutoAnnotate = async () => {
+    if (!bulkAutoAnnotateModal.enabled || !bulkEnableCandidateIds.length || isBulkAutoAnnotating) return;
+
+    setIsBulkAutoAnnotating(true);
+    try {
+      const response = await dictionaryApi.bulkToggleDictionaryAutoAnnotate({
+        dictionaryIds: bulkEnableCandidateIds,
+        enabled: true,
+      });
+      await invalidate([QUERY_KEYS.DICTIONARIES]);
+
+      if (response?.approvalRequest?.requestId) {
+        toast.success(response.message || 'Đã tạo một request duyệt cho thao tác bật tự động chú thích hàng loạt.');
+      } else {
+        const result = response?.data || response;
+        const changedCount = Number(result?.changedCount || 0);
+        toast.success(`Đã bật tự động chú thích cho ${changedCount} thuật ngữ.`);
+      }
+
+      setBulkAutoAnnotateModal({
+        isOpen: false,
+        enabled: true,
+      });
+    } catch (error) {
+      console.error(error);
+      toast.error(error.message || 'Không thể bật tự động chú thích hàng loạt.');
+    } finally {
+      setIsBulkAutoAnnotating(false);
     }
   };
 
@@ -264,6 +317,14 @@ const DictionaryListPage = () => {
           <button className="add-btn" onClick={() => handleOpenModal()}>
             <FiPlus /> Thêm mục từ
           </button>
+          <button
+            className="bulk-auto-btn desktop-only"
+            onClick={handleOpenBulkEnableAutoAnnotate}
+            disabled={isLoading || isRefetching || !bulkEnableCandidateIds.length || isBulkAutoAnnotating}
+            title="Bật tự động chú thích hàng loạt cho danh sách đang lọc"
+          >
+            <FiToggleRight /> Bật tự động chú thích ({bulkEnableCandidateIds.length})
+          </button>
         </div>
       </div>
 
@@ -295,6 +356,17 @@ const DictionaryListPage = () => {
           }}
         >
           <FiUploadCloud /> Import Excel
+        </button>
+
+        <button
+          className="drawer-add-btn drawer-bulk-btn"
+          disabled={isLoading || isRefetching || !bulkEnableCandidateIds.length || isBulkAutoAnnotating}
+          onClick={() => {
+            handleOpenBulkEnableAutoAnnotate();
+            setIsMobileFilterOpen(false);
+          }}
+        >
+          <FiToggleRight /> Bật tự động chú thích ({bulkEnableCandidateIds.length})
         </button>
 
         <button
@@ -346,6 +418,17 @@ const DictionaryListPage = () => {
           setImportPreviewResult(null);
           setImportCommitResult(null);
         }}
+      />
+
+      <ConfirmationModal
+        isOpen={bulkAutoAnnotateModal.isOpen}
+        onClose={() => setBulkAutoAnnotateModal({ isOpen: false, enabled: true })}
+        onConfirm={handleConfirmBulkEnableAutoAnnotate}
+        title="Bật tự động chú thích hàng loạt"
+        message={`Bạn có chắc chắn muốn bật tự động chú thích cho ${bulkEnableCandidateIds.length} thuật ngữ trong danh sách hiện tại? Hệ thống sẽ tạo một yêu cầu duyệt duy nhất.`}
+        confirmLabel="Xác nhận bật hàng loạt"
+        cancelLabel="Hủy"
+        isLoading={isBulkAutoAnnotating}
       />
 
       <ConfirmationModal

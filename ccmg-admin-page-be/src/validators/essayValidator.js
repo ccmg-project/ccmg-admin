@@ -1,6 +1,6 @@
 ﻿// Validator cho câu hỏi tự luận
 import Joi from 'joi';
-import { normalizeQuestionContent } from '../utils/textSanitizer.js';
+import { capitalizeFirstCharacter, normalizeQuestionContent } from '../utils/textSanitizer.js';
 
 const annotationSchema = Joi.object({
   term: Joi.string().trim().min(1).max(255).required().messages({
@@ -18,7 +18,8 @@ const annotationSchema = Joi.object({
 export const createEssaySchema = Joi.object({
   id: Joi.string().trim().allow('', null),
   content: Joi.string().required().custom((value, helpers) => {
-    const normalized = normalizeQuestionContent(value);
+    // Chuẩn hóa dữ liệu trước khi kiểm tra độ dài và lưu xuống DB.
+    const normalized = capitalizeFirstCharacter(normalizeQuestionContent(value));
     if (normalized.length < 10) {
       return helpers.error('string.min');
     }

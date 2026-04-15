@@ -1,6 +1,10 @@
 // API quản lý câu hỏi - trắc nghiệm và tự luận
 import { apiFetch, handleResponse } from './apiClient';
-import { normalizeOptionText, normalizeQuestionContent } from '../utils/stringUtils';
+import {
+    capitalizeFirstCharacter,
+    normalizeOptionText,
+    normalizeQuestionContent,
+} from '../utils/stringUtils';
 
 const getLabel = (index) => String.fromCharCode(65 + index);
 const FALLBACK_TEMPLATE_FILE_NAME = 'import_qbroker_template.xlsx';
@@ -293,7 +297,8 @@ const mapEssayFromApi = (apiEssay, category) => {
 
 // Chuẩn bị payload tạo câu hỏi trắc nghiệm
 const buildMultipleChoicePayload = (question) => {
-    const normalizedContent = normalizeQuestionContent(question.content);
+    // Chuẩn hóa nội dung trước khi gửi API để đồng bộ với backend.
+    const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(question.content));
     const normalizedOptions = question.options.map((opt, idx) => ({
         text: normalizeOptionText(opt.text, opt.key || opt.label || getLabel(idx)),
         isCorrect: opt.isCorrect,
@@ -329,7 +334,7 @@ const isApprovalQueuePayload = (payload) => {
 
 // Chuẩn bị payload tạo câu hỏi tự luận
 const buildEssayPayload = (question) => {
-    const normalizedContent = normalizeQuestionContent(question.content);
+    const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(question.content));
     return {
         id: question.id,
         content: normalizedContent,

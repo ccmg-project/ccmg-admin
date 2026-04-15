@@ -51,6 +51,8 @@
   display: flex;
   gap: 0.75rem;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .dictionary-list-page .refresh-btn {
@@ -110,9 +112,51 @@
   transition: all 0.2s ease;
 }
 
+.dictionary-list-page .bulk-auto-btn {
+  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 0.85rem 1rem;
+  border-radius: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  transition: all 0.2s ease;
+  box-shadow: 0 8px 20px rgba(22, 163, 74, 0.35);
+}
+
 .dictionary-list-page .import-btn:hover {
   background: rgba(255, 255, 255, 0.28);
   transform: translateY(-1px);
+}
+
+.dictionary-list-page .bulk-auto-btn:hover {
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px rgba(21, 128, 61, 0.4);
+}
+
+.dictionary-list-page .bulk-auto-btn:disabled {
+  background: rgba(148, 163, 184, 0.35);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.8);
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.dictionary-list-page .drawer-bulk-btn {
+  background: #16a34a;
+  color: #fff;
+  border: none;
+}
+
+.dictionary-list-page .drawer-bulk-btn:disabled {
+  background: #cbd5e1;
+  color: #64748b;
 }
 
 .dictionary-list-page .add-btn:hover {
@@ -159,6 +203,7 @@
 
   .dictionary-list-page .header-actions {
     width: 100%;
+    justify-content: stretch;
   }
 
   .dictionary-list-page .add-btn {
@@ -169,6 +214,13 @@
   }
 
   .dictionary-list-page .import-btn {
+    width: 100%;
+    justify-content: center;
+    padding: 1rem;
+    font-size: 1rem;
+  }
+
+  .dictionary-list-page .bulk-auto-btn {
     width: 100%;
     justify-content: center;
     padding: 1rem;

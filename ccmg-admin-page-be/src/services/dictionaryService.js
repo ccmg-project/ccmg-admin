@@ -5,7 +5,10 @@ import Question from '../models/Question.js';
 import Essay from '../models/Essay.js';
 import { normalizeMultilineContent, normalizeQuestionContent } from '../utils/textSanitizer.js';
 import { cleanupDictionaryReferencesByModels } from './dictionaryAnnotationCleanupService.js';
-import { syncDictionaryAutoAnnotationForQuestions } from './dictionaryAutoAnnotationService.js';
+import {
+  syncDictionaryAutoAnnotationForQuestions,
+  syncBulkDictionaryAutoAnnotationForQuestions,
+} from './dictionaryAutoAnnotationService.js';
 
 const IMPORT_PREVIEW_TTL_MS = 30 * 60 * 1000;
 const importPreviewStore = new Map();
@@ -57,6 +60,13 @@ const buildDictionaryDuplicateKey = (value) => {
   if (!normalizedTerm) return '';
   return normalizedTerm.toLowerCase();
 };
+const normalizeDictionaryIdList = (dictionaryIds = []) => (
+  Array.from(new Set(
+    (Array.isArray(dictionaryIds) ? dictionaryIds : [])
+      .map((item) => sanitizeId(item))
+      .filter(Boolean)
+  ))
+);
 
 const cleanupExpiredImportPreviews = () => {
   const now = Date.now();
@@ -547,6 +557,79 @@ export const updateDictionary = async (dictionaryId, payload) => {
     autoAnnotationSync,
   };
 };
+export const bulkUpdateDictionaryAutoAnnotate = async ({
+  dictionaryIds = [],
+  enabled = true,
+}) => {
+  const normalizedDictionaryIds = normalizeDictionaryIdList(dictionaryIds);
+  if (!normalizedDictionaryIds.length) {
+    throw createHttpError('Danh sách thuật ngữ cần cập nhật đang trống.', 400);
+  }
+
+  const nextEnabled = Boolean(enabled);
+  const matchedDocs = await Dictionary.find(
+    { _id: { $in: normalizedDictionaryIds } },
+    '_id term autoAnnotateEnabled'
+  ).lean();
+
+  if (!matchedDocs.length) {
+    throw createHttpError('Không tìm thấy thuật ngữ phù hợp để cập nhật tự động chú thích.', 404);
+  }
+
+  const changedDocs = matchedDocs.filter(
+    (item) => Boolean(item?.autoAnnotateEnabled) !== nextEnabled
+  );
+
+  if (!changedDocs.length) {
+    return {
+      enabled: nextEnabled,
+      totalTargets: normalizedDictionaryIds.length,
+      resolvedTargets: matchedDocs.length,
+      changedCount: 0,
+      skippedCount: normalizedDictionaryIds.length,
+      autoAnnotationSync: {
+        dictionaryCount: 0,
+        scannedQuestions: 0,
+        updatedQuestions: 0,
+        addedAnnotations: 0,
+        removedAnnotations: 0,
+      },
+    };
+  }
+
+  const changedIds = changedDocs.map((item) => sanitizeId(item?._id)).filter(Boolean);
+  await Dictionary.updateMany(
+    { _id: { $in: changedIds } },
+    { $set: { autoAnnotateEnabled: nextEnabled, updatedAt: new Date() } }
+  );
+
+  const updatedDocs = await Dictionary.find(
+    { _id: { $in: changedIds } },
+    '_id term autoAnnotateEnabled'
+  ).lean();
+
+  /**
+   * Chạy đồng bộ một lần cho toàn bộ thuật ngữ thay đổi
+   * để tránh quét lại toàn bộ câu hỏi theo từng thuật ngữ.
+   */
+  const autoAnnotationSync = await syncBulkDictionaryAutoAnnotationForQuestions({
+    questionModel: Question,
+    dictionaries: updatedDocs.map((item) => ({
+      dictionaryId: sanitizeId(item?._id),
+      term: item?.term || '',
+      enabled: Boolean(item?.autoAnnotateEnabled),
+    })),
+  });
+
+  return {
+    enabled: nextEnabled,
+    totalTargets: normalizedDictionaryIds.length,
+    resolvedTargets: matchedDocs.length,
+    changedCount: changedIds.length,
+    skippedCount: normalizedDictionaryIds.length - changedIds.length,
+    autoAnnotationSync,
+  };
+};
 export const deleteDictionary = async (dictionaryId) => {
   const sanitizedId = sanitizeId(dictionaryId);
   if (!sanitizedId) throw createHttpError('Thiếu ID từ điển.', 400);
@@ -795,6 +878,7 @@ export default {
   getDictionary,
   createDictionary,
   updateDictionary,
+  bulkUpdateDictionaryAutoAnnotate,
   deleteDictionary,
   checkDuplicateTerm,
   generateDictionaryImportTemplate,
