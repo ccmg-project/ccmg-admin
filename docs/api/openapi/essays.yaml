@@ -1,0 +1,82 @@
+paths:
+  /api/essays:
+    get:
+      tags: [Essays]
+      summary: Danh sách câu hỏi tự luận
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      responses:
+        "200": { description: Danh sách essay }
+    post:
+      tags: [Essays]
+      summary: Tạo câu hỏi tự luận
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "201": { description: Tạo thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+
+  /api/essays/{id}:
+    get:
+      tags: [Essays]
+      summary: Chi tiết câu hỏi tự luận
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/IdPathParam"
+      responses:
+        "200": { description: Chi tiết essay }
+    put:
+      tags: [Essays]
+      summary: Cập nhật câu hỏi tự luận
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/IdPathParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200": { description: Cập nhật thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+    delete:
+      tags: [Essays]
+      summary: Xóa câu hỏi tự luận
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/IdPathParam"
+      responses:
+        "204": { description: Xóa thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+
+  /api/essays/{id}/usage:
+    get:
+      tags: [Essays]
+      summary: Kiểm tra essay usage
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/IdPathParam"
+      responses:
+        "200": { description: Kết quả usage }

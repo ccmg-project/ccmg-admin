@@ -1,0 +1,42 @@
+paths:
+  /api/users:
+    get:
+      tags: [Users]
+      summary: Danh sách người dùng
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực)."
+      responses:
+        "200": { description: Danh sách users }
+
+  /api/users/{id}:
+    get:
+      tags: [Users]
+      summary: Chi tiết người dùng
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/IdPathParam"
+      responses:
+        "200": { description: Chi tiết user }
+    put:
+      tags: [Users]
+      summary: Cập nhật thông tin người dùng
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/IdPathParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200": { description: Cập nhật thành công }
+    delete:
+      tags: [Users]
+      summary: Xóa người dùng
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/IdPathParam"
+      responses:
+        "200": { description: Xóa thành công }
+        "204": { description: Xóa thành công }

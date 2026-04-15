@@ -1,6 +1,6 @@
 // API quản lý câu hỏi - trắc nghiệm và tự luận
 import { apiFetch, handleResponse } from './apiClient';
-import { normalizeOptionText, normalizeOptionsForDuplicate, normalizeQuestionContent } from '../utils/stringUtils';
+import { normalizeOptionText, normalizeQuestionContent } from '../utils/stringUtils';
 
 const getLabel = (index) => String.fromCharCode(65 + index);
 const FALLBACK_TEMPLATE_FILE_NAME = 'import_qbroker_template.xlsx';
@@ -461,21 +461,16 @@ export const deleteQuestion = async (category, questionId, type = 'multiple-choi
     return payload;
 };
 
-// Kiểm tra câu hỏi có trùng không (trắc nghiệm: nội dung + đáp án)
+// Kiểm tra câu hỏi có trùng không theo category + nội dung đã chuẩn hóa.
 export const checkDuplicate = async (content, type, group, excludeId = null, options = []) => {
+    // Giữ tham số `options` để tương thích ngược với các chỗ gọi cũ.
+    // Backend hiện không còn dùng tham số này trong logic kiểm tra trùng.
+    void options;
     const normalizedContent = normalizeQuestionContent(content);
-    const normalizedOptions = type === 'multiple-choice'
-        ? normalizeOptionsForDuplicate(
-            (options || []).map((option, index) => ({
-                ...option,
-                key: option?.key || option?.label || getLabel(index),
-            }))
-        )
-        : [];
 
     const response = await apiFetch('/api/check-duplicate', {
         method: 'POST',
-        body: JSON.stringify({ content: normalizedContent, type, group, excludeId, options: normalizedOptions }),
+        body: JSON.stringify({ content: normalizedContent, type, group, excludeId }),
     });
     return handleResponse(response);
 };

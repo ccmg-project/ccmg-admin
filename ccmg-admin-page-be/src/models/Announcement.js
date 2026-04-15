@@ -30,6 +30,16 @@ const announcementSchema = new mongoose.Schema(
             type: Date,
             default: null,
         },
+        // Danh dau da chay auto bat theo moc startDate de tranh lap lai khong can thiet.
+        autoStartExecutedAt: {
+            type: Date,
+            default: null,
+        },
+        // Danh dau da chay auto tat theo moc endDate de tranh lap lai khong can thiet.
+        autoEndExecutedAt: {
+            type: Date,
+            default: null,
+        },
     },
     {
         timestamps: true,

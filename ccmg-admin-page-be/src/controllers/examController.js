@@ -13,17 +13,59 @@ import {
   getExamById,
   randomMultipleChoiceQuestionsByPriority,
 } from '../services/examService.js';
+import { findAdminById } from '../services/authService.js';
+import approvalService from '../services/approvalService.js';
+import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
+
+// Tạo thông tin người gửi request duyệt.
+const buildRequesterInfo = async (req) => {
+  const userId = req.user?.id;
+  if (!userId) return null;
+
+  const admin = await findAdminById(userId);
+  const username = admin?.username || req.user?.username || '';
+  const displayName = admin?.displayName || username;
+
+  return {
+    id: userId,
+    username,
+    displayName,
+    roles: Array.isArray(req.user?.roles) ? req.user.roles : [],
+  };
+};
 
 // ========== ĐỀ THI TRẮC NGHIỆM ==========
 
-// Tạo bộ đề trắc nghiệm
+// Tạo bộ đề trắc nghiệm.
 export const createCourseExam = async (req, res, next) => {
   try {
     const { category } = req.params;
-    const payload = req.validatedBody;
+    const payload = {
+      ...req.validatedBody,
+      category,
+      type: 'multiple-choice',
+    };
+
+    if (approvalService.shouldQueueOperation(CHANGE_MODULE.EXAM)) {
+      const requester = await buildRequesterInfo(req);
+      const request = await approvalService.createChangeRequest({
+        module: CHANGE_MODULE.EXAM,
+        operation: CHANGE_OPERATION.CREATE,
+        category,
+        payload,
+        requester,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã tạo bộ đề trên server test và gửi request duyệt đồng bộ production.',
+        data: request?.stagingData || null,
+        approvalRequest: request,
+      });
+    }
+
     const exam = await createMultipleChoiceExam(category, payload);
 
-    res.status(httpStatus.CREATED).json({
+    return res.status(httpStatus.CREATED).json({
       message: 'Tạo bộ đề trắc nghiệm thành công.',
       data: exam,
     });
@@ -32,48 +74,71 @@ export const createCourseExam = async (req, res, next) => {
   }
 };
 
-// Lấy chi tiết bộ đề trắc nghiệm
+// Lấy chi tiết bộ đề trắc nghiệm.
 export const getCourseExamById = async (req, res, next) => {
   try {
     const { category, examId } = req.params;
     const exam = await getExamById(category, examId, 'multiple-choice');
-    res.json({ data: exam });
+    return res.json({ data: exam });
   } catch (error) {
     next(error);
   }
 };
 
-// Lấy danh sách bộ đề trắc nghiệm
+// Lấy danh sách bộ đề trắc nghiệm.
 export const listCourseExams = async (req, res, next) => {
   try {
     const { category } = req.params;
     const exams = await listMultipleChoiceExams(category);
 
-    res.json({ data: exams });
+    return res.json({ data: exams });
   } catch (error) {
     next(error);
   }
 };
 
-// Random câu hỏi trắc nghiệm theo tỷ lệ ưu tiên
+// Random câu hỏi trắc nghiệm theo tỷ lệ ưu tiên.
 export const randomCourseQuestionsByPriority = async (req, res, next) => {
   try {
     const { category } = req.params;
     const result = await randomMultipleChoiceQuestionsByPriority(category);
-    res.json({ data: result });
+    return res.json({ data: result });
   } catch (error) {
     next(error);
   }
 };
 
-// Cập nhật bộ đề trắc nghiệm
+// Cập nhật bộ đề trắc nghiệm.
 export const updateCourseExam = async (req, res, next) => {
   try {
     const { category, examId } = req.params;
-    const payload = req.validatedBody;
+    const payload = {
+      ...req.validatedBody,
+      category,
+      type: 'multiple-choice',
+    };
+
+    if (approvalService.shouldQueueOperation(CHANGE_MODULE.EXAM)) {
+      const requester = await buildRequesterInfo(req);
+      const request = await approvalService.createChangeRequest({
+        module: CHANGE_MODULE.EXAM,
+        operation: CHANGE_OPERATION.UPDATE,
+        category,
+        targetId: examId,
+        payload,
+        requester,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã cập nhật bộ đề trên server test và gửi request duyệt đồng bộ production.',
+        data: request?.stagingData || null,
+        approvalRequest: request,
+      });
+    }
+
     const exam = await updateMultipleChoiceExam(category, examId, payload);
 
-    res.json({
+    return res.json({
       message: 'Cập nhật bộ đề trắc nghiệm thành công.',
       data: exam,
     });
@@ -82,13 +147,32 @@ export const updateCourseExam = async (req, res, next) => {
   }
 };
 
-// Xóa bộ đề trắc nghiệm
+// Xóa bộ đề trắc nghiệm.
 export const deleteCourseExam = async (req, res, next) => {
   try {
     const { category, examId } = req.params;
+
+    if (approvalService.shouldQueueOperation(CHANGE_MODULE.EXAM)) {
+      const requester = await buildRequesterInfo(req);
+      const request = await approvalService.createChangeRequest({
+        module: CHANGE_MODULE.EXAM,
+        operation: CHANGE_OPERATION.DELETE,
+        category,
+        targetId: examId,
+        payload: { category, type: 'multiple-choice' },
+        requester,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã xóa bộ đề trên server test và gửi request duyệt đồng bộ production.',
+        data: request?.stagingData || null,
+        approvalRequest: request,
+      });
+    }
+
     await deleteMultipleChoiceExam(category, examId);
 
-    res.status(httpStatus.NO_CONTENT).send();
+    return res.status(httpStatus.NO_CONTENT).send();
   } catch (error) {
     next(error);
   }
@@ -96,13 +180,34 @@ export const deleteCourseExam = async (req, res, next) => {
 
 // ========== ĐỀ THI TỰ LUẬN ==========
 
-// Tạo bộ đề tự luận
+// Tạo bộ đề tự luận.
 export const createEssayExamController = async (req, res, next) => {
   try {
-    const payload = req.validatedBody;
+    const payload = {
+      ...req.validatedBody,
+      type: 'essay',
+    };
+
+    if (approvalService.shouldQueueOperation(CHANGE_MODULE.EXAM)) {
+      const requester = await buildRequesterInfo(req);
+      const request = await approvalService.createChangeRequest({
+        module: CHANGE_MODULE.EXAM,
+        operation: CHANGE_OPERATION.CREATE,
+        category: payload.category,
+        payload,
+        requester,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã tạo bộ đề trên server test và gửi request duyệt đồng bộ production.',
+        data: request?.stagingData || null,
+        approvalRequest: request,
+      });
+    }
+
     const exam = await createEssayExam(payload);
 
-    res.status(httpStatus.CREATED).json({
+    return res.status(httpStatus.CREATED).json({
       message: 'Tạo bộ đề tự luận thành công.',
       data: exam,
     });
@@ -111,41 +216,60 @@ export const createEssayExamController = async (req, res, next) => {
   }
 };
 
-// Lấy chi tiết bộ đề tự luận
+// Lấy chi tiết bộ đề tự luận.
 export const getEssayExamByIdController = async (req, res, next) => {
   try {
     const { category, examId } = req.params;
     const exam = await getExamById(category, examId, 'essay');
-    res.json({ data: exam });
+    return res.json({ data: exam });
   } catch (error) {
     next(error);
   }
 };
 
-// Lấy danh sách bộ đề tự luận
+// Lấy danh sách bộ đề tự luận.
 export const listEssayExamController = async (req, res, next) => {
   try {
     const { category } = req.query ?? {};
     const exams = await listEssayExams({ category });
 
-    res.json({ data: exams });
+    return res.json({ data: exams });
   } catch (error) {
     next(error);
   }
 };
 
-// Cập nhật bộ đề tự luận
+// Cập nhật bộ đề tự luận.
 export const updateEssayExamController = async (req, res, next) => {
   try {
     const { category, examId } = req.params;
     const payload = {
       ...req.validatedBody,
       category,
+      type: 'essay',
     };
+
+    if (approvalService.shouldQueueOperation(CHANGE_MODULE.EXAM)) {
+      const requester = await buildRequesterInfo(req);
+      const request = await approvalService.createChangeRequest({
+        module: CHANGE_MODULE.EXAM,
+        operation: CHANGE_OPERATION.UPDATE,
+        category,
+        targetId: examId,
+        payload,
+        requester,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã cập nhật bộ đề trên server test và gửi request duyệt đồng bộ production.',
+        data: request?.stagingData || null,
+        approvalRequest: request,
+      });
+    }
 
     const exam = await updateEssayExam(category, examId, payload);
 
-    res.json({
+    return res.json({
       message: 'Cập nhật bộ đề tự luận thành công.',
       data: exam,
     });
@@ -154,19 +278,38 @@ export const updateEssayExamController = async (req, res, next) => {
   }
 };
 
-// Xóa bộ đề tự luận
+// Xóa bộ đề tự luận.
 export const deleteEssayExamController = async (req, res, next) => {
   try {
     const { category, examId } = req.params;
+
+    if (approvalService.shouldQueueOperation(CHANGE_MODULE.EXAM)) {
+      const requester = await buildRequesterInfo(req);
+      const request = await approvalService.createChangeRequest({
+        module: CHANGE_MODULE.EXAM,
+        operation: CHANGE_OPERATION.DELETE,
+        category,
+        targetId: examId,
+        payload: { category, type: 'essay' },
+        requester,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã xóa bộ đề trên server test và gửi request duyệt đồng bộ production.',
+        data: request?.stagingData || null,
+        approvalRequest: request,
+      });
+    }
+
     await deleteEssayExam(category, examId);
 
-    res.status(httpStatus.NO_CONTENT).send();
+    return res.status(httpStatus.NO_CONTENT).send();
   } catch (error) {
     next(error);
   }
 };
 
-// Kiểm tra trùng tên (Realtime check)
+// Kiểm tra trùng tên (realtime check).
 export const checkDuplicateController = async (req, res, next) => {
   try {
     const { name, contextId, type, excludeId } = req.query;
@@ -176,7 +319,7 @@ export const checkDuplicateController = async (req, res, next) => {
 
     const exists = await checkDuplicateExamName(name, contextId, type, excludeId);
 
-    res.json({ exists });
+    return res.json({ exists });
   } catch (error) {
     next(error);
   }

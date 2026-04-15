@@ -13,6 +13,8 @@ import {
     rejectAllImportBatchRequests,
     approveSelectedImportBatchRequests,
     rejectSelectedImportBatchRequests,
+    startImportBatchActionJob,
+    getImportBatchActionJobStatus,
 } from '../services/approvalBatchService.js';
 import { findAdminById } from '../services/authService.js';
 import {
@@ -43,6 +45,93 @@ const mapValidationDetails = (error) => (
         path: item.path.join('.'),
     })) || []
 );
+
+// Parse cờ boolean linh hoạt từ body/query.
+const parseBooleanFlag = (value, defaultValue = false) => {
+    if (value === undefined || value === null || value === '') return defaultValue;
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'number') return value !== 0;
+    if (typeof value === 'string') {
+        const normalizedValue = value.trim().toLowerCase();
+        if (['1', 'true', 'yes', 'y', 'on'].includes(normalizedValue)) return true;
+        if (['0', 'false', 'no', 'n', 'off'].includes(normalizedValue)) return false;
+    }
+    return defaultValue;
+};
+
+const BATCH_ACTION = {
+    APPROVE_ALL: 'approve-all',
+    REJECT_ALL: 'reject-all',
+    APPROVE_SELECTED: 'approve-selected',
+    REJECT_SELECTED: 'reject-selected',
+};
+
+const buildBatchActionPayload = ({ req, reviewer }) => ({
+    batchId: req.params.batchId,
+    reviewer,
+    reviewNote: req.validatedBody?.reviewNote || '',
+    mode: req.validatedBody?.mode || 'best_effort',
+    requestIds: req.validatedBody?.requestIds || [],
+});
+
+const executeBatchActionSync = async (action, payload) => {
+    if (action === BATCH_ACTION.APPROVE_ALL) return approveAllImportBatchRequests(payload);
+    if (action === BATCH_ACTION.REJECT_ALL) return rejectAllImportBatchRequests(payload);
+    if (action === BATCH_ACTION.APPROVE_SELECTED) return approveSelectedImportBatchRequests(payload);
+    if (action === BATCH_ACTION.REJECT_SELECTED) return rejectSelectedImportBatchRequests(payload);
+
+    const error = new Error('Hành động xử lý lô duyệt không hợp lệ.');
+    error.status = 400;
+    throw error;
+};
+
+const buildBatchActionSuccessMessage = (action) => {
+    if (action === BATCH_ACTION.APPROVE_ALL) return 'Đã xử lý duyệt toàn bộ request trong lô.';
+    if (action === BATCH_ACTION.REJECT_ALL) return 'Đã xử lý từ chối toàn bộ request trong lô.';
+    if (action === BATCH_ACTION.APPROVE_SELECTED) return 'Đã xử lý duyệt các request đã chọn trong lô.';
+    if (action === BATCH_ACTION.REJECT_SELECTED) return 'Đã xử lý từ chối các request đã chọn trong lô.';
+    return 'Đã xử lý lô duyệt thành công.';
+};
+
+const runBatchActionController = async (req, res, next, action) => {
+    try {
+        const reviewer = await buildReviewerInfo(req);
+        const payload = buildBatchActionPayload({ req, reviewer });
+        const shouldRunAsync = parseBooleanFlag(req.validatedBody?.async, false);
+
+        if (shouldRunAsync) {
+            const job = await startImportBatchActionJob({
+                ...payload,
+                action,
+            });
+            const {
+                mode: actionMode,
+                ...jobWithoutMode
+            } = job;
+
+            return res.status(httpStatus.ACCEPTED).json({
+                message: 'Đã nhận yêu cầu xử lý lô duyệt. Hệ thống đang xử lý nền.',
+                data: {
+                    ...jobWithoutMode,
+                    /**
+                     * mode dùng để FE nhận biết đây là luồng async.
+                     * actionMode lưu chế độ xử lý nghiệp vụ (best_effort/strict) của job.
+                     */
+                    mode: 'async',
+                    actionMode: actionMode || '',
+                },
+            });
+        }
+
+        const result = await executeBatchActionSync(action, payload);
+        return res.status(httpStatus.OK).json({
+            message: buildBatchActionSuccessMessage(action),
+            data: result,
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
 
 export const getApprovalRequests = async (req, res, next) => {
     try {
@@ -169,79 +258,34 @@ export const getApprovalBatchDetail = async (req, res, next) => {
 };
 
 export const approveAllApprovalBatchRequests = async (req, res, next) => {
-    try {
-        const reviewer = await buildReviewerInfo(req);
-        const result = await approveAllImportBatchRequests({
-            batchId: req.params.batchId,
-            reviewer,
-            reviewNote: req.validatedBody?.reviewNote || '',
-            mode: req.validatedBody?.mode || 'best_effort',
-        });
-        return res.status(httpStatus.OK).json({
-            message: 'Đã xử lý duyệt toàn bộ request trong lô.',
-            data: result,
-        });
-    } catch (error) {
-        return next(error);
-    }
+    return runBatchActionController(req, res, next, BATCH_ACTION.APPROVE_ALL);
 };
 
 export const rejectAllApprovalBatchRequests = async (req, res, next) => {
-    try {
-        const reviewer = await buildReviewerInfo(req);
-        const result = await rejectAllImportBatchRequests({
-            batchId: req.params.batchId,
-            reviewer,
-            reviewNote: req.validatedBody?.reviewNote || '',
-            mode: req.validatedBody?.mode || 'best_effort',
-        });
-        return res.status(httpStatus.OK).json({
-            message: 'Đã xử lý từ chối toàn bộ request trong lô.',
-            data: result,
-        });
-    } catch (error) {
-        return next(error);
-    }
+    return runBatchActionController(req, res, next, BATCH_ACTION.REJECT_ALL);
 };
 
 export const approveSelectedApprovalBatchRequests = async (req, res, next) => {
-    try {
-        const reviewer = await buildReviewerInfo(req);
-        const result = await approveSelectedImportBatchRequests({
-            batchId: req.params.batchId,
-            requestIds: req.validatedBody?.requestIds || [],
-            reviewer,
-            reviewNote: req.validatedBody?.reviewNote || '',
-            mode: req.validatedBody?.mode || 'best_effort',
-        });
-        return res.status(httpStatus.OK).json({
-            message: 'Đã xử lý duyệt các request đã chọn trong lô.',
-            data: result,
-        });
-    } catch (error) {
-        return next(error);
-    }
+    return runBatchActionController(req, res, next, BATCH_ACTION.APPROVE_SELECTED);
 };
 
 export const rejectSelectedApprovalBatchRequests = async (req, res, next) => {
+    return runBatchActionController(req, res, next, BATCH_ACTION.REJECT_SELECTED);
+};
+
+
+// Trả về trạng thái job duyệt/từ chối lô import để frontend polling.
+export const getApprovalBatchActionJobStatusController = async (req, res, next) => {
     try {
-        const reviewer = await buildReviewerInfo(req);
-        const result = await rejectSelectedImportBatchRequests({
-            batchId: req.params.batchId,
-            requestIds: req.validatedBody?.requestIds || [],
-            reviewer,
-            reviewNote: req.validatedBody?.reviewNote || '',
-            mode: req.validatedBody?.mode || 'best_effort',
-        });
+        const data = await getImportBatchActionJobStatus(req.params.batchId, req.params.jobId);
         return res.status(httpStatus.OK).json({
-            message: 'Đã xử lý từ chối các request đã chọn trong lô.',
-            data: result,
+            message: 'Đã lấy trạng thái job xử lý lô duyệt.',
+            data,
         });
     } catch (error) {
         return next(error);
     }
 };
-
 export default {
     getApprovalRequests,
     getApprovalRequestDetail,
@@ -254,4 +298,5 @@ export default {
     rejectAllApprovalBatchRequests,
     approveSelectedApprovalBatchRequests,
     rejectSelectedApprovalBatchRequests,
+    getApprovalBatchActionJobStatusController,
 };

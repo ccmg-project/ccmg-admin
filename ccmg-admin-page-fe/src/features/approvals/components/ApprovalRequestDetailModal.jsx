@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
 import { FiX } from 'react-icons/fi';
 import './ApprovalRequestDetailModal.css';
@@ -27,6 +27,19 @@ const FIELD_LABELS = {
     order: 'Thứ tự',
     topicId: 'ID chủ đề',
     imageUrl: 'Ảnh minh họa',
+    title: 'Tiêu đề',
+    targetUrl: 'Đường dẫn',
+    type: 'Loại tin',
+    isActive: 'Bật hiển thị',
+    priority: 'Ưu tiên',
+    startDate: 'Bắt đầu',
+    endDate: 'Kết thúc',
+    autoStartExecutedAt: 'Đã auto bật lúc',
+    autoEndExecutedAt: 'Đã auto tắt lúc',
+    name: 'Tên bộ đề',
+    time: 'Thời gian làm bài',
+    questions: 'Danh sách câu hỏi',
+    questionCount: 'Số lượng câu hỏi',
 };
 
 const STATUS_LABELS = {
@@ -41,6 +54,16 @@ const OPERATION_LABELS = {
     CREATE: 'Tạo mới',
     UPDATE: 'Cập nhật',
     DELETE: 'Xóa',
+};
+
+const MODULE_LABELS = {
+    question: 'Câu hỏi',
+    essay: 'Tự luận',
+    exam: 'Bộ đề',
+    dictionary: 'Từ điển',
+    topic: 'Chủ đề',
+    lesson: 'Bài học',
+    announcement: 'Thông báo',
 };
 
 const formatValueByField = (field, value) => {
@@ -59,7 +82,20 @@ const formatValueByField = (field, value) => {
 
     if (Array.isArray(value)) {
         if (value.length === 0) return '--';
-        return value.map((item) => String(item)).join(', ');
+        // Mảng object (ví dụ questions của exam) cần hiển thị rõ từng phần tử thay vì "[object Object]".
+        return value
+            .map((item) => {
+                if (item === null || item === undefined) return '--';
+                if (typeof item === 'object') {
+                    try {
+                        return JSON.stringify(item, null, 2);
+                    } catch {
+                        return String(item);
+                    }
+                }
+                return String(item);
+            })
+            .join('\n');
     }
 
     if (typeof value === 'boolean') return value ? 'Có' : 'Không';
@@ -148,7 +184,7 @@ const ApprovalRequestDetailModal = ({
                     {!isLoading && (
                         <>
                             <div className="approval-detail-meta-grid">
-                                <div><strong>Module:</strong> {requestData.module || '--'}</div>
+                                <div><strong>Module:</strong> {MODULE_LABELS[requestData.module] || requestData.module || '--'}</div>
                                 <div><strong>Thao tác:</strong> {OPERATION_LABELS[requestData.operation] || requestData.operation || '--'}</div>
                                 <div><strong>Trạng thái:</strong> {STATUS_LABELS[requestData.status] || requestData.status || '--'}</div>
                                 <div><strong>Mục tiêu:</strong> {targetLabel}</div>

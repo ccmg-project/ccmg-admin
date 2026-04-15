@@ -76,7 +76,7 @@ app.use(
   })
 );
 
-// Giới hạn số request chung: 200 req / 10 phút
+// Giới hạn số request chung: 1000 req / 10 phút
 const generalLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   max: isProduction ? 1000 : 20000,
@@ -89,7 +89,7 @@ const generalLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-// Giới hạn riêng cho auth: 30 req / 10 phút (chống brute force)
+// Giới hạn riêng cho auth: 100 req / 10 phút (chống brute force)
 const authLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   max: isProduction ? 100 : 10000,

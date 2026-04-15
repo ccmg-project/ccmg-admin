@@ -1,0 +1,102 @@
+paths:
+  /api/announcements:
+    get:
+      tags: [Announcements]
+      summary: Lấy danh sách thông báo
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực)."
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [active, expired] }
+      responses:
+        "200": { description: Danh sách thông báo }
+    post:
+      tags: [Announcements]
+      summary: Tạo thông báo mới
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./components.yaml#/components/schemas/CreateAnnouncementRequest"
+      responses:
+        "201": { description: Tạo thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+
+  /api/announcements/check-duplicate:
+    get:
+      tags: [Announcements]
+      summary: Kiểm tra trùng tiêu đề thông báo
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực)."
+      parameters:
+        - in: query
+          name: title
+          required: true
+          schema: { type: string }
+        - in: query
+          name: excludeId
+          schema: { type: string }
+      responses:
+        "200": { description: Kết quả kiểm tra }
+
+  /api/announcements/reorder:
+    put:
+      tags: [Announcements]
+      summary: Cập nhật thứ tự ưu tiên thông báo theo lo
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./components.yaml#/components/schemas/ReorderAnnouncementsRequest"
+      responses:
+        "200": { description: Luu thứ tự thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+
+  /api/announcements/{id}:
+    put:
+      tags: [Announcements]
+      summary: Cập nhật thông báo
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/IdPathParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./components.yaml#/components/schemas/UpdateAnnouncementRequest"
+      responses:
+        "200": { description: Cập nhật thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+    delete:
+      tags: [Announcements]
+      summary: Xóa thông báo
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/IdPathParam"
+      responses:
+        "204": { description: Xóa thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"

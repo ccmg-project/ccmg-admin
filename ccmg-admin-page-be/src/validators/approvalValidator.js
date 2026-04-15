@@ -27,11 +27,15 @@ export const approvalBatchListQuerySchema = Joi.object({
 export const approvalBatchActionSchema = Joi.object({
     reviewNote: Joi.string().trim().allow('').max(500).optional().default(''),
     mode: Joi.string().trim().valid('strict', 'best_effort').optional().default('best_effort'),
+    // Cho phép gọi xử lý nền để tránh timeout khi duyệt số lượng lớn.
+    async: Joi.boolean().optional().default(false),
 });
 
 export const approvalBatchSelectedActionSchema = Joi.object({
     reviewNote: Joi.string().trim().allow('').max(500).optional().default(''),
     mode: Joi.string().trim().valid('strict', 'best_effort').optional().default('best_effort'),
+    // Cho phép gọi xử lý nền để tránh timeout khi duyệt số lượng lớn.
+    async: Joi.boolean().optional().default(false),
     requestIds: Joi.array().items(Joi.string().trim().min(1)).min(1).required(),
 });
 

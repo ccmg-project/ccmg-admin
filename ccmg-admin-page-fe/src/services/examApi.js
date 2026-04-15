@@ -1,5 +1,24 @@
-﻿// API quản lý bộ đề thi
+// API quản lý bộ đề thi
 import { apiFetch, handleResponse } from './apiClient';
+
+const isApprovalQueuePayload = (payload) => {
+    const requestId = payload?.approvalRequest?.requestId || payload?.data?.requestId;
+    const status = payload?.approvalRequest?.status || payload?.data?.status;
+    return Boolean(requestId && status);
+};
+
+const normalizeExamMutationResponse = (payload, fallbackMessage) => {
+    if (!isApprovalQueuePayload(payload)) {
+        return payload;
+    }
+
+    return {
+        queued: true,
+        message: payload?.message || fallbackMessage,
+        request: payload?.approvalRequest || payload?.data || null,
+        data: payload?.data || null,
+    };
+};
 
 // Tạo bộ đề mới
 export const createExam = async (payload) => {
@@ -28,7 +47,8 @@ export const createExam = async (payload) => {
         });
     }
 
-    return handleResponse(response);
+    const data = await handleResponse(response);
+    return normalizeExamMutationResponse(data, 'Đã gửi request chờ duyệt tạo bộ đề.');
 };
 
 // Cập nhật bộ đề
@@ -59,7 +79,8 @@ export const updateExam = async (payload) => {
         });
     }
 
-    return handleResponse(response);
+    const data = await handleResponse(response);
+    return normalizeExamMutationResponse(data, 'Đã gửi request chờ duyệt cập nhật bộ đề.');
 };
 
 // Lấy danh sách bộ đề theo loại + danh mục (dùng cho auto-name)
@@ -168,11 +189,15 @@ export const deleteExam = async (payload) => {
     if (type === 'essay') {
         const cat = category || 'undefined';
         const response = await apiFetch(`/api/essay-exams/${cat}/${id}`, { method: 'DELETE' });
-        return handleResponse(response);
+        if (response.status === 204) return true;
+        const data = await handleResponse(response);
+        return normalizeExamMutationResponse(data, 'Đã gửi request chờ duyệt xóa bộ đề.');
     } else {
         const resolvedCategory = category || 'CO_SO';
         const response = await apiFetch(`/api/categories/${resolvedCategory}/exams/${id}`, { method: 'DELETE' });
-        return handleResponse(response);
+        if (response.status === 204) return true;
+        const data = await handleResponse(response);
+        return normalizeExamMutationResponse(data, 'Đã gửi request chờ duyệt xóa bộ đề.');
     }
 };
 

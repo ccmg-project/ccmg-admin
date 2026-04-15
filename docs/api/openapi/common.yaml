@@ -1,0 +1,48 @@
+paths:
+  /healthz:
+    get:
+      summary: Kiểm tra trạng thái hệ thống
+      description: "Quyền truy cập: Public (không yêu cầu token)."
+      security: []
+      tags: [Auth]
+      responses:
+        "200":
+          description: He thong hoat dong binh thuong
+
+  /api/check-duplicate:
+    get:
+      tags: [Exams]
+      summary: Kiểm tra trùng tên bộ đề
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - in: query
+          name: name
+          required: true
+          schema: { type: string }
+        - in: query
+          name: contextId
+          required: true
+          schema: { type: string, enum: [CO_SO, CHUYEN_MON] }
+        - in: query
+          name: type
+          schema: { type: string, enum: [multiple-choice, essay] }
+        - in: query
+          name: excludeId
+          schema: { type: string }
+      responses:
+        "200":
+          description: Kết quả kiểm tra
+    post:
+      tags: [Validation]
+      summary: Kiểm tra trùng nội dung câu hỏi
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Kết quả validation

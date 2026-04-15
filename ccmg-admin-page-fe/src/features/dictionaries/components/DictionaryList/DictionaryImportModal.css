@@ -133,13 +133,18 @@
 
 .dictionary-import-modal .import-result-item {
   display: grid;
-  grid-template-columns: 56px 90px 1fr;
+  /* Cột STT đủ rộng để hiển thị "Dòng 2." trên một dòng. */
+  grid-template-columns: 88px 90px 1fr;
   gap: 10px;
   align-items: flex-start;
   padding: 6px 0;
   border-bottom: 1px dashed #e2e8f0;
   color: #334155;
   font-size: 16px;
+}
+
+.dictionary-import-modal .import-result-index {
+  white-space: nowrap;
 }
 
 .dictionary-import-modal .import-result-item:last-child {
@@ -220,7 +225,7 @@
   }
 
   .dictionary-import-modal .import-result-item {
-    grid-template-columns: 48px 80px 1fr;
+    grid-template-columns: 76px 80px 1fr;
     font-size: 14px;
   }
 

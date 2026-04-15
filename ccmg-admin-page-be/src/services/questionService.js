@@ -231,48 +231,13 @@ const normalizeTextForDuplicateCompare = (value) => {
     .trim();
 };
 
-const normalizeOptionsForDuplicate = (options) => {
-  if (!Array.isArray(options)) return [];
-
-  return options
-    .map((option, index) => {
-      const optionKey = option?.key || option?.label || String.fromCharCode(65 + index);
-      const key = sanitizeId(optionKey).toUpperCase();
-      const text = normalizeQuestionContent(
-        normalizeOptionText(option?.text, optionKey)
-      ).toLowerCase();
-      if (!text) return null;
-      return {
-        key,
-        text,
-        isCorrect: Boolean(option?.isCorrect),
-      };
-    })
-    .filter(Boolean)
-    .sort((a, b) => {
-      const keyCompare = a.key.localeCompare(b.key, 'vi');
-      if (keyCompare !== 0) return keyCompare;
-      const textCompare = a.text.localeCompare(b.text, 'vi');
-      if (textCompare !== 0) return textCompare;
-      return Number(b.isCorrect) - Number(a.isCorrect);
-    });
-};
-
 const buildMultipleChoiceDuplicateKey = (content, options) => {
-  // So trùng theo đúng nghĩa "nội dung + đáp án":
-  // - Dùng nội dung chuẩn hóa (không xóa dấu câu quá mức để tránh trùng giả).
-  // - Dùng cả key đáp án + cờ đúng/sai + text đáp án để khớp với luồng staging confirm.
+  // Giữ tham số `options` để tương thích ngược với các nơi đang gọi hàm cũ.
+  // Hiện tại tiêu chí trùng là: category + nội dung đã chuẩn hóa (không xét đáp án).
+  void options;
   const normalizedContent = normalizeQuestionContent(content).toLowerCase();
   if (!normalizedContent) return '';
-
-  const normalizedOptions = normalizeOptionsForDuplicate(options);
-  if (!normalizedOptions.length) return normalizedContent;
-
-  const optionKey = normalizedOptions
-    .map((option) => `${option.key}|${option.isCorrect ? '1' : '0'}|${option.text}`)
-    .join('||');
-
-  return `${normalizedContent}__opts__${optionKey}`;
+  return normalizedContent;
 };
 
 // Chuẩn hóa category để so sánh chống lệch dữ liệu cũ (CO_SO, co-so, cơ sở...).
@@ -307,7 +272,7 @@ const getApprovalImportQuestionModel = () => {
   return ApprovalImportQuestionModel;
 };
 
-// Lập index câu hỏi hiện có theo khóa trùng (content + options) để import đối chiếu nhanh.
+// Lập index câu hỏi hiện có theo khóa trùng (content đã chuẩn hóa) để import đối chiếu nhanh.
 const buildExistingQuestionMapByDuplicateKey = async (category, options = {}) => {
   const useApprovalData = Boolean(options?.useApprovalData);
   const source = sanitizeId(options?.source) || (useApprovalData ? 'test' : 'production');
@@ -327,14 +292,8 @@ const buildExistingQuestionMapByDuplicateKey = async (category, options = {}) =>
     }
 
     const decodedContent = decodeTextWithAnnotationMarkup(item?.content || '').text;
-    const decodedOptions = Array.isArray(item?.options)
-      ? item.options.map((option) => ({
-        ...option,
-        text: decodeTextWithAnnotationMarkup(option?.text || '').text,
-      }))
-      : [];
     const decodedExplanation = decodeTextWithAnnotationMarkup(item?.explanation || '').text;
-    const duplicateKey = buildMultipleChoiceDuplicateKey(decodedContent, decodedOptions);
+    const duplicateKey = buildMultipleChoiceDuplicateKey(decodedContent, []);
     if (!duplicateKey || result.has(duplicateKey)) return;
 
     result.set(duplicateKey, {
@@ -465,14 +424,7 @@ const buildPendingQuestionRequestIndex = async (category) => {
       ? request.payload
       : {};
     const payloadContent = decodeTextWithAnnotationMarkup(payload?.content || '').text;
-    const payloadOptions = Array.isArray(payload?.options)
-      ? payload.options.map((option, index) => ({
-        ...option,
-        key: option?.key || option?.label || String.fromCharCode(65 + index),
-        text: decodeTextWithAnnotationMarkup(option?.text || '').text,
-      }))
-      : [];
-    const payloadDuplicateKey = buildMultipleChoiceDuplicateKey(payloadContent, payloadOptions);
+    const payloadDuplicateKey = buildMultipleChoiceDuplicateKey(payloadContent, []);
     const targetId = sanitizeId(request?.staging?.testTargetId || request?.targetId);
     const pendingItem = {
       requestId: sanitizeId(request?.requestId),
@@ -500,7 +452,7 @@ const buildPendingRequestBlockedMessage = (pendingRequest) => {
     : `Đã có request ${operationLabel} đang chờ duyệt, tạm thời bỏ qua.`;
 };
 
-// Tính toán phần thay đổi có ý nghĩa khi đã có câu trùng (cùng nội dung + đáp án).
+// Tính toán phần thay đổi có ý nghĩa khi đã có câu trùng (cùng nội dung).
 // Mục tiêu:
 // - Dùng chung cho cả preview và confirm để tránh lệch trạng thái "OK -> lỗi/khác hành vi".
 // - Chỉ cập nhật các field người dùng thực sự nhập từ file import.
@@ -1133,13 +1085,12 @@ const questionService = {
     }
 
     if (normalizedContent) {
-      const exists = await this.checkDuplicateByContentAndOptions(
+      const exists = await this.checkDuplicateByContent(
         sanitizedCategory,
         normalizedContent,
-        sanitizedOptions,
       );
       if (exists) {
-        const error = new Error('Câu hỏi trắc nghiệm này đã tồn tại (trùng nội dung và đáp án).');
+        const error = new Error('Câu hỏi trắc nghiệm này đã tồn tại (trùng nội dung).');
         error.status = 409;
         throw error;
       }
@@ -1203,14 +1154,13 @@ const questionService = {
     }
 
     if (normalizedContent) {
-      const exists = await this.checkDuplicateByContentAndOptions(
+      const exists = await this.checkDuplicateByContent(
         sanitizedCategory,
         normalizedContent,
-        sanitizedOptions,
         sanitizedQuestionId
       );
       if (exists) {
-        const error = new Error('Câu hỏi trắc nghiệm này đã tồn tại (trùng nội dung và đáp án).');
+        const error = new Error('Câu hỏi trắc nghiệm này đã tồn tại (trùng nội dung).');
         error.status = 409;
         throw error;
       }
@@ -1365,31 +1315,32 @@ const questionService = {
     });
   },
 
-  // Kiểm tra trùng câu hỏi trắc nghiệm theo nội dung + đáp án.
-  async checkDuplicateByContentAndOptions(category, content, options, excludeId = null) {
+  // Kiểm tra trùng câu hỏi trắc nghiệm theo category + nội dung đã chuẩn hóa.
+  async checkDuplicateByContent(category, content, excludeId = null) {
     const sanitizedCategory = sanitizeId(category);
     const normalizedContent = normalizeQuestionContent(content);
     if (!sanitizedCategory || !normalizedContent) return false;
 
-    const inputKey = buildMultipleChoiceDuplicateKey(normalizedContent, options);
+    const inputKey = buildMultipleChoiceDuplicateKey(normalizedContent, []);
     if (!inputKey) return false;
 
     const query = { category: sanitizedCategory };
     if (excludeId) query._id = { $ne: excludeId };
 
-    const candidates = await Question.find(query, 'content options');
+    const candidates = await Question.find(query, 'content');
 
     return candidates.some((item) => {
       const decodedContent = decodeTextWithAnnotationMarkup(item?.content || '').text;
-      const decodedOptions = Array.isArray(item?.options)
-        ? item.options.map((option) => ({
-          ...option,
-          text: decodeTextWithAnnotationMarkup(option?.text || '').text,
-        }))
-        : [];
-      const candidateKey = buildMultipleChoiceDuplicateKey(decodedContent, decodedOptions);
+      const candidateKey = buildMultipleChoiceDuplicateKey(decodedContent, []);
       return candidateKey && candidateKey === inputKey;
     });
+  },
+
+  // Giữ lại tên hàm cũ để các luồng hiện tại không bị vỡ giao diện/API nội bộ.
+  // Tiêu chí trùng mới chỉ còn theo category + content chuẩn hóa.
+  async checkDuplicateByContentAndOptions(category, content, options, excludeId = null) {
+    void options;
+    return this.checkDuplicateByContent(category, content, excludeId);
   },
 
   // Kiểm tra xem nội dung có tồn tại trong danh mục hay không
@@ -1750,7 +1701,7 @@ const questionService = {
       }
 
       if (seenKeys.has(duplicateKey)) {
-        results.push({ rowIndex, stt, status: 'error', message: 'Câu hỏi bị trùng trong file import (trùng nội dung và đáp án).' });
+        results.push({ rowIndex, stt, status: 'error', message: 'Câu hỏi bị trùng trong file import (trùng nội dung).' });
         continue;
       }
 
@@ -1846,7 +1797,7 @@ const questionService = {
             rowIndex,
             stt,
             status: 'skip',
-            message: 'Đã tồn tại (trùng nội dung + đáp án), giải thích và ưu tiên không đổi nên bỏ qua.',
+            message: 'Đã tồn tại (trùng nội dung), giải thích và ưu tiên không đổi nên bỏ qua.',
           });
           continue;
         }
@@ -1860,7 +1811,7 @@ const questionService = {
 
         const updateWarnings = [
           ...warnings,
-          `Đã tồn tại (trùng nội dung + đáp án), sẽ cập nhật ${changedFields.join(' và ')} khi xác nhận.`,
+          `Đã tồn tại (trùng nội dung), sẽ cập nhật ${changedFields.join(' và ')} khi xác nhận.`,
         ];
         importQueue.push({
           rowIndex,
@@ -2379,7 +2330,7 @@ const questionService = {
           if (!explanationChanged && !priorityChanged) {
             if (resultItem) {
               resultItem.status = 'skip';
-              resultItem.message = 'Đã tồn tại (trùng nội dung + đáp án), giải thích và ưu tiên không đổi nên bỏ qua.';
+              resultItem.message = 'Đã tồn tại (trùng nội dung), giải thích và ưu tiên không đổi nên bỏ qua.';
             }
             seenKeysInConfirm.add(duplicateKey);
             continue;
@@ -2450,6 +2401,7 @@ const questionService = {
               targetId,
               payload,
               rowIndex: item.rowIndex,
+              stt: item.stt,
             });
             queuedCount += 1;
             updatedCount += 1;
@@ -2486,8 +2438,8 @@ const questionService = {
               resultItem.status = 'error';
               resultItem.message =
                 mode === 'approval_queue' && existingQuestion.existsInProduction && !existingQuestion.existsInTest
-                  ? 'Câu hỏi đã tồn tại trên production nhưng chưa đồng bộ sang server test (trùng nội dung và đáp án).'
-                  : 'Câu hỏi trắc nghiệm đã tồn tại (trùng nội dung và đáp án).';
+                  ? 'Câu hỏi đã tồn tại trên production nhưng chưa đồng bộ sang server test (trùng nội dung).'
+                  : 'Câu hỏi trắc nghiệm đã tồn tại (trùng nội dung).';
             }
             continue;
           }
@@ -2498,6 +2450,7 @@ const questionService = {
               targetId: '',
               payload,
               rowIndex: item.rowIndex,
+              stt: item.stt,
             });
             queuedCount += 1;
             createdCount += 1;

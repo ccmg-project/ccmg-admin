@@ -137,7 +137,7 @@ export const checkDuplicateExamName = async (name, category, type = 'multiple-ch
   return !!exists;
 };
 
-const assertUniqueExamQuestions = async (category, questions, type = 'multiple-choice') => {
+export const assertUniqueExamQuestions = async (category, questions, type = 'multiple-choice') => {
   const sanitizedCategory = sanitizeId(category);
   const sourceQuestions = Array.isArray(questions) ? questions : [];
 
@@ -394,5 +394,6 @@ export default {
   checkDuplicateExamName,
   isQuestionUsed,
   randomMultipleChoiceQuestionsByPriority,
+  assertUniqueExamQuestions,
 };
 

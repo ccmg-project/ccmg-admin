@@ -1,0 +1,2094 @@
+openapi: 3.0.3
+info:
+  title: CCMG Admin API
+  version: 1.1.0
+  description: |
+    Tài liệu OpenAPI chính thức cho toàn bộ backend CCMG Admin.
+    Tài liệu được tách theo từng domain để dễ bảo trì, sau đó bundle thành 1 file để chia sẻ.
+servers:
+  - url: http://localhost:4000
+    description: Local backend
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+  - name: Announcements
+  - name: Approvals
+  - name: Exams
+  - name: Questions
+  - name: Essays
+  - name: Topics
+  - name: Lessons
+  - name: Users
+  - name: Validation
+  - name: Dictionaries
+  - name: Banners
+  - name: VideoAds
+  - name: Upload
+paths:
+  /healthz:
+    get:
+      summary: Kiểm tra trạng thái hệ thống
+      description: 'Quyền truy cập: Public (không yêu cầu token).'
+      security: []
+      tags:
+        - Auth
+      responses:
+        '200':
+          description: He thong hoat dong binh thuong
+  /api/check-duplicate:
+    get:
+      tags:
+        - Exams
+      summary: Kiểm tra trùng tên bộ đề
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - in: query
+          name: name
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: contextId
+          required: true
+          schema:
+            type: string
+            enum:
+              - CO_SO
+              - CHUYEN_MON
+        - in: query
+          name: type
+          schema:
+            type: string
+            enum:
+              - multiple-choice
+              - essay
+        - in: query
+          name: excludeId
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Kết quả kiểm tra
+    post:
+      tags:
+        - Validation
+      summary: Kiểm tra trùng nội dung câu hỏi
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Kết quả validation
+  /api/auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Đăng nhập hệ thống quản trị
+      description: 'Quyền truy cập: Public (không yêu cầu token).'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - username
+                - password
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Đăng nhập thành công
+  /api/auth/refresh:
+    post:
+      tags:
+        - Auth
+      summary: Làm mới token truy cập
+      description: 'Quyền truy cập: Public (không yêu cầu token).'
+      security: []
+      responses:
+        '200':
+          description: Làm mới token thành công
+  /api/auth/me:
+    get:
+      tags:
+        - Auth
+      summary: Lấy thông tin người dùng hiện tại
+      description: 'Quyền truy cập: Đã xác thực (token hợp lệ).'
+      responses:
+        '200':
+          description: Thông tin tài khoản
+  /api/auth/logout:
+    post:
+      tags:
+        - Auth
+      summary: Đăng xuất phiên hiện tại
+      description: 'Quyền truy cập: Public (endpoint cho phép gọi khi token đã hết hạn).'
+      security: []
+      responses:
+        '200':
+          description: Đăng xuất thành công
+  /api/auth/logout-all:
+    post:
+      tags:
+        - Auth
+      summary: Đăng xuất tất cả phiên đăng nhập
+      description: 'Quyền truy cập: Đã xác thực (token hợp lệ).'
+      responses:
+        '200':
+          description: Đăng xuất tất cả thành công
+  /api/announcements:
+    get:
+      tags:
+        - Announcements
+      summary: Lấy danh sách thông báo
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum:
+              - active
+              - expired
+      responses:
+        '200':
+          description: Danh sách thông báo
+    post:
+      tags:
+        - Announcements
+      summary: Tạo thông báo mới
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAnnouncementRequest'
+      responses:
+        '201':
+          description: Tạo thành công
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+  /api/announcements/check-duplicate:
+    get:
+      tags:
+        - Announcements
+      summary: Kiểm tra trùng tiêu đề thông báo
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      parameters:
+        - in: query
+          name: title
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: excludeId
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Kết quả kiểm tra
+  /api/announcements/reorder:
+    put:
+      tags:
+        - Announcements
+      summary: Cập nhật thứ tự ưu tiên thông báo theo lo
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReorderAnnouncementsRequest'
+      responses:
+        '200':
+          description: Luu thứ tự thành công
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+  /api/announcements/{id}:
+    put:
+      tags:
+        - Announcements
+      summary: Cập nhật thông báo
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAnnouncementRequest'
+      responses:
+        '200':
+          description: Cập nhật thành công
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+    delete:
+      tags:
+        - Announcements
+      summary: Xóa thông báo
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+        '204':
+          description: Xóa thành công
+  /api/approval/change-requests:
+    get:
+      tags:
+        - Approvals
+      summary: Danh sách request duyệt thay đổi
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled.'
+      parameters:
+        - in: query
+          name: status
+          schema:
+            $ref: '#/components/schemas/ChangeStatus'
+        - in: query
+          name: module
+          schema:
+            $ref: '#/components/schemas/ChangeModule'
+        - in: query
+          name: operation
+          schema:
+            $ref: '#/components/schemas/ChangeOperation'
+        - $ref: '#/components/parameters/SearchParam'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Danh sách request
+  /api/approval/change-requests/{requestId}:
+    get:
+      tags:
+        - Approvals
+      summary: Chi tiết request duyệt
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled.'
+      parameters:
+        - $ref: '#/components/parameters/RequestIdPathParam'
+      responses:
+        '200':
+          description: Chi tiết request
+  /api/approval/change-requests/{requestId}/approve:
+    post:
+      tags:
+        - Approvals
+      summary: Duyệt request
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled.'
+      parameters:
+        - $ref: '#/components/parameters/RequestIdPathParam'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reviewNote:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: Đã duyệt request
+  /api/approval/change-requests/{requestId}/reject:
+    post:
+      tags:
+        - Approvals
+      summary: Từ chối request
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled.'
+      parameters:
+        - $ref: '#/components/parameters/RequestIdPathParam'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reviewNote:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: Đã từ chối request
+  /api/approval/change-requests/{requestId}/retry:
+    post:
+      tags:
+        - Approvals
+      summary: Thử lại request ở trạng thái FAILED
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled.'
+      parameters:
+        - $ref: '#/components/parameters/RequestIdPathParam'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reviewNote:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: Đã retry request
+  /api/approval/import-batches:
+    get:
+      tags:
+        - Approvals
+      summary: Danh sách lô duyệt import
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled.'
+      parameters:
+        - in: query
+          name: status
+          schema:
+            $ref: '#/components/schemas/ImportBatchStatus'
+        - in: query
+          name: module
+          schema:
+            $ref: '#/components/schemas/ChangeModule'
+        - in: query
+          name: batchType
+          schema:
+            type: string
+            enum:
+              - IMPORT_QUESTION
+        - $ref: '#/components/parameters/SearchParam'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Danh sách lô duyệt
+  /api/approval/import-batches/{batchId}:
+    get:
+      tags:
+        - Approvals
+      summary: Chi tiết lô duyệt
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled.'
+      parameters:
+        - $ref: '#/components/parameters/BatchIdPathParam'
+      responses:
+        '200':
+          description: Chi tiết lô
+  /api/approval/import-batches/{batchId}/approve-all:
+    post:
+      tags:
+        - Approvals
+      summary: Duyệt toàn bộ request trong lo
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled.'
+      parameters:
+        - $ref: '#/components/parameters/BatchIdPathParam'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reviewNote:
+                  type: string
+                  maxLength: 500
+                mode:
+                  type: string
+                  enum:
+                    - strict
+                    - best_effort
+                  default: best_effort
+                async:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: Xử lý dong bo thành công
+        '202':
+          description: Đã tạo job async
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncJobAcceptedResponse'
+  /api/approval/import-batches/{batchId}/reject-all:
+    post:
+      tags:
+        - Approvals
+      summary: Từ chối toàn bộ request trong lo
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled.'
+      parameters:
+        - $ref: '#/components/parameters/BatchIdPathParam'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reviewNote:
+                  type: string
+                  maxLength: 500
+                mode:
+                  type: string
+                  enum:
+                    - strict
+                    - best_effort
+                  default: best_effort
+                async:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: Xử lý dong bo thành công
+        '202':
+          description: Đã tạo job async
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncJobAcceptedResponse'
+  /api/approval/import-batches/{batchId}/approve-selected:
+    post:
+      tags:
+        - Approvals
+      summary: Duyệt cac request được chọn trong lo
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled.'
+      parameters:
+        - $ref: '#/components/parameters/BatchIdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - requestIds
+              properties:
+                requestIds:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                reviewNote:
+                  type: string
+                  maxLength: 500
+                mode:
+                  type: string
+                  enum:
+                    - strict
+                    - best_effort
+                  default: best_effort
+                async:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: Xử lý dong bo thành công
+        '202':
+          description: Đã tạo job async
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncJobAcceptedResponse'
+  /api/approval/import-batches/{batchId}/reject-selected:
+    post:
+      tags:
+        - Approvals
+      summary: Từ chối cac request được chọn trong lo
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled.'
+      parameters:
+        - $ref: '#/components/parameters/BatchIdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - requestIds
+              properties:
+                requestIds:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                reviewNote:
+                  type: string
+                  maxLength: 500
+                mode:
+                  type: string
+                  enum:
+                    - strict
+                    - best_effort
+                  default: best_effort
+                async:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: Xử lý dong bo thành công
+        '202':
+          description: Đã tạo job async
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncJobAcceptedResponse'
+  /api/approval/import-batches/{batchId}/action-jobs/{jobId}:
+    get:
+      tags:
+        - Approvals
+      summary: Lấy trạng thái job xử lý lo
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled.'
+      parameters:
+        - $ref: '#/components/parameters/BatchIdPathParam'
+        - $ref: '#/components/parameters/JobIdPathParam'
+      responses:
+        '200':
+          description: Trạng thái job
+  /api/categories/{category}/exams:
+    get:
+      tags:
+        - Exams
+      summary: Danh sách bộ đề trắc nghiệm theo danh mục
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+      responses:
+        '200':
+          description: Danh sách bộ đề
+    post:
+      tags:
+        - Exams
+      summary: Tạo bộ đề trắc nghiệm
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExamRequest'
+      responses:
+        '201':
+          description: Tạo thành công
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+  /api/categories/{category}/exams/random-questions:
+    get:
+      tags:
+        - Exams
+      summary: Random danh sách questionId theo ti le ưu tiên
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+      responses:
+        '200':
+          description: Random thành công
+  /api/categories/{category}/exams/{examId}:
+    get:
+      tags:
+        - Exams
+      summary: Chi tiết bộ đề trắc nghiệm
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: examId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Chi tiết bộ đề
+    put:
+      tags:
+        - Exams
+      summary: Cập nhật bộ đề trắc nghiệm
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: examId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExamRequest'
+      responses:
+        '200':
+          description: Cập nhật thành công
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+    delete:
+      tags:
+        - Exams
+      summary: Xóa bộ đề trắc nghiệm
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: examId
+          required: true
+          schema:
+            type: string
+      responses:
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+        '204':
+          description: Xóa thành công
+  /api/essay-exams:
+    get:
+      tags:
+        - Exams
+      summary: Danh sách bộ đề tự luận
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - in: query
+          name: category
+          schema:
+            type: string
+            enum:
+              - CO_SO
+              - CHUYEN_MON
+      responses:
+        '200':
+          description: Danh sách bộ đề tự luận
+    post:
+      tags:
+        - Exams
+      summary: Tạo bộ đề tự luận
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExamRequest'
+      responses:
+        '201':
+          description: Tạo thành công
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+  /api/essay-exams/{category}/{examId}:
+    get:
+      tags:
+        - Exams
+      summary: Chi tiết bộ đề tự luận
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: examId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Chi tiết bộ đề tự luận
+    put:
+      tags:
+        - Exams
+      summary: Cập nhật bộ đề tự luận
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: examId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExamRequest'
+      responses:
+        '200':
+          description: Cập nhật thành công
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+    delete:
+      tags:
+        - Exams
+      summary: Xóa bộ đề tự luận
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: examId
+          required: true
+          schema:
+            type: string
+      responses:
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+        '204':
+          description: Xóa thành công
+  /api/questions/import/template:
+    get:
+      tags:
+        - Questions
+      summary: Tải file mẫu import câu hỏi
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      responses:
+        '200':
+          description: File mẫu xlsx
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+  /api/questions/export:
+    get:
+      tags:
+        - Questions
+      summary: Export toàn bộ ngân hàng câu hỏi
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      responses:
+        '200':
+          description: File export xlsx
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+  /api/categories/{category}/questions:
+    get:
+      tags:
+        - Questions
+      summary: Danh sách câu hỏi theo category
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+      responses:
+        '200':
+          description: Danh sách câu hỏi
+    post:
+      tags:
+        - Questions
+      summary: Tạo câu hỏi mới
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateQuestionRequest'
+      responses:
+        '201':
+          description: Tạo thành công
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+  /api/categories/{category}/questions/{questionId}:
+    get:
+      tags:
+        - Questions
+      summary: Chi tiết câu hỏi
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: questionId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Chi tiết câu hỏi
+    put:
+      tags:
+        - Questions
+      summary: Cập nhật câu hỏi
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: questionId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateQuestionRequest'
+      responses:
+        '200':
+          description: Cập nhật thành công
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+    delete:
+      tags:
+        - Questions
+      summary: Xóa câu hỏi
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: questionId
+          required: true
+          schema:
+            type: string
+      responses:
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+        '204':
+          description: Xóa thành công
+  /api/categories/{category}/questions/{questionId}/usage:
+    get:
+      tags:
+        - Questions
+      summary: Kiểm tra câu hỏi được sử dụng trong bộ đề nào
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: questionId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Kết quả usage
+  /api/categories/{category}/questions/check-existence:
+    post:
+      tags:
+        - Questions
+      summary: Kiểm tra tồn tại hàng loạt theo nội dung
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - contents
+              properties:
+                contents:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Kết quả check batch
+  /api/categories/{category}/questions/import:
+    post:
+      tags:
+        - Questions
+      summary: Quét file import câu hỏi (preview)
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                sheetName:
+                  type: string
+      responses:
+        '200':
+          description: Preview thành công
+  /api/categories/{category}/questions/import/confirm:
+    post:
+      tags:
+        - Questions
+      summary: Xác nhận import câu hỏi
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể chạy async và trả về 202.'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - previewId
+              properties:
+                previewId:
+                  type: string
+                async:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: Confirm dong bo thành công
+        '202':
+          description: Đã tạo job async
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncJobAcceptedResponse'
+  /api/categories/{category}/questions/import/confirm/jobs/{jobId}:
+    get:
+      tags:
+        - Questions
+      summary: Lấy trạng thái job confirm import
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - $ref: '#/components/parameters/JobIdPathParam'
+      responses:
+        '200':
+          description: Trạng thái job
+  /api/essays:
+    get:
+      tags:
+        - Essays
+      summary: Danh sách câu hỏi tự luận
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      responses:
+        '200':
+          description: Danh sách essay
+    post:
+      tags:
+        - Essays
+      summary: Tạo câu hỏi tự luận
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Tạo thành công
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+  /api/essays/{id}:
+    get:
+      tags:
+        - Essays
+      summary: Chi tiết câu hỏi tự luận
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Chi tiết essay
+    put:
+      tags:
+        - Essays
+      summary: Cập nhật câu hỏi tự luận
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Cập nhật thành công
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+    delete:
+      tags:
+        - Essays
+      summary: Xóa câu hỏi tự luận
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+        '204':
+          description: Xóa thành công
+  /api/essays/{id}/usage:
+    get:
+      tags:
+        - Essays
+      summary: Kiểm tra essay usage
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Kết quả usage
+  /api/users:
+    get:
+      tags:
+        - Users
+      summary: Danh sách người dùng
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      responses:
+        '200':
+          description: Danh sách users
+  /api/users/{id}:
+    get:
+      tags:
+        - Users
+      summary: Chi tiết người dùng
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Chi tiết user
+    put:
+      tags:
+        - Users
+      summary: Cập nhật thông tin người dùng
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Cập nhật thành công
+    delete:
+      tags:
+        - Users
+      summary: Xóa người dùng
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Xóa thành công
+        '204':
+          description: Xóa thành công
+  /api/dictionaries/import/template:
+    get:
+      tags:
+        - Dictionaries
+      summary: Tải file mẫu import từ điển
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      responses:
+        '200':
+          description: File mẫu xlsx
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+  /api/dictionaries/import:
+    post:
+      tags:
+        - Dictionaries
+      summary: Quét file import từ điển (preview)
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Preview thành công
+  /api/dictionaries/import/confirm:
+    post:
+      tags:
+        - Dictionaries
+      summary: Xác nhận import từ điển
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Confirm thành công
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+  /api/dictionaries/check-duplicate:
+    get:
+      tags:
+        - Dictionaries
+      summary: Kiểm tra trùng term
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - in: query
+          name: term
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: excludeId
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Kết quả check duplicate
+  /api/dictionaries:
+    get:
+      tags:
+        - Dictionaries
+      summary: Danh sách từ điển
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      responses:
+        '200':
+          description: Danh sách dictionaries
+    post:
+      tags:
+        - Dictionaries
+      summary: Tạo dictionary item
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Tạo thành công
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+  /api/dictionaries/{id}:
+    get:
+      tags:
+        - Dictionaries
+      summary: Chi tiết dictionary item
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Chi tiết dictionary
+    put:
+      tags:
+        - Dictionaries
+      summary: Cập nhật dictionary item
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Cập nhật thành công
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+    delete:
+      tags:
+        - Dictionaries
+      summary: Xóa dictionary item
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt.'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '202':
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalQueuedResponse'
+        '204':
+          description: Xóa thành công
+  /api/categories/{category}/topics:
+    get:
+      tags:
+        - Topics
+      summary: Danh sách topic theo category
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+      responses:
+        '200':
+          description: Danh sách topic
+    post:
+      tags:
+        - Topics
+      summary: Tạo topic mới
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicRequest'
+      responses:
+        '200':
+          description: Tạo thành công
+        '201':
+          description: Tạo thành công
+  /api/categories/{category}/topics/check-duplicate:
+    get:
+      tags:
+        - Topics
+      summary: Kiểm tra trùng tên topic
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: query
+          name: topicName
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: excludeId
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Kết quả check duplicate
+  /api/categories/{category}/topics/{topicId}:
+    get:
+      tags:
+        - Topics
+      summary: Chi tiết topic
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: topicId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Chi tiết topic
+    put:
+      tags:
+        - Topics
+      summary: Cập nhật topic
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: topicId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicRequest'
+      responses:
+        '200':
+          description: Cập nhật thành công
+    delete:
+      tags:
+        - Topics
+      summary: Xóa topic
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: topicId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Xóa thành công
+        '204':
+          description: Xóa thành công
+  /api/categories/{category}/topics/{topicId}/lessons:
+    get:
+      tags:
+        - Lessons
+      summary: Danh sách lesson theo topic
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: topicId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Danh sách lesson
+    post:
+      tags:
+        - Lessons
+      summary: Tạo lesson mới
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: topicId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LessonRequest'
+      responses:
+        '200':
+          description: Tạo thành công
+        '201':
+          description: Tạo thành công
+  /api/categories/{category}/topics/{topicId}/lessons/{lessonId}:
+    get:
+      tags:
+        - Lessons
+      summary: Chi tiết lesson
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: topicId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: lessonId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Chi tiết lesson
+    put:
+      tags:
+        - Lessons
+      summary: Cập nhật lesson
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: topicId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: lessonId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LessonRequest'
+      responses:
+        '200':
+          description: Cập nhật thành công
+    delete:
+      tags:
+        - Lessons
+      summary: Xóa lesson
+      description: 'Quyền truy cập: Admin hoặc Law (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/CategoryPathParam'
+        - in: path
+          name: topicId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: lessonId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Xóa thành công
+        '204':
+          description: Xóa thành công
+  /api/banners/check-duplicate:
+    get:
+      tags:
+        - Banners
+      summary: Kiểm tra trùng tiêu đề banner
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      parameters:
+        - in: query
+          name: title
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: excludeId
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Kết quả kiểm tra
+  /api/banners:
+    get:
+      tags:
+        - Banners
+      summary: Danh sách banner
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      responses:
+        '200':
+          description: Danh sách banner
+    post:
+      tags:
+        - Banners
+      summary: Tạo banner mới (multipart/form-data)
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - title
+                - targetUrl
+                - image
+              properties:
+                title:
+                  type: string
+                targetUrl:
+                  type: string
+                image:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Tạo thành công
+  /api/banners/{id}:
+    put:
+      tags:
+        - Banners
+      summary: Cập nhật banner
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                targetUrl:
+                  type: string
+                image:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Cập nhật thành công
+    delete:
+      tags:
+        - Banners
+      summary: Xóa banner
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '204':
+          description: Xóa thành công
+  /api/video-ads/check-duplicate:
+    get:
+      tags:
+        - VideoAds
+      summary: Kiểm tra trùng tiêu đề video ad
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      parameters:
+        - in: query
+          name: title
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: excludeId
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Kết quả kiểm tra
+  /api/video-ads:
+    get:
+      tags:
+        - VideoAds
+      summary: Danh sách video ads
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      responses:
+        '200':
+          description: Danh sách video ads
+    post:
+      tags:
+        - VideoAds
+      summary: Tạo video ad mới (multipart/form-data)
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - title
+                - targetUrl
+                - video
+              properties:
+                title:
+                  type: string
+                targetUrl:
+                  type: string
+                video:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Tạo thành công
+  /api/video-ads/{id}:
+    put:
+      tags:
+        - VideoAds
+      summary: Cập nhật video ad
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                targetUrl:
+                  type: string
+                video:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Cập nhật thành công
+    delete:
+      tags:
+        - VideoAds
+      summary: Xóa video ad
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '204':
+          description: Xóa thành công
+  /api/upload/image:
+    post:
+      tags:
+        - Upload
+      summary: Upload ảnh cho editor (Quill)
+      description: 'Quyền truy cập: Chỉ Admin (yêu cầu xác thực).'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - image
+              properties:
+                image:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Upload thành công
+components:
+  schemas:
+    CreateAnnouncementRequest:
+      type: object
+      required:
+        - title
+        - targetUrl
+        - type
+        - startDate
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        targetUrl:
+          type: string
+          format: uri
+        type:
+          type: string
+          enum:
+            - news
+            - exam
+            - system
+        isActive:
+          type: boolean
+          default: true
+        startDate:
+          type: string
+          format: date-time
+        endDate:
+          type: string
+          format: date-time
+          nullable: true
+        priority:
+          type: integer
+          minimum: 0
+    ChangeModule:
+      type: string
+      enum:
+        - question
+        - essay
+        - exam
+        - dictionary
+        - topic
+        - lesson
+        - announcement
+    ChangeOperation:
+      type: string
+      enum:
+        - CREATE
+        - UPDATE
+        - DELETE
+    ChangeStatus:
+      type: string
+      enum:
+        - PENDING
+        - APPROVED
+        - REJECTED
+        - APPLIED
+        - FAILED
+    ApprovalRequest:
+      type: object
+      properties:
+        requestId:
+          type: string
+        module:
+          $ref: '#/components/schemas/ChangeModule'
+        operation:
+          $ref: '#/components/schemas/ChangeOperation'
+        status:
+          $ref: '#/components/schemas/ChangeStatus'
+        category:
+          type: string
+          nullable: true
+        targetId:
+          type: string
+          nullable: true
+        summary:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ApprovalQueuedResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        data:
+          type: object
+          nullable: true
+          additionalProperties: true
+        approvalRequest:
+          $ref: '#/components/schemas/ApprovalRequest'
+    ReorderAnnouncementsRequest:
+      type: object
+      required:
+        - updates
+      properties:
+        updates:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required:
+              - id
+              - priority
+            properties:
+              id:
+                type: string
+              priority:
+                type: integer
+                minimum: 1
+    UpdateAnnouncementRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        targetUrl:
+          type: string
+          format: uri
+        type:
+          type: string
+          enum:
+            - news
+            - exam
+            - system
+        isActive:
+          type: boolean
+        startDate:
+          type: string
+          format: date-time
+        endDate:
+          type: string
+          format: date-time
+          nullable: true
+        priority:
+          type: integer
+          minimum: 0
+    ImportBatchStatus:
+      type: string
+      enum:
+        - PENDING_ALL
+        - PENDING_PARTIAL
+        - APPLIED_ALL
+        - REJECTED_ALL
+        - PARTIAL_DONE
+    AsyncJobAcceptedResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        data:
+          type: object
+          properties:
+            mode:
+              type: string
+              enum:
+                - async
+            jobId:
+              type: string
+            status:
+              type: string
+              enum:
+                - pending
+                - running
+                - completed
+                - failed
+    ExamQuestionItem:
+      type: object
+      required:
+        - order
+        - questionId
+      properties:
+        order:
+          type: integer
+          minimum: 1
+        questionId:
+          type: string
+    CreateExamRequest:
+      type: object
+      required:
+        - name
+        - time
+        - category
+        - questions
+      properties:
+        name:
+          type: string
+          minLength: 3
+          maxLength: 120
+        time:
+          type: integer
+          minimum: 1
+          maximum: 10080
+        category:
+          type: string
+          enum:
+            - CO_SO
+            - CHUYEN_MON
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/ExamQuestionItem'
+    QuestionOption:
+      type: object
+      required:
+        - text
+      properties:
+        label:
+          type: string
+          pattern: ^[A-Z]$
+        text:
+          type: string
+          minLength: 1
+        isCorrect:
+          type: boolean
+    QuestionAnnotation:
+      type: object
+      required:
+        - term
+      properties:
+        term:
+          type: string
+          minLength: 1
+          maxLength: 255
+        dictionaryId:
+          type: string
+        startIndex:
+          type: integer
+          minimum: 0
+        endIndex:
+          type: integer
+          minimum: 1
+        field:
+          type: string
+          enum:
+            - content
+            - option
+            - explanation
+          default: content
+        optionIndex:
+          type: integer
+          minimum: 0
+          nullable: true
+    CreateQuestionRequest:
+      type: object
+      required:
+        - content
+        - options
+      properties:
+        content:
+          type: string
+          minLength: 5
+        options:
+          type: array
+          minItems: 2
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/QuestionOption'
+        topicNumber:
+          type: integer
+          minimum: 1
+          maximum: 14
+          nullable: true
+        isLawUpdating:
+          type: boolean
+          default: false
+        isPriority:
+          type: boolean
+          default: false
+        annotations:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/QuestionAnnotation'
+        explanation:
+          type: string
+          default: ''
+        youtubeUrl:
+          type: string
+          format: uri
+          nullable: true
+    TopicRequest:
+      type: object
+      required:
+        - topicName
+        - description
+      properties:
+        topicName:
+          type: string
+        description:
+          type: string
+    LessonRequest:
+      type: object
+      required:
+        - lessonName
+        - description
+        - content
+        - imageUrl
+      properties:
+        lessonName:
+          type: string
+        description:
+          type: string
+        content:
+          type: string
+        imageUrl:
+          type: string
+          format: uri
+        order:
+          type: integer
+          minimum: 0
+  parameters:
+    IdPathParam:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: string
+    SearchParam:
+      in: query
+      name: search
+      schema:
+        type: string
+    PageParam:
+      in: query
+      name: page
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    LimitParam:
+      in: query
+      name: limit
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    RequestIdPathParam:
+      in: path
+      name: requestId
+      required: true
+      schema:
+        type: string
+    BatchIdPathParam:
+      in: path
+      name: batchId
+      required: true
+      schema:
+        type: string
+    JobIdPathParam:
+      in: path
+      name: jobId
+      required: true
+      schema:
+        type: string
+    CategoryPathParam:
+      in: path
+      name: category
+      required: true
+      schema:
+        type: string
+        enum:
+          - CO_SO
+          - CHUYEN_MON
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

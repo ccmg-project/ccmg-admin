@@ -1,0 +1,90 @@
+paths:
+  /api/categories/{category}/topics/{topicId}/lessons:
+    get:
+      tags: [Lessons]
+      summary: Danh sách lesson theo topic
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - in: path
+          name: topicId
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Danh sách lesson }
+    post:
+      tags: [Lessons]
+      summary: Tạo lesson mới
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - in: path
+          name: topicId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./components.yaml#/components/schemas/LessonRequest"
+      responses:
+        "201": { description: Tạo thành công }
+        "200": { description: Tạo thành công }
+
+  /api/categories/{category}/topics/{topicId}/lessons/{lessonId}:
+    get:
+      tags: [Lessons]
+      summary: Chi tiết lesson
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - in: path
+          name: topicId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: lessonId
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Chi tiết lesson }
+    put:
+      tags: [Lessons]
+      summary: Cập nhật lesson
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - in: path
+          name: topicId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: lessonId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./components.yaml#/components/schemas/LessonRequest"
+      responses:
+        "200": { description: Cập nhật thành công }
+    delete:
+      tags: [Lessons]
+      summary: Xóa lesson
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - in: path
+          name: topicId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: lessonId
+          required: true
+          schema: { type: string }
+      responses:
+        "204": { description: Xóa thành công }
+        "200": { description: Xóa thành công }

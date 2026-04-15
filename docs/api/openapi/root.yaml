@@ -1,0 +1,166 @@
+openapi: 3.0.3
+info:
+  title: CCMG Admin API
+  version: 1.1.0
+  description: |
+    Tài liệu OpenAPI chính thức cho toàn bộ backend CCMG Admin.
+    Tài liệu được tách theo từng domain để dễ bảo trì, sau đó bundle thành 1 file để chia sẻ.
+servers:
+  - url: http://localhost:4000
+    description: Local backend
+tags:
+  - name: Auth
+  - name: Announcements
+  - name: Approvals
+  - name: Exams
+  - name: Questions
+  - name: Essays
+  - name: Topics
+  - name: Lessons
+  - name: Users
+  - name: Validation
+  - name: Dictionaries
+  - name: Banners
+  - name: VideoAds
+  - name: Upload
+
+security:
+  - bearerAuth: []
+
+paths:
+  /healthz:
+    $ref: "./common.yaml#/paths/~1healthz"
+  /api/check-duplicate:
+    $ref: "./common.yaml#/paths/~1api~1check-duplicate"
+
+  /api/auth/login:
+    $ref: "./auth.yaml#/paths/~1api~1auth~1login"
+  /api/auth/refresh:
+    $ref: "./auth.yaml#/paths/~1api~1auth~1refresh"
+  /api/auth/me:
+    $ref: "./auth.yaml#/paths/~1api~1auth~1me"
+  /api/auth/logout:
+    $ref: "./auth.yaml#/paths/~1api~1auth~1logout"
+  /api/auth/logout-all:
+    $ref: "./auth.yaml#/paths/~1api~1auth~1logout-all"
+
+  /api/announcements:
+    $ref: "./announcements.yaml#/paths/~1api~1announcements"
+  /api/announcements/check-duplicate:
+    $ref: "./announcements.yaml#/paths/~1api~1announcements~1check-duplicate"
+  /api/announcements/reorder:
+    $ref: "./announcements.yaml#/paths/~1api~1announcements~1reorder"
+  /api/announcements/{id}:
+    $ref: "./announcements.yaml#/paths/~1api~1announcements~1{id}"
+
+  /api/approval/change-requests:
+    $ref: "./approvals.yaml#/paths/~1api~1approval~1change-requests"
+  /api/approval/change-requests/{requestId}:
+    $ref: "./approvals.yaml#/paths/~1api~1approval~1change-requests~1{requestId}"
+  /api/approval/change-requests/{requestId}/approve:
+    $ref: "./approvals.yaml#/paths/~1api~1approval~1change-requests~1{requestId}~1approve"
+  /api/approval/change-requests/{requestId}/reject:
+    $ref: "./approvals.yaml#/paths/~1api~1approval~1change-requests~1{requestId}~1reject"
+  /api/approval/change-requests/{requestId}/retry:
+    $ref: "./approvals.yaml#/paths/~1api~1approval~1change-requests~1{requestId}~1retry"
+  /api/approval/import-batches:
+    $ref: "./approvals.yaml#/paths/~1api~1approval~1import-batches"
+  /api/approval/import-batches/{batchId}:
+    $ref: "./approvals.yaml#/paths/~1api~1approval~1import-batches~1{batchId}"
+  /api/approval/import-batches/{batchId}/approve-all:
+    $ref: "./approvals.yaml#/paths/~1api~1approval~1import-batches~1{batchId}~1approve-all"
+  /api/approval/import-batches/{batchId}/reject-all:
+    $ref: "./approvals.yaml#/paths/~1api~1approval~1import-batches~1{batchId}~1reject-all"
+  /api/approval/import-batches/{batchId}/approve-selected:
+    $ref: "./approvals.yaml#/paths/~1api~1approval~1import-batches~1{batchId}~1approve-selected"
+  /api/approval/import-batches/{batchId}/reject-selected:
+    $ref: "./approvals.yaml#/paths/~1api~1approval~1import-batches~1{batchId}~1reject-selected"
+  /api/approval/import-batches/{batchId}/action-jobs/{jobId}:
+    $ref: "./approvals.yaml#/paths/~1api~1approval~1import-batches~1{batchId}~1action-jobs~1{jobId}"
+
+  /api/categories/{category}/exams:
+    $ref: "./exams.yaml#/paths/~1api~1categories~1{category}~1exams"
+  /api/categories/{category}/exams/random-questions:
+    $ref: "./exams.yaml#/paths/~1api~1categories~1{category}~1exams~1random-questions"
+  /api/categories/{category}/exams/{examId}:
+    $ref: "./exams.yaml#/paths/~1api~1categories~1{category}~1exams~1{examId}"
+  /api/essay-exams:
+    $ref: "./exams.yaml#/paths/~1api~1essay-exams"
+  /api/essay-exams/{category}/{examId}:
+    $ref: "./exams.yaml#/paths/~1api~1essay-exams~1{category}~1{examId}"
+
+  /api/questions/import/template:
+    $ref: "./questions.yaml#/paths/~1api~1questions~1import~1template"
+  /api/questions/export:
+    $ref: "./questions.yaml#/paths/~1api~1questions~1export"
+  /api/categories/{category}/questions:
+    $ref: "./questions.yaml#/paths/~1api~1categories~1{category}~1questions"
+  /api/categories/{category}/questions/{questionId}:
+    $ref: "./questions.yaml#/paths/~1api~1categories~1{category}~1questions~1{questionId}"
+  /api/categories/{category}/questions/{questionId}/usage:
+    $ref: "./questions.yaml#/paths/~1api~1categories~1{category}~1questions~1{questionId}~1usage"
+  /api/categories/{category}/questions/check-existence:
+    $ref: "./questions.yaml#/paths/~1api~1categories~1{category}~1questions~1check-existence"
+  /api/categories/{category}/questions/import:
+    $ref: "./questions.yaml#/paths/~1api~1categories~1{category}~1questions~1import"
+  /api/categories/{category}/questions/import/confirm:
+    $ref: "./questions.yaml#/paths/~1api~1categories~1{category}~1questions~1import~1confirm"
+  /api/categories/{category}/questions/import/confirm/jobs/{jobId}:
+    $ref: "./questions.yaml#/paths/~1api~1categories~1{category}~1questions~1import~1confirm~1jobs~1{jobId}"
+
+  /api/essays:
+    $ref: "./essays.yaml#/paths/~1api~1essays"
+  /api/essays/{id}:
+    $ref: "./essays.yaml#/paths/~1api~1essays~1{id}"
+  /api/essays/{id}/usage:
+    $ref: "./essays.yaml#/paths/~1api~1essays~1{id}~1usage"
+
+  /api/users:
+    $ref: "./users.yaml#/paths/~1api~1users"
+  /api/users/{id}:
+    $ref: "./users.yaml#/paths/~1api~1users~1{id}"
+
+  /api/dictionaries/import/template:
+    $ref: "./dictionaries.yaml#/paths/~1api~1dictionaries~1import~1template"
+  /api/dictionaries/import:
+    $ref: "./dictionaries.yaml#/paths/~1api~1dictionaries~1import"
+  /api/dictionaries/import/confirm:
+    $ref: "./dictionaries.yaml#/paths/~1api~1dictionaries~1import~1confirm"
+  /api/dictionaries/check-duplicate:
+    $ref: "./dictionaries.yaml#/paths/~1api~1dictionaries~1check-duplicate"
+  /api/dictionaries:
+    $ref: "./dictionaries.yaml#/paths/~1api~1dictionaries"
+  /api/dictionaries/{id}:
+    $ref: "./dictionaries.yaml#/paths/~1api~1dictionaries~1{id}"
+
+  /api/categories/{category}/topics:
+    $ref: "./topics.yaml#/paths/~1api~1categories~1{category}~1topics"
+  /api/categories/{category}/topics/check-duplicate:
+    $ref: "./topics.yaml#/paths/~1api~1categories~1{category}~1topics~1check-duplicate"
+  /api/categories/{category}/topics/{topicId}:
+    $ref: "./topics.yaml#/paths/~1api~1categories~1{category}~1topics~1{topicId}"
+
+  /api/categories/{category}/topics/{topicId}/lessons:
+    $ref: "./lessons.yaml#/paths/~1api~1categories~1{category}~1topics~1{topicId}~1lessons"
+  /api/categories/{category}/topics/{topicId}/lessons/{lessonId}:
+    $ref: "./lessons.yaml#/paths/~1api~1categories~1{category}~1topics~1{topicId}~1lessons~1{lessonId}"
+
+  /api/banners/check-duplicate:
+    $ref: "./banners.yaml#/paths/~1api~1banners~1check-duplicate"
+  /api/banners:
+    $ref: "./banners.yaml#/paths/~1api~1banners"
+  /api/banners/{id}:
+    $ref: "./banners.yaml#/paths/~1api~1banners~1{id}"
+
+  /api/video-ads/check-duplicate:
+    $ref: "./video-ads.yaml#/paths/~1api~1video-ads~1check-duplicate"
+  /api/video-ads:
+    $ref: "./video-ads.yaml#/paths/~1api~1video-ads"
+  /api/video-ads/{id}:
+    $ref: "./video-ads.yaml#/paths/~1api~1video-ads~1{id}"
+
+  /api/upload/image:
+    $ref: "./upload.yaml#/paths/~1api~1upload~1image"
+
+components:
+  $ref: "./components.yaml#/components"

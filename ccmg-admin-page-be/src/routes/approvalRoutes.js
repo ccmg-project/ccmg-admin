@@ -13,6 +13,7 @@ import {
     rejectAllApprovalBatchRequests,
     approveSelectedApprovalBatchRequests,
     rejectSelectedApprovalBatchRequests,
+    getApprovalBatchActionJobStatusController,
 } from '../controllers/approvalController.js';
 import {
     approvalActionSchema,
@@ -34,5 +35,6 @@ router.post('/approval/import-batches/:batchId/approve-all', authAdmin, validate
 router.post('/approval/import-batches/:batchId/reject-all', authAdmin, validateRequest(approvalBatchActionSchema), rejectAllApprovalBatchRequests);
 router.post('/approval/import-batches/:batchId/approve-selected', authAdmin, validateRequest(approvalBatchSelectedActionSchema), approveSelectedApprovalBatchRequests);
 router.post('/approval/import-batches/:batchId/reject-selected', authAdmin, validateRequest(approvalBatchSelectedActionSchema), rejectSelectedApprovalBatchRequests);
+router.get('/approval/import-batches/:batchId/action-jobs/:jobId', authAdmin, getApprovalBatchActionJobStatusController);
 
 export default router;

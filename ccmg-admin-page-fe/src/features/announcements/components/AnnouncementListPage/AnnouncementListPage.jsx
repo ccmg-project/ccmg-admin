@@ -7,7 +7,13 @@ import { DndProvider, useDrag, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { ANNOUNCEMENT_TYPES, ANNOUNCEMENT_TYPE_LABELS } from '../../constants';
 import AnnouncementModal from '../../components/AnnouncementModal/AnnouncementModal';
-import { fetchAnnouncements, createAnnouncement, updateAnnouncement, deleteAnnouncement } from '../../../../services/announcementApi';
+import {
+    fetchAnnouncements,
+    createAnnouncement,
+    updateAnnouncement,
+    reorderAnnouncements,
+    deleteAnnouncement,
+} from '../../../../services/announcementApi';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 import Pagination from '../../../../components/common/Pagination';
 import SearchInput from '../../../../components/common/SearchInput';
@@ -89,6 +95,8 @@ const AnnouncementListPage = () => {
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [isViewMode, setIsViewMode] = useState(false);
     const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+    const [hasPendingReorder, setHasPendingReorder] = useState(false);
+    const [isSavingReorder, setIsSavingReorder] = useState(false);
 
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, item: null });
     const [isDeleting, setIsDeleting] = useState(false);
@@ -117,6 +125,11 @@ const AnnouncementListPage = () => {
         setCurrentPage(1);
     }, [filter, debouncedSearchTerm]);
 
+    // Khi danh sách được đồng bộ lại từ server thì reset cờ thay đổi cục bộ.
+    useEffect(() => {
+        setHasPendingReorder(false);
+    }, [announcements]);
+
     // Di chuyển hàng khi kéo thả
     const moveRow = (dragIndex, hoverIndex) => {
         if (filter !== 'all' || debouncedSearchTerm) return;
@@ -131,7 +144,7 @@ const AnnouncementListPage = () => {
     };
 
     // Hàm xử lý di chuyển bằng nút (Mobile)
-    const handleMoveRow = async (index, direction) => {
+    const handleMoveRow = (index, direction) => {
         // direction: -1 (Lên), 1 (Xuống)
         if (filter !== 'all' || debouncedSearchTerm) return;
 
@@ -141,45 +154,60 @@ const AnnouncementListPage = () => {
         const newIndex = index + direction;
         if (newIndex < 0 || newIndex >= currentAnnouncements.length) return;
 
-        // 1. Cập nhật dữ liệu
+        // Cập nhật dữ liệu cục bộ và đánh dấu có thay đổi thứ tự chưa lưu.
         moveRow(index, newIndex);
-
-        // 2. Lưu thứ tự
-        await handleDragEnd();
+        handleDragEnd();
     };
 
-    // Lưu thứ tự mới sau khi kéo thả xong
-    const handleDragEnd = async () => {
+    // Đánh dấu đã thay đổi thứ tự và cập nhật số ưu tiên hiển thị ngay trên UI.
+    const handleDragEnd = () => {
         const currentAnnouncements = queryClient.getQueryData([QUERY_KEYS.ANNOUNCEMENTS]);
         if (!currentAnnouncements) return;
 
-        const updates = [];
-        const newAnnouncements = currentAnnouncements.map((item, index) => {
-            const newPriority = index + 1;
-            if (item.priority !== newPriority) {
-                updates.push({ id: item.id, priority: newPriority });
-                return { ...item, priority: newPriority };
-            }
-            return item;
-        });
+        const hasChanged = currentAnnouncements.some(
+            (item, index) => Number(item?.priority) !== Number(index + 1)
+        );
+        setHasPendingReorder(hasChanged);
+    };
 
-        if (updates.length > 0) {
-            // Update cache ngay lập tức để UI hiển thị priority mới
-            queryClient.setQueryData([QUERY_KEYS.ANNOUNCEMENTS], newAnnouncements);
+    // Lưu thứ tự mới về backend chỉ bằng một request.
+    const handleSaveReorder = async () => {
+        const currentAnnouncements = queryClient.getQueryData([QUERY_KEYS.ANNOUNCEMENTS]);
+        if (!currentAnnouncements) return;
 
-            try {
-                // Gọi API cập nhật ngầm
-                await Promise.all(updates.map(u => updateAnnouncement(u.id, { priority: u.priority })));
-                console.log('Đã cập nhật priority cho', updates.length, 'items');
-            } catch (error) {
-                console.error("Lỗi cập nhật priority:", error);
-                toast.error("Không thể lưu thứ tự mới");
-                invalidate([QUERY_KEYS.ANNOUNCEMENTS]);
+        const updates = currentAnnouncements
+            .map((item, index) => ({ id: item.id, priority: index + 1 }))
+            .filter((item) => {
+                const current = currentAnnouncements.find((announcement) => announcement.id === item.id);
+                return Number(current?.priority) !== Number(item.priority);
+            });
+
+        if (updates.length === 0) {
+            setHasPendingReorder(false);
+            toast.info('Không có thay đổi thứ tự cần lưu.');
+            return;
+        }
+
+        setIsSavingReorder(true);
+        try {
+            const response = await reorderAnnouncements(updates);
+            if (response?.queued) {
+                toast.info(response.message || 'Đã gửi 1 request duyệt thay đổi thứ tự thông báo.');
+            } else {
+                toast.success('Đã lưu thứ tự ưu tiên thông báo.');
             }
+
+            setHasPendingReorder(false);
+            invalidate([QUERY_KEYS.ANNOUNCEMENTS]);
+        } catch (error) {
+            console.error('Lỗi lưu thứ tự ưu tiên:', error);
+            toast.error('Không thể lưu thứ tự mới');
+            invalidate([QUERY_KEYS.ANNOUNCEMENTS]);
+        } finally {
+            setIsSavingReorder(false);
         }
     };
 
-    // Icon theo loại thông báo
     const getTypeIcon = (type) => {
         switch (type) {
             case ANNOUNCEMENT_TYPES.EXAM: return <FiCalendar />;
@@ -200,11 +228,19 @@ const AnnouncementListPage = () => {
     const handleSave = async (formData) => {
         try {
             if (selectedItem) {
-                await updateAnnouncement(selectedItem.id, formData);
-                toast.success('Cập nhật thông báo thành công! 🎉');
+                const response = await updateAnnouncement(selectedItem.id, formData);
+                if (response?.queued) {
+                    toast.info(response.message || 'Đã gửi request duyệt cập nhật thông báo.');
+                } else {
+                    toast.success('Cập nhật thông báo thành công! 🎉');
+                }
             } else {
-                await createAnnouncement(formData);
-                toast.success('Tạo thông báo mới thành công! 🚀');
+                const response = await createAnnouncement(formData);
+                if (response?.queued) {
+                    toast.info(response.message || 'Đã gửi request duyệt tạo thông báo.');
+                } else {
+                    toast.success('Tạo thông báo mới thành công! 🚀');
+                }
             }
             invalidate([QUERY_KEYS.ANNOUNCEMENTS]);
             setIsModalOpen(false);
@@ -228,11 +264,15 @@ const AnnouncementListPage = () => {
 
         setIsDeleting(true);
         try {
-            await deleteAnnouncement(item.id);
+            const response = await deleteAnnouncement(item.id);
 
             invalidate([QUERY_KEYS.ANNOUNCEMENTS]);
 
-            toast.success('Đã xóa thông báo.');
+            if (response?.queued) {
+                toast.info(response.message || 'Đã gửi request duyệt xóa thông báo.');
+            } else {
+                toast.success('Đã xóa thông báo.');
+            }
             setDeleteModal({ isOpen: false, item: null });
         } catch (error) {
             console.error("Lỗi xóa:", error);
@@ -264,12 +304,17 @@ const AnnouncementListPage = () => {
 
         // Cập nhật dữ liệu: Update ngay cả isActive lẫn effectiveStatus để UI phản hồi tức thì
         const newData = { ...item, isActive: desiredActive, effectiveStatus: desiredActive };
-        queryClient.setQueryData(['announcements'], (old) =>
-            old ? old.map(a => a.id === item.id ? newData : a) : []
-        );
+            queryClient.setQueryData([QUERY_KEYS.ANNOUNCEMENTS], (old) =>
+                old ? old.map(a => a.id === item.id ? newData : a) : []
+            );
 
         try {
-            await updateAnnouncement(item.id, { isActive: desiredActive });
+            const response = await updateAnnouncement(item.id, { isActive: desiredActive });
+            if (response?.queued) {
+                toast.info(response.message || 'Đã gửi request duyệt cập nhật trạng thái thông báo.');
+                queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.ANNOUNCEMENTS] });
+                return;
+            }
 
             // Thông báo kết quả rõ ràng cho user
             const now = new Date();
@@ -286,11 +331,11 @@ const AnnouncementListPage = () => {
                 toast.success(`Đã ${desiredActive ? 'hiển thị' : 'ẩn'} thông báo.`);
             }
 
-            queryClient.invalidateQueries({ queryKey: ['announcements'] });
+            queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.ANNOUNCEMENTS] });
         } catch (error) {
             console.error("Lỗi cập nhật trạng thái:", error);
             toast.error("Không thể cập nhật trạng thái: " + error.message);
-            queryClient.invalidateQueries({ queryKey: ['announcements'] });
+            queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.ANNOUNCEMENTS] });
         }
     };
 
@@ -358,6 +403,15 @@ const AnnouncementListPage = () => {
                         className="w-100"
                     />
                 </div>
+
+                <button
+                    className={`save-order-btn ${hasPendingReorder ? 'has-changes' : ''}`}
+                    onClick={handleSaveReorder}
+                    disabled={isSavingReorder || !hasPendingReorder || filter !== 'all' || Boolean(debouncedSearchTerm)}
+                    title="Lưu thứ tự ưu tiên mới"
+                >
+                    {isSavingReorder ? 'Đang lưu...' : 'Lưu thứ tự'}
+                </button>
 
                 <button
                     className={`refresh-btn ${isRefreshing ? 'spinning' : ''}`}

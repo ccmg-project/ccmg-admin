@@ -110,31 +110,16 @@ export const normalizeOptionsForDuplicate = (options) => {
         });
 };
 
-// Tạo key kiểm tra trùng cho câu hỏi:
-// - Tự luận: chỉ theo nội dung.
-// - Trắc nghiệm: theo nội dung + đáp án (chỉ text), đã chuẩn hóa.
+// Tạo key kiểm tra trùng cho câu hỏi theo nội dung đã chuẩn hóa.
+// Giữ tham số `optionsArg` để tương thích ngược với các nơi gọi cũ.
 export const buildQuestionDuplicateKey = (source, optionsArg) => {
+    void optionsArg;
     const isSourceObject = source && typeof source === 'object' && !Array.isArray(source);
     const contentValue = isSourceObject ? source.content : source;
-    const optionsValue = optionsArg !== undefined
-        ? optionsArg
-        : (isSourceObject ? source.options : []);
-    const questionType = isSourceObject ? source?.type : '';
 
     const normalizedContent = normalizeTextForDuplicateCompare(contentValue);
     if (!normalizedContent) return '';
-
-    const normalizedOptions = normalizeOptionsForDuplicate(optionsValue);
-    if (questionType === 'multiple-choice' && normalizedOptions.length < 2) {
-        return '';
-    }
-    if (!normalizedOptions.length) return normalizedContent;
-
-    const optionsKey = normalizedOptions
-        .map((option) => `${option.key}|${option.isCorrect ? '1' : '0'}|${option.text}`)
-        .join('||');
-
-    return `${normalizedContent}__opts__${optionsKey}`;
+    return normalizedContent;
 };
 
 export const toSearchableString = (str) => {

@@ -2,6 +2,11 @@
 import { apiFetch, handleResponse } from './apiClient';
 
 const BASE_URL = '/api/announcements';
+const isApprovalQueuePayload = (payload) => {
+    const requestId = payload?.approvalRequest?.requestId || payload?.data?.requestId;
+    const status = payload?.approvalRequest?.status || payload?.data?.status;
+    return Boolean(requestId && status);
+};
 
 // Lấy danh sách thông báo
 export const fetchAnnouncements = async (params = {}) => {
@@ -20,7 +25,16 @@ export const createAnnouncement = async (data) => {
         method: 'POST',
         body: JSON.stringify(data),
     });
-    return handleResponse(response);
+    const payload = await handleResponse(response);
+    if (isApprovalQueuePayload(payload)) {
+        return {
+            queued: true,
+            message: payload.message || 'Đã gửi request chờ duyệt.',
+            request: payload.approvalRequest || payload.data || null,
+            data: payload.data || null,
+        };
+    }
+    return payload;
 };
 
 // Cập nhật thông báo
@@ -29,7 +43,34 @@ export const updateAnnouncement = async (id, data) => {
         method: 'PUT',
         body: JSON.stringify(data),
     });
-    return handleResponse(response);
+    const payload = await handleResponse(response);
+    if (isApprovalQueuePayload(payload)) {
+        return {
+            queued: true,
+            message: payload.message || 'Đã gửi request chờ duyệt.',
+            request: payload.approvalRequest || payload.data || null,
+            data: payload.data || null,
+        };
+    }
+    return payload;
+};
+
+// Lưu thứ tự ưu tiên nhiều thông báo trong một request.
+export const reorderAnnouncements = async (updates) => {
+    const response = await apiFetch(`${BASE_URL}/reorder`, {
+        method: 'PUT',
+        body: JSON.stringify({ updates }),
+    });
+    const payload = await handleResponse(response);
+    if (isApprovalQueuePayload(payload)) {
+        return {
+            queued: true,
+            message: payload.message || 'Đã gửi request chờ duyệt.',
+            request: payload.approvalRequest || payload.data || null,
+            data: payload.data || null,
+        };
+    }
+    return payload;
 };
 
 // Xóa thông báo
@@ -38,14 +79,23 @@ export const deleteAnnouncement = async (id) => {
         method: 'DELETE',
     });
     if (response.status === 204) return true;
-    return handleResponse(response);
+    const payload = await handleResponse(response);
+    if (isApprovalQueuePayload(payload)) {
+        return {
+            queued: true,
+            message: payload.message || 'Đã gửi request chờ duyệt.',
+            request: payload.approvalRequest || payload.data || null,
+            data: payload.data || null,
+        };
+    }
+    return payload;
 };
 
 // Kiểm tra trùng tiêu đề thông báo
 export const checkDuplicateAnnouncement = async (title, excludeId = null) => {
     const query = new URLSearchParams({
         title,
-        ...(excludeId && { excludeId })
+        ...(excludeId && { excludeId }),
     });
     const response = await apiFetch(`${BASE_URL}/check-duplicate?${query.toString()}`);
     return handleResponse(response);
@@ -55,6 +105,7 @@ export default {
     fetchAnnouncements,
     createAnnouncement,
     updateAnnouncement,
+    reorderAnnouncements,
     deleteAnnouncement,
-    checkDuplicateAnnouncement
+    checkDuplicateAnnouncement,
 };

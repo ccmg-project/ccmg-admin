@@ -1,0 +1,182 @@
+paths:
+  /api/categories/{category}/exams:
+    get:
+      tags: [Exams]
+      summary: Danh sách bộ đề trắc nghiệm theo danh mục
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+      responses:
+        "200": { description: Danh sách bộ đề }
+    post:
+      tags: [Exams]
+      summary: Tạo bộ đề trắc nghiệm
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./components.yaml#/components/schemas/CreateExamRequest"
+      responses:
+        "201": { description: Tạo thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+
+  /api/categories/{category}/exams/random-questions:
+    get:
+      tags: [Exams]
+      summary: Random danh sách questionId theo ti le ưu tiên
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+      responses:
+        "200": { description: Random thành công }
+
+  /api/categories/{category}/exams/{examId}:
+    get:
+      tags: [Exams]
+      summary: Chi tiết bộ đề trắc nghiệm
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - in: path
+          name: examId
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Chi tiết bộ đề }
+    put:
+      tags: [Exams]
+      summary: Cập nhật bộ đề trắc nghiệm
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - in: path
+          name: examId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./components.yaml#/components/schemas/CreateExamRequest"
+      responses:
+        "200": { description: Cập nhật thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+    delete:
+      tags: [Exams]
+      summary: Xóa bộ đề trắc nghiệm
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - in: path
+          name: examId
+          required: true
+          schema: { type: string }
+      responses:
+        "204": { description: Xóa thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+
+  /api/essay-exams:
+    get:
+      tags: [Exams]
+      summary: Danh sách bộ đề tự luận
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - in: query
+          name: category
+          schema: { type: string, enum: [CO_SO, CHUYEN_MON] }
+      responses:
+        "200": { description: Danh sách bộ đề tự luận }
+    post:
+      tags: [Exams]
+      summary: Tạo bộ đề tự luận
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./components.yaml#/components/schemas/CreateExamRequest"
+      responses:
+        "201": { description: Tạo thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+
+  /api/essay-exams/{category}/{examId}:
+    get:
+      tags: [Exams]
+      summary: Chi tiết bộ đề tự luận
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - in: path
+          name: examId
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Chi tiết bộ đề tự luận }
+    put:
+      tags: [Exams]
+      summary: Cập nhật bộ đề tự luận
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - in: path
+          name: examId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./components.yaml#/components/schemas/CreateExamRequest"
+      responses:
+        "200": { description: Cập nhật thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+    delete:
+      tags: [Exams]
+      summary: Xóa bộ đề tự luận
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - in: path
+          name: examId
+          required: true
+          schema: { type: string }
+      responses:
+        "204": { description: Xóa thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
