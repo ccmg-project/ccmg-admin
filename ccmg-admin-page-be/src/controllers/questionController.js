@@ -300,7 +300,8 @@ export const confirmImportMultipleChoiceQuestions = async (req, res, next) => {
       confirmOptions = {
         mode: 'approval_queue',
         batch,
-        persistHandler: async ({ operation, targetId, payload, rowIndex }) => {
+        // Lưu cả STT gốc của file import để màn chi tiết lô hiển thị đúng theo file nguồn.
+        persistHandler: async ({ operation, targetId, payload, rowIndex, stt }) => {
           await approvalService.createChangeRequest({
             module: CHANGE_MODULE.QUESTION,
             operation: operation === CHANGE_OPERATION.UPDATE ? CHANGE_OPERATION.UPDATE : CHANGE_OPERATION.CREATE,
@@ -311,6 +312,7 @@ export const confirmImportMultipleChoiceQuestions = async (req, res, next) => {
             batchId: batch.batchId,
             batchType: CHANGE_BATCH_TYPE.IMPORT_QUESTION,
             batchOrder: Number.isInteger(rowIndex) ? rowIndex : 0,
+            batchStt: stt || '',
           });
         },
         onCompleted: attachBatchSummary,

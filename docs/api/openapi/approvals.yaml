@@ -1,0 +1,236 @@
+paths:
+  /api/approval/change-requests:
+    get:
+      tags: [Approvals]
+      summary: Danh sách request duyệt thay đổi
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled."
+      parameters:
+        - in: query
+          name: status
+          schema: { $ref: "./components.yaml#/components/schemas/ChangeStatus" }
+        - in: query
+          name: module
+          schema: { $ref: "./components.yaml#/components/schemas/ChangeModule" }
+        - in: query
+          name: operation
+          schema: { $ref: "./components.yaml#/components/schemas/ChangeOperation" }
+        - $ref: "./components.yaml#/components/parameters/SearchParam"
+        - $ref: "./components.yaml#/components/parameters/PageParam"
+        - $ref: "./components.yaml#/components/parameters/LimitParam"
+      responses:
+        "200": { description: Danh sách request }
+
+  /api/approval/change-requests/{requestId}:
+    get:
+      tags: [Approvals]
+      summary: Chi tiết request duyệt
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/RequestIdPathParam"
+      responses:
+        "200": { description: Chi tiết request }
+
+  /api/approval/change-requests/{requestId}/approve:
+    post:
+      tags: [Approvals]
+      summary: Duyệt request
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/RequestIdPathParam"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reviewNote: { type: string, maxLength: 500 }
+      responses:
+        "200": { description: Đã duyệt request }
+
+  /api/approval/change-requests/{requestId}/reject:
+    post:
+      tags: [Approvals]
+      summary: Từ chối request
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/RequestIdPathParam"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reviewNote: { type: string, maxLength: 500 }
+      responses:
+        "200": { description: Đã từ chối request }
+
+  /api/approval/change-requests/{requestId}/retry:
+    post:
+      tags: [Approvals]
+      summary: Thử lại request ở trạng thái FAILED
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/RequestIdPathParam"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reviewNote: { type: string, maxLength: 500 }
+      responses:
+        "200": { description: Đã retry request }
+
+  /api/approval/import-batches:
+    get:
+      tags: [Approvals]
+      summary: Danh sách lô duyệt import
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled."
+      parameters:
+        - in: query
+          name: status
+          schema: { $ref: "./components.yaml#/components/schemas/ImportBatchStatus" }
+        - in: query
+          name: module
+          schema: { $ref: "./components.yaml#/components/schemas/ChangeModule" }
+        - in: query
+          name: batchType
+          schema: { type: string, enum: [IMPORT_QUESTION] }
+        - $ref: "./components.yaml#/components/parameters/SearchParam"
+        - $ref: "./components.yaml#/components/parameters/PageParam"
+        - $ref: "./components.yaml#/components/parameters/LimitParam"
+      responses:
+        "200": { description: Danh sách lô duyệt }
+
+  /api/approval/import-batches/{batchId}:
+    get:
+      tags: [Approvals]
+      summary: Chi tiết lô duyệt
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/BatchIdPathParam"
+      responses:
+        "200": { description: Chi tiết lô }
+
+  /api/approval/import-batches/{batchId}/approve-all:
+    post:
+      tags: [Approvals]
+      summary: Duyệt toàn bộ request trong lo
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/BatchIdPathParam"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reviewNote: { type: string, maxLength: 500 }
+                mode: { type: string, enum: [strict, best_effort], default: best_effort }
+                async: { type: boolean, default: false }
+      responses:
+        "200": { description: Xử lý dong bo thành công }
+        "202":
+          description: Đã tạo job async
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/AsyncJobAcceptedResponse"
+
+  /api/approval/import-batches/{batchId}/reject-all:
+    post:
+      tags: [Approvals]
+      summary: Từ chối toàn bộ request trong lo
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/BatchIdPathParam"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reviewNote: { type: string, maxLength: 500 }
+                mode: { type: string, enum: [strict, best_effort], default: best_effort }
+                async: { type: boolean, default: false }
+      responses:
+        "200": { description: Xử lý dong bo thành công }
+        "202":
+          description: Đã tạo job async
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/AsyncJobAcceptedResponse"
+
+  /api/approval/import-batches/{batchId}/approve-selected:
+    post:
+      tags: [Approvals]
+      summary: Duyệt cac request được chọn trong lo
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/BatchIdPathParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestIds]
+              properties:
+                requestIds:
+                  type: array
+                  minItems: 1
+                  items: { type: string }
+                reviewNote: { type: string, maxLength: 500 }
+                mode: { type: string, enum: [strict, best_effort], default: best_effort }
+                async: { type: boolean, default: false }
+      responses:
+        "200": { description: Xử lý dong bo thành công }
+        "202":
+          description: Đã tạo job async
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/AsyncJobAcceptedResponse"
+
+  /api/approval/import-batches/{batchId}/reject-selected:
+    post:
+      tags: [Approvals]
+      summary: Từ chối cac request được chọn trong lo
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/BatchIdPathParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestIds]
+              properties:
+                requestIds:
+                  type: array
+                  minItems: 1
+                  items: { type: string }
+                reviewNote: { type: string, maxLength: 500 }
+                mode: { type: string, enum: [strict, best_effort], default: best_effort }
+                async: { type: boolean, default: false }
+      responses:
+        "200": { description: Xử lý dong bo thành công }
+        "202":
+          description: Đã tạo job async
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/AsyncJobAcceptedResponse"
+
+  /api/approval/import-batches/{batchId}/action-jobs/{jobId}:
+    get:
+      tags: [Approvals]
+      summary: Lấy trạng thái job xử lý lo
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực). Endpoint chỉ khả dụng khi bật isApprovalEnabled."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/BatchIdPathParam"
+        - $ref: "./components.yaml#/components/parameters/JobIdPathParam"
+      responses:
+        "200": { description: Trạng thái job }

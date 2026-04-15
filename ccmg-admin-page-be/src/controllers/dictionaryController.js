@@ -1,7 +1,8 @@
 ﻿import httpStatus from 'http-status';
 import { findAdminById } from '../services/authService.js';
 import approvalService from '../services/approvalService.js';
-import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
+import approvalBatchService from '../services/approvalBatchService.js';
+import { CHANGE_BATCH_TYPE, CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 import {
   listDictionaries,
   getDictionary,
@@ -11,6 +12,7 @@ import {
   checkDuplicateTerm,
   generateDictionaryImportTemplate,
   previewDictionaryImportFromSpreadsheet,
+  getDictionaryImportPreviewInfo,
   confirmDictionaryImportFromSpreadsheet,
 } from '../services/dictionaryService.js';
 
@@ -181,7 +183,9 @@ export const importDictionariesFromSpreadsheetController = async (req, res, next
       throw error;
     }
 
-    const result = await previewDictionaryImportFromSpreadsheet(file.buffer, sheetName);
+    const result = await previewDictionaryImportFromSpreadsheet(file.buffer, sheetName, {
+      sourceFileName: file.originalname || '',
+    });
 
     return res.status(httpStatus.OK).json({
       message: 'Quét file import từ điển thành công.',
@@ -206,21 +210,62 @@ export const confirmImportDictionariesFromSpreadsheetController = async (req, re
 
     let result = null;
     let message = 'Lưu import từ điển thành công.';
+    let batch = null;
+
+    const attachBatchSummary = async (confirmResult) => {
+      if (!batch?.batchId) return confirmResult;
+
+      const updatedBatch = await approvalBatchService.setImportBatchSummary(batch.batchId, {
+        total: confirmResult?.summary?.total || 0,
+        createCount: confirmResult?.summary?.created || 0,
+        updateCount: confirmResult?.summary?.updated || 0,
+        warningCount: confirmResult?.summary?.warnings || 0,
+        errorCount: confirmResult?.summary?.errors || 0,
+        skippedCount: confirmResult?.summary?.skipped || 0,
+      });
+
+      return {
+        ...(confirmResult || {}),
+        batch: updatedBatch,
+      };
+    };
 
     if (isDictionaryApprovalEnabled) {
       const requester = await buildRequesterInfo(req);
-      result = await confirmDictionaryImportFromSpreadsheet(previewId, {
+      // Dừng sớm để tránh trường hợp từng dòng import đều lỗi do thiếu thông tin người gửi duyệt.
+      if (!requester?.id || !requester?.username) {
+        const error = new Error('Không xác định được người gửi yêu cầu duyệt. Vui lòng đăng nhập lại.');
+        error.status = 401;
+        throw error;
+      }
+      const previewInfo = await getDictionaryImportPreviewInfo(previewId);
+      batch = await approvalBatchService.createImportDictionaryBatch({
+        module: CHANGE_MODULE.DICTIONARY,
+        fileName: previewInfo.sourceFileName,
+        sheetName: previewInfo.selectedSheet,
+        createdBy: requester,
+        summary: previewInfo.summary,
+      });
+
+      const confirmResult = await confirmDictionaryImportFromSpreadsheet(previewId, {
         mode: 'approval_queue',
-        persistHandler: async ({ operation, targetId, payload }) => {
+        // Lưu thông tin lô + STT để màn hình duyệt theo lô hiển thị đúng thứ tự file import.
+        persistHandler: async ({ operation, targetId, payload, rowIndex, stt }) => {
           await approvalService.createChangeRequest({
             module: CHANGE_MODULE.DICTIONARY,
             operation: operation === CHANGE_OPERATION.UPDATE ? CHANGE_OPERATION.UPDATE : CHANGE_OPERATION.CREATE,
             targetId: targetId || '',
             payload,
             requester,
+            batchId: batch.batchId,
+            batchType: CHANGE_BATCH_TYPE.IMPORT_DICTIONARY,
+            batchOrder: Number.isInteger(rowIndex) ? rowIndex : 0,
+            batchStt: stt || '',
           });
         },
       });
+
+      result = await attachBatchSummary(confirmResult);
       message = 'Đã gửi yêu cầu duyệt cho các thuật ngữ import hợp lệ.';
     } else {
       result = await confirmDictionaryImportFromSpreadsheet(previewId);

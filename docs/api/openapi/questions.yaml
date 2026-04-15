@@ -1,0 +1,202 @@
+paths:
+  /api/questions/import/template:
+    get:
+      tags: [Questions]
+      summary: Tải file mẫu import câu hỏi
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      responses:
+        "200":
+          description: File mẫu xlsx
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+
+  /api/questions/export:
+    get:
+      tags: [Questions]
+      summary: Export toàn bộ ngân hàng câu hỏi
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực)."
+      responses:
+        "200":
+          description: File export xlsx
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+
+  /api/categories/{category}/questions:
+    get:
+      tags: [Questions]
+      summary: Danh sách câu hỏi theo category
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+      responses:
+        "200": { description: Danh sách câu hỏi }
+    post:
+      tags: [Questions]
+      summary: Tạo câu hỏi mới
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./components.yaml#/components/schemas/CreateQuestionRequest"
+      responses:
+        "201": { description: Tạo thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+
+  /api/categories/{category}/questions/{questionId}:
+    get:
+      tags: [Questions]
+      summary: Chi tiết câu hỏi
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - in: path
+          name: questionId
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Chi tiết câu hỏi }
+    put:
+      tags: [Questions]
+      summary: Cập nhật câu hỏi
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - in: path
+          name: questionId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./components.yaml#/components/schemas/CreateQuestionRequest"
+      responses:
+        "200": { description: Cập nhật thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+    delete:
+      tags: [Questions]
+      summary: Xóa câu hỏi
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - in: path
+          name: questionId
+          required: true
+          schema: { type: string }
+      responses:
+        "204": { description: Xóa thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+
+  /api/categories/{category}/questions/{questionId}/usage:
+    get:
+      tags: [Questions]
+      summary: Kiểm tra câu hỏi được sử dụng trong bộ đề nào
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - in: path
+          name: questionId
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Kết quả usage }
+
+  /api/categories/{category}/questions/check-existence:
+    post:
+      tags: [Questions]
+      summary: Kiểm tra tồn tại hàng loạt theo nội dung
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contents]
+              properties:
+                contents:
+                  type: array
+                  items: { type: string }
+      responses:
+        "200": { description: Kết quả check batch }
+
+  /api/categories/{category}/questions/import:
+    post:
+      tags: [Questions]
+      summary: Quét file import câu hỏi (preview)
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                sheetName: { type: string }
+      responses:
+        "200": { description: Preview thành công }
+
+  /api/categories/{category}/questions/import/confirm:
+    post:
+      tags: [Questions]
+      summary: Xác nhận import câu hỏi
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể chạy async và trả về 202."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [previewId]
+              properties:
+                previewId: { type: string }
+                async: { type: boolean, default: false }
+      responses:
+        "200": { description: Confirm dong bo thành công }
+        "202":
+          description: Đã tạo job async
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/AsyncJobAcceptedResponse"
+
+  /api/categories/{category}/questions/import/confirm/jobs/{jobId}:
+    get:
+      tags: [Questions]
+      summary: Lấy trạng thái job confirm import
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/CategoryPathParam"
+        - $ref: "./components.yaml#/components/parameters/JobIdPathParam"
+      responses:
+        "200": { description: Trạng thái job }

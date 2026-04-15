@@ -1,0 +1,49 @@
+paths:
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Đăng nhập hệ thống quản trị
+      description: "Quyền truy cập: Public (không yêu cầu token)."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        "200": { description: Đăng nhập thành công }
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Làm mới token truy cập
+      description: "Quyền truy cập: Public (không yêu cầu token)."
+      security: []
+      responses:
+        "200": { description: Làm mới token thành công }
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Lấy thông tin người dùng hiện tại
+      description: "Quyền truy cập: Đã xác thực (token hợp lệ)."
+      responses:
+        "200": { description: Thông tin tài khoản }
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Đăng xuất phiên hiện tại
+      description: "Quyền truy cập: Public (endpoint cho phép gọi khi token đã hết hạn)."
+      security: []
+      responses:
+        "200": { description: Đăng xuất thành công }
+  /api/auth/logout-all:
+    post:
+      tags: [Auth]
+      summary: Đăng xuất tất cả phiên đăng nhập
+      description: "Quyền truy cập: Đã xác thực (token hợp lệ)."
+      responses:
+        "200": { description: Đăng xuất tất cả thành công }

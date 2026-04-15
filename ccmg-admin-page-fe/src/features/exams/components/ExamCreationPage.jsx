@@ -1,4 +1,4 @@
-﻿// Trang tạo/sửa bộ đề - chọn câu hỏi từ ngân hàng
+// Trang tạo/sửa bộ đề - chọn câu hỏi từ ngân hàng
 import React, { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
@@ -479,8 +479,17 @@ const ExamCreationPage = () => {
     // Mutation lưu bộ đề
     const mutation = useMutation({
         mutationFn: (payload) => isEditMode ? updateExam(payload) : createExam(payload),
-        onSuccess: () => {
-            toast.success(isEditMode ? `Đã cập nhật bộ đề "${name}"` : `Đã tạo bộ đề "${name}"`);
+        onSuccess: (response) => {
+            if (response?.queued) {
+                const fallbackMessage = isEditMode
+                    ? 'Đã gửi request duyệt cập nhật bộ đề.'
+                    : 'Đã gửi request duyệt tạo bộ đề.';
+                toast.info(response.message || fallbackMessage);
+                // Đồng bộ nhanh tab duyệt thay đổi khi thao tác exam đi qua approval queue.
+                invalidate([QUERY_KEYS.APPROVAL_REQUESTS]);
+            } else {
+                toast.success(isEditMode ? `Đã cập nhật bộ đề "${name}"` : `Đã tạo bộ đề "${name}"`);
+            }
             invalidate(QUERY_KEYS.EXAMS);
             navigate('/exams');
         },

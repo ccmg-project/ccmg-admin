@@ -1,5 +1,12 @@
 import { apiFetch, handleResponse } from './apiClient';
 
+const BATCH_ACTION_POLL_INTERVAL_MS = 1500;
+const BATCH_ACTION_POLL_TIMEOUT_MS = 10 * 60 * 1000;
+
+const wait = (ms) => new Promise((resolve) => {
+    setTimeout(resolve, ms);
+});
+
 const toQueryString = (query = {}) => {
     const params = new URLSearchParams();
 
@@ -72,12 +79,70 @@ export const getApprovalBatchById = async (batchId) => {
     return payload?.data || null;
 };
 
+const getBatchActionSuccessMessage = (action) => {
+    if (action === 'approve-all') return 'Đã xử lý duyệt toàn bộ request trong lô.';
+    if (action === 'reject-all') return 'Đã xử lý từ chối toàn bộ request trong lô.';
+    if (action === 'approve-selected') return 'Đã xử lý duyệt các request đã chọn trong lô.';
+    if (action === 'reject-selected') return 'Đã xử lý từ chối các request đã chọn trong lô.';
+    return 'Đã xử lý lô duyệt thành công.';
+};
+
+const pollBatchActionJobResult = async ({ batchId, jobId, action, initialPayload }) => {
+    const startedAt = Date.now();
+
+    while (Date.now() - startedAt <= BATCH_ACTION_POLL_TIMEOUT_MS) {
+        const jobResponse = await apiFetch(`/api/approval/import-batches/${batchId}/action-jobs/${jobId}`);
+        const jobPayload = await handleResponse(jobResponse);
+        const jobData = jobPayload?.data || jobPayload;
+        const status = typeof jobData?.status === 'string' ? jobData.status.trim().toLowerCase() : '';
+
+        if (status === 'completed') {
+            return {
+                ...initialPayload,
+                message: getBatchActionSuccessMessage(action),
+                data: jobData?.result || null,
+            };
+        }
+
+        if (status === 'failed') {
+            throw new Error(jobData?.error?.message || 'Xử lý lô duyệt thất bại.');
+        }
+
+        await wait(BATCH_ACTION_POLL_INTERVAL_MS);
+    }
+
+    throw new Error('Hệ thống đang xử lý lô duyệt nhưng vượt thời gian chờ. Vui lòng kiểm tra lại sau ít phút.');
+};
+
 const batchActionPost = async (batchId, action, body = {}) => {
+    // Mặc định gọi chế độ async để tránh timeout khi duyệt/từ chối số lượng lớn.
+    const requestBody = {
+        ...body,
+        async: typeof body?.async === 'boolean' ? body.async : true,
+    };
+
     const response = await apiFetch(`/api/approval/import-batches/${batchId}/${action}`, {
         method: 'POST',
-        body: JSON.stringify(body),
+        body: JSON.stringify(requestBody),
     });
-    return handleResponse(response);
+    const payload = await handleResponse(response);
+    const data = payload?.data || payload;
+    const mode = typeof data?.mode === 'string' ? data.mode.trim().toLowerCase() : '';
+    const jobId = typeof data?.jobId === 'string' ? data.jobId.trim() : '';
+    const jobStatus = typeof data?.status === 'string' ? data.status.trim().toLowerCase() : '';
+    const hasAsyncJob = Boolean(jobId) && ['pending', 'running', 'completed', 'failed'].includes(jobStatus);
+
+
+    if (mode !== 'async' && !hasAsyncJob) {
+        return payload;
+    }
+
+    return pollBatchActionJobResult({
+        batchId,
+        jobId,
+        action,
+        initialPayload: payload,
+    });
 };
 
 export const approveAllApprovalBatchRequests = async (batchId, payload = {}) => (

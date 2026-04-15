@@ -1,5 +1,7 @@
 ﻿import Topic from '../models/Topic.js';
 
+import Lesson from '../models/Lesson.js';
+
 // Làm sạch ID
 const sanitizeId = (value) => (typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '');
 
@@ -67,6 +69,8 @@ export const deleteTopic = async (category, topicId) => {
     const sanitizedTopicId = sanitizeId(topicId);
     if (!sanitizedTopicId) throw new Error('Thiếu ID chủ đề.');
 
+    // Xóa toàn bộ bài học thuộc chủ đề trước để tránh tạo dữ liệu mồ côi.
+    await Lesson.deleteMany({ topicId: sanitizedTopicId });
     await Topic.findByIdAndDelete(sanitizedTopicId);
 
     return true;

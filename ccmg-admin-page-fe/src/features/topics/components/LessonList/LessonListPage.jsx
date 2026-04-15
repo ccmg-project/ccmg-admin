@@ -1,6 +1,6 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { FiPlus, FiEdit2, FiTrash2, FiArrowLeft, FiFileText, FiImage, FiEye, FiRefreshCw, FiSearch } from 'react-icons/fi';
 import topicApi from '../../../../services/topicApi';
@@ -92,7 +92,9 @@ const LessonListPage = () => {
     const { data: topicData = {} } = useQuery({
         queryKey: [QUERY_KEYS.TOPIC_DETAIL, courseId, topicId],
         queryFn: () => topicApi.getTopic(courseId, topicId),
-        enabled: !!courseId && !!topicId
+        enabled: !!courseId && !!topicId,
+        // Luôn refetch khi mở màn để tránh hiển thị tên chủ đề cũ do cache còn "fresh".
+        refetchOnMount: 'always'
     });
 
     const topicName = topicData.topicName || '...';

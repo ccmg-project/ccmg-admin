@@ -46,7 +46,32 @@ export const updateAnnouncementSchema = Joi.object({
     'string.empty': '{{#label}} không được để trống.',
 });
 
+// Schema cập nhật thứ tự ưu tiên theo lô.
+export const reorderAnnouncementsSchema = Joi.object({
+    updates: Joi.array()
+        .items(
+            Joi.object({
+                id: Joi.string().trim().required().messages({
+                    'any.required': 'Thiếu id thông báo trong danh sách sắp xếp.',
+                }),
+                priority: Joi.number().integer().min(1).required().messages({
+                    'number.base': 'Giá trị priority phải là số nguyên.',
+                    'number.min': 'Giá trị priority phải lớn hơn hoặc bằng 1.',
+                    'any.required': 'Thiếu priority trong danh sách sắp xếp.',
+                }),
+            })
+        )
+        .min(1)
+        .required()
+        .messages({
+            'array.base': 'Danh sách cập nhật thứ tự không hợp lệ.',
+            'array.min': 'Danh sách cập nhật thứ tự không được để trống.',
+            'any.required': 'Thiếu danh sách cập nhật thứ tự.',
+        }),
+});
+
 export default {
     createAnnouncementSchema,
     updateAnnouncementSchema,
+    reorderAnnouncementsSchema,
 };

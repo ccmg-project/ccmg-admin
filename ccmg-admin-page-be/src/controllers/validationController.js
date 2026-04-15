@@ -44,10 +44,10 @@ export const checkDuplicate = async (req, res, next) => {
             exists = await essayService.checkContentExists(content, excludeId);
         } else {
             const courseId = getCourseId(group);
-            exists = await questionService.checkDuplicateByContentAndOptions(
+            // Trắc nghiệm hiện kiểm tra trùng theo category + nội dung đã chuẩn hóa.
+            exists = await questionService.checkDuplicateByContent(
                 courseId,
                 content,
-                value.options,
                 excludeId
             );
         }
@@ -56,14 +56,14 @@ export const checkDuplicate = async (req, res, next) => {
             return res.status(httpStatus.OK).json({
                 exists: true,
                 message: type === 'multiple-choice'
-                    ? 'Câu hỏi này đã tồn tại trong hệ thống (trùng nội dung và đáp án).'
+                    ? 'Câu hỏi này đã tồn tại trong hệ thống (trùng nội dung).'
                     : 'Câu hỏi này đã tồn tại trong hệ thống.',
             });
         }
 
         res.status(httpStatus.OK).json({
             exists: false,
-            message: type === 'multiple-choice' ? 'Nội dung và đáp án hợp lệ.' : 'Nội dung hợp lệ.',
+            message: 'Nội dung hợp lệ.',
         });
     } catch (error) {
         next(error);

@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
 import { FiX } from 'react-icons/fi';
 import './ApprovalBatchDetailModal.css';
@@ -18,6 +18,16 @@ const STATUS_LABELS = {
     REJECTED: 'Đã từ chối',
 };
 
+const MODULE_LABELS = {
+    question: 'Câu hỏi',
+    essay: 'Tự luận',
+    exam: 'Bộ đề',
+    dictionary: 'Từ điển',
+    topic: 'Chủ đề',
+    lesson: 'Bài học',
+    announcement: 'Thông báo',
+};
+
 const OPERATION_LABELS = {
     CREATE: 'Tạo mới',
     UPDATE: 'Cập nhật',
@@ -29,6 +39,15 @@ const isActionableRequest = (item) => item?.status === 'PENDING' || item?.status
 const normalizeRequestId = (value) => {
     if (value === null || value === undefined) return '';
     return String(value).trim();
+};
+
+// Ưu tiên hiển thị STT gốc từ file import; nếu dữ liệu cũ chưa có thì fallback như trước.
+const resolveBatchDisplayOrder = (item, index) => {
+    const batchStt = item?.batchStt === null || item?.batchStt === undefined
+        ? ''
+        : String(item.batchStt).trim();
+    if (batchStt) return batchStt;
+    return item?.batchOrder || index + 1;
 };
 
 const isSameStringArray = (left = [], right = []) => {
@@ -161,7 +180,7 @@ const ApprovalBatchDetailModal = ({
                             <div className="approval-batch-meta-grid">
                                 <div><strong>File:</strong> {data?.fileName || '--'}</div>
                                 <div><strong>Sheet:</strong> {data?.sheetName || '--'}</div>
-                                <div><strong>Module:</strong> {data?.module || '--'}</div>
+                                <div><strong>Module:</strong> {MODULE_LABELS[data?.module] || data?.module || '--'}</div>
                                 <div><strong>Danh mục:</strong> {data?.category || '--'}</div>
                                 <div><strong>Người import:</strong> {data?.createdBy?.displayName || data?.createdBy?.username || '--'}</div>
                                 <div><strong>Tạo lúc:</strong> {formatDateTime(data?.createdAt)}</div>
@@ -275,7 +294,7 @@ const ApprovalBatchDetailModal = ({
                                                             onChange={() => toggleRequest(item?.requestId)}
                                                         />
                                                     </td>
-                                                    <td>{item.batchOrder || index + 1}</td>
+                                                    <td>{resolveBatchDisplayOrder(item, index)}</td>
                                                     <td className="request-id-cell">{normalizedRequestId || '--'}</td>
                                                     <td>{OPERATION_LABELS[item.operation] || item.operation || '--'}</td>
                                                     <td>{item.summary || '--'}</td>

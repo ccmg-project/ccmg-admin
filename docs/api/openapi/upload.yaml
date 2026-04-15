@@ -1,0 +1,19 @@
+paths:
+  /api/upload/image:
+    post:
+      tags: [Upload]
+      summary: Upload ảnh cho editor (Quill)
+      description: "Quyền truy cập: Chỉ Admin (yêu cầu xác thực)."
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+      responses:
+        "200": { description: Upload thành công }

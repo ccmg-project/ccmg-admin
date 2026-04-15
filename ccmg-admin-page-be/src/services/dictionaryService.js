@@ -13,8 +13,21 @@ const IMPORT_TEMPLATE_FILE_NAME = 'import_dictionary_template.xlsx';
 const IMPORT_TEMPLATE_SHEET_NAME = 'Mau_Import_Tu_Dien';
 const DICTIONARY_SPREADSHEET_HEADERS = ['Thuật ngữ', 'Nội dung thuật ngữ'];
 
-const sanitizeId = (value) =>
-  typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '';
+// Chuẩn hóa ID, hỗ trợ cả ObjectId để tránh mất targetId khi import/update theo lô.
+const sanitizeId = (value) => {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string' || typeof value === 'number') return value.toString().trim();
+
+  if (typeof value === 'object') {
+    if (typeof value.toHexString === 'function') return value.toHexString().trim();
+    if (typeof value.toString === 'function') {
+      const normalized = value.toString().trim();
+      if (normalized && normalized !== '[object Object]') return normalized;
+    }
+  }
+
+  return '';
+};
 
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -38,6 +51,12 @@ const createHttpError = (message, status) => {
 
 const normalizeDictionaryTerm = (value) => normalizeQuestionContent(value);
 const normalizeDictionaryDefinition = (value) => normalizeMultilineContent(value);
+// Khóa so trùng thống nhất giữa bước quét và bước lưu (không phân biệt hoa/thường).
+const buildDictionaryDuplicateKey = (value) => {
+  const normalizedTerm = normalizeDictionaryTerm(value);
+  if (!normalizedTerm) return '';
+  return normalizedTerm.toLowerCase();
+};
 
 const cleanupExpiredImportPreviews = () => {
   const now = Date.now();
@@ -205,11 +224,11 @@ const buildExistingDictionaryMapByTerm = async () => {
 
   const result = new Map();
   docs.forEach((doc) => {
-    const normalizedTerm = normalizeDictionaryTerm(doc?.term);
-    if (!normalizedTerm) return;
-    if (result.has(normalizedTerm)) return;
+    const duplicateKey = buildDictionaryDuplicateKey(doc?.term);
+    if (!duplicateKey) return;
+    if (result.has(duplicateKey)) return;
 
-    result.set(normalizedTerm, {
+    result.set(duplicateKey, {
       id: sanitizeId(doc?._id),
       definition: normalizeDictionaryDefinition(doc?.definition),
     });
@@ -325,6 +344,7 @@ const scanDictionariesFromSpreadsheet = async (fileBuffer, sheetName = '') => {
     }
 
     const term = normalizeDictionaryTerm(termRaw);
+    const termKey = buildDictionaryDuplicateKey(term);
     const definition = normalizeDictionaryDefinition(definitionRaw);
 
     if (!term) {
@@ -336,14 +356,26 @@ const scanDictionariesFromSpreadsheet = async (fileBuffer, sheetName = '') => {
       continue;
     }
 
-    if (seenTerms.has(term)) {
+    if (seenTerms.has(termKey)) {
       results.push({ rowIndex, stt, status: 'error', message: 'Thuật ngữ bị trùng trong cùng file import.' });
       continue;
     }
-    seenTerms.add(term);
+    seenTerms.add(termKey);
 
-    const existing = existingMap.get(term);
+    const existing = existingMap.get(termKey);
     if (existing) {
+      // Nếu dữ liệu hiện có thiếu ID thì không được đưa vào hàng đợi update,
+      // vì confirm sẽ không tìm được bản ghi đích để cập nhật.
+      if (!sanitizeId(existing.id)) {
+        results.push({
+          rowIndex,
+          stt,
+          status: 'error',
+          message: 'Không xác định được ID thuật ngữ hiện có để cập nhật.',
+        });
+        continue;
+      }
+
       if (existing.definition === definition) {
         results.push({
           rowIndex,
@@ -551,12 +583,14 @@ export const generateDictionaryImportTemplate = () => {
   };
 };
 
-export const previewDictionaryImportFromSpreadsheet = async (fileBuffer, sheetName = '') => {
+export const previewDictionaryImportFromSpreadsheet = async (fileBuffer, sheetName = '', options = {}) => {
   const scanned = await scanDictionariesFromSpreadsheet(fileBuffer, sheetName);
   const { previewId, expiresAt } = saveImportPreview({
     importQueue: scanned.importQueue,
     results: scanned.results,
     selectedSheet: scanned.selectedSheet,
+    summary: scanned.summary,
+    sourceFileName: sanitizeId(options?.sourceFileName),
   });
 
   return {
@@ -566,6 +600,34 @@ export const previewDictionaryImportFromSpreadsheet = async (fileBuffer, sheetNa
     availableSheets: scanned.availableSheets,
     summary: scanned.summary,
     results: scanned.results,
+  };
+};
+
+// Lấy thông tin preview để tạo batch trước khi xác nhận import.
+export const getDictionaryImportPreviewInfo = async (previewId) => {
+  const normalizedPreviewId = sanitizeId(previewId);
+  if (!normalizedPreviewId) {
+    throw createHttpError('Thiếu mã phiên quét import.', 400);
+  }
+
+  const previewData = getImportPreview(normalizedPreviewId);
+  if (!previewData) {
+    throw createHttpError('Phiên quét import không còn hiệu lực. Vui lòng quét lại file.', 404);
+  }
+
+  const summary = previewData.summary || {};
+  return {
+    previewId: normalizedPreviewId,
+    selectedSheet: sanitizeId(previewData.selectedSheet),
+    sourceFileName: sanitizeId(previewData.sourceFileName),
+    summary: {
+      total: Number(summary.total || 0),
+      createCount: Number(summary.createReady || 0),
+      updateCount: Number(summary.updateReady || 0),
+      warningCount: Number(summary.warnings || 0),
+      errorCount: Number(summary.errors || 0),
+      skippedCount: Number(summary.skipped || 0),
+    },
   };
 };
 
@@ -617,6 +679,7 @@ export const confirmDictionaryImportFromSpreadsheet = async (previewId, confirmO
       term: normalizeDictionaryTerm(item?.payload?.term),
       definition: normalizeDictionaryDefinition(item?.payload?.definition),
     };
+    const termKey = buildDictionaryDuplicateKey(payload.term);
 
     if (!payload.term || !payload.definition) {
       if (resultItem) {
@@ -626,16 +689,16 @@ export const confirmDictionaryImportFromSpreadsheet = async (previewId, confirmO
       continue;
     }
 
-    if (seenTerms.has(payload.term)) {
+    if (seenTerms.has(termKey)) {
       if (resultItem) {
         resultItem.status = 'error';
         resultItem.message = 'Thuật ngữ bị trùng trong phiên xác nhận import.';
       }
       continue;
     }
-    seenTerms.add(payload.term);
+    seenTerms.add(termKey);
 
-    const existing = existingMap.get(payload.term) || null;
+    const existing = existingMap.get(termKey) || null;
     try {
       if (action === 'update') {
         const targetId = sanitizeId(item?.targetId || existing?.id);
@@ -656,6 +719,8 @@ export const confirmDictionaryImportFromSpreadsheet = async (previewId, confirmO
             operation: 'UPDATE',
             targetId,
             payload,
+            rowIndex: item.rowIndex,
+            stt: item.stt,
           });
           queued += 1;
           updated += 1;
@@ -667,7 +732,7 @@ export const confirmDictionaryImportFromSpreadsheet = async (previewId, confirmO
           if (resultItem) resultItem.message = 'Đã cập nhật';
         }
 
-        existingMap.set(payload.term, { id: targetId, definition: payload.definition });
+        existingMap.set(termKey, { id: targetId, definition: payload.definition });
       } else {
         if (existing) {
           if (resultItem) {
@@ -682,6 +747,8 @@ export const confirmDictionaryImportFromSpreadsheet = async (previewId, confirmO
             operation: 'CREATE',
             targetId: '',
             payload,
+            rowIndex: item.rowIndex,
+            stt: item.stt,
           });
           queued += 1;
           created += 1;
@@ -690,7 +757,7 @@ export const confirmDictionaryImportFromSpreadsheet = async (previewId, confirmO
           const createdDoc = await createDictionary(payload);
           imported += 1;
           created += 1;
-          existingMap.set(payload.term, {
+          existingMap.set(termKey, {
             id: sanitizeId(createdDoc?.id),
             definition: payload.definition,
           });
@@ -732,6 +799,7 @@ export default {
   checkDuplicateTerm,
   generateDictionaryImportTemplate,
   previewDictionaryImportFromSpreadsheet,
+  getDictionaryImportPreviewInfo,
   confirmDictionaryImportFromSpreadsheet,
 };
 

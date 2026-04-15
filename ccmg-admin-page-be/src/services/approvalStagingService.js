@@ -3,6 +3,8 @@ import Essay from '../models/Essay.js';
 import Dictionary from '../models/Dictionary.js';
 import Topic from '../models/Topic.js';
 import Lesson from '../models/Lesson.js';
+import Announcement from '../models/Announcement.js';
+import Exam from '../models/Exam.js';
 import { getApprovalDataConnection } from '../config/approvalDatabase.js';
 import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 import {
@@ -16,22 +18,26 @@ import {
     getProductionQuestionModel,
     getProductionTopicModel,
     getProductionLessonModel,
+    getProductionAnnouncementModel,
+    getProductionExamModel,
 } from './productionModelService.js';
 import { decodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
 import {
     normalizeHtmlContent,
     normalizeMultilineContent,
-    normalizeOptionText,
     normalizeQuestionContent,
 } from '../utils/textSanitizer.js';
 import { buildStoredEssayPayloadWithMarkup, buildStoredQuestionPayloadWithMarkup } from '../utils/questionAnnotationStorage.js';
 import { syncDictionaryAutoAnnotationForQuestions } from './dictionaryAutoAnnotationService.js';
+import { normalizeAnnouncementPriorities } from './announcementPriorityService.js';
 
 let StagingQuestionModel = null;
 let StagingEssayModel = null;
 let StagingDictionaryModel = null;
 let StagingTopicModel = null;
 let StagingLessonModel = null;
+let StagingAnnouncementModel = null;
+let StagingExamModel = null;
 const isApprovalDebugEnabled = String(process.env.APPROVAL_DEBUG || '').toLowerCase() === 'true';
 
 const sanitizeId = (value) => {
@@ -55,6 +61,101 @@ const normalizeDictionaryTerm = (value) => normalizeQuestionContent(value);
 const normalizeDictionaryDefinition = (value) => normalizeMultilineContent(value);
 const normalizeTopicName = (value) => normalizeQuestionContent(value);
 const normalizeLessonName = (value) => normalizeQuestionContent(value);
+const normalizeAnnouncementTitle = (value) => normalizeQuestionContent(value);
+const EXAM_TYPES = new Set(['multiple-choice', 'essay']);
+const normalizeExamName = (value) => sanitizeId(value).replace(/\s+/g, ' ').trim();
+const normalizeExamType = (value, fallback = 'multiple-choice') => {
+    const normalizedType = sanitizeId(value).toLowerCase();
+    if (!normalizedType) return fallback;
+    if (EXAM_TYPES.has(normalizedType)) return normalizedType;
+
+    const error = new Error('Loại bộ đề không hợp lệ.');
+    error.status = 400;
+    throw error;
+};
+const normalizeExamTime = (value, fallback = 7200) => {
+    if (value === undefined || value === null || value === '') return fallback;
+    const parsedTime = Number.parseInt(value, 10);
+    if (!Number.isInteger(parsedTime) || parsedTime < 1) {
+        const error = new Error('Thời gian bộ đề phải là số nguyên dương.');
+        error.status = 400;
+        throw error;
+    }
+    return parsedTime;
+};
+const normalizeExamQuestions = (questions = []) => {
+    if (!Array.isArray(questions) || questions.length === 0) {
+        const error = new Error('Danh sách câu hỏi của bộ đề không hợp lệ.');
+        error.status = 400;
+        throw error;
+    }
+
+    const usedQuestionIds = new Set();
+    return questions.map((item, index) => {
+        const questionId = sanitizeId(item?.questionId);
+        if (!questionId) {
+            const error = new Error(`Thiếu questionId ở vị trí ${index + 1}.`);
+            error.status = 400;
+            throw error;
+        }
+
+        if (usedQuestionIds.has(questionId)) {
+            const error = new Error('Danh sách câu hỏi của bộ đề chứa phần tử trùng nhau.');
+            error.status = 400;
+            throw error;
+        }
+        usedQuestionIds.add(questionId);
+
+        const parsedOrder = Number.parseInt(item?.order, 10);
+        return {
+            order: Number.isInteger(parsedOrder) && parsedOrder > 0 ? parsedOrder : index + 1,
+            questionId,
+        };
+    });
+};
+const normalizeAnnouncementDate = (value, fallback = null) => {
+    if (value === null || value === undefined || value === '') return fallback;
+    const parsedDate = value instanceof Date ? value : new Date(value);
+    return Number.isNaN(parsedDate.getTime()) ? fallback : parsedDate;
+};
+const normalizeBoolean = (value, fallback = false) => (typeof value === 'boolean' ? value : fallback);
+const normalizeAnnouncementPriorityUpdates = (updates = []) => {
+    if (!Array.isArray(updates) || updates.length === 0) {
+        const error = new Error('Danh sách cập nhật thứ tự thông báo không hợp lệ.');
+        error.status = 400;
+        throw error;
+    }
+
+    const normalized = updates.map((item) => {
+        const id = sanitizeId(item?.id);
+        const parsedPriority = Number.parseInt(item?.priority, 10);
+        if (!id || !Number.isInteger(parsedPriority) || parsedPriority < 1) {
+            const error = new Error('Mỗi phần tử phải có id và priority >= 1.');
+            error.status = 400;
+            throw error;
+        }
+        return { id, priority: parsedPriority };
+    });
+
+    const idSet = new Set();
+    for (const item of normalized) {
+        if (idSet.has(item.id)) {
+            const error = new Error('Danh sách cập nhật thứ tự đang có id trùng lặp.');
+            error.status = 400;
+            throw error;
+        }
+        idSet.add(item.id);
+    }
+
+    return normalized;
+};
+const isDifferentDate = (oldValue, newValue) => {
+    const oldDate = normalizeAnnouncementDate(oldValue, null);
+    const newDate = normalizeAnnouncementDate(newValue, null);
+    if (!oldDate && !newDate) return false;
+    if (!oldDate || !newDate) return true;
+    return oldDate.getTime() !== newDate.getTime();
+};
 const debugLog = (...args) => {
     if (!isApprovalDebugEnabled) return;
     console.log('[approval-staging]', ...args);
@@ -158,34 +259,6 @@ const mapEssayDoc = (doc) => {
     };
 };
 
-// Tạo chữ ký đáp án để phân biệt các câu có cùng content/category nhưng khác options.
-const buildQuestionOptionsSignature = (options = []) => {
-    if (!Array.isArray(options)) return '';
-
-    return options
-        .map((option, index) => {
-            const key = sanitizeId(option?.key || option?.label || String.fromCharCode(65 + index)).toUpperCase();
-            const decodedOptionText = decodeTextWithAnnotationMarkup(option?.text || '').text;
-            const normalizedText = normalizeOptionText(decodedOptionText, key).toLowerCase();
-            if (!key || !normalizedText) return null;
-            return {
-                key,
-                text: normalizedText,
-                isCorrect: Boolean(option?.isCorrect),
-            };
-        })
-        .filter(Boolean)
-        .sort((a, b) => {
-            const keyCompare = a.key.localeCompare(b.key);
-            if (keyCompare !== 0) return keyCompare;
-            const textCompare = a.text.localeCompare(b.text, 'vi');
-            if (textCompare !== 0) return textCompare;
-            return Number(b.isCorrect) - Number(a.isCorrect);
-        })
-        .map((item) => `${item.key}|${item.isCorrect ? '1' : '0'}|${item.text}`)
-        .join('||');
-};
-
 const toEditorInfo = (requester = {}) => ({
     id: sanitizeId(requester.id),
     username: sanitizeId(requester.username),
@@ -227,6 +300,24 @@ const getStagingLessonModel = () => {
     return StagingLessonModel;
 };
 
+const getStagingAnnouncementModel = () => {
+    if (StagingAnnouncementModel) return StagingAnnouncementModel;
+    const connection = getApprovalDataConnection();
+    StagingAnnouncementModel = connection.model(
+        'ApprovalStagingAnnouncement',
+        Announcement.schema,
+        'announcements'
+    );
+    return StagingAnnouncementModel;
+};
+
+const getStagingExamModel = () => {
+    if (StagingExamModel) return StagingExamModel;
+    const connection = getApprovalDataConnection();
+    StagingExamModel = connection.model('ApprovalStagingExam', Exam.schema, 'exams');
+    return StagingExamModel;
+};
+
 const mapTopicDoc = (doc) => {
     if (!doc) return null;
     const plainDoc = typeof doc.toObject === 'function' ? doc.toObject() : doc;
@@ -257,6 +348,48 @@ const mapLessonDoc = (doc) => {
     };
 };
 
+const mapAnnouncementDoc = (doc) => {
+    if (!doc) return null;
+    const plainDoc = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+    return {
+        id: sanitizeId(plainDoc.id || plainDoc._id),
+        title: sanitizeId(plainDoc.title),
+        targetUrl: sanitizeId(plainDoc.targetUrl),
+        type: sanitizeId(plainDoc.type),
+        isActive: Boolean(plainDoc.isActive),
+        priority: Number.isInteger(plainDoc.priority) ? plainDoc.priority : null,
+        startDate: plainDoc.startDate || null,
+        endDate: plainDoc.endDate || null,
+        autoStartExecutedAt: plainDoc.autoStartExecutedAt || null,
+        autoEndExecutedAt: plainDoc.autoEndExecutedAt || null,
+        createdAt: plainDoc.createdAt || null,
+        updatedAt: plainDoc.updatedAt || null,
+    };
+};
+
+const mapExamDoc = (doc) => {
+    if (!doc) return null;
+    const plainDoc = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+    const questions = Array.isArray(plainDoc.questions)
+        ? plainDoc.questions.map((item, index) => ({
+            order: Number.isInteger(item?.order) ? item.order : index + 1,
+            questionId: sanitizeId(item?.questionId),
+        }))
+        : [];
+
+    return {
+        id: sanitizeId(plainDoc.id || plainDoc._id),
+        name: sanitizeId(plainDoc.name),
+        category: sanitizeId(plainDoc.category),
+        type: normalizeExamType(plainDoc.type, 'multiple-choice'),
+        time: Number.isInteger(plainDoc.time) ? plainDoc.time : null,
+        questions,
+        questionCount: questions.length,
+        createdAt: plainDoc.createdAt || null,
+        updatedAt: plainDoc.updatedAt || null,
+    };
+};
+
 const stageCreateQuestion = async ({ category, payload, requester }) => {
     const normalizedCategory = sanitizeId(category || payload?.category);
     if (!normalizedCategory) {
@@ -269,11 +402,9 @@ const stageCreateQuestion = async ({ category, payload, requester }) => {
     const duplicatedTestTargetId = await findQuestionTestId({
         category: normalizedCategory,
         content: payload?.content || '',
-        options: Array.isArray(payload?.options) ? payload.options : [],
-        allowContentOnlyFallback: false,
     });
     if (duplicatedTestTargetId) {
-        const error = new Error('Câu hỏi trắc nghiệm đã tồn tại (trùng nội dung và đáp án).');
+        const error = new Error('Câu hỏi trắc nghiệm đã tồn tại (trùng nội dung).');
         error.status = 409;
         throw error;
     }
@@ -332,12 +463,11 @@ const upsertResolvedMap = async (module, productionTargetId, testTargetId) => {
     });
 };
 
-const findQuestionTestId = async ({ category, content, options = [], allowContentOnlyFallback = true }) => {
+const findQuestionTestId = async ({ category, content }) => {
     const normalizedCategory = normalizeComparableCategory(category);
     const normalizedContent = normalizeComparableContent(content);
     if (!normalizedCategory || !normalizedContent) return '';
 
-    const targetOptionsSignature = buildQuestionOptionsSignature(options);
     const QuestionModel = getStagingQuestionModel();
 
     // Không giới hạn 200 bản ghi để tránh bỏ sót câu cũ trên server test.
@@ -353,30 +483,13 @@ const findQuestionTestId = async ({ category, content, options = [], allowConten
         category: normalizedCategory,
         candidates: candidates.length,
         contentMatched: contentMatched.length,
-        targetOptionsSignatureLength: targetOptionsSignature.length,
     });
 
     if (contentMatched.length === 0) return '';
-
-    // Ưu tiên so khớp đáp án để tránh nhầm câu có cùng nội dung/lĩnh vực nhưng khác options.
-    if (targetOptionsSignature) {
-        const optionsMatched = contentMatched.filter((item) => {
-            const candidateOptionsSignature = buildQuestionOptionsSignature(item?.options || []);
-            return candidateOptionsSignature === targetOptionsSignature;
-        });
-        if (optionsMatched.length > 0) {
-            debugLog('findQuestionTestId optionsMatched', optionsMatched[0]?._id?.toString());
-            return sanitizeId(optionsMatched[0]?._id);
-        }
-    }
-
-    // Fallback an toàn: chỉ dùng theo content/category khi chỉ có duy nhất 1 bản ghi.
-    if (allowContentOnlyFallback && contentMatched.length === 1) {
-        debugLog('findQuestionTestId contentOnlyMatched', contentMatched[0]?._id?.toString());
-        return sanitizeId(contentMatched[0]?._id);
-    }
-
-    return '';
+    // Tiêu chí trùng hiện tại chỉ còn category + content chuẩn hóa.
+    // Lấy bản ghi mới nhất theo thứ tự sort để đảm bảo kết quả xác định.
+    debugLog('findQuestionTestId contentMatched', contentMatched[0]?._id?.toString());
+    return sanitizeId(contentMatched[0]?._id);
 };
 
 const findEssayTestIdByContent = async (category, content) => {
@@ -435,7 +548,6 @@ const resolveQuestionTestTargetId = async ({ targetId, category, payload = null 
         const foundByPayloadFingerprintId = await findQuestionTestId({
             category: category || payload?.category,
             content: payloadContent,
-            options: Array.isArray(payload?.options) ? payload.options : [],
         });
         if (foundByPayloadFingerprintId) {
             await upsertResolvedMap(CHANGE_MODULE.QUESTION, normalizedTargetId, foundByPayloadFingerprintId);
@@ -444,30 +556,18 @@ const resolveQuestionTestTargetId = async ({ targetId, category, payload = null 
     }
 
     // Fallback cuối: đọc dữ liệu production rồi tìm document tương ứng bên test
-    // bằng bộ khóa category + content + options.
+    // bằng bộ khóa category + content.
     const ProductionQuestionModel = getProductionQuestionModel();
-    const productionDoc = await ProductionQuestionModel.findById(normalizedTargetId, 'category content options');
+    const productionDoc = await ProductionQuestionModel.findById(normalizedTargetId, 'category content');
     if (productionDoc) {
         const productionContent = decodeTextWithAnnotationMarkup(productionDoc.content || '').text;
         const foundByProductionFingerprintId = await findQuestionTestId({
             category: productionDoc.category || '',
             content: productionContent,
-            options: Array.isArray(productionDoc.options) ? productionDoc.options : [],
         });
         if (foundByProductionFingerprintId) {
             await upsertResolvedMap(CHANGE_MODULE.QUESTION, normalizedTargetId, foundByProductionFingerprintId);
             return foundByProductionFingerprintId;
-        }
-
-        // Fallback phụ cho dữ liệu legacy: nếu options trống thì thử theo content/category.
-        const foundByProductionContentOnlyId = await findQuestionTestId({
-            category: productionDoc.category || '',
-            content: productionContent,
-            options: [],
-        });
-        if (foundByProductionContentOnlyId) {
-            await upsertResolvedMap(CHANGE_MODULE.QUESTION, normalizedTargetId, foundByProductionContentOnlyId);
-            return foundByProductionContentOnlyId;
         }
     }
 
@@ -535,11 +635,9 @@ const stageUpdateQuestion = async ({ category, targetId, payload, requester }) =
     const duplicatedTestTargetId = await findQuestionTestId({
         category: normalizedCategory,
         content: payload?.content || '',
-        options: Array.isArray(payload?.options) ? payload.options : [],
-        allowContentOnlyFallback: false,
     });
     if (duplicatedTestTargetId && duplicatedTestTargetId !== resolvedTestTargetId) {
-        const error = new Error('Câu hỏi trắc nghiệm đã tồn tại (trùng nội dung và đáp án).');
+        const error = new Error('Câu hỏi trắc nghiệm đã tồn tại (trùng nội dung).');
         error.status = 409;
         throw error;
     }
@@ -1043,12 +1141,18 @@ const stageUpdateTopic = async ({ category, targetId, payload }) => {
 
 const stageDeleteTopic = async ({ targetId }) => {
     const TopicModel = getStagingTopicModel();
+    const LessonModel = getStagingLessonModel();
     const resolvedTestTargetId = await resolveTopicTestTargetId({ targetId });
     if (!resolvedTestTargetId) {
         const error = new Error('Không tìm thấy chủ đề trên server test để xóa.');
         error.status = 404;
         throw error;
     }
+
+    // Chụp lại danh sách bài học để có dữ liệu rollback nếu request bị từ chối.
+    const deletedLessons = await LessonModel.find({ topicId: resolvedTestTargetId }).lean();
+    // Xóa bài học trước khi xóa chủ đề để không tạo dữ liệu mồ côi.
+    await LessonModel.deleteMany({ topicId: resolvedTestTargetId });
 
     const deletedDoc = await TopicModel.findByIdAndDelete(resolvedTestTargetId);
     if (!deletedDoc) {
@@ -1060,6 +1164,7 @@ const stageDeleteTopic = async ({ targetId }) => {
     return {
         testTargetId: resolvedTestTargetId,
         before: deletedDoc,
+        deletedLessons,
     };
 };
 
@@ -1240,6 +1345,562 @@ const stageDeleteLesson = async ({ topicId, targetId, payload = null }) => {
         error.status = 404;
         throw error;
     }
+
+    return {
+        testTargetId: resolvedTestTargetId,
+        before: deletedDoc,
+    };
+};
+
+const findExamTestIdByIdentity = async ({ category, type, name, excludeId = '' }) => {
+    const normalizedCategory = sanitizeId(category);
+    const normalizedType = normalizeExamType(type, 'multiple-choice');
+    const normalizedName = normalizeExamName(name);
+    if (!normalizedCategory || !normalizedName) return '';
+
+    const ExamModel = getStagingExamModel();
+    const query = {
+        category: normalizedCategory,
+        type: normalizedType,
+        name: { $regex: createFlexibleRegex(normalizedName) },
+    };
+
+    const normalizedExcludeId = sanitizeId(excludeId);
+    if (normalizedExcludeId) {
+        query._id = { $ne: normalizedExcludeId };
+    }
+
+    const matchedDoc = await ExamModel.findOne(query).sort({ updatedAt: -1 });
+    return sanitizeId(matchedDoc?._id);
+};
+
+const ensureNoDuplicateExamNameOnTest = async ({ category, type, name, excludeId = '' }) => {
+    const duplicatedId = await findExamTestIdByIdentity({ category, type, name, excludeId });
+    if (!duplicatedId) return;
+
+    const error = new Error('Tên bộ đề đã tồn tại trên server test.');
+    error.status = 409;
+    throw error;
+};
+
+const assertUniqueExamQuestionsOnTest = async ({ category, type, questions = [] }) => {
+    const normalizedCategory = sanitizeId(category);
+    const normalizedType = normalizeExamType(type, 'multiple-choice');
+    const normalizedQuestions = normalizeExamQuestions(questions);
+
+    const questionModel = normalizedType === 'essay'
+        ? getStagingEssayModel()
+        : getStagingQuestionModel();
+    const questionIds = normalizedQuestions.map((item) => item.questionId);
+
+    const matchedQuestions = await questionModel.find(
+        { _id: { $in: questionIds }, category: normalizedCategory },
+        '_id content'
+    ).lean();
+
+    if (matchedQuestions.length !== questionIds.length) {
+        const error = new Error('Danh sách câu hỏi của bộ đề có phần tử không tồn tại hoặc sai danh mục.');
+        error.status = 400;
+        throw error;
+    }
+
+    const questionMap = new Map(
+        matchedQuestions.map((item) => [sanitizeId(item?._id), item])
+    );
+    const usedContent = new Set();
+
+    for (const item of normalizedQuestions) {
+        const currentQuestion = questionMap.get(item.questionId);
+        if (!currentQuestion) continue;
+
+        const decodedContent = decodeTextWithAnnotationMarkup(currentQuestion.content || '').text;
+        const contentKey = normalizeComparableContent(decodedContent);
+        if (!contentKey) continue;
+
+        if (usedContent.has(contentKey)) {
+            const error = new Error('Danh sách câu hỏi của bộ đề chứa nội dung trùng nhau sau khi chuẩn hóa.');
+            error.status = 400;
+            throw error;
+        }
+        usedContent.add(contentKey);
+    }
+
+    return normalizedQuestions;
+};
+
+const resolveExamTestTargetId = async ({ targetId, category = '', payload = null }) => {
+    const normalizedTargetId = sanitizeId(targetId);
+    if (!normalizedTargetId) {
+        const error = new Error('Thiếu targetId khi lưu dữ liệu test cho bộ đề.');
+        error.status = 400;
+        throw error;
+    }
+
+    const ExamModel = getStagingExamModel();
+    const mappedTargetId = sanitizeId(await getMappedTestTargetId(CHANGE_MODULE.EXAM, normalizedTargetId));
+    if (mappedTargetId) {
+        const hasMappedDoc = await ExamModel.exists({ _id: mappedTargetId });
+        if (hasMappedDoc) return mappedTargetId;
+    }
+
+    const hasDirectDoc = await ExamModel.exists({ _id: normalizedTargetId });
+    if (hasDirectDoc) {
+        await upsertResolvedMap(CHANGE_MODULE.EXAM, normalizedTargetId, normalizedTargetId);
+        return normalizedTargetId;
+    }
+
+    const payloadCategory = sanitizeId(category || payload?.category);
+    const payloadType = normalizeExamType(payload?.type, 'multiple-choice');
+    const payloadName = normalizeExamName(payload?.name);
+    if (payloadCategory && payloadName) {
+        const foundByPayload = await findExamTestIdByIdentity({
+            category: payloadCategory,
+            type: payloadType,
+            name: payloadName,
+        });
+        if (foundByPayload) {
+            await upsertResolvedMap(CHANGE_MODULE.EXAM, normalizedTargetId, foundByPayload);
+            return foundByPayload;
+        }
+    }
+
+    const ProductionExamModel = getProductionExamModel();
+    const productionDoc = await ProductionExamModel.findById(normalizedTargetId, 'name category type');
+    if (productionDoc?.name && productionDoc?.category) {
+        const foundByProduction = await findExamTestIdByIdentity({
+            category: productionDoc.category,
+            type: productionDoc.type || 'multiple-choice',
+            name: productionDoc.name,
+        });
+        if (foundByProduction) {
+            await upsertResolvedMap(CHANGE_MODULE.EXAM, normalizedTargetId, foundByProduction);
+            return foundByProduction;
+        }
+    }
+
+    return '';
+};
+
+const stageCreateExam = async ({ category, payload = {} }) => {
+    const ExamModel = getStagingExamModel();
+    const normalizedCategory = sanitizeId(category || payload?.category);
+    const normalizedType = normalizeExamType(payload?.type, 'multiple-choice');
+    const normalizedName = normalizeExamName(payload?.name);
+    const normalizedTime = normalizeExamTime(payload?.time, 7200);
+
+    if (!normalizedCategory) {
+        const error = new Error('Thiếu category khi lưu dữ liệu test cho bộ đề.');
+        error.status = 400;
+        throw error;
+    }
+    if (!normalizedName) {
+        const error = new Error('Tên bộ đề không được để trống.');
+        error.status = 400;
+        throw error;
+    }
+
+    const normalizedQuestions = await assertUniqueExamQuestionsOnTest({
+        category: normalizedCategory,
+        type: normalizedType,
+        questions: payload?.questions || [],
+    });
+
+    await ensureNoDuplicateExamNameOnTest({
+        category: normalizedCategory,
+        type: normalizedType,
+        name: normalizedName,
+    });
+
+    const createdDoc = await ExamModel.create({
+        name: normalizedName,
+        category: normalizedCategory,
+        type: normalizedType,
+        time: normalizedTime,
+        questions: normalizedQuestions.map((item) => ({
+            order: item.order,
+            questionId: item.questionId,
+        })),
+    });
+
+    return createdDoc;
+};
+
+const stageUpdateExam = async ({ category = '', targetId, payload = {} }) => {
+    const ExamModel = getStagingExamModel();
+    const resolvedTestTargetId = await resolveExamTestTargetId({ targetId, category, payload });
+    if (!resolvedTestTargetId) {
+        const error = new Error('Không tìm thấy bộ đề trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
+
+    const beforeDoc = await ExamModel.findById(resolvedTestTargetId).lean();
+    if (!beforeDoc) {
+        const error = new Error('Không tìm thấy bộ đề trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
+
+    const nextType = normalizeExamType(payload?.type, normalizeExamType(beforeDoc?.type, 'multiple-choice'));
+    const nextCategory = sanitizeId(category || payload?.category || beforeDoc?.category);
+    const nextName = normalizeExamName(payload?.name || beforeDoc?.name);
+    const nextTime = normalizeExamTime(payload?.time, beforeDoc?.time || 7200);
+    const sourceQuestions = Object.prototype.hasOwnProperty.call(payload || {}, 'questions')
+        ? (payload?.questions || [])
+        : (beforeDoc?.questions || []);
+
+    if (!nextCategory) {
+        const error = new Error('Thiếu category khi cập nhật bộ đề trên server test.');
+        error.status = 400;
+        throw error;
+    }
+    if (!nextName) {
+        const error = new Error('Tên bộ đề không được để trống.');
+        error.status = 400;
+        throw error;
+    }
+
+    const normalizedQuestions = await assertUniqueExamQuestionsOnTest({
+        category: nextCategory,
+        type: nextType,
+        questions: sourceQuestions,
+    });
+
+    await ensureNoDuplicateExamNameOnTest({
+        category: nextCategory,
+        type: nextType,
+        name: nextName,
+        excludeId: resolvedTestTargetId,
+    });
+
+    const updatedDoc = await ExamModel.findByIdAndUpdate(
+        resolvedTestTargetId,
+        {
+            $set: {
+                name: nextName,
+                category: nextCategory,
+                type: nextType,
+                time: nextTime,
+                questions: normalizedQuestions.map((item) => ({
+                    order: item.order,
+                    questionId: item.questionId,
+                })),
+            },
+        },
+        { new: true }
+    );
+
+    if (!updatedDoc) {
+        const error = new Error('Không tìm thấy bộ đề trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
+
+    return {
+        testTargetId: resolvedTestTargetId,
+        before: beforeDoc,
+        after: updatedDoc,
+    };
+};
+
+const stageDeleteExam = async ({ category = '', targetId, payload = {} }) => {
+    const ExamModel = getStagingExamModel();
+    const resolvedTestTargetId = await resolveExamTestTargetId({ targetId, category, payload });
+    if (!resolvedTestTargetId) {
+        const error = new Error('Không tìm thấy bộ đề trên server test để xóa.');
+        error.status = 404;
+        throw error;
+    }
+
+    const deletedDoc = await ExamModel.findByIdAndDelete(resolvedTestTargetId);
+    if (!deletedDoc) {
+        const error = new Error('Không tìm thấy bộ đề trên server test để xóa.');
+        error.status = 404;
+        throw error;
+    }
+
+    return {
+        testTargetId: resolvedTestTargetId,
+        before: deletedDoc,
+    };
+};
+
+const findAnnouncementTestIdByTitle = async (title, excludeId = '') => {
+    const normalizedTitle = normalizeAnnouncementTitle(title);
+    if (!normalizedTitle) return '';
+
+    const AnnouncementModel = getStagingAnnouncementModel();
+    const query = { title: { $regex: createFlexibleRegex(normalizedTitle) } };
+    const normalizedExcludeId = sanitizeId(excludeId);
+    if (normalizedExcludeId) {
+        query._id = { $ne: normalizedExcludeId };
+    }
+
+    const matchedDoc = await AnnouncementModel.findOne(query).sort({ updatedAt: -1 });
+    return sanitizeId(matchedDoc?._id);
+};
+
+const ensureNoDuplicateAnnouncementTitleOnTest = async (title, excludeId = '') => {
+    const duplicatedId = await findAnnouncementTestIdByTitle(title, excludeId);
+    if (!duplicatedId) return;
+
+    const error = new Error('Tiêu đề thông báo đã tồn tại trên server test.');
+    error.status = 409;
+    throw error;
+};
+
+const resolveAnnouncementTestTargetId = async ({ targetId, payload = null }) => {
+    const normalizedTargetId = sanitizeId(targetId);
+    if (!normalizedTargetId) {
+        const error = new Error('Thieu targetId khi luu du lieu test cho announcement.');
+        error.status = 400;
+        throw error;
+    }
+
+    const AnnouncementModel = getStagingAnnouncementModel();
+    const mappedTargetId = sanitizeId(await getMappedTestTargetId(CHANGE_MODULE.ANNOUNCEMENT, normalizedTargetId));
+    if (mappedTargetId) {
+        const hasMappedDoc = await AnnouncementModel.exists({ _id: mappedTargetId });
+        if (hasMappedDoc) return mappedTargetId;
+    }
+
+    const hasDirectDoc = await AnnouncementModel.exists({ _id: normalizedTargetId });
+    if (hasDirectDoc) {
+        await upsertResolvedMap(CHANGE_MODULE.ANNOUNCEMENT, normalizedTargetId, normalizedTargetId);
+        return normalizedTargetId;
+    }
+
+    const payloadTitle = normalizeAnnouncementTitle(payload?.title);
+    if (payloadTitle) {
+        const foundByPayload = await findAnnouncementTestIdByTitle(payloadTitle);
+        if (foundByPayload) {
+            await upsertResolvedMap(CHANGE_MODULE.ANNOUNCEMENT, normalizedTargetId, foundByPayload);
+            return foundByPayload;
+        }
+    }
+
+    const ProductionAnnouncementModel = getProductionAnnouncementModel();
+    const productionDoc = await ProductionAnnouncementModel.findById(normalizedTargetId, 'title');
+    if (productionDoc?.title) {
+        const foundByProduction = await findAnnouncementTestIdByTitle(productionDoc.title);
+        if (foundByProduction) {
+            await upsertResolvedMap(CHANGE_MODULE.ANNOUNCEMENT, normalizedTargetId, foundByProduction);
+            return foundByProduction;
+        }
+    }
+
+    return '';
+};
+
+const stageCreateAnnouncement = async ({ payload }) => {
+    const AnnouncementModel = getStagingAnnouncementModel();
+    const normalizedTitle = sanitizeId(payload?.title).replace(/\s+/g, ' ').trim();
+    if (!normalizedTitle) {
+        const error = new Error('Tiêu đề thông báo không được để trống.');
+        error.status = 400;
+        throw error;
+    }
+
+    const normalizedTargetUrl = sanitizeId(payload?.targetUrl);
+    if (!normalizedTargetUrl) {
+        const error = new Error('Đường dẫn thông báo là bắt buộc.');
+        error.status = 400;
+        throw error;
+    }
+
+    await ensureNoDuplicateAnnouncementTitleOnTest(normalizedTitle);
+
+    // Ưu tiên create mới luôn xếp cuối danh sách như logic hiện tại của module announcement.
+    const lastItem = await AnnouncementModel.findOne().sort({ priority: -1 });
+    const nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
+
+    const createdDoc = await AnnouncementModel.create({
+        title: normalizedTitle,
+        targetUrl: normalizedTargetUrl,
+        type: sanitizeId(payload?.type) || 'info',
+        isActive: normalizeBoolean(payload?.isActive, false),
+        priority: nextPriority,
+        startDate: normalizeAnnouncementDate(payload?.startDate, new Date()),
+        endDate: normalizeAnnouncementDate(payload?.endDate, null),
+        autoStartExecutedAt: null,
+        autoEndExecutedAt: null,
+    });
+
+    await normalizeAnnouncementPriorities(AnnouncementModel);
+    const refreshedCreatedDoc = await AnnouncementModel.findById(createdDoc._id);
+    return refreshedCreatedDoc || createdDoc;
+};
+
+const stageUpdateAnnouncement = async ({ targetId, payload }) => {
+    const AnnouncementModel = getStagingAnnouncementModel();
+    const resolvedTestTargetId = await resolveAnnouncementTestTargetId({ targetId, payload });
+    if (!resolvedTestTargetId) {
+        const error = new Error('Không tìm thấy thông báo trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
+
+    const beforeDoc = await AnnouncementModel.findById(resolvedTestTargetId).lean();
+    if (!beforeDoc) {
+        const error = new Error('Không tìm thấy thông báo trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
+
+    const updateData = {};
+    if (Object.prototype.hasOwnProperty.call(payload || {}, 'title')) {
+        const normalizedTitle = sanitizeId(payload?.title).replace(/\s+/g, ' ').trim();
+        if (!normalizedTitle) {
+            const error = new Error('Tiêu đề thông báo không được để trống.');
+            error.status = 400;
+            throw error;
+        }
+        await ensureNoDuplicateAnnouncementTitleOnTest(normalizedTitle, resolvedTestTargetId);
+        updateData.title = normalizedTitle;
+    }
+    if (Object.prototype.hasOwnProperty.call(payload || {}, 'targetUrl')) {
+        const normalizedTargetUrl = sanitizeId(payload?.targetUrl);
+        if (!normalizedTargetUrl) {
+            const error = new Error('Đường dẫn thông báo là bắt buộc.');
+            error.status = 400;
+            throw error;
+        }
+        updateData.targetUrl = normalizedTargetUrl;
+    }
+    if (Object.prototype.hasOwnProperty.call(payload || {}, 'type')) {
+        updateData.type = sanitizeId(payload?.type) || beforeDoc.type || 'info';
+    }
+    if (Object.prototype.hasOwnProperty.call(payload || {}, 'isActive')) {
+        updateData.isActive = normalizeBoolean(payload?.isActive, Boolean(beforeDoc.isActive));
+    }
+    if (Object.prototype.hasOwnProperty.call(payload || {}, 'priority')) {
+        updateData.priority = Number(payload?.priority);
+    }
+    if (Object.prototype.hasOwnProperty.call(payload || {}, 'startDate')) {
+        updateData.startDate = normalizeAnnouncementDate(payload?.startDate, beforeDoc.startDate || new Date());
+    }
+    if (Object.prototype.hasOwnProperty.call(payload || {}, 'endDate')) {
+        updateData.endDate = normalizeAnnouncementDate(payload?.endDate, null);
+    }
+
+    // Reset marker auto nếu thay đổi mốc giờ để cron xử lý lại đúng trạng thái.
+    if (Object.prototype.hasOwnProperty.call(updateData, 'startDate')) {
+        if (isDifferentDate(beforeDoc.startDate, updateData.startDate)) {
+            updateData.autoStartExecutedAt = null;
+        }
+    }
+    if (Object.prototype.hasOwnProperty.call(updateData, 'endDate')) {
+        if (isDifferentDate(beforeDoc.endDate, updateData.endDate)) {
+            updateData.autoEndExecutedAt = null;
+        }
+    }
+
+    const updatedDoc = await AnnouncementModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
+    if (!updatedDoc) {
+        const error = new Error('Không tìm thấy thông báo trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
+
+    await normalizeAnnouncementPriorities(AnnouncementModel);
+    const refreshedUpdatedDoc = await AnnouncementModel.findById(resolvedTestTargetId);
+
+    return {
+        testTargetId: resolvedTestTargetId,
+        before: beforeDoc,
+        after: refreshedUpdatedDoc || updatedDoc,
+    };
+};
+
+const stageReorderAnnouncementPriorities = async ({ payload }) => {
+    const AnnouncementModel = getStagingAnnouncementModel();
+    const normalizedUpdates = normalizeAnnouncementPriorityUpdates(payload?.priorityUpdates || []);
+    const ids = normalizedUpdates.map((item) => item.id);
+
+    const existingDocs = await AnnouncementModel.find(
+        { _id: { $in: ids } },
+        '_id title priority updatedAt'
+    ).lean();
+
+    if (existingDocs.length !== ids.length) {
+        const existingIdSet = new Set(existingDocs.map((item) => sanitizeId(item?._id)));
+        const missingIds = ids.filter((id) => !existingIdSet.has(id));
+        const error = new Error(`Không tìm thấy thông báo trên server test: ${missingIds.join(', ')}`);
+        error.status = 404;
+        throw error;
+    }
+
+    const updateById = new Map(normalizedUpdates.map((item) => [item.id, item.priority]));
+    const beforeItems = existingDocs.map((item) => ({
+        id: sanitizeId(item?._id),
+        title: sanitizeId(item?.title),
+        priority: Number(item?.priority) || 0,
+        updatedAt: item?.updatedAt || null,
+    }));
+    const bulkOps = existingDocs
+        .filter((item) => Number(item?.priority) !== Number(updateById.get(sanitizeId(item?._id))))
+        .map((item) => ({
+            updateOne: {
+                filter: { _id: item._id },
+                update: { $set: { priority: updateById.get(sanitizeId(item._id)) } },
+            },
+        }));
+
+    if (bulkOps.length > 0) {
+        await AnnouncementModel.bulkWrite(bulkOps, { ordered: false });
+    }
+
+    const normalizedResult = await normalizeAnnouncementPriorities(AnnouncementModel);
+
+    const afterDocs = await AnnouncementModel.find(
+        { _id: { $in: ids } },
+        '_id title priority updatedAt'
+    ).lean();
+    const afterDocMap = new Map(afterDocs.map((item) => [sanitizeId(item?._id), item]));
+    const afterItems = ids
+        .map((id) => {
+            const item = afterDocMap.get(id);
+            if (!item) return null;
+            return {
+                id,
+                title: sanitizeId(item?.title),
+                priority: Number(item?.priority) || 0,
+                updatedAt: item?.updatedAt || null,
+            };
+        })
+        .filter(Boolean);
+
+    return {
+        testTargetId: '',
+        before: {
+            reorderItems: beforeItems,
+            changedCount: bulkOps.length,
+        },
+        after: {
+            reorderItems: afterItems,
+            changedCount: normalizedResult.normalizedCount,
+        },
+        changedCount: normalizedResult.normalizedCount,
+    };
+};
+
+const stageDeleteAnnouncement = async ({ targetId, payload = null }) => {
+    const AnnouncementModel = getStagingAnnouncementModel();
+    const resolvedTestTargetId = await resolveAnnouncementTestTargetId({ targetId, payload });
+    if (!resolvedTestTargetId) {
+        const error = new Error('Không tìm thấy thông báo trên server test để xóa.');
+        error.status = 404;
+        throw error;
+    }
+
+    const deletedDoc = await AnnouncementModel.findByIdAndDelete(resolvedTestTargetId);
+    if (!deletedDoc) {
+        const error = new Error('Không tìm thấy thông báo trên server test để xóa.');
+        error.status = 404;
+        throw error;
+    }
+
+    await normalizeAnnouncementPriorities(AnnouncementModel);
 
     return {
         testTargetId: resolvedTestTargetId,
@@ -1501,11 +2162,18 @@ export const stageChangeOnTestBeforeApproval = async ({
         }
         if (operation === CHANGE_OPERATION.DELETE) {
             const stagedResult = await stageDeleteTopic({ targetId });
+            const topicBefore = mapTopicDoc(stagedResult?.before);
             return {
                 staged: true,
                 testTargetId: sanitizeId(stagedResult?.testTargetId),
                 preview: {
-                    before: mapTopicDoc(stagedResult?.before),
+                    // Lưu kèm bài học đã xóa để rollback toàn vẹn khi reject request xóa chủ đề.
+                    before: {
+                        ...(topicBefore || {}),
+                        deletedLessons: Array.isArray(stagedResult?.deletedLessons)
+                            ? stagedResult.deletedLessons.map((lesson) => mapLessonDoc(lesson)).filter(Boolean)
+                            : [],
+                    },
                     after: null,
                 },
             };
@@ -1555,6 +2223,111 @@ export const stageChangeOnTestBeforeApproval = async ({
                 testTargetId: sanitizeId(stagedResult?.testTargetId),
                 preview: {
                     before: mapLessonDoc(stagedResult?.before),
+                    after: null,
+                },
+            };
+        }
+    }
+
+    if (module === CHANGE_MODULE.EXAM) {
+        if (operation === CHANGE_OPERATION.CREATE) {
+            const stagedDoc = await stageCreateExam({
+                category,
+                payload: payload || {},
+            });
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedDoc?.id || stagedDoc?._id),
+                preview: {
+                    before: null,
+                    after: mapExamDoc(stagedDoc),
+                },
+            };
+        }
+        if (operation === CHANGE_OPERATION.UPDATE) {
+            const stagedDoc = await stageUpdateExam({
+                category,
+                targetId,
+                payload: payload || {},
+            });
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedDoc?.testTargetId),
+                preview: {
+                    before: mapExamDoc(stagedDoc?.before),
+                    after: mapExamDoc(stagedDoc?.after),
+                },
+            };
+        }
+        if (operation === CHANGE_OPERATION.DELETE) {
+            const stagedResult = await stageDeleteExam({
+                category,
+                targetId,
+                payload: payload || {},
+            });
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedResult?.testTargetId),
+                preview: {
+                    before: mapExamDoc(stagedResult?.before),
+                    after: null,
+                },
+            };
+        }
+    }
+
+    if (module === CHANGE_MODULE.ANNOUNCEMENT) {
+        if (operation === CHANGE_OPERATION.CREATE) {
+            const stagedDoc = await stageCreateAnnouncement({ payload: payload || {} });
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedDoc?.id),
+                preview: {
+                    before: null,
+                    after: mapAnnouncementDoc(stagedDoc),
+                },
+            };
+        }
+        if (operation === CHANGE_OPERATION.UPDATE) {
+            const hasPriorityReorderPayload = Array.isArray(payload?.priorityUpdates);
+            if (hasPriorityReorderPayload) {
+                const stagedReorder = await stageReorderAnnouncementPriorities({
+                    payload: payload || {},
+                });
+                return {
+                    staged: true,
+                    testTargetId: '',
+                    preview: {
+                        before: stagedReorder?.before || null,
+                        after: stagedReorder?.after || null,
+                        changedFields: ['priority', 'reorderItems'],
+                    },
+                };
+            }
+
+            const stagedDoc = await stageUpdateAnnouncement({
+                targetId,
+                payload: payload || {},
+            });
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedDoc?.testTargetId),
+                preview: {
+                    before: mapAnnouncementDoc(stagedDoc?.before),
+                    after: mapAnnouncementDoc(stagedDoc?.after),
+                },
+            };
+        }
+        if (operation === CHANGE_OPERATION.DELETE) {
+            const stagedResult = await stageDeleteAnnouncement({
+                targetId,
+                payload: payload || {},
+            });
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedResult?.testTargetId),
+                preview: {
+                    before: mapAnnouncementDoc(stagedResult?.before),
                     after: null,
                 },
             };

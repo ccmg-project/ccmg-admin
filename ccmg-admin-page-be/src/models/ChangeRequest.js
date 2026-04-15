@@ -4,9 +4,11 @@ import { getApprovalConnection } from '../config/approvalDatabase.js';
 export const CHANGE_MODULE = {
     QUESTION: 'question',
     ESSAY: 'essay',
+    EXAM: 'exam',
     DICTIONARY: 'dictionary',
     TOPIC: 'topic',
     LESSON: 'lesson',
+    ANNOUNCEMENT: 'announcement',
 };
 
 export const CHANGE_OPERATION = {
@@ -17,6 +19,8 @@ export const CHANGE_OPERATION = {
 
 export const CHANGE_BATCH_TYPE = {
     IMPORT_QUESTION: 'IMPORT_QUESTION',
+    // Dùng cho các request được tạo từ import từ điển theo lô.
+    IMPORT_DICTIONARY: 'IMPORT_DICTIONARY',
 };
 
 export const CHANGE_STATUS = {
@@ -108,6 +112,8 @@ const changeRequestSchema = new mongoose.Schema(
             default: '',
         },
         batchOrder: { type: Number, default: 0, min: 0 },
+        // Lưu STT gốc trong file import để hiển thị ở màn chi tiết lô duyệt.
+        batchStt: { type: String, default: '', trim: true },
         targetLabel: { type: String, default: '', trim: true },
         summary: { type: String, default: '', trim: true },
         payload: { type: mongoose.Schema.Types.Mixed, default: null },

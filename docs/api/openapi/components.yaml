@@ -1,0 +1,218 @@
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    IdPathParam:
+      in: path
+      name: id
+      required: true
+      schema: { type: string }
+    RequestIdPathParam:
+      in: path
+      name: requestId
+      required: true
+      schema: { type: string }
+    BatchIdPathParam:
+      in: path
+      name: batchId
+      required: true
+      schema: { type: string }
+    JobIdPathParam:
+      in: path
+      name: jobId
+      required: true
+      schema: { type: string }
+    CategoryPathParam:
+      in: path
+      name: category
+      required: true
+      schema:
+        type: string
+        enum: [CO_SO, CHUYEN_MON]
+    SearchParam:
+      in: query
+      name: search
+      schema: { type: string }
+    PageParam:
+      in: query
+      name: page
+      schema: { type: integer, minimum: 1, default: 1 }
+    LimitParam:
+      in: query
+      name: limit
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  schemas:
+    ChangeModule:
+      type: string
+      enum: [question, essay, exam, dictionary, topic, lesson, announcement]
+    ChangeOperation:
+      type: string
+      enum: [CREATE, UPDATE, DELETE]
+    ChangeStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED, APPLIED, FAILED]
+    ImportBatchStatus:
+      type: string
+      enum: [PENDING_ALL, PENDING_PARTIAL, APPLIED_ALL, REJECTED_ALL, PARTIAL_DONE]
+
+    GenericMessage:
+      type: object
+      properties:
+        message: { type: string }
+        data:
+          type: object
+          nullable: true
+          additionalProperties: true
+
+    ApprovalRequest:
+      type: object
+      properties:
+        requestId: { type: string }
+        module: { $ref: "#/components/schemas/ChangeModule" }
+        operation: { $ref: "#/components/schemas/ChangeOperation" }
+        status: { $ref: "#/components/schemas/ChangeStatus" }
+        category: { type: string, nullable: true }
+        targetId: { type: string, nullable: true }
+        summary: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    ApprovalQueuedResponse:
+      type: object
+      properties:
+        message: { type: string }
+        data:
+          type: object
+          nullable: true
+          additionalProperties: true
+        approvalRequest:
+          $ref: "#/components/schemas/ApprovalRequest"
+
+    AsyncJobAcceptedResponse:
+      type: object
+      properties:
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            mode: { type: string, enum: [async] }
+            jobId: { type: string }
+            status: { type: string, enum: [pending, running, completed, failed] }
+
+    CreateAnnouncementRequest:
+      type: object
+      required: [title, targetUrl, type, startDate]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        targetUrl: { type: string, format: uri }
+        type: { type: string, enum: [news, exam, system] }
+        isActive: { type: boolean, default: true }
+        startDate: { type: string, format: date-time }
+        endDate: { type: string, format: date-time, nullable: true }
+        priority: { type: integer, minimum: 0 }
+
+    UpdateAnnouncementRequest:
+      type: object
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        targetUrl: { type: string, format: uri }
+        type: { type: string, enum: [news, exam, system] }
+        isActive: { type: boolean }
+        startDate: { type: string, format: date-time }
+        endDate: { type: string, format: date-time, nullable: true }
+        priority: { type: integer, minimum: 0 }
+
+    ReorderAnnouncementsRequest:
+      type: object
+      required: [updates]
+      properties:
+        updates:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [id, priority]
+            properties:
+              id: { type: string }
+              priority: { type: integer, minimum: 1 }
+
+    ExamQuestionItem:
+      type: object
+      required: [order, questionId]
+      properties:
+        order: { type: integer, minimum: 1 }
+        questionId: { type: string }
+
+    CreateExamRequest:
+      type: object
+      required: [name, time, category, questions]
+      properties:
+        name: { type: string, minLength: 3, maxLength: 120 }
+        time: { type: integer, minimum: 1, maximum: 10080 }
+        category: { type: string, enum: [CO_SO, CHUYEN_MON] }
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: "#/components/schemas/ExamQuestionItem" }
+
+    QuestionOption:
+      type: object
+      required: [text]
+      properties:
+        label: { type: string, pattern: "^[A-Z]$" }
+        text: { type: string, minLength: 1 }
+        isCorrect: { type: boolean }
+
+    QuestionAnnotation:
+      type: object
+      required: [term]
+      properties:
+        term: { type: string, minLength: 1, maxLength: 255 }
+        dictionaryId: { type: string }
+        startIndex: { type: integer, minimum: 0 }
+        endIndex: { type: integer, minimum: 1 }
+        field: { type: string, enum: [content, option, explanation], default: content }
+        optionIndex: { type: integer, minimum: 0, nullable: true }
+
+    CreateQuestionRequest:
+      type: object
+      required: [content, options]
+      properties:
+        content: { type: string, minLength: 5 }
+        options:
+          type: array
+          minItems: 2
+          maxItems: 10
+          items: { $ref: "#/components/schemas/QuestionOption" }
+        topicNumber: { type: integer, minimum: 1, maximum: 14, nullable: true }
+        isLawUpdating: { type: boolean, default: false }
+        isPriority: { type: boolean, default: false }
+        annotations:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/QuestionAnnotation" }
+        explanation: { type: string, default: "" }
+        youtubeUrl: { type: string, format: uri, nullable: true }
+
+    TopicRequest:
+      type: object
+      required: [topicName, description]
+      properties:
+        topicName: { type: string }
+        description: { type: string }
+
+    LessonRequest:
+      type: object
+      required: [lessonName, description, content, imageUrl]
+      properties:
+        lessonName: { type: string }
+        description: { type: string }
+        content: { type: string }
+        imageUrl: { type: string, format: uri }
+        order: { type: integer, minimum: 0 }

@@ -23,6 +23,7 @@ const TopicListPage = () => {
     const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
     const { refresh, invalidate } = useAppRefresh();
+    const queryClient = useQueryClient();
 
     const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
 
@@ -106,8 +107,35 @@ const TopicListPage = () => {
     const handleSubmit = async (formData) => {
         try {
             if (isEditing) {
-                await topicApi.updateTopic(courseId, formData.id, formData);
+                const editedTopicId = formData.id || currentTopic?.id;
+                const response = await topicApi.updateTopic(courseId, editedTopicId, formData);
                 toast.success('Cập nhật chủ đề thành công!');
+
+                // Chuẩn hóa response vì có thể API trả thẳng object topic hoặc bọc trong field "data" (luồng approval).
+                const updatedTopic = response?.id
+                    ? response
+                    : (response?.data?.id ? response.data : null);
+
+                if (editedTopicId) {
+                    const mergedTopic = {
+                        ...(updatedTopic || {}),
+                        id: updatedTopic?.id || editedTopicId,
+                        topicName: updatedTopic?.topicName ?? formData.topicName,
+                        description: updatedTopic?.description ?? formData.description,
+                        category: updatedTopic?.category ?? courseId,
+                    };
+
+                    // Đồng bộ ngay cache detail + list để màn "Xem bài học" nhận tên mới mà không cần reload.
+                    queryClient.setQueryData([QUERY_KEYS.TOPIC_DETAIL, courseId, editedTopicId], mergedTopic);
+                    queryClient.setQueryData([QUERY_KEYS.TOPICS, courseId], (oldTopics) =>
+                        Array.isArray(oldTopics)
+                            ? oldTopics.map((topic) => (topic.id === editedTopicId ? { ...topic, ...mergedTopic } : topic))
+                            : oldTopics
+                    );
+
+                    // Đánh dấu stale để lần truy cập kế tiếp vẫn lấy bản mới nhất từ server.
+                    invalidate([QUERY_KEYS.TOPIC_DETAIL, courseId, editedTopicId]);
+                }
             } else {
                 await topicApi.createTopic(courseId, formData);
                 toast.success('Tạo chủ đề thành công!');

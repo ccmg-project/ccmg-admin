@@ -1,0 +1,138 @@
+paths:
+  /api/dictionaries/import/template:
+    get:
+      tags: [Dictionaries]
+      summary: Tải file mẫu import từ điển
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      responses:
+        "200":
+          description: File mẫu xlsx
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+
+  /api/dictionaries/import:
+    post:
+      tags: [Dictionaries]
+      summary: Quét file import từ điển (preview)
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200": { description: Preview thành công }
+
+  /api/dictionaries/import/confirm:
+    post:
+      tags: [Dictionaries]
+      summary: Xác nhận import từ điển
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200": { description: Confirm thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+
+  /api/dictionaries/check-duplicate:
+    get:
+      tags: [Dictionaries]
+      summary: Kiểm tra trùng term
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - in: query
+          name: term
+          required: true
+          schema: { type: string }
+        - in: query
+          name: excludeId
+          schema: { type: string }
+      responses:
+        "200": { description: Kết quả check duplicate }
+
+  /api/dictionaries:
+    get:
+      tags: [Dictionaries]
+      summary: Danh sách từ điển
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      responses:
+        "200": { description: Danh sách dictionaries }
+    post:
+      tags: [Dictionaries]
+      summary: Tạo dictionary item
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "201": { description: Tạo thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+
+  /api/dictionaries/{id}:
+    get:
+      tags: [Dictionaries]
+      summary: Chi tiết dictionary item
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực)."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/IdPathParam"
+      responses:
+        "200": { description: Chi tiết dictionary }
+    put:
+      tags: [Dictionaries]
+      summary: Cập nhật dictionary item
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/IdPathParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200": { description: Cập nhật thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"
+    delete:
+      tags: [Dictionaries]
+      summary: Xóa dictionary item
+      description: "Quyền truy cập: Admin hoặc Law (yêu cầu xác thực). Có thể trả về 202 khi bật luồng duyệt."
+      parameters:
+        - $ref: "./components.yaml#/components/parameters/IdPathParam"
+      responses:
+        "204": { description: Xóa thành công }
+        "202":
+          description: Đã gửi request duyệt
+          content:
+            application/json:
+              schema:
+                $ref: "./components.yaml#/components/schemas/ApprovalQueuedResponse"

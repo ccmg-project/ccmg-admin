@@ -14,10 +14,8 @@ import { createDictionary, fetchDictionaries, getDictionary } from '../../../../
 import useDebounce from '../../../../hooks/useDebounce';
 import DraggableOption from './DraggableOption';
 import {
-  buildQuestionDuplicateKey,
   normalizeMultilineContent,
   normalizeOptionText,
-  normalizeOptionsForDuplicate,
   normalizeQuestionContent
 } from '../../../../utils/stringUtils';
 import { QUESTION_TOPICS } from '../../constants';
@@ -654,7 +652,6 @@ const QuestionForm = ({
   // Debounce nội dung để kiểm tra trùng lặp
   const category = watch('category');
   const debouncedContent = useDebounce(content, 500);
-  const debouncedOptions = useDebounce(watchedOptions, 500);
   const debouncedDictionarySearchTerm = useDebounce(dictionarySearchTerm, 300);
 
   React.useEffect(() => {
@@ -771,11 +768,7 @@ const QuestionForm = ({
   React.useEffect(() => {
     const checkContent = async () => {
       const normalizedContent = normalizeQuestionContent(debouncedContent);
-      const optionsForCheck = questionType === 'multiple-choice' ? debouncedOptions : [];
-      const duplicateKey = buildQuestionDuplicateKey(
-        normalizedContent,
-        optionsForCheck
-      );
+      const duplicateKey = normalizedContent.toLowerCase();
 
       // Xóa lỗi ngay lập tức khi bắt đầu gõ
       if (content !== debouncedContent) {
@@ -793,22 +786,8 @@ const QuestionForm = ({
         return;
       }
 
-      if (questionType === 'multiple-choice') {
-        const normalizedOptions = normalizeOptionsForDuplicate(optionsForCheck);
-        const hasCorrectOption = normalizedOptions.some((option) => option.isCorrect);
-
-        // Chỉ kiểm tra trùng khi đáp án đã đủ dữ liệu cơ bản.
-        if (normalizedOptions.length < 2 || !hasCorrectOption) {
-          setContentError('');
-          return;
-        }
-      }
-
-      // Không check nếu đang edit và nội dung + đáp án không đổi
-      const draftDuplicateKey = buildQuestionDuplicateKey(
-        draft?.content || '',
-        questionType === 'multiple-choice' ? draft?.options : []
-      );
+      // Không check nếu đang edit và nội dung không đổi
+      const draftDuplicateKey = normalizeQuestionContent(draft?.content || '').toLowerCase();
       if (draft && draftDuplicateKey === duplicateKey) {
         setContentError('');
         return;
@@ -821,8 +800,7 @@ const QuestionForm = ({
           normalizedContent,
           questionType,
           category,
-          excludeId,
-          optionsForCheck
+          excludeId
         );
 
         if (result.exists) {
@@ -838,7 +816,7 @@ const QuestionForm = ({
     };
 
     checkContent();
-  }, [debouncedContent, debouncedOptions, questionType, category, draft, content]);
+  }, [debouncedContent, questionType, category, draft, content]);
 
   // Submit form
   const onSubmit = (data) => {

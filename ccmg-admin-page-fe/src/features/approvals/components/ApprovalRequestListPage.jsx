@@ -50,9 +50,11 @@ const MODULE_OPTIONS = [
     { value: '', label: 'Tất cả module' },
     { value: 'question', label: 'Câu hỏi' },
     { value: 'essay', label: 'Tự luận' },
+    { value: 'exam', label: 'Bộ đề' },
     { value: 'dictionary', label: 'Từ điển' },
     { value: 'topic', label: 'Chủ đề' },
     { value: 'lesson', label: 'Bài học' },
+    { value: 'announcement', label: 'Thông báo' },
 ];
 
 const formatDateTime = (value) => {
@@ -92,15 +94,19 @@ const getOperationLabel = (operation) => {
 const getModuleLabel = (moduleName) => {
     if (moduleName === 'question') return 'Câu hỏi';
     if (moduleName === 'essay') return 'Tự luận';
+    if (moduleName === 'exam') return 'Bộ đề';
     if (moduleName === 'dictionary') return 'Từ điển';
     if (moduleName === 'topic') return 'Chủ đề';
     if (moduleName === 'lesson') return 'Bài học';
+    if (moduleName === 'announcement') return 'Thông báo';
     return moduleName || '--';
 };
 
 const buildTargetLabel = (item) => {
     if (item?.targetLabel) return item.targetLabel;
+    // Các module theo category (gồm cả exam) hiển thị nhất quán theo "Danh mục / Target".
     if (item?.module === 'question') return `${item?.category || '--'} / ${item?.targetId || 'CREATE'}`;
+    if (item?.module === 'exam') return `${item?.category || '--'} / ${item?.targetId || 'CREATE'}`;
     if (item?.module === 'topic') return `${item?.category || '--'} / ${item?.targetId || 'CREATE'}`;
     if (item?.module === 'lesson') return `${item?.category || '--'} / ${item?.targetId || 'CREATE'}`;
     return item?.targetId || 'CREATE';

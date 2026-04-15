@@ -40,9 +40,15 @@ const ExamListPage = () => {
     // Mutation xóa bộ đề
     const deleteMutation = useMutation({
         mutationFn: deleteExam,
-        onSuccess: () => {
+        onSuccess: (response) => {
             invalidate(QUERY_KEYS.EXAMS);
-            toast.success('Đã xóa bộ đề thành công');
+            if (response?.queued) {
+                toast.info(response.message || 'Đã gửi request duyệt xóa bộ đề.');
+                // Làm mới cache request duyệt để màn approval phản ánh ngay thao tác vừa gửi.
+                invalidate([QUERY_KEYS.APPROVAL_REQUESTS]);
+            } else {
+                toast.success('Đã xóa bộ đề thành công');
+            }
             setDeleteModal({ isOpen: false, exam: null });
         },
         onError: (error) => {
