@@ -221,30 +221,42 @@ const addAutoAnnotations = ({ annotations, sources, dictionaryId, term }) => {
   return { nextAnnotations, addedCount };
 };
 
-// Đồng bộ auto-annotate cho 1 thuật ngữ trên toàn bộ câu hỏi.
-export const syncDictionaryAutoAnnotationForQuestions = async ({
-  questionModel,
-  dictionaryId,
-  term,
-  enabled,
-}) => {
-  const normalizedDictionaryId = sanitizeId(dictionaryId);
-  const normalizedTerm = String(term || '').trim();
+const normalizeBulkDictionaryItems = (dictionaries = []) => {
+  const mapByDictionaryId = new Map();
 
+  (Array.isArray(dictionaries) ? dictionaries : []).forEach((item) => {
+    const dictionaryId = sanitizeId(item?.dictionaryId || item?.id);
+    if (!dictionaryId) return;
+
+    mapByDictionaryId.set(dictionaryId, {
+      dictionaryId,
+      term: String(item?.term || '').trim(),
+      enabled: Boolean(item?.enabled),
+    });
+  });
+
+  return Array.from(mapByDictionaryId.values());
+};
+
+// Đồng bộ auto-annotate cho nhiều thuật ngữ trong một lần quét question để tối ưu hiệu năng.
+export const syncBulkDictionaryAutoAnnotationForQuestions = async ({
+  questionModel,
+  dictionaries = [],
+}) => {
+  const normalizedDictionaries = normalizeBulkDictionaryItems(dictionaries);
   const summary = {
-    dictionaryId: normalizedDictionaryId,
-    term: normalizedTerm,
-    enabled: Boolean(enabled),
+    dictionaryCount: normalizedDictionaries.length,
     scannedQuestions: 0,
     updatedQuestions: 0,
     addedAnnotations: 0,
     removedAnnotations: 0,
   };
 
-  if (!questionModel || !normalizedDictionaryId) {
+  if (!questionModel || normalizedDictionaries.length === 0) {
     return summary;
   }
 
+  const affectedDictionaryIds = new Set(normalizedDictionaries.map((item) => item.dictionaryId));
   const docs = await questionModel.find({}, '_id content explanation options annotations').lean();
   summary.scannedQuestions = docs.length;
 
@@ -259,24 +271,26 @@ export const syncDictionaryAutoAnnotationForQuestions = async ({
     };
 
     const mergedAnnotations = mergeAllAnnotations(doc, sources);
-    const withoutCurrentDictionary = mergedAnnotations.filter(
-      (item) => sanitizeId(item.dictionaryId) !== normalizedDictionaryId
+    const withoutAffectedDictionaries = mergedAnnotations.filter(
+      (item) => !affectedDictionaryIds.has(sanitizeId(item.dictionaryId))
     );
-    const removedCount = mergedAnnotations.length - withoutCurrentDictionary.length;
+    const removedCount = mergedAnnotations.length - withoutAffectedDictionaries.length;
 
-    let nextAnnotations = withoutCurrentDictionary;
+    let nextAnnotations = withoutAffectedDictionaries;
     let addedCount = 0;
 
-    if (enabled && normalizedTerm) {
+    normalizedDictionaries.forEach((dictionaryItem) => {
+      if (!dictionaryItem.enabled || !dictionaryItem.term) return;
+
       const addResult = addAutoAnnotations({
-        annotations: withoutCurrentDictionary,
+        annotations: nextAnnotations,
         sources,
-        dictionaryId: normalizedDictionaryId,
-        term: normalizedTerm,
+        dictionaryId: dictionaryItem.dictionaryId,
+        term: dictionaryItem.term,
       });
       nextAnnotations = addResult.nextAnnotations;
-      addedCount = addResult.addedCount;
-    }
+      addedCount += addResult.addedCount;
+    });
 
     const storedPayload = buildStoredQuestionPayloadWithMarkup({
       content: sources.content,
@@ -328,6 +342,49 @@ export const syncDictionaryAutoAnnotationForQuestions = async ({
   return summary;
 };
 
+// Đồng bộ auto-annotate cho 1 thuật ngữ, bọc lại từ hàm bulk để tái sử dụng logic.
+export const syncDictionaryAutoAnnotationForQuestions = async ({
+  questionModel,
+  dictionaryId,
+  term,
+  enabled,
+}) => {
+  const normalizedDictionaryId = sanitizeId(dictionaryId);
+  const normalizedTerm = String(term || '').trim();
+
+  const summary = {
+    dictionaryId: normalizedDictionaryId,
+    term: normalizedTerm,
+    enabled: Boolean(enabled),
+    scannedQuestions: 0,
+    updatedQuestions: 0,
+    addedAnnotations: 0,
+    removedAnnotations: 0,
+  };
+
+  if (!questionModel || !normalizedDictionaryId) {
+    return summary;
+  }
+
+  const bulkSummary = await syncBulkDictionaryAutoAnnotationForQuestions({
+    questionModel,
+    dictionaries: [{
+      dictionaryId: normalizedDictionaryId,
+      term: normalizedTerm,
+      enabled: Boolean(enabled),
+    }],
+  });
+
+  return {
+    ...summary,
+    scannedQuestions: bulkSummary.scannedQuestions,
+    updatedQuestions: bulkSummary.updatedQuestions,
+    addedAnnotations: bulkSummary.addedAnnotations,
+    removedAnnotations: bulkSummary.removedAnnotations,
+  };
+};
+
 export default {
+  syncBulkDictionaryAutoAnnotationForQuestions,
   syncDictionaryAutoAnnotationForQuestions,
 };

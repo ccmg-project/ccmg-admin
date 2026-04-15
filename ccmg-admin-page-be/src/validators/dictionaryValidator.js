@@ -30,7 +30,22 @@ export const updateDictionarySchema = Joi.object({
     'object.min': 'Cần ít nhất 1 trường để cập nhật.',
   });
 
+// Schema bật/tắt tự động chú thích hàng loạt cho danh sách thuật ngữ.
+export const bulkDictionaryAutoAnnotateSchema = Joi.object({
+  dictionaryIds: Joi.array()
+    .items(Joi.string().trim().min(1))
+    .min(1)
+    .required()
+    .messages({
+      'array.base': 'Danh sách thuật ngữ cần cập nhật không hợp lệ.',
+      'array.min': 'Danh sách thuật ngữ cần cập nhật đang trống.',
+      'any.required': 'Thiếu danh sách thuật ngữ cần cập nhật.',
+    }),
+  enabled: Joi.boolean().optional().default(true),
+});
+
 export default {
   createDictionarySchema,
   updateDictionarySchema,
+  bulkDictionaryAutoAnnotateSchema,
 };

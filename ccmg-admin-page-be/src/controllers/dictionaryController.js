@@ -1,4 +1,4 @@
-﻿import httpStatus from 'http-status';
+import httpStatus from 'http-status';
 import { findAdminById } from '../services/authService.js';
 import approvalService from '../services/approvalService.js';
 import approvalBatchService from '../services/approvalBatchService.js';
@@ -8,6 +8,7 @@ import {
   getDictionary,
   createDictionary,
   updateDictionary,
+  bulkUpdateDictionaryAutoAnnotate,
   deleteDictionary,
   checkDuplicateTerm,
   generateDictionaryImportTemplate,
@@ -15,6 +16,17 @@ import {
   getDictionaryImportPreviewInfo,
   confirmDictionaryImportFromSpreadsheet,
 } from '../services/dictionaryService.js';
+
+const BULK_AUTO_ANNOTATE_ACTION = 'bulk_auto_annotate';
+const BULK_AUTO_ANNOTATE_TARGET_ID = 'BULK_AUTO_ANNOTATE';
+
+const normalizeDictionaryIdList = (dictionaryIds = []) => (
+  Array.from(new Set(
+    (Array.isArray(dictionaryIds) ? dictionaryIds : [])
+      .map((item) => (typeof item === 'string' || typeof item === 'number' ? item.toString().trim() : ''))
+      .filter(Boolean)
+  ))
+);
 
 // Lấy thông tin người tạo yêu cầu duyệt.
 const buildRequesterInfo = async (req) => {
@@ -108,6 +120,56 @@ export const updateDictionaryController = async (req, res, next) => {
     return res.json({
       message: 'Cập nhật từ điển thành công.',
       data: dictionary,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Bật/tắt tự động chú thích hàng loạt cho nhiều thuật ngữ.
+export const bulkAutoAnnotateDictionariesController = async (req, res, next) => {
+  try {
+    const enabled = Boolean(req.validatedBody?.enabled);
+    const dictionaryIds = normalizeDictionaryIdList(req.validatedBody?.dictionaryIds);
+    if (!dictionaryIds.length) {
+      const error = new Error('Danh sách thuật ngữ cần cập nhật đang trống.');
+      error.status = 400;
+      throw error;
+    }
+
+    if (approvalService.shouldQueueOperation(CHANGE_MODULE.DICTIONARY)) {
+      const requester = await buildRequesterInfo(req);
+      const request = await approvalService.createChangeRequest({
+        module: CHANGE_MODULE.DICTIONARY,
+        operation: CHANGE_OPERATION.UPDATE,
+        targetId: BULK_AUTO_ANNOTATE_TARGET_ID,
+        payload: {
+          action: BULK_AUTO_ANNOTATE_ACTION,
+          enabled,
+          dictionaryIds,
+          totalTargets: dictionaryIds.length,
+        },
+        requester,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: enabled
+          ? 'Đã bật tự động chú thích hàng loạt trên server test và gửi yêu cầu duyệt production.'
+          : 'Đã tắt tự động chú thích hàng loạt trên server test và gửi yêu cầu duyệt production.',
+        data: request?.stagingData || null,
+        approvalRequest: request,
+      });
+    }
+
+    const result = await bulkUpdateDictionaryAutoAnnotate({
+      dictionaryIds,
+      enabled,
+    });
+    return res.status(httpStatus.OK).json({
+      message: enabled
+        ? 'Đã bật tự động chú thích hàng loạt thành công.'
+        : 'Đã tắt tự động chú thích hàng loạt thành công.',
+      data: result,
     });
   } catch (error) {
     next(error);
@@ -285,6 +347,7 @@ export default {
   getDictionaryController,
   createDictionaryController,
   updateDictionaryController,
+  bulkAutoAnnotateDictionariesController,
   deleteDictionaryController,
   checkDuplicateDictionaryController,
   downloadDictionaryImportTemplateController,

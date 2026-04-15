@@ -82,6 +82,22 @@ export const toggleDictionaryAutoAnnotate = async (id, enabled) => {
   return updateDictionary(id, { autoAnnotateEnabled: Boolean(enabled) });
 };
 
+// Bật/tắt tự động chú thích hàng loạt cho nhiều thuật ngữ.
+export const bulkToggleDictionaryAutoAnnotate = async ({
+  dictionaryIds = [],
+  enabled = true,
+}) => {
+  const response = await apiFetch(`${BASE_URL}/auto-annotate/bulk`, {
+    method: 'POST',
+    body: JSON.stringify({
+      dictionaryIds: Array.isArray(dictionaryIds) ? dictionaryIds : [],
+      enabled: Boolean(enabled),
+    }),
+  });
+
+  return handleResponse(response);
+};
+
 // Xóa từ điển.
 export const deleteDictionary = async (id) => {
   const response = await apiFetch(`${BASE_URL}/${id}`, {
@@ -148,6 +164,7 @@ export default {
   createDictionary,
   updateDictionary,
   toggleDictionaryAutoAnnotate,
+  bulkToggleDictionaryAutoAnnotate,
   deleteDictionary,
   checkDuplicateDictionary,
   importDictionariesFromSpreadsheet,

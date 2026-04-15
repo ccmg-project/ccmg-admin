@@ -19,13 +19,17 @@ import {
 } from './productionModelService.js';
 import { getApprovalDataConnection } from '../config/approvalDatabase.js';
 import {
+    capitalizeFirstCharacter,
     normalizeHtmlContent,
     normalizeMultilineContent,
     normalizeQuestionContent,
 } from '../utils/textSanitizer.js';
 import { buildStoredEssayPayloadWithMarkup, buildStoredQuestionPayloadWithMarkup } from '../utils/questionAnnotationStorage.js';
 import { decodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
-import { syncDictionaryAutoAnnotationForQuestions } from './dictionaryAutoAnnotationService.js';
+import {
+    syncDictionaryAutoAnnotationForQuestions,
+    syncBulkDictionaryAutoAnnotationForQuestions,
+} from './dictionaryAutoAnnotationService.js';
 import { normalizeAnnouncementPriorities } from './announcementPriorityService.js';
 import Question from '../models/Question.js';
 import Essay from '../models/Essay.js';
@@ -132,6 +136,39 @@ const sanitizePayloadObject = (value) => (
 
 const normalizeDictionaryTerm = (value) => normalizeQuestionContent(value);
 const normalizeDictionaryDefinition = (value) => normalizeMultilineContent(value);
+const DICTIONARY_BULK_AUTO_ANNOTATE_ACTION = 'bulk_auto_annotate';
+const normalizeDictionaryIdList = (dictionaryIds = []) => (
+    Array.from(new Set(
+        (Array.isArray(dictionaryIds) ? dictionaryIds : [])
+            .map((item) => sanitizeId(item))
+            .filter(Boolean)
+    ))
+);
+const parseDictionaryBulkAutoAnnotatePayload = (payload = {}) => {
+    const action = sanitizeId(payload?.action);
+    if (action !== DICTIONARY_BULK_AUTO_ANNOTATE_ACTION) return null;
+
+    return {
+        action,
+        enabled: Boolean(payload?.enabled),
+        dictionaryIds: normalizeDictionaryIdList(payload?.dictionaryIds),
+        totalTargets: Number.parseInt(payload?.totalTargets, 10) || 0,
+    };
+};
+const isDictionaryBulkAutoAnnotatePayload = (payload = {}) => Boolean(
+    parseDictionaryBulkAutoAnnotatePayload(payload)
+);
+const mapDictionaryBulkSnapshotItem = (item = {}) => ({
+    id: sanitizeId(item?.id || item?._id),
+    term: normalizeDictionaryTerm(item?.term),
+    autoAnnotateEnabled: Boolean(item?.autoAnnotateEnabled),
+    updatedAt: normalizeAnnouncementDate(item?.updatedAt, null),
+});
+const parseDictionaryBulkSnapshotItems = (items = []) => (
+    (Array.isArray(items) ? items : [])
+        .map((item) => mapDictionaryBulkSnapshotItem(item))
+        .filter((item) => item.id)
+);
 const normalizeTopicName = (value) => normalizeQuestionContent(value);
 const normalizeLessonName = (value) => normalizeQuestionContent(value);
 const EXAM_TYPES = new Set(['multiple-choice', 'essay']);
@@ -296,6 +333,14 @@ const extractTargetSnippet = (moduleName, preview, payload = {}) => {
     const payloadData = sanitizePayloadObject(payload);
 
     if (moduleName === CHANGE_MODULE.DICTIONARY) {
+        const bulkPayload = parseDictionaryBulkAutoAnnotatePayload(payloadData);
+        if (bulkPayload) {
+            const totalTargets = bulkPayload.totalTargets || bulkPayload.dictionaryIds.length;
+            return bulkPayload.enabled
+                ? `Bật tự động chú thích hàng loạt (${totalTargets} thuật ngữ)`
+                : `Tắt tự động chú thích hàng loạt (${totalTargets} thuật ngữ)`;
+        }
+
         return (
             toShortText(afterData.term, 72)
             || toShortText(beforeData.term, 72)
@@ -737,6 +782,23 @@ const resolveProductionTargetIdForApply = async (requestDoc) => {
 
 const normalizeComparableContent = (value) => normalizeQuestionContent(value).toLowerCase();
 
+// Đồng bộ chuẩn hóa nội dung giữa luồng duyệt và luồng lưu trực tiếp.
+const normalizeQuestionPayloadForSave = (payload = {}) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    return {
+        ...safePayload,
+        content: capitalizeFirstCharacter(normalizeQuestionContent(safePayload.content)),
+    };
+};
+
+const normalizeEssayPayloadForSave = (payload = {}) => {
+    const safePayload = payload && typeof payload === 'object' ? payload : {};
+    return {
+        ...safePayload,
+        content: capitalizeFirstCharacter(normalizeQuestionContent(safePayload.content)),
+    };
+};
+
 const checkDuplicateQuestionOnProduction = async (model, category, content, options, excludeId = '') => {
     // Giữ tham số `options` để tương thích với luồng gọi cũ.
     // Tiêu chí trùng hiện tại chỉ còn theo category + content chuẩn hóa.
@@ -765,7 +827,7 @@ const checkDuplicateQuestionOnProduction = async (model, category, content, opti
 const applyQuestionChange = async (changeRequest) => {
     const ProductionQuestionModel = getProductionQuestionModel();
     const category = getQuestionCategory(changeRequest);
-    const payload = sanitizePayloadObject(changeRequest.payload);
+    const payload = normalizeQuestionPayloadForSave(sanitizePayloadObject(changeRequest.payload));
     const storedPayload = buildStoredQuestionPayloadWithMarkup({
         content: payload.content,
         explanation: payload.explanation,
@@ -808,7 +870,6 @@ const applyQuestionChange = async (changeRequest) => {
         const createdDoc = await ProductionQuestionModel.create(createData);
         return { id: sanitizeId(createdDoc._id) };
     }
-
     const productionTargetId = await resolveProductionTargetIdForApply(changeRequest);
     if (productionTargetId) {
         changeRequest.targetId = productionTargetId;
@@ -844,7 +905,7 @@ const applyQuestionChange = async (changeRequest) => {
         );
 
         if (!updatedDoc) {
-            const error = new Error('Kh?ng t?m th?y question tr?n production ?? c?p nh?t.');
+            const error = new Error('Không tìm thấy question trên production để cập nhật.');
             error.status = 404;
             throw error;
         }
@@ -855,7 +916,7 @@ const applyQuestionChange = async (changeRequest) => {
     if (changeRequest.operation === CHANGE_OPERATION.DELETE) {
         const deletedDoc = await ProductionQuestionModel.findByIdAndDelete(toObjectIdIfValid(productionTargetId));
         if (!deletedDoc) {
-            const error = new Error('Kh?ng t?m th?y question tr?n production ?? x?a.');
+            const error = new Error('Không tìm thấy question trên production để xóa.');
             error.status = 404;
             throw error;
         }
@@ -863,14 +924,14 @@ const applyQuestionChange = async (changeRequest) => {
         return { id: sanitizeId(deletedDoc._id) };
     }
 
-    const error = new Error('Lo?i thao t?c question kh?ng ???c h? tr?.');
+    const error = new Error('Loại thao tác question không được hỗ trợ.');
     error.status = 400;
     throw error;
 };
 
 const applyEssayChange = async (changeRequest) => {
     const ProductionEssayModel = getProductionEssayModel();
-    const payload = sanitizePayloadObject(changeRequest.payload);
+    const payload = normalizeEssayPayloadForSave(sanitizePayloadObject(changeRequest.payload));
     const storedPayload = buildStoredEssayPayloadWithMarkup({
         content: payload.content,
         annotations: payload.annotations,
@@ -906,7 +967,6 @@ const applyEssayChange = async (changeRequest) => {
         const createdDoc = await ProductionEssayModel.create(createData);
         return { id: sanitizeId(createdDoc._id) };
     }
-
     const productionTargetId = await resolveProductionTargetIdForApply(changeRequest);
     changeRequest.targetId = productionTargetId;
 
@@ -1013,6 +1073,131 @@ const applyDictionaryChange = async (changeRequest) => {
             id: sanitizeId(createdDoc._id),
             autoAnnotationSync,
         };
+    }
+    if (changeRequest.operation === CHANGE_OPERATION.UPDATE) {
+        const bulkPayload = parseDictionaryBulkAutoAnnotatePayload(payload);
+        if (bulkPayload) {
+            if (!bulkPayload.dictionaryIds.length) {
+                const error = new Error('Danh sách thuật ngữ cần cập nhật đang trống.');
+                error.status = 400;
+                throw error;
+            }
+
+            const targetTotal = bulkPayload.totalTargets || bulkPayload.dictionaryIds.length;
+            const sourceDictionaryIds = normalizeDictionaryIdList(bulkPayload.dictionaryIds);
+            const sourceToProductionId = new Map();
+
+            // Ưu tiên dùng trực tiếp ID đang có trên production, sau đó mới tra bảng map test->production.
+            const directMatchedDocs = await ProductionDictionaryModel.find(
+                { _id: { $in: sourceDictionaryIds } },
+                '_id'
+            ).lean();
+            const directMatchedIdSet = new Set(
+                directMatchedDocs.map((item) => sanitizeId(item?._id)).filter(Boolean)
+            );
+
+            sourceDictionaryIds.forEach((sourceId) => {
+                if (directMatchedIdSet.has(sourceId)) {
+                    sourceToProductionId.set(sourceId, sourceId);
+                }
+            });
+
+            const unresolvedSourceIds = sourceDictionaryIds.filter(
+                (sourceId) => !sourceToProductionId.has(sourceId)
+            );
+            if (unresolvedSourceIds.length > 0) {
+                const mappedRows = await Promise.all(
+                    unresolvedSourceIds.map(async (sourceId) => ({
+                        sourceId,
+                        mappedId: sanitizeId(
+                            await getMappedProductionTargetId(CHANGE_MODULE.DICTIONARY, sourceId)
+                        ),
+                    }))
+                );
+
+                const candidateMappedIds = normalizeDictionaryIdList(
+                    mappedRows.map((item) => item.mappedId)
+                );
+
+                let validMappedIdSet = new Set();
+                if (candidateMappedIds.length > 0) {
+                    const mappedDocs = await ProductionDictionaryModel.find(
+                        { _id: { $in: candidateMappedIds } },
+                        '_id'
+                    ).lean();
+                    validMappedIdSet = new Set(
+                        mappedDocs.map((item) => sanitizeId(item?._id)).filter(Boolean)
+                    );
+                }
+
+                mappedRows.forEach(({ sourceId, mappedId }) => {
+                    if (mappedId && validMappedIdSet.has(mappedId)) {
+                        sourceToProductionId.set(sourceId, mappedId);
+                    }
+                });
+            }
+
+            const resolvedProductionIds = Array.from(new Set(sourceToProductionId.values()));
+            if (!resolvedProductionIds.length) {
+                const error = new Error(
+                    'Không tìm thấy thuật ngữ phù hợp trên production để cập nhật tự động chú thích hàng loạt.'
+                );
+                error.status = 404;
+                throw error;
+            }
+
+            const matchedDocs = await ProductionDictionaryModel.find(
+                { _id: { $in: resolvedProductionIds } },
+                '_id term autoAnnotateEnabled'
+            ).lean();
+            const changedDocs = matchedDocs.filter(
+                (item) => Boolean(item?.autoAnnotateEnabled) !== bulkPayload.enabled
+            );
+            const changedDictionaryIds = changedDocs
+                .map((item) => sanitizeId(item?._id))
+                .filter(Boolean);
+
+            let autoAnnotationSync = {
+                dictionaryCount: 0,
+                scannedQuestions: 0,
+                updatedQuestions: 0,
+                addedAnnotations: 0,
+                removedAnnotations: 0,
+            };
+
+            if (changedDictionaryIds.length > 0) {
+                await ProductionDictionaryModel.updateMany(
+                    { _id: { $in: changedDictionaryIds } },
+                    { $set: { autoAnnotateEnabled: bulkPayload.enabled, updatedAt: new Date() } }
+                );
+
+                const changedAfterDocs = await ProductionDictionaryModel.find(
+                    { _id: { $in: changedDictionaryIds } },
+                    '_id term autoAnnotateEnabled'
+                ).lean();
+
+                // Gom toàn bộ thuật ngữ cần đổi để chạy đồng bộ chú thích trong một lần.
+                autoAnnotationSync = await syncBulkDictionaryAutoAnnotationForQuestions({
+                    questionModel: ProductionQuestionModel,
+                    dictionaries: changedAfterDocs.map((item) => ({
+                        dictionaryId: sanitizeId(item?._id),
+                        term: item?.term || '',
+                        enabled: Boolean(item?.autoAnnotateEnabled),
+                    })),
+                });
+            }
+
+            return {
+                action: DICTIONARY_BULK_AUTO_ANNOTATE_ACTION,
+                enabled: bulkPayload.enabled,
+                totalTargets: targetTotal,
+                resolvedTargets: sourceToProductionId.size,
+                changedCount: changedDictionaryIds.length,
+                skippedCount: Math.max(0, targetTotal - changedDictionaryIds.length),
+                changedDictionaryIds,
+                autoAnnotationSync,
+            };
+        }
     }
     const productionTargetId = await resolveProductionTargetIdForApply(changeRequest);
     changeRequest.targetId = productionTargetId;
@@ -1278,12 +1463,12 @@ const applyTopicChange = async (changeRequest) => {
     if (changeRequest.operation === CHANGE_OPERATION.CREATE) {
         const topicName = normalizeTopicName(payload.topicName);
         if (!requestCategory) {
-            const error = new Error('Y?u c?u cho topic thi?u category.');
+            const error = new Error('Yêu cầu cho topic thiếu category.');
             error.status = 400;
             throw error;
         }
         if (!topicName) {
-            const error = new Error('T?n ch? ?? kh?ng ???c ?? tr?ng.');
+            const error = new Error('Tên chủ đề không được để trống.');
             error.status = 400;
             throw error;
         }
@@ -1294,7 +1479,7 @@ const applyTopicChange = async (changeRequest) => {
             topicName
         );
         if (duplicated) {
-            const error = new Error(`T?n ch? ?? "${topicName}" ?? t?n t?i.`);
+            const error = new Error(`Tên chủ đề "${topicName}" đã tồn tại.`);
             error.status = 400;
             throw error;
         }
@@ -1324,7 +1509,7 @@ const applyTopicChange = async (changeRequest) => {
     if (changeRequest.operation === CHANGE_OPERATION.UPDATE) {
         const beforeDoc = await ProductionTopicModel.findById(toObjectIdIfValid(productionTargetId), 'category topicName');
         if (!beforeDoc) {
-            const error = new Error('Kh?ng t?m th?y topic tr?n production ?? c?p nh?t.');
+            const error = new Error('Không tìm thấy topic trên production để cập nhật.');
             error.status = 404;
             throw error;
         }
@@ -1333,7 +1518,7 @@ const applyTopicChange = async (changeRequest) => {
         if (Object.prototype.hasOwnProperty.call(payload, 'topicName')) {
             const topicName = normalizeTopicName(payload.topicName);
             if (!topicName) {
-                const error = new Error('T?n ch? ?? kh?ng ???c ?? tr?ng.');
+                const error = new Error('Tên chủ đề không được để trống.');
                 error.status = 400;
                 throw error;
             }
@@ -1346,7 +1531,7 @@ const applyTopicChange = async (changeRequest) => {
                 productionTargetId
             );
             if (duplicated) {
-                const error = new Error(`T?n ch? ?? "${topicName}" ?? t?n t?i.`);
+                const error = new Error(`Tên chủ đề "${topicName}" đã tồn tại.`);
                 error.status = 400;
                 throw error;
             }
@@ -1368,7 +1553,7 @@ const applyTopicChange = async (changeRequest) => {
             { new: true }
         );
         if (!updatedDoc) {
-            const error = new Error('Kh?ng t?m th?y topic tr?n production ?? c?p nh?t.');
+            const error = new Error('Không tìm thấy topic trên production để cập nhật.');
             error.status = 404;
             throw error;
         }
@@ -1379,23 +1564,23 @@ const applyTopicChange = async (changeRequest) => {
     if (changeRequest.operation === CHANGE_OPERATION.DELETE) {
         const productionTopicObjectId = toObjectIdIfValid(productionTargetId);
         if (!productionTopicObjectId) {
-            const error = new Error('ID ch? ?? tr?n production kh?ng h?p l?.');
+            const error = new Error('ID chủ đề trên production không hợp lệ.');
             error.status = 400;
             throw error;
         }
 
         const topicDoc = await ProductionTopicModel.findById(productionTopicObjectId, '_id');
         if (!topicDoc) {
-            const error = new Error('Kh?ng t?m th?y topic tr?n production ?? x?a.');
+            const error = new Error('Không tìm thấy topic trên production để xóa.');
             error.status = 404;
             throw error;
         }
 
-        // X?a to?n b? b?i h?c thu?c ch? ?? tr??c ?? kh?ng ?? l?i d? li?u m? c?i.
+        // Xóa toàn bộ bài học thuộc chủ đề trước để không để lại dữ liệu mồ côi.
         const deletedLessonResult = await ProductionLessonModel.deleteMany({ topicId: productionTopicObjectId });
         const deletedDoc = await ProductionTopicModel.findByIdAndDelete(productionTopicObjectId);
         if (!deletedDoc) {
-            const error = new Error('Kh?ng t?m th?y topic tr?n production ?? x?a.');
+            const error = new Error('Không tìm thấy topic trên production để xóa.');
             error.status = 404;
             throw error;
         }
@@ -1406,7 +1591,7 @@ const applyTopicChange = async (changeRequest) => {
         };
     }
 
-    const error = new Error('Lo?i thao t?c topic kh?ng ???c h? tr?.');
+    const error = new Error('Loại thao tác topic không được hỗ trợ.');
     error.status = 400;
     throw error;
 };
@@ -2618,6 +2803,53 @@ const rollbackDictionaryOnTest = async (requestDoc) => {
     const DictionaryModel = getStagingDictionaryModel();
     const QuestionModel = getStagingQuestionModel();
     const EssayModel = getStagingEssayModel();
+    const payload = sanitizePayloadObject(requestDoc?.payload);
+
+    if (
+        requestDoc.operation === CHANGE_OPERATION.UPDATE
+        && isDictionaryBulkAutoAnnotatePayload(payload)
+    ) {
+        const beforeSnapshot = ensureRollbackSnapshot(requestDoc);
+        const rollbackItems = parseDictionaryBulkSnapshotItems(beforeSnapshot?.items);
+        if (!rollbackItems.length) {
+            const error = new Error('Không thể rollback hàng loạt vì thiếu dữ liệu trước thay đổi.');
+            error.status = 409;
+            throw error;
+        }
+
+        await DictionaryModel.bulkWrite(
+            rollbackItems.map((item) => ({
+                updateOne: {
+                    filter: { _id: item.id },
+                    update: {
+                        $set: {
+                            autoAnnotateEnabled: Boolean(item.autoAnnotateEnabled),
+                            updatedAt: item.updatedAt || new Date(),
+                        },
+                    },
+                },
+            })),
+            { ordered: false }
+        );
+
+        const autoAnnotationSync = await syncBulkDictionaryAutoAnnotationForQuestions({
+            questionModel: QuestionModel,
+            dictionaries: rollbackItems.map((item) => ({
+                dictionaryId: item.id,
+                term: item.term,
+                enabled: Boolean(item.autoAnnotateEnabled),
+            })),
+        });
+
+        return {
+            module: CHANGE_MODULE.DICTIONARY,
+            operation: CHANGE_OPERATION.UPDATE,
+            action: DICTIONARY_BULK_AUTO_ANNOTATE_ACTION,
+            restoredCount: rollbackItems.length,
+            autoAnnotationSync,
+        };
+    }
+
     const testTargetId = getRequestTestTargetId(requestDoc);
     const testTargetObjectId = toObjectIdIfValid(testTargetId);
     if (!testTargetObjectId) {
@@ -2707,13 +2939,13 @@ const rollbackTopicOnTest = async (requestDoc) => {
     const testTargetId = getRequestTestTargetId(requestDoc);
     const testTargetObjectId = toObjectIdIfValid(testTargetId);
     if (!testTargetObjectId) {
-        const error = new Error('Kh?ng x?c ??nh ???c testTargetId c?a request ch? ??.');
+        const error = new Error('Không xác định được testTargetId của request chủ đề.');
         error.status = 400;
         throw error;
     }
 
     if (requestDoc.operation === CHANGE_OPERATION.CREATE) {
-        // Khi rollback thao t?c t?o ch? ??, c?n x?a k?m to?n b? b?i h?c ?? kh?ng t?o d? li?u m? c?i.
+        // Khi rollback thao tác tạo chủ đề, cần xóa kèm toàn bộ bài học để không tạo dữ liệu mồ côi.
         const deletedLessonResult = await LessonModel.deleteMany({ topicId: testTargetObjectId });
         const deletedDoc = await TopicModel.findByIdAndDelete(testTargetObjectId);
         return {
@@ -2738,7 +2970,7 @@ const rollbackTopicOnTest = async (requestDoc) => {
             { new: true, timestamps: false }
         );
         if (!updatedDoc) {
-            const error = new Error('Kh?ng t?m th?y ch? ?? tr?n server test ?? rollback c?p nh?t.');
+            const error = new Error('Không tìm thấy chủ đề trên server test để rollback cập nhật.');
             error.status = 404;
             throw error;
         }
@@ -2757,7 +2989,7 @@ const rollbackTopicOnTest = async (requestDoc) => {
             { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
         );
 
-        // Kh?i ph?c l?i c?c b?i h?c ?? b? x?a theo ch? ?? khi request DELETE b? reject.
+        // Khôi phục lại các bài học đã bị xóa theo chủ đề khi request DELETE bị reject.
         const deletedLessonsSnapshot = Array.isArray(beforeSnapshot?.deletedLessons)
             ? beforeSnapshot.deletedLessons
             : [];
@@ -2794,7 +3026,7 @@ const rollbackTopicOnTest = async (requestDoc) => {
         };
     }
 
-    const error = new Error('Lo?i thao t?c ch? ?? kh?ng h?p l? ?? rollback.');
+    const error = new Error('Loại thao tác chủ đề không hợp lệ để rollback.');
     error.status = 400;
     throw error;
 };

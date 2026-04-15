@@ -14,6 +14,7 @@ import { createDictionary, fetchDictionaries, getDictionary } from '../../../../
 import useDebounce from '../../../../hooks/useDebounce';
 import DraggableOption from './DraggableOption';
 import {
+  capitalizeFirstCharacter,
   normalizeMultilineContent,
   normalizeOptionText,
   normalizeQuestionContent
@@ -820,7 +821,8 @@ const QuestionForm = ({
 
   // Submit form
   const onSubmit = (data) => {
-    const normalizedContent = normalizeQuestionContent(data.content);
+    // Chuẩn hóa giống backend để dữ liệu hiển thị nhất quán ngay sau khi lưu.
+    const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(data.content));
 
     if (isCheckingContent) {
       return toast.info('Đang kiểm tra trùng lặp, vui lòng đợi...');

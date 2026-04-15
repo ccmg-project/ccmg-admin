@@ -2,6 +2,16 @@ export const normalizeSpaces = (str) => {
     return (str || '').replace(/\s+/g, ' ').trim();
 };
 
+// Viết hoa ký tự đầu để đồng bộ dữ liệu khi gửi lên backend.
+export const capitalizeFirstCharacter = (value) => {
+    const text = value == null ? '' : String(value);
+    if (!text) return '';
+
+    const chars = Array.from(text);
+    const [firstChar, ...restChars] = chars;
+    return `${firstChar.toLocaleUpperCase('vi-VN')}${restChars.join('')}`;
+};
+
 export const normalizeQuestionContent = (value) => {
     const raw = value == null ? '' : String(value);
     const normalizedUnicode = raw.normalize('NFC');
@@ -52,26 +62,26 @@ export const normalizeOptionText = (value, expectedKey = '') => {
         const normalizedText = normalizeQuestionContent(text);
         if (!normalizedText) return '';
 
-        // Đã có dấu kết câu thì giữ nguyên.
-        if (/[.!?…]$/.test(normalizedText)) return normalizedText;
+        // Đảm bảo đáp án vừa đúng dấu câu, vừa viết hoa chữ cái đầu.
+        if (/[.!?…]$/.test(normalizedText)) return capitalizeFirstCharacter(normalizedText);
 
         // Nếu cuối chuỗi là ngoặc/nháy thì kiểm tra ký tự liền trước.
         if (/[)\]"'»”]$/.test(normalizedText)) {
             const body = normalizedText.slice(0, -1).trimEnd();
-            if (/[.!?…]$/.test(body)) return normalizedText;
+            if (/[.!?…]$/.test(body)) return capitalizeFirstCharacter(normalizedText);
         }
 
-        return `${normalizedText}.`;
+        return capitalizeFirstCharacter(`${normalizedText}.`);
     };
 
     const key = String(expectedKey || '').trim().toUpperCase();
     if (key) {
-        const keyRegex = new RegExp(`^\\(?\\s*${key}\\s*\\)?\\s*[.:)\\-–—]\\s*`, 'i');
+        const keyRegex = new RegExp(`^\\(?\\s*${key}\\s*\\)?\\s*[.:)\\-\\u2013\\u2014]\\s*`, 'i');
         return ensureOptionEndingPeriod(normalized.replace(keyRegex, ''));
     }
 
     return ensureOptionEndingPeriod(
-        normalized.replace(/^\(?\s*[A-Z]\s*\)?\s*[.:)\-–—]\s*/i, '')
+        normalized.replace(/^\(?\s*[A-Z]\s*\)?\s*[.:)\-\u2013\u2014]\s*/i, '')
     );
 };
 

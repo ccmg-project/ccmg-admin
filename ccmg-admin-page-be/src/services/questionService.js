@@ -1,6 +1,11 @@
 import Question from '../models/Question.js';
 import Exam from '../models/Exam.js';
-import { normalizeExplanationText, normalizeOptionText, normalizeQuestionContent } from '../utils/textSanitizer.js';
+import {
+  capitalizeFirstCharacter,
+  normalizeExplanationText,
+  normalizeOptionText,
+  normalizeQuestionContent,
+} from '../utils/textSanitizer.js';
 import { decodeTextWithAnnotationMarkup, encodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
 import * as xlsx from 'xlsx';
 import { randomUUID } from 'crypto';
@@ -1071,7 +1076,7 @@ const questionService = {
       throw error;
     }
 
-    const normalizedContent = normalizeQuestionContent(payload.content);
+    const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(payload.content));
     const normalizedExplanation = normalizeExplanationText(payload.explanation);
     const sanitizedAnnotations = sanitizeAnnotations(payload.annotations, {
       content: normalizedContent,
@@ -1125,7 +1130,7 @@ const questionService = {
     const sanitizedQuestionId = sanitizeId(questionId);
     const sanitizedOptions = sanitizeMultipleChoiceOptions(payload.options);
     const correctOptionCount = sanitizedOptions.filter((option) => option.isCorrect).length;
-    const normalizedContent = normalizeQuestionContent(payload.content);
+    const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(payload.content));
     const normalizedExplanation = normalizeExplanationText(payload.explanation);
     const sanitizedAnnotations = sanitizeAnnotations(payload.annotations, {
       content: normalizedContent,

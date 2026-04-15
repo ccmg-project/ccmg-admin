@@ -1,6 +1,10 @@
 ﻿// Validator cho câu hỏi trắc nghiệm
 import Joi from 'joi';
-import { normalizeOptionText, normalizeQuestionContent } from '../utils/textSanitizer.js';
+import {
+  capitalizeFirstCharacter,
+  normalizeOptionText,
+  normalizeQuestionContent,
+} from '../utils/textSanitizer.js';
 
 // Schema cho mỗi đáp án
 const answerSchema = Joi.object({
@@ -32,7 +36,8 @@ const annotationSchema = Joi.object({
 const baseSchema = Joi.object({
   id: Joi.string().trim().allow('', null),
   content: Joi.string().required().custom((value, helpers) => {
-    const normalized = normalizeQuestionContent(value);
+    // Chuẩn hóa khoảng trắng/ký tự ẩn rồi viết hoa ký tự đầu trước khi lưu.
+    const normalized = capitalizeFirstCharacter(normalizeQuestionContent(value));
     if (normalized.length < 5) {
       return helpers.error('string.min');
     }
@@ -241,7 +246,7 @@ const normalizeQuestionPayload = (value, helpers) => {
     });
   }
 
-  const normalizedContent = normalizeQuestionContent(value.content);
+  const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(value.content));
   const normalizedExplanation = typeof value.explanation === 'string' ? value.explanation : '';
   const normalizedOptionTexts = options.map((option) => option.text || '');
 
