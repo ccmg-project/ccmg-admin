@@ -182,6 +182,16 @@ const ApprovalRequestListPage = () => {
     const items = activeQuery.data?.items || [];
     const total = activeQuery.data?.total || 0;
 
+    React.useEffect(() => {
+        const parsedTotalPages = Number.parseInt(activeQuery.data?.totalPages, 10);
+        const totalPages = Number.isInteger(parsedTotalPages) && parsedTotalPages > 0 ? parsedTotalPages : 1;
+
+        // Khi dữ liệu giảm sau thao tác duyệt/từ chối ở trang cuối, tự lùi về trang hợp lệ.
+        if (page > totalPages) {
+            setPage(totalPages);
+        }
+    }, [activeQuery.data?.totalPages, page]);
+
     const closeConfirm = () => {
         setConfirmState({ isOpen: false, type: '', item: null });
     };

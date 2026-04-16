@@ -1,8 +1,8 @@
 // Modal thêm/sửa thông báo
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 
-import { FiX, FiUpload, FiCalendar, FiLink, FiType } from 'react-icons/fi';
+import { FiX, FiLink, FiType } from 'react-icons/fi';
 import { ANNOUNCEMENT_TYPES } from '../../constants';
 import { checkDuplicateAnnouncement } from '../../../../services/announcementApi';
 import useDebounce from '../../../../hooks/useDebounce';
@@ -24,6 +24,11 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
 
     // Debounce title
     const debouncedTitle = useDebounce(formData.title, 500);
+
+    // Chuẩn hóa tiêu đề để so sánh ổn định, tránh báo trùng sai do khác khoảng trắng/chữ hoa.
+    const normalizeTitleForCompare = (value = '') => (
+        value.toString().trim().replace(/\s+/g, ' ').toLowerCase()
+    );
 
     // Format Date thành string cho input datetime-local (local timezone)
     const formatDateTimeLocal = (date) => {
@@ -65,31 +70,48 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
 
     // Effect kiểm tra trùng tiêu đề realtime
     useEffect(() => {
+        let isEffectCancelled = false;
+
+        const normalizedDebouncedTitle = normalizeTitleForCompare(debouncedTitle);
+        const normalizedInitialTitle = normalizeTitleForCompare(initialData?.title || '');
+        const currentAnnouncementId = initialData?.id || initialData?._id || null;
+
+        if (!normalizedDebouncedTitle) {
+            setTitleError('');
+            return () => {
+                isEffectCancelled = true;
+            };
+        }
+
+        // Khi chưa thay đổi tiêu đề so với bản gốc thì luôn coi là hợp lệ.
+        if (initialData && normalizedDebouncedTitle === normalizedInitialTitle) {
+            setTitleError('');
+            return () => {
+                isEffectCancelled = true;
+            };
+        }
+
         const checkTitle = async () => {
-            if (!debouncedTitle.trim()) {
-                setTitleError('');
-                return;
-            }
-
-            // Skip check nếu title không đổi so với ban đầu (khi edit)
-            if (initialData && debouncedTitle.trim() === initialData.title) {
-                return;
-            }
-
             try {
-                const result = await checkDuplicateAnnouncement(debouncedTitle, initialData ? initialData.id : null);
-                if (result.exists) {
-                    setTitleError('Tiêu đề thông báo đã tồn tại');
-                } else {
-                    setTitleError('');
-                }
+                const result = await checkDuplicateAnnouncement(
+                    debouncedTitle.trim(),
+                    currentAnnouncementId
+                );
+
+                if (isEffectCancelled) return;
+                setTitleError(result.exists ? 'Tiêu đề thông báo đã tồn tại' : '');
             } catch (error) {
+                if (isEffectCancelled) return;
+                setTitleError('');
                 console.error(error);
             }
         };
 
         checkTitle();
-    }, [debouncedTitle, initialData]);
+        return () => {
+            isEffectCancelled = true;
+        };
+    }, [debouncedTitle, initialData?.id, initialData?._id, initialData?.title]);
 
     // Xử lý thay đổi input
     const handleChange = (e) => {

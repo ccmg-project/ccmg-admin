@@ -60,7 +60,18 @@ let StagingLessonModel = null;
 let StagingAnnouncementModel = null;
 let StagingExamModel = null;
 
-const sanitizeId = (value) => (typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '');
+const sanitizeId = (value) => {
+    if (typeof value === 'string' || typeof value === 'number') {
+        return value.toString().trim();
+    }
+
+    // Chuẩn hóa `_id` kiểu ObjectId từ MongoDB để tránh mất ID khi dùng `.lean()`.
+    if (value && typeof value === 'object' && typeof value.toHexString === 'function') {
+        return value.toHexString().trim();
+    }
+
+    return '';
+};
 
 const sanitizeText = (value) => (typeof value === 'string' ? value.trim() : '');
 
@@ -1227,24 +1238,31 @@ const applyDictionaryChange = async (changeRequest) => {
             const stillUnresolvedSourceIds = sourceDictionaryIds.filter(
                 (sourceId) => !sourceToProductionId.has(sourceId)
             );
+            const resolvedBySnapshotTerm = new Set();
             if (stillUnresolvedSourceIds.length > 0) {
                 const previewBeforeItems = parseDictionaryBulkSnapshotItems(changeRequest?.preview?.before?.items);
                 const previewAfterItems = parseDictionaryBulkSnapshotItems(changeRequest?.preview?.after?.items);
                 const sourceTermById = new Map();
+                const previewTerms = new Set();
 
                 [...previewBeforeItems, ...previewAfterItems].forEach((item) => {
                     const sourceId = sanitizeId(item?.id);
                     const normalizedTerm = normalizeDictionaryTerm(item?.term);
-                    if (!sourceId || !normalizedTerm) return;
-                    if (!sourceTermById.has(sourceId)) {
+                    if (!normalizedTerm) return;
+
+                    previewTerms.add(normalizedTerm);
+                    if (sourceId && !sourceTermById.has(sourceId)) {
                         sourceTermById.set(sourceId, normalizedTerm);
                     }
                 });
 
                 const requiredTermKeys = Array.from(new Set(
-                    stillUnresolvedSourceIds
-                        .map((sourceId) => sourceTermById.get(sourceId))
-                        .filter(Boolean)
+                    [
+                        ...stillUnresolvedSourceIds
+                            .map((sourceId) => sourceTermById.get(sourceId))
+                            .filter(Boolean),
+                        ...previewTerms,
+                    ]
                 ));
 
                 if (requiredTermKeys.length > 0) {
@@ -1268,10 +1286,22 @@ const applyDictionaryChange = async (changeRequest) => {
                             sourceToProductionId.set(sourceId, mappedId);
                         }
                     });
+
+                    // Lưu thêm các mục map được theo thuật ngữ từ snapshot để hỗ trợ
+                    // trường hợp `dictionaryIds` trong payload không trùng `id` của snapshot.
+                    requiredTermKeys.forEach((termKey) => {
+                        const mappedId = productionIdByTerm.get(termKey);
+                        if (mappedId) {
+                            resolvedBySnapshotTerm.add(mappedId);
+                        }
+                    });
                 }
             }
 
-            const resolvedProductionIds = Array.from(new Set(sourceToProductionId.values()));
+            const resolvedProductionIds = Array.from(new Set([
+                ...sourceToProductionId.values(),
+                ...resolvedBySnapshotTerm,
+            ]));
             if (!resolvedProductionIds.length) {
                 const error = new Error(
                     'Không tìm thấy thuật ngữ phù hợp trên production để cập nhật tự động chú thích hàng loạt.'
@@ -1937,6 +1967,60 @@ const checkDuplicateExamNameOnProduction = async (ExamModel, category, type, nam
     return Boolean(exists);
 };
 
+const findProductionQuestionTargetIdByComparableContent = async ({ examType, questionId, category }) => {
+    const normalizedExamType = normalizeExamType(examType, 'multiple-choice');
+    const normalizedQuestionId = sanitizeId(questionId);
+    const normalizedCategory = sanitizeId(category);
+    const questionObjectId = toObjectIdIfValid(normalizedQuestionId);
+    if (!normalizedQuestionId || !normalizedCategory || !questionObjectId) {
+        return '';
+    }
+
+    if (normalizedExamType === 'essay') {
+        const StagingEssayModel = getStagingEssayModel();
+        const ProductionEssayModel = getProductionEssayModel();
+        const stagingEssay = await StagingEssayModel.findById(questionObjectId, 'category content').lean();
+        if (!stagingEssay) return '';
+        if (sanitizeId(stagingEssay?.category) !== normalizedCategory) return '';
+
+        const sourceContent = decodeTextWithAnnotationMarkup(stagingEssay?.content || '').text;
+        const sourceContentKey = normalizeComparableContent(sourceContent);
+        if (!sourceContentKey) return '';
+
+        const productionCandidates = await ProductionEssayModel.find(
+            { category: normalizedCategory },
+            '_id content updatedAt'
+        ).sort({ updatedAt: -1 }).lean();
+
+        const matchedCandidate = productionCandidates.find((candidate) => {
+            const candidateContent = decodeTextWithAnnotationMarkup(candidate?.content || '').text;
+            return normalizeComparableContent(candidateContent) === sourceContentKey;
+        });
+
+        return sanitizeId(matchedCandidate?._id);
+    }
+
+    const StagingQuestionModel = getStagingQuestionModel();
+    const ProductionQuestionModel = getProductionQuestionModel();
+    const stagingQuestion = await StagingQuestionModel.findById(
+        questionObjectId,
+        'category content options'
+    ).lean();
+    if (!stagingQuestion) return '';
+    if (sanitizeId(stagingQuestion?.category) !== normalizedCategory) return '';
+
+    const sourceContent = decodeTextWithAnnotationMarkup(stagingQuestion?.content || '').text;
+    const duplicateDecision = await checkDuplicateQuestionOnProduction(
+        ProductionQuestionModel,
+        normalizedCategory,
+        sourceContent,
+        stagingQuestion?.options || []
+    );
+    if (duplicateDecision.action === DUPLICATE_ACTION.CREATE) return '';
+
+    return sanitizeId(duplicateDecision.targetId);
+};
+
 const resolveProductionQuestionTargetIdForExam = async ({ examType, questionId, category }) => {
     const normalizedCategory = sanitizeId(category);
     const normalizedQuestionId = sanitizeId(questionId);
@@ -1991,6 +2075,18 @@ const resolveProductionQuestionTargetIdForExam = async ({ examType, questionId, 
         if (resolvedAppliedId) return resolvedAppliedId;
     }
 
+    // Fallback theo nội dung để xử lý dữ liệu cũ có mapping thiếu
+    // hoặc trường hợp `_id` test khác `_id` production nhưng câu hỏi tương đương.
+    const fallbackByComparableContent = await findProductionQuestionTargetIdByComparableContent({
+        examType: normalizedExamType,
+        questionId: normalizedQuestionId,
+        category: normalizedCategory,
+    });
+    if (fallbackByComparableContent) {
+        const resolvedFallbackId = await findCandidateOnProduction(fallbackByComparableContent);
+        if (resolvedFallbackId) return resolvedFallbackId;
+    }
+
     const blockingCreateRequest = await ChangeRequest.findOne({
         module: questionModule,
         operation: CHANGE_OPERATION.CREATE,
@@ -2021,7 +2117,7 @@ const resolveProductionQuestionTargetIdForExam = async ({ examType, questionId, 
     if (rejectedCreateRequest) {
         const moduleLabel = questionModule === CHANGE_MODULE.ESSAY ? 'bài tự luận' : 'câu hỏi trắc nghiệm';
         const error = new Error(
-            `Không thể đồng bộ bộ đề vì ${moduleLabel} đã bị từ chối đồng bộ production trước đó.`
+            `Không thể đồng bộ bộ đề vì ${moduleLabel} đã bị từ chối đồng bộ production trước đó (request ${rejectedCreateRequest.requestId}).`
         );
         error.status = 409;
         throw error;
