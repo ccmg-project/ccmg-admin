@@ -313,6 +313,10 @@ export const confirmImportMultipleChoiceQuestions = async (req, res, next) => {
             batchType: CHANGE_BATCH_TYPE.IMPORT_QUESTION,
             batchOrder: Number.isInteger(rowIndex) ? rowIndex : 0,
             batchStt: stt || '',
+            // Import đã có preview quyết định target, confirm không cần check trùng lại lần nữa khi stage UPDATE.
+            stageOptions: operation === CHANGE_OPERATION.UPDATE
+              ? { question: { skipDuplicateValidation: true } }
+              : null,
           });
         },
         onCompleted: attachBatchSummary,

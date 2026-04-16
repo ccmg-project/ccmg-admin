@@ -6,6 +6,11 @@ import {
   normalizeOptionText,
   normalizeQuestionContent,
 } from '../utils/textSanitizer.js';
+import {
+  buildMultipleChoiceContentKey,
+  buildMultipleChoiceOptionState,
+  pickBestCompatibleOptionCandidate,
+} from '../utils/multipleChoiceDuplicate.js';
 import { decodeTextWithAnnotationMarkup, encodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
 import * as xlsx from 'xlsx';
 import { randomUUID } from 'crypto';
@@ -49,6 +54,11 @@ const ANNOTATION_FIELD = {
   OPTION: 'option',
   EXPLANATION: 'explanation',
 };
+const DUPLICATE_ACTION = Object.freeze({
+  CREATE: 'create',
+  UPDATE: 'update',
+  EXACT: 'exact',
+});
 
 const getAnnotationsByField = (annotations = [], field, optionIndex = null) =>
   (Array.isArray(annotations) ? annotations : []).filter((item) => {
@@ -238,11 +248,94 @@ const normalizeTextForDuplicateCompare = (value) => {
 
 const buildMultipleChoiceDuplicateKey = (content, options) => {
   // Giữ tham số `options` để tương thích ngược với các nơi đang gọi hàm cũ.
-  // Hiện tại tiêu chí trùng là: category + nội dung đã chuẩn hóa (không xét đáp án).
   void options;
-  const normalizedContent = normalizeQuestionContent(content).toLowerCase();
-  if (!normalizedContent) return '';
-  return normalizedContent;
+  return buildMultipleChoiceContentKey(content);
+};
+
+const decodeQuestionOptionsForCompare = (options = []) =>
+  (Array.isArray(options) ? options : []).map((option, index) => ({
+    key: option?.key || option?.label || String.fromCharCode(65 + index),
+    text: decodeTextWithAnnotationMarkup(option?.text || '').text,
+    isCorrect: Boolean(option?.isCorrect),
+  }));
+
+const buildOptionStateForCompare = (options = []) =>
+  buildMultipleChoiceOptionState(
+    sanitizeMultipleChoiceOptions(options).map((option, index) => ({
+      key: option?.key || String.fromCharCode(65 + index),
+      text: option?.text || '',
+      isCorrect: Boolean(option?.isCorrect),
+    }))
+  );
+
+const buildQuestionCandidateForDuplicateCompare = (item = {}, source = '') => {
+  const decodedContent = decodeTextWithAnnotationMarkup(item?.content || '').text;
+  const decodedExplanation = decodeTextWithAnnotationMarkup(item?.explanation || '').text;
+  const decodedOptions = decodeQuestionOptionsForCompare(item?.options || []);
+  const contentKey = buildMultipleChoiceDuplicateKey(decodedContent, decodedOptions);
+  if (!contentKey) return null;
+
+  return {
+    id: sanitizeId(item?._id || item?.id),
+    content: decodedContent,
+    contentKey,
+    optionState: buildOptionStateForCompare(decodedOptions),
+    options: decodedOptions,
+    explanation: decodedExplanation,
+    explanationKey: normalizeExplanationForCompare(decodedExplanation),
+    isPriority: Boolean(item?.isPriority),
+    source,
+    existsInProduction: source === 'production',
+    existsInTest: source === 'test',
+    updatedAt: item?.updatedAt || null,
+  };
+};
+
+const resolveMultipleChoiceDuplicateDecisionByCandidates = ({
+  content,
+  options,
+  candidates = [],
+}) => {
+  // Quy tắc quyết định:
+  // 1) Cùng nội dung + đáp án tương thích (tập con/tập cha/khác đáp án đúng) => update/exact
+  // 2) Cùng nội dung nhưng đáp án khác hai chiều => create
+  const contentKey = buildMultipleChoiceDuplicateKey(content, options);
+  if (!contentKey) {
+    return {
+      action: DUPLICATE_ACTION.CREATE,
+      contentKey: '',
+      matchedCandidate: null,
+    };
+  }
+
+  const incomingOptionState = buildOptionStateForCompare(options);
+  const sameContentCandidates = (Array.isArray(candidates) ? candidates : [])
+    .filter((item) => item?.contentKey === contentKey);
+
+  if (!sameContentCandidates.length) {
+    return {
+      action: DUPLICATE_ACTION.CREATE,
+      contentKey,
+      matchedCandidate: null,
+    };
+  }
+
+  const picked = pickBestCompatibleOptionCandidate(incomingOptionState, sameContentCandidates);
+  if (!picked) {
+    return {
+      action: DUPLICATE_ACTION.CREATE,
+      contentKey,
+      matchedCandidate: null,
+    };
+  }
+
+  const isExact = picked.comparison.isEqualOptionSet && picked.comparison.isEqualCorrectSet;
+  return {
+    action: isExact ? DUPLICATE_ACTION.EXACT : DUPLICATE_ACTION.UPDATE,
+    contentKey,
+    matchedCandidate: picked.candidate,
+    comparison: picked.comparison,
+  };
 };
 
 // Chuẩn hóa category để so sánh chống lệch dữ liệu cũ (CO_SO, co-so, cơ sở...).
@@ -277,7 +370,8 @@ const getApprovalImportQuestionModel = () => {
   return ApprovalImportQuestionModel;
 };
 
-// Lập index câu hỏi hiện có theo khóa trùng (content đã chuẩn hóa) để import đối chiếu nhanh.
+// Lập index câu hỏi hiện có theo khóa nội dung để import đối chiếu.
+// Mỗi khóa có thể chứa nhiều câu hỏi khác nhau về đáp án.
 const buildExistingQuestionMapByDuplicateKey = async (category, options = {}) => {
   const useApprovalData = Boolean(options?.useApprovalData);
   const source = sanitizeId(options?.source) || (useApprovalData ? 'test' : 'production');
@@ -296,20 +390,13 @@ const buildExistingQuestionMapByDuplicateKey = async (category, options = {}) =>
       return;
     }
 
-    const decodedContent = decodeTextWithAnnotationMarkup(item?.content || '').text;
-    const decodedExplanation = decodeTextWithAnnotationMarkup(item?.explanation || '').text;
-    const duplicateKey = buildMultipleChoiceDuplicateKey(decodedContent, []);
-    if (!duplicateKey || result.has(duplicateKey)) return;
+    const candidate = buildQuestionCandidateForDuplicateCompare(item, source);
+    if (!candidate?.contentKey || !candidate?.id) return;
 
-    result.set(duplicateKey, {
-      id: sanitizeId(item?._id),
-      explanation: decodedExplanation,
-      explanationKey: normalizeExplanationForCompare(decodedExplanation),
-      isPriority: Boolean(item?.isPriority),
-      source,
-      existsInProduction: source === 'production',
-      existsInTest: source === 'test',
-    });
+    if (!result.has(candidate.contentKey)) {
+      result.set(candidate.contentKey, []);
+    }
+    result.get(candidate.contentKey).push(candidate);
   });
 
   return result;
@@ -329,20 +416,147 @@ const mergeExistingQuestionMaps = (productionMap, testMap) => {
   ]);
 
   allDuplicateKeys.forEach((duplicateKey) => {
-    const productionItem = productionSourceMap.get(duplicateKey) || null;
-    const testItem = testSourceMap.get(duplicateKey) || null;
-    const preferredItem = testItem || productionItem;
-    if (!preferredItem) return;
+    const mergedById = new Map();
+    const pushItem = (item, origin) => {
+      const id = sanitizeId(item?.id);
+      if (!id) return;
 
-    result.set(duplicateKey, {
-      ...preferredItem,
-      source: testItem ? 'test' : 'production',
-      existsInProduction: Boolean(productionItem),
-      existsInTest: Boolean(testItem),
-    });
+      if (!mergedById.has(id)) {
+        mergedById.set(id, {
+          ...item,
+          source: origin,
+          existsInProduction: origin === 'production',
+          existsInTest: origin === 'test',
+        });
+        return;
+      }
+
+      const current = mergedById.get(id);
+      const preferIncoming = origin === 'test' && current.source !== 'test';
+      const base = preferIncoming ? item : current;
+      mergedById.set(id, {
+        ...base,
+        source: preferIncoming ? 'test' : current.source,
+        existsInProduction: Boolean(current.existsInProduction || origin === 'production'),
+        existsInTest: Boolean(current.existsInTest || origin === 'test'),
+      });
+    };
+
+    (productionSourceMap.get(duplicateKey) || []).forEach((item) => pushItem(item, 'production'));
+    (testSourceMap.get(duplicateKey) || []).forEach((item) => pushItem(item, 'test'));
+
+    const mergedList = Array.from(mergedById.values())
+      .sort((a, b) => (new Date(b.updatedAt || 0)).getTime() - (new Date(a.updatedAt || 0)).getTime());
+    if (mergedList.length > 0) {
+      result.set(duplicateKey, mergedList);
+    }
   });
 
   return result;
+};
+
+const getCandidateListByContentKey = (existingQuestionMap, contentKey) => {
+  if (!existingQuestionMap || !contentKey) return [];
+  const current = existingQuestionMap.get(contentKey);
+  return Array.isArray(current) ? current : [];
+};
+
+// Chọn candidate tốt nhất theo cùng một luật cho cả preview và confirm
+// để tránh lệch target UPDATE giữa 2 bước (đặc biệt khi bật approval queue).
+const resolveImportCandidateByContentKey = ({
+  existingQuestionMap,
+  duplicateKey,
+  payload,
+  preferredTargetId = '',
+  requireTestTarget = false,
+}) => {
+  const sameContentCandidates = getCandidateListByContentKey(existingQuestionMap, duplicateKey);
+  const eligibleCandidates = requireTestTarget
+    ? sameContentCandidates.filter((candidate) => candidate?.existsInTest)
+    : sameContentCandidates;
+
+  if (!eligibleCandidates.length) return null;
+
+  const normalizedPreferredTargetId = sanitizeId(preferredTargetId);
+  if (normalizedPreferredTargetId) {
+    const matchedPreferredTarget = eligibleCandidates.find(
+      (candidate) => sanitizeId(candidate?.id) === normalizedPreferredTargetId
+    );
+    if (matchedPreferredTarget) return matchedPreferredTarget;
+  }
+
+  const fallbackDecision = resolveMultipleChoiceDuplicateDecisionByCandidates({
+    content: payload?.content || '',
+    options: payload?.options || [],
+    candidates: eligibleCandidates,
+  });
+  return fallbackDecision?.matchedCandidate || null;
+};
+
+const upsertCandidateListByContentKey = (existingQuestionMap, contentKey, candidate) => {
+  if (!existingQuestionMap || !contentKey || !candidate?.id) return;
+
+  const currentList = getCandidateListByContentKey(existingQuestionMap, contentKey);
+  const mergedById = new Map(currentList.map((item) => [sanitizeId(item?.id), item]));
+  mergedById.set(sanitizeId(candidate.id), candidate);
+
+  const nextList = Array.from(mergedById.values())
+    .sort((a, b) => (new Date(b.updatedAt || 0)).getTime() - (new Date(a.updatedAt || 0)).getTime());
+  existingQuestionMap.set(contentKey, nextList);
+};
+
+const buildQuestionCandidateForImportMap = ({
+  id,
+  payload = {},
+  fallback = null,
+  source = '',
+  updatedAt = null,
+  virtualCandidate = false,
+}) => {
+  const sanitizedId = sanitizeId(id);
+  if (!sanitizedId) return null;
+
+  const decodedContent = normalizeQuestionContent(payload?.content || '');
+  const decodedOptions = decodeQuestionOptionsForCompare(payload?.options || []);
+  const contentKey = buildMultipleChoiceDuplicateKey(decodedContent, decodedOptions);
+  if (!contentKey) return null;
+
+  const decodedExplanation = normalizeExplanationText(payload?.explanation || '');
+  const fallbackCandidate = fallback && typeof fallback === 'object' ? fallback : {};
+
+  return {
+    id: sanitizedId,
+    virtualCandidate: Boolean(virtualCandidate),
+    content: decodedContent,
+    contentKey,
+    optionState: buildOptionStateForCompare(decodedOptions),
+    options: decodedOptions,
+    explanation: decodedExplanation,
+    explanationKey: normalizeExplanationForCompare(decodedExplanation),
+    isPriority: Boolean(payload?.isPriority),
+    source: sanitizeId(source) || sanitizeId(fallbackCandidate.source),
+    existsInProduction: Boolean(fallbackCandidate.existsInProduction),
+    existsInTest: Boolean(
+      Object.prototype.hasOwnProperty.call(fallbackCandidate, 'existsInTest')
+        ? fallbackCandidate.existsInTest
+        : true
+    ),
+    updatedAt: updatedAt || new Date().toISOString(),
+  };
+};
+
+const resolveMultipleChoiceDuplicateDecisionByMap = ({
+  content,
+  options,
+  existingQuestionMap,
+}) => {
+  const contentKey = buildMultipleChoiceDuplicateKey(content, options);
+  const candidates = getCandidateListByContentKey(existingQuestionMap, contentKey);
+  return resolveMultipleChoiceDuplicateDecisionByCandidates({
+    content,
+    options,
+    candidates,
+  });
 };
 
 // Lấy map so trùng cho import:
@@ -413,7 +627,7 @@ const buildPendingQuestionRequestIndex = async (category) => {
       operation: { $in: [CHANGE_OPERATION.CREATE, CHANGE_OPERATION.UPDATE] },
       status: { $in: blockingStatuses },
     },
-    'requestId module operation status category targetId staging payload createdAt'
+    'requestId module operation status category targetId staging payload batchId createdAt'
   )
     .sort({ createdAt: -1 })
     .lean();
@@ -435,6 +649,7 @@ const buildPendingQuestionRequestIndex = async (category) => {
       requestId: sanitizeId(request?.requestId),
       operation: sanitizeId(request?.operation).toUpperCase(),
       targetId,
+      batchId: sanitizeId(request?.batchId),
     };
 
     if (payloadDuplicateKey && !result.byDuplicateKey.has(payloadDuplicateKey)) {
@@ -467,9 +682,12 @@ const getExistingQuestionChangeDecision = ({
   isPriority,
   hasPriorityInput,
   hasExplanationInput,
+  optionComparison = null,
 }) => {
   const explanationKey = normalizeExplanationForCompare(explanation);
   const normalizedPriority = Boolean(isPriority);
+  const optionSetChanged = Boolean(optionComparison) && !optionComparison.isEqualOptionSet;
+  const correctOptionChanged = Boolean(optionComparison) && !optionComparison.isEqualCorrectSet;
   const explanationChanged =
     Boolean(hasExplanationInput) &&
     Boolean(explanationKey) &&
@@ -479,10 +697,14 @@ const getExistingQuestionChangeDecision = ({
     Boolean(existingQuestion.isPriority) !== normalizedPriority;
 
   const changedFields = [];
+  if (optionSetChanged) changedFields.push('danh sách đáp án');
+  if (correctOptionChanged) changedFields.push('đáp án đúng');
   if (explanationChanged) changedFields.push('giải thích');
   if (priorityChanged) changedFields.push('ưu tiên');
 
   return {
+    optionSetChanged,
+    correctOptionChanged,
     explanationChanged,
     priorityChanged,
     changedFields,
@@ -1089,16 +1311,21 @@ const questionService = {
       throw error;
     }
 
-    if (normalizedContent) {
-      const exists = await this.checkDuplicateByContent(
+    const duplicateDecision = await this.classifyDuplicateByContentAndOptions(
+      sanitizedCategory,
+      normalizedContent,
+      sanitizedOptions,
+      null
+    );
+    if (duplicateDecision.action !== DUPLICATE_ACTION.CREATE) {
+      // Nếu trùng theo bộ quy tắc mới thì chuyển sang cập nhật bản ghi đã có.
+      return this.updateMultipleChoiceQuestion(
         sanitizedCategory,
-        normalizedContent,
+        duplicateDecision.targetId,
+        payload,
+        editorInfo,
+        { skipDuplicateValidation: true }
       );
-      if (exists) {
-        const error = new Error('Câu hỏi trắc nghiệm này đã tồn tại (trùng nội dung).');
-        error.status = 409;
-        throw error;
-      }
     }
 
     const storedPayload = buildStoredMultipleChoicePayload({
@@ -1125,7 +1352,7 @@ const questionService = {
   },
 
   // Cập nhật câu hỏi trắc nghiệm
-  async updateMultipleChoiceQuestion(category, questionId, payload, editorInfo = null) {
+  async updateMultipleChoiceQuestion(category, questionId, payload, editorInfo = null, options = {}) {
     const sanitizedCategory = sanitizeId(category);
     const sanitizedQuestionId = sanitizeId(questionId);
     const sanitizedOptions = sanitizeMultipleChoiceOptions(payload.options);
@@ -1158,14 +1385,17 @@ const questionService = {
       throw error;
     }
 
-    if (normalizedContent) {
-      const exists = await this.checkDuplicateByContent(
+    if (!options?.skipDuplicateValidation) {
+      const duplicateDecision = await this.classifyDuplicateByContentAndOptions(
         sanitizedCategory,
         normalizedContent,
+        sanitizedOptions,
         sanitizedQuestionId
       );
-      if (exists) {
-        const error = new Error('Câu hỏi trắc nghiệm này đã tồn tại (trùng nội dung).');
+      if (duplicateDecision.action !== DUPLICATE_ACTION.CREATE) {
+        const error = new Error(
+          'Đã tồn tại câu hỏi tương đương theo nội dung và đáp án. Vui lòng cập nhật trên câu hỏi hiện có.'
+        );
         error.status = 409;
         throw error;
       }
@@ -1320,32 +1550,61 @@ const questionService = {
     });
   },
 
-  // Kiểm tra trùng câu hỏi trắc nghiệm theo category + nội dung đã chuẩn hóa.
-  async checkDuplicateByContent(category, content, excludeId = null) {
+  // Phân loại trùng câu hỏi trắc nghiệm theo category + nội dung + bộ đáp án + đáp án đúng.
+  async classifyDuplicateByContentAndOptions(category, content, options = [], excludeId = null) {
     const sanitizedCategory = sanitizeId(category);
     const normalizedContent = normalizeQuestionContent(content);
-    if (!sanitizedCategory || !normalizedContent) return false;
+    const sanitizedExcludeId = sanitizeId(excludeId);
+    const sanitizedOptions = sanitizeMultipleChoiceOptions(options);
+    const contentKey = buildMultipleChoiceDuplicateKey(normalizedContent, sanitizedOptions);
 
-    const inputKey = buildMultipleChoiceDuplicateKey(normalizedContent, []);
-    if (!inputKey) return false;
+    if (!sanitizedCategory || !normalizedContent || !contentKey) {
+      return {
+        exists: false,
+        action: DUPLICATE_ACTION.CREATE,
+        targetId: '',
+        contentKey: contentKey || '',
+        matchedCandidate: null,
+      };
+    }
 
     const query = { category: sanitizedCategory };
-    if (excludeId) query._id = { $ne: excludeId };
+    if (sanitizedExcludeId) {
+      query._id = { $ne: sanitizedExcludeId };
+    }
 
-    const candidates = await Question.find(query, 'content');
+    const candidateDocs = await Question.find(
+      query,
+      '_id content options explanation isPriority updatedAt'
+    ).lean();
+    const candidates = candidateDocs
+      .map((item) => buildQuestionCandidateForDuplicateCompare(item, ''))
+      .filter((item) => item?.id && item?.contentKey);
 
-    return candidates.some((item) => {
-      const decodedContent = decodeTextWithAnnotationMarkup(item?.content || '').text;
-      const candidateKey = buildMultipleChoiceDuplicateKey(decodedContent, []);
-      return candidateKey && candidateKey === inputKey;
+    const decision = resolveMultipleChoiceDuplicateDecisionByCandidates({
+      content: normalizedContent,
+      options: sanitizedOptions,
+      candidates,
     });
+    const targetId = sanitizeId(decision?.matchedCandidate?.id);
+
+    return {
+      ...decision,
+      exists: decision.action !== DUPLICATE_ACTION.CREATE,
+      targetId,
+      matchedCandidate: decision.matchedCandidate || null,
+    };
   },
 
   // Giữ lại tên hàm cũ để các luồng hiện tại không bị vỡ giao diện/API nội bộ.
-  // Tiêu chí trùng mới chỉ còn theo category + content chuẩn hóa.
+  // Luồng mới phân loại theo category + nội dung + bộ đáp án + đáp án đúng.
+  async checkDuplicateByContent(category, content, excludeId = null) {
+    const decision = await this.classifyDuplicateByContentAndOptions(category, content, [], excludeId);
+    return Boolean(decision?.exists);
+  },
+
   async checkDuplicateByContentAndOptions(category, content, options, excludeId = null) {
-    void options;
-    return this.checkDuplicateByContent(category, content, excludeId);
+    return this.classifyDuplicateByContentAndOptions(category, content, options, excludeId);
   },
 
   // Kiểm tra xem nội dung có tồn tại trong danh mục hay không
@@ -1626,10 +1885,18 @@ const questionService = {
       // Luồng import cần check trùng theo đúng nguồn nghiệp vụ để tránh "OK giả".
       useApprovalData,
     });
+    // Dùng ID ảo trong phiên preview để mô phỏng trạng thái "sau khi đã lưu từng dòng",
+    // giúp số lượng quét trước khớp với lúc xác nhận lưu.
+    const PREVIEW_VIRTUAL_CANDIDATE_PREFIX = '__import_preview_virtual__';
+    const buildPreviewVirtualCandidateId = (rowIndex) =>
+      `${PREVIEW_VIRTUAL_CANDIDATE_PREFIX}${sanitizeId(rowIndex)}`;
+    const isPreviewVirtualCandidateId = (value) =>
+      sanitizeId(value).startsWith(PREVIEW_VIRTUAL_CANDIDATE_PREFIX);
     const pendingRequestIndex = checkPendingRequests
       ? await buildPendingQuestionRequestIndex(sanitizedCategory)
       : createEmptyPendingQuestionRequestIndex();
-    const seenKeys = new Set();
+    const seenRowFingerprints = new Set();
+    const seenUpdateTargetIds = new Set();
 
     const results = [];
     const importQueue = [];
@@ -1705,8 +1972,10 @@ const questionService = {
         continue;
       }
 
-      if (seenKeys.has(duplicateKey)) {
-        results.push({ rowIndex, stt, status: 'error', message: 'Câu hỏi bị trùng trong file import (trùng nội dung).' });
+      const incomingOptionState = buildOptionStateForCompare(normalizedOptions);
+      const rowFingerprint = `${duplicateKey}::${incomingOptionState.textSignature}::${incomingOptionState.correctSignature}`;
+      if (seenRowFingerprints.has(rowFingerprint)) {
+        results.push({ rowIndex, stt, status: 'error', message: 'Câu hỏi bị trùng hoàn toàn trong file import (nội dung, đáp án, đáp án đúng).' });
         continue;
       }
 
@@ -1757,12 +2026,30 @@ const questionService = {
         topicNumber,
         ...(editorInfo ? { lastEditedBy: editorInfo } : {}),
       };
-      const existingQuestion = existingQuestionMap.get(duplicateKey);
-      const existingTargetId = sanitizeId(existingQuestion?.id);
+      const sameContentCandidates = getCandidateListByContentKey(existingQuestionMap, duplicateKey);
+      const duplicateDecision = resolveMultipleChoiceDuplicateDecisionByMap({
+        content,
+        options: normalizedOptions,
+        existingQuestionMap,
+      });
+      const existingQuestion = duplicateDecision.matchedCandidate || null;
+      // Khi bật duyệt, luôn quy target về bản ghi test để preview và confirm dùng chung chuẩn đối chiếu.
+      const resolvedApprovalCandidate = useApprovalData && existingQuestion
+        ? resolveImportCandidateByContentKey({
+          existingQuestionMap,
+          duplicateKey,
+          payload,
+          preferredTargetId: existingQuestion?.id,
+          requireTestTarget: true,
+        })
+        : null;
+      const effectiveExistingQuestion = resolvedApprovalCandidate || existingQuestion;
+      const existingTargetId = sanitizeId(effectiveExistingQuestion?.id);
+      const isVirtualTarget = Boolean(
+        effectiveExistingQuestion?.virtualCandidate || isPreviewVirtualCandidateId(existingTargetId)
+      );
       const blockingPendingRequest = pendingRequestIndex.byDuplicateKey.get(duplicateKey)
         || (existingTargetId ? pendingRequestIndex.byTargetId.get(existingTargetId) : null);
-
-      seenKeys.add(duplicateKey);
       if (blockingPendingRequest) {
         results.push({
           rowIndex,
@@ -1773,9 +2060,23 @@ const questionService = {
         continue;
       }
       if (existingQuestion) {
+        if (existingTargetId && seenUpdateTargetIds.has(existingTargetId)) {
+          results.push({
+            rowIndex,
+            stt,
+            status: 'error',
+            message: 'Nhiều dòng import đang cùng cập nhật một câu hỏi hiện có. Vui lòng giữ lại một dòng.',
+          });
+          continue;
+        }
+
         // Khi bật duyệt: nếu câu chỉ có ở production mà chưa có ở test thì không được đưa vào queue import.
         // Lý do: update/create trên queue đang thao tác ở test trước, target ở production sẽ gây lệch.
-        if (useApprovalData && existingQuestion.existsInProduction && !existingQuestion.existsInTest) {
+        if (
+          useApprovalData
+          && effectiveExistingQuestion?.existsInProduction
+          && !effectiveExistingQuestion?.existsInTest
+        ) {
           results.push({
             rowIndex,
             stt,
@@ -1786,45 +2087,67 @@ const questionService = {
         }
 
         const {
+          optionSetChanged,
+          correctOptionChanged,
           explanationChanged,
           priorityChanged,
           changedFields,
         } = getExistingQuestionChangeDecision({
-          existingQuestion,
+          existingQuestion: effectiveExistingQuestion,
           explanation,
           isPriority: payload.isPriority,
           hasPriorityInput,
           hasExplanationInput: Boolean(explanationKey),
+          optionComparison: resolveMultipleChoiceDuplicateDecisionByCandidates({
+            content,
+            options: normalizedOptions,
+            candidates: effectiveExistingQuestion ? [effectiveExistingQuestion] : [],
+          }).comparison || duplicateDecision.comparison || null,
         });
 
-        if (!explanationChanged && !priorityChanged) {
+        if (!changedFields.length) {
           results.push({
             rowIndex,
             stt,
             status: 'skip',
-            message: 'Đã tồn tại (trùng nội dung), giải thích và ưu tiên không đổi nên bỏ qua.',
+            message: 'Đã tồn tại (trùng theo nội dung và đáp án), giải thích và ưu tiên không đổi nên bỏ qua.',
+          });
+          continue;
+        }
+
+        // Không cho phép nhiều dòng "xâu chuỗi" cập nhật cùng một bản ghi ảo trong preview.
+        // Cách xử lý này giúp dữ liệu ổn định và tránh confirm bị lệch do phụ thuộc thứ tự dòng.
+        if (isVirtualTarget) {
+          results.push({
+            rowIndex,
+            stt,
+            status: 'error',
+            message: 'Nhiều dòng import đang hội tụ về cùng một câu hỏi sau khi chuẩn hóa. Vui lòng giữ lại một dòng đại diện.',
           });
           continue;
         }
 
         if (!explanationChanged) {
-          payload.explanation = existingQuestion.explanation || '';
+          payload.explanation = effectiveExistingQuestion.explanation || '';
         }
         if (!priorityChanged) {
-          payload.isPriority = Boolean(existingQuestion.isPriority);
+          payload.isPriority = Boolean(effectiveExistingQuestion.isPriority);
         }
 
         const updateWarnings = [
           ...warnings,
-          `Đã tồn tại (trùng nội dung), sẽ cập nhật ${changedFields.join(' và ')} khi xác nhận.`,
+          `Đã tồn tại (trùng theo nội dung và đáp án), sẽ cập nhật ${changedFields.join(' và ')} khi xác nhận.`,
         ];
         importQueue.push({
           rowIndex,
           stt,
           action: 'update',
-          targetId: existingQuestion.id,
+          targetId: existingTargetId,
+          decisionAction: duplicateDecision.action,
           payload,
           updateFields: {
+            options: optionSetChanged,
+            correctAnswer: correctOptionChanged,
             explanation: explanationChanged,
             isPriority: priorityChanged,
           },
@@ -1834,6 +2157,20 @@ const questionService = {
             hasExplanationInput: Boolean(explanationKey),
           },
         });
+        const plannedUpdateCandidate = buildQuestionCandidateForImportMap({
+          id: existingTargetId,
+          payload,
+          fallback: effectiveExistingQuestion,
+          source: effectiveExistingQuestion?.source || (useApprovalData ? 'test' : 'production'),
+          virtualCandidate: false,
+        });
+        if (plannedUpdateCandidate) {
+          upsertCandidateListByContentKey(existingQuestionMap, plannedUpdateCandidate.contentKey, plannedUpdateCandidate);
+        }
+        seenRowFingerprints.add(rowFingerprint);
+        if (existingTargetId) {
+          seenUpdateTargetIds.add(existingTargetId);
+        }
         results.push({
           rowIndex,
           stt,
@@ -1841,6 +2178,10 @@ const questionService = {
           message: updateWarnings.join(' '),
         });
         continue;
+      }
+
+      if (sameContentCandidates.length > 0) {
+        warnings.push('Nội dung câu hỏi trùng nhưng bộ đáp án khác nhau nên sẽ tạo câu hỏi mới.');
       }
 
       importQueue.push({
@@ -1854,6 +2195,20 @@ const questionService = {
           hasExplanationInput: Boolean(explanationKey),
         },
       });
+      const plannedCreateCandidate = buildQuestionCandidateForImportMap({
+        id: buildPreviewVirtualCandidateId(rowIndex),
+        payload,
+        source: useApprovalData ? 'test' : 'production',
+        fallback: {
+          existsInProduction: !useApprovalData,
+          existsInTest: useApprovalData,
+        },
+        virtualCandidate: true,
+      });
+      if (plannedCreateCandidate) {
+        upsertCandidateListByContentKey(existingQuestionMap, plannedCreateCandidate.contentKey, plannedCreateCandidate);
+      }
+      seenRowFingerprints.add(rowFingerprint);
       results.push({
         rowIndex,
         stt,
@@ -1907,7 +2262,14 @@ const questionService = {
             error.status = 400;
             throw error;
           }
-          await this.updateMultipleChoiceQuestion(sanitizedCategory, targetId, payload, editorInfo);
+          // Dữ liệu đã qua bước phân loại preview, bỏ check trùng lần 2 để tránh lệch preview/confirm.
+          await this.updateMultipleChoiceQuestion(
+            sanitizedCategory,
+            targetId,
+            payload,
+            editorInfo,
+            { skipDuplicateValidation: true }
+          );
           updatedCount += 1;
           if (resultItem) {
             resultItem.message = 'Đã cập nhật.';
@@ -2068,15 +2430,15 @@ const questionService = {
 
     const normalizedConfirmOptions =
       confirmOptions &&
-      typeof confirmOptions === 'object' &&
-      (
-        Object.prototype.hasOwnProperty.call(confirmOptions, 'mode') ||
-        Object.prototype.hasOwnProperty.call(confirmOptions, 'persistHandler') ||
-        Object.prototype.hasOwnProperty.call(confirmOptions, 'editorInfo') ||
-        Object.prototype.hasOwnProperty.call(confirmOptions, 'onCompleted') ||
-        Object.prototype.hasOwnProperty.call(confirmOptions, 'onFailed') ||
-        Object.prototype.hasOwnProperty.call(confirmOptions, 'batch')
-      )
+        typeof confirmOptions === 'object' &&
+        (
+          Object.prototype.hasOwnProperty.call(confirmOptions, 'mode') ||
+          Object.prototype.hasOwnProperty.call(confirmOptions, 'persistHandler') ||
+          Object.prototype.hasOwnProperty.call(confirmOptions, 'editorInfo') ||
+          Object.prototype.hasOwnProperty.call(confirmOptions, 'onCompleted') ||
+          Object.prototype.hasOwnProperty.call(confirmOptions, 'onFailed') ||
+          Object.prototype.hasOwnProperty.call(confirmOptions, 'batch')
+        )
         ? confirmOptions
         : { editorInfo: confirmOptions };
 
@@ -2084,6 +2446,7 @@ const questionService = {
       mode: normalizedConfirmOptions?.mode,
       persistHandler: normalizedConfirmOptions?.persistHandler,
       editorInfo: normalizedConfirmOptions?.editorInfo,
+      batch: normalizedConfirmOptions?.batch || null,
     };
     const onCompleted = typeof normalizedConfirmOptions?.onCompleted === 'function'
       ? normalizedConfirmOptions.onCompleted
@@ -2222,12 +2585,12 @@ const questionService = {
 
     const normalizedConfirmOptions =
       confirmOptions &&
-      typeof confirmOptions === 'object' &&
-      (
-        Object.prototype.hasOwnProperty.call(confirmOptions, 'mode') ||
-        Object.prototype.hasOwnProperty.call(confirmOptions, 'persistHandler') ||
-        Object.prototype.hasOwnProperty.call(confirmOptions, 'editorInfo')
-      )
+        typeof confirmOptions === 'object' &&
+        (
+          Object.prototype.hasOwnProperty.call(confirmOptions, 'mode') ||
+          Object.prototype.hasOwnProperty.call(confirmOptions, 'persistHandler') ||
+          Object.prototype.hasOwnProperty.call(confirmOptions, 'editorInfo')
+        )
         ? confirmOptions
         : { editorInfo: confirmOptions };
     const mode = normalizedConfirmOptions?.mode === 'approval_queue' ? 'approval_queue' : 'direct';
@@ -2235,12 +2598,33 @@ const questionService = {
       ? normalizedConfirmOptions.persistHandler
       : null;
     const editorInfo = normalizedConfirmOptions?.editorInfo || null;
+    const currentBatchId = sanitizeId(normalizedConfirmOptions?.batch?.batchId);
 
     if (mode === 'approval_queue' && !persistHandler) {
       const error = new Error('Thiếu hàm xử lý lưu hàng chờ duyệt import.');
       error.status = 500;
       throw error;
     }
+
+    // Với request import cùng batch, không tự chặn lẫn nhau ở bước confirm.
+    const isBlockingPendingRequest = (pendingRequest) => {
+      if (!pendingRequest) return false;
+      const pendingBatchId = sanitizeId(pendingRequest?.batchId);
+      if (currentBatchId && pendingBatchId && pendingBatchId === currentBatchId) {
+        return false;
+      }
+      return true;
+    };
+
+    // Dùng metadata từ preview để giữ thông điệp cập nhật ổn định giữa preview và confirm.
+    const buildChangedFieldsFromPreviewMeta = (updateFields = {}) => {
+      const changedFields = [];
+      if (updateFields?.options) changedFields.push('danh sách đáp án');
+      if (updateFields?.correctAnswer) changedFields.push('đáp án đúng');
+      if (updateFields?.explanation) changedFields.push('giải thích');
+      if (updateFields?.isPriority) changedFields.push('ưu tiên');
+      return changedFields;
+    };
 
     const results = Array.isArray(previewData.results)
       ? previewData.results.map((item) => ({ ...item }))
@@ -2254,7 +2638,8 @@ const questionService = {
     const pendingRequestIndex = mode === 'approval_queue'
       ? await buildPendingQuestionRequestIndex(sanitizedCategory)
       : createEmptyPendingQuestionRequestIndex();
-    const seenKeysInConfirm = new Set();
+    const seenRowFingerprintsInConfirm = new Set();
+    const seenUpdateTargetIdsInConfirm = new Set();
 
     let importedCount = 0;
     let createdCount = 0;
@@ -2266,6 +2651,7 @@ const questionService = {
       const previewAction = item?.action === 'update' ? 'update' : 'create';
       const payload = {
         ...item.payload,
+        options: sanitizeMultipleChoiceOptions(item?.payload?.options),
         ...(editorInfo ? { lastEditedBy: editorInfo } : {}),
       };
       const duplicateKey = buildMultipleChoiceDuplicateKey(payload.content, payload.options);
@@ -2278,7 +2664,9 @@ const questionService = {
         continue;
       }
 
-      if (seenKeysInConfirm.has(duplicateKey)) {
+      const incomingOptionState = buildOptionStateForCompare(payload.options);
+      const rowFingerprint = `${duplicateKey}::${incomingOptionState.textSignature}::${incomingOptionState.correctSignature}`;
+      if (seenRowFingerprintsInConfirm.has(rowFingerprint)) {
         if (resultItem) {
           resultItem.status = 'error';
           resultItem.message = 'Câu hỏi bị trùng trong phiên xác nhận import.';
@@ -2286,9 +2674,123 @@ const questionService = {
         continue;
       }
 
-      const existingQuestion = existingQuestionMap.get(duplicateKey) || null;
+      if (mode === 'approval_queue') {
+        const previewTargetId = sanitizeId(item?.targetId);
+        const resolvedUpdateTargetId = previewAction === 'update'
+          ? sanitizeId(
+            resolveImportCandidateByContentKey({
+              existingQuestionMap,
+              duplicateKey,
+              payload,
+              preferredTargetId: previewTargetId,
+              requireTestTarget: true,
+            })?.id
+          )
+          : '';
+        const blockingPendingRequest = (
+          pendingRequestIndex.byDuplicateKey.get(duplicateKey)
+          || (previewAction === 'update' && resolvedUpdateTargetId
+            ? pendingRequestIndex.byTargetId.get(resolvedUpdateTargetId)
+            : null)
+        );
+        if (isBlockingPendingRequest(blockingPendingRequest)) {
+          if (resultItem) {
+            resultItem.status = 'skip';
+            resultItem.message = buildPendingRequestBlockedMessage(blockingPendingRequest);
+          }
+          seenRowFingerprintsInConfirm.add(rowFingerprint);
+          continue;
+        }
+
+        if (
+          previewAction === 'update'
+          && resolvedUpdateTargetId
+          && seenUpdateTargetIdsInConfirm.has(resolvedUpdateTargetId)
+        ) {
+          if (resultItem) {
+            resultItem.status = 'error';
+            resultItem.message = 'Nhiều dòng import đang cùng cập nhật một câu hỏi hiện có.';
+          }
+          continue;
+        }
+
+        try {
+          if (previewAction === 'update') {
+            if (!resolvedUpdateTargetId) {
+              const error = new Error('Thiếu targetId để cập nhật câu hỏi khi xác nhận import.');
+              error.status = 400;
+              throw error;
+            }
+
+            await persistHandler({
+              operation: 'UPDATE',
+              targetId: resolvedUpdateTargetId,
+              payload,
+              rowIndex: item.rowIndex,
+              stt: item.stt,
+            });
+            queuedCount += 1;
+            updatedCount += 1;
+            pendingRequestIndex.byDuplicateKey.set(duplicateKey, {
+              requestId: '',
+              operation: CHANGE_OPERATION.UPDATE,
+              targetId: resolvedUpdateTargetId,
+              batchId: currentBatchId,
+            });
+            pendingRequestIndex.byTargetId.set(resolvedUpdateTargetId, {
+              requestId: '',
+              operation: CHANGE_OPERATION.UPDATE,
+              targetId: resolvedUpdateTargetId,
+              batchId: currentBatchId,
+            });
+            seenUpdateTargetIdsInConfirm.add(resolvedUpdateTargetId);
+
+            if (resultItem) {
+              const changedFields = buildChangedFieldsFromPreviewMeta(item?.updateFields);
+              const suffix = changedFields.length > 0 ? ` ${changedFields.join(' và ')}` : '';
+              resultItem.message = `Đã gửi duyệt cập nhật${suffix}`;
+            }
+          } else {
+            await persistHandler({
+              operation: 'CREATE',
+              targetId: '',
+              payload,
+              rowIndex: item.rowIndex,
+              stt: item.stt,
+            });
+            queuedCount += 1;
+            createdCount += 1;
+            pendingRequestIndex.byDuplicateKey.set(duplicateKey, {
+              requestId: '',
+              operation: CHANGE_OPERATION.CREATE,
+              targetId: '',
+              batchId: currentBatchId,
+            });
+            if (resultItem) {
+              resultItem.message = 'Đã gửi duyệt tạo mới';
+            }
+          }
+
+          seenRowFingerprintsInConfirm.add(rowFingerprint);
+        } catch (error) {
+          if (resultItem) {
+            resultItem.status = 'error';
+            resultItem.message = error.message || 'Không thể xử lý câu hỏi import.';
+          }
+        }
+
+        continue;
+      }
+
+      const duplicateDecision = resolveMultipleChoiceDuplicateDecisionByMap({
+        content: payload.content,
+        options: payload.options,
+        existingQuestionMap,
+      });
+      const existingQuestion = duplicateDecision.matchedCandidate || null;
+      const existingTargetId = sanitizeId(existingQuestion?.id);
       const resolvedTargetIdForPendingCheck = sanitizeId(
-        previewAction === 'update' ? (item?.targetId || existingQuestion?.id) : existingQuestion?.id
+        previewAction === 'update' ? (item?.targetId || existingTargetId) : existingTargetId
       );
       const blockingPendingRequest = mode === 'approval_queue'
         ? (
@@ -2298,17 +2800,16 @@ const questionService = {
             : null)
         )
         : null;
-      if (blockingPendingRequest) {
+      if (isBlockingPendingRequest(blockingPendingRequest)) {
         if (resultItem) {
           resultItem.status = 'skip';
           resultItem.message = buildPendingRequestBlockedMessage(blockingPendingRequest);
         }
-        seenKeysInConfirm.add(duplicateKey);
+        seenRowFingerprintsInConfirm.add(rowFingerprint);
         continue;
       }
       const hasPriorityInput = Boolean(item?.inputMeta?.hasPriorityInput || item?.updateFields?.isPriority);
       const hasExplanationInput = Boolean(item?.inputMeta?.hasExplanationInput || item?.updateFields?.explanation);
-      const normalizedExplanation = normalizeExplanationForCompare(payload.explanation || '');
       const normalizedPriority = Boolean(payload.isPriority);
 
       let action = previewAction;
@@ -2320,28 +2821,46 @@ const questionService = {
       // Đồng bộ hành vi confirm với preview:
       // nếu preview đánh dấu CREATE nhưng lúc confirm đã có bản ghi trùng thì tự chuyển sang UPDATE/SKIP.
       if (existingQuestion) {
+        if (existingTargetId && seenUpdateTargetIdsInConfirm.has(existingTargetId)) {
+          if (resultItem) {
+            resultItem.status = 'error';
+            resultItem.message = 'Nhiều dòng import đang cùng cập nhật một câu hỏi hiện có.';
+          }
+          continue;
+        }
+
+        if (mode === 'approval_queue' && existingQuestion.existsInProduction && !existingQuestion.existsInTest) {
+          if (resultItem) {
+            resultItem.status = 'skip';
+            resultItem.message = 'Đã tồn tại trên production nhưng chưa đồng bộ sang server test, tạm thời bỏ qua.';
+          }
+          seenRowFingerprintsInConfirm.add(rowFingerprint);
+          continue;
+        }
+
         const decision = getExistingQuestionChangeDecision({
           existingQuestion,
           explanation: payload.explanation || '',
           isPriority: normalizedPriority,
           hasPriorityInput,
           hasExplanationInput,
+          optionComparison: duplicateDecision.comparison || null,
         });
         explanationChanged = decision.explanationChanged;
         priorityChanged = decision.priorityChanged;
         changedFields = decision.changedFields;
 
         if (action === 'create') {
-          if (!explanationChanged && !priorityChanged) {
+          if (!changedFields.length) {
             if (resultItem) {
               resultItem.status = 'skip';
-              resultItem.message = 'Đã tồn tại (trùng nội dung), giải thích và ưu tiên không đổi nên bỏ qua.';
+              resultItem.message = 'Đã tồn tại (trùng theo nội dung và đáp án), giải thích và ưu tiên không đổi nên bỏ qua.';
             }
-            seenKeysInConfirm.add(duplicateKey);
+            seenRowFingerprintsInConfirm.add(rowFingerprint);
             continue;
           }
           action = 'update';
-          resolvedUpdateTargetId = sanitizeId(existingQuestion?.id);
+          resolvedUpdateTargetId = existingTargetId;
         }
       }
 
@@ -2350,8 +2869,8 @@ const questionService = {
           const targetId = sanitizeId(
             item?.targetId
             || resolvedUpdateTargetId
-            || (mode === 'approval_queue' && existingQuestion?.existsInTest ? existingQuestion?.id : '')
-            || (mode !== 'approval_queue' ? existingQuestion?.id : '')
+            || (mode === 'approval_queue' && existingQuestion?.existsInTest ? existingTargetId : '')
+            || (mode !== 'approval_queue' ? existingTargetId : '')
           );
           if (!targetId) {
             const error = new Error(
@@ -2370,18 +2889,19 @@ const questionService = {
               isPriority: normalizedPriority,
               hasPriorityInput,
               hasExplanationInput,
+              optionComparison: duplicateDecision.comparison || null,
             });
             explanationChanged = decision.explanationChanged;
             priorityChanged = decision.priorityChanged;
             changedFields = decision.changedFields;
           }
 
-          if (!explanationChanged && !priorityChanged) {
+          if (existingQuestion && !changedFields.length) {
             if (resultItem) {
               resultItem.status = 'skip';
               resultItem.message = 'Giải thích và ưu tiên đã trùng với dữ liệu hiện tại, bỏ qua cập nhật.';
             }
-            seenKeysInConfirm.add(duplicateKey);
+            seenRowFingerprintsInConfirm.add(rowFingerprint);
             continue;
           }
 
@@ -2397,8 +2917,6 @@ const questionService = {
           if (!priorityChanged && existingQuestion) {
             payload.isPriority = Boolean(existingQuestion.isPriority);
           }
-          const finalExplanationKey = normalizeExplanationForCompare(payload.explanation || '');
-          const finalPriority = Boolean(payload.isPriority);
 
           if (mode === 'approval_queue') {
             await persistHandler({
@@ -2414,25 +2932,38 @@ const questionService = {
               requestId: '',
               operation: CHANGE_OPERATION.UPDATE,
               targetId,
+              batchId: currentBatchId,
             });
             pendingRequestIndex.byTargetId.set(targetId, {
               requestId: '',
               operation: CHANGE_OPERATION.UPDATE,
               targetId,
+              batchId: currentBatchId,
             });
           } else {
-            await this.updateMultipleChoiceQuestion(sanitizedCategory, targetId, payload, editorInfo);
+            // Dữ liệu đã qua bước phân loại preview, bỏ check trùng lần 2 để giữ tính nhất quán.
+            await this.updateMultipleChoiceQuestion(
+              sanitizedCategory,
+              targetId,
+              payload,
+              editorInfo,
+              { skipDuplicateValidation: true }
+            );
             importedCount += 1;
             updatedCount += 1;
           }
 
-          existingQuestionMap.set(duplicateKey, {
+          const updatedCandidate = buildQuestionCandidateForImportMap({
             id: targetId,
-            explanation: payload.explanation || '',
-            explanationKey: finalExplanationKey,
-            isPriority: finalPriority,
+            payload,
+            fallback: existingQuestion,
+            source: existingQuestion?.source || (mode === 'approval_queue' ? 'test' : 'production'),
           });
-          seenKeysInConfirm.add(duplicateKey);
+          if (updatedCandidate) {
+            upsertCandidateListByContentKey(existingQuestionMap, updatedCandidate.contentKey, updatedCandidate);
+          }
+          seenRowFingerprintsInConfirm.add(rowFingerprint);
+          seenUpdateTargetIdsInConfirm.add(targetId);
           if (resultItem) {
             const suffix = changedFields.length > 0 ? ` ${changedFields.join(' và ')}` : '';
             resultItem.message = mode === 'approval_queue' ? `Đã gửi duyệt cập nhật${suffix}` : `Đã cập nhật${suffix}`;
@@ -2443,8 +2974,8 @@ const questionService = {
               resultItem.status = 'error';
               resultItem.message =
                 mode === 'approval_queue' && existingQuestion.existsInProduction && !existingQuestion.existsInTest
-                  ? 'Câu hỏi đã tồn tại trên production nhưng chưa đồng bộ sang server test (trùng nội dung).'
-                  : 'Câu hỏi trắc nghiệm đã tồn tại (trùng nội dung).';
+                  ? 'Câu hỏi đã tồn tại trên production nhưng chưa đồng bộ sang server test (trùng theo nội dung và đáp án).'
+                  : 'Câu hỏi trắc nghiệm đã tồn tại (trùng theo nội dung và đáp án).';
             }
             continue;
           }
@@ -2463,19 +2994,22 @@ const questionService = {
               requestId: '',
               operation: CHANGE_OPERATION.CREATE,
               targetId: '',
+              batchId: currentBatchId,
             });
           } else {
             const createdQuestion = await this.createMultipleChoiceQuestion(sanitizedCategory, payload, editorInfo);
             importedCount += 1;
             createdCount += 1;
-            existingQuestionMap.set(duplicateKey, {
+            const createdCandidate = buildQuestionCandidateForImportMap({
               id: sanitizeId(createdQuestion?.id),
-              explanation: payload.explanation || '',
-              explanationKey: normalizedExplanation,
-              isPriority: Boolean(payload.isPriority),
+              payload,
+              source: 'production',
             });
+            if (createdCandidate) {
+              upsertCandidateListByContentKey(existingQuestionMap, createdCandidate.contentKey, createdCandidate);
+            }
           }
-          seenKeysInConfirm.add(duplicateKey);
+          seenRowFingerprintsInConfirm.add(rowFingerprint);
           if (resultItem) {
             resultItem.message = mode === 'approval_queue' ? 'Đã gửi duyệt tạo mới' : 'Đã lưu';
           }
