@@ -1,4 +1,4 @@
-﻿// Form tạo/chỉnh sửa câu hỏi - hỗ trợ cả trắc nghiệm và tự luận
+// Form tạo/chỉnh sửa câu hỏi - hỗ trợ cả trắc nghiệm và tự luận
 import React, { useState } from 'react';
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { toast } from 'react-toastify';
@@ -787,9 +787,41 @@ const QuestionForm = ({
         return;
       }
 
-      // Không check nếu đang edit và nội dung không đổi
+      const toDuplicateOptions = (rawOptions = []) => (
+        (Array.isArray(rawOptions) ? rawOptions : [])
+          .map((option, index) => {
+            const key = option?.key || option?.label || String.fromCharCode(65 + index);
+            return {
+              key,
+              text: normalizeOptionText(option?.text || '', key),
+              isCorrect: Boolean(option?.isCorrect),
+            };
+          })
+          .filter((option) => option.text)
+      );
+
+      const toOptionFingerprint = (rawOptions = []) => (
+        toDuplicateOptions(rawOptions)
+          .map((option) => option.text.toLowerCase() + '::' + (option.isCorrect ? '1' : '0'))
+          .sort((a, b) => a.localeCompare(b, 'vi'))
+          .join('||')
+      );
+
+      const currentOptions = questionType === 'multiple-choice' ? toDuplicateOptions(watchedOptions) : [];
+      const currentOptionFingerprint = questionType === 'multiple-choice'
+        ? toOptionFingerprint(watchedOptions)
+        : '';
       const draftDuplicateKey = normalizeQuestionContent(draft?.content || '').toLowerCase();
-      if (draft && draftDuplicateKey === duplicateKey) {
+      const draftOptionFingerprint = questionType === 'multiple-choice'
+        ? toOptionFingerprint(draft?.options || [])
+        : '';
+
+      // Không check nếu đang edit và dữ liệu so trùng không đổi
+      if (
+        draft
+        && draftDuplicateKey === duplicateKey
+        && (questionType !== 'multiple-choice' || draftOptionFingerprint === currentOptionFingerprint)
+      ) {
         setContentError('');
         return;
       }
@@ -801,12 +833,14 @@ const QuestionForm = ({
           normalizedContent,
           questionType,
           category,
-          excludeId
+          excludeId,
+          currentOptions
         );
 
-        if (result.exists) {
-          setContentError(result.message || 'Câu hỏi này đã tồn tại trong hệ thống.');
+        if (questionType === 'essay') {
+          setContentError(result.exists ? (result.message || 'Câu hỏi này đã tồn tại trong hệ thống.') : '');
         } else {
+          // Với trắc nghiệm: kết quả exists=update/exact chỉ là gợi ý gộp, không chặn submit.
           setContentError('');
         }
       } catch (err) {
@@ -817,7 +851,7 @@ const QuestionForm = ({
     };
 
     checkContent();
-  }, [debouncedContent, questionType, category, draft, content]);
+  }, [debouncedContent, questionType, category, draft, content, watchedOptions]);
 
   // Submit form
   const onSubmit = (data) => {

@@ -466,16 +466,30 @@ export const deleteQuestion = async (category, questionId, type = 'multiple-choi
     return payload;
 };
 
-// Kiểm tra câu hỏi có trùng không theo category + nội dung đã chuẩn hóa.
+// Kiểm tra trùng theo category + nội dung + bộ đáp án + đáp án đúng.
 export const checkDuplicate = async (content, type, group, excludeId = null, options = []) => {
-    // Giữ tham số `options` để tương thích ngược với các chỗ gọi cũ.
-    // Backend hiện không còn dùng tham số này trong logic kiểm tra trùng.
-    void options;
     const normalizedContent = normalizeQuestionContent(content);
+    const normalizedOptions = Array.isArray(options)
+        ? options.map((option, index) => {
+            const key = option?.key || option?.label || getLabel(index);
+            return {
+                key,
+                label: key,
+                text: normalizeOptionText(option?.text, key),
+                isCorrect: Boolean(option?.isCorrect),
+            };
+        })
+        : [];
 
     const response = await apiFetch('/api/check-duplicate', {
         method: 'POST',
-        body: JSON.stringify({ content: normalizedContent, type, group, excludeId }),
+        body: JSON.stringify({
+            content: normalizedContent,
+            type,
+            group,
+            excludeId,
+            options: normalizedOptions,
+        }),
     });
     return handleResponse(response);
 };

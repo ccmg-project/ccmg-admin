@@ -22,10 +22,16 @@ import {
     capitalizeFirstCharacter,
     normalizeHtmlContent,
     normalizeMultilineContent,
+    normalizeOptionText,
     normalizeQuestionContent,
 } from '../utils/textSanitizer.js';
 import { buildStoredEssayPayloadWithMarkup, buildStoredQuestionPayloadWithMarkup } from '../utils/questionAnnotationStorage.js';
 import { decodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
+import {
+    buildMultipleChoiceContentKey,
+    buildMultipleChoiceOptionState,
+    pickBestCompatibleOptionCandidate,
+} from '../utils/multipleChoiceDuplicate.js';
 import {
     syncDictionaryAutoAnnotationForQuestions,
     syncBulkDictionaryAutoAnnotationForQuestions,
@@ -781,6 +787,25 @@ const resolveProductionTargetIdForApply = async (requestDoc) => {
 
 
 const normalizeComparableContent = (value) => normalizeQuestionContent(value).toLowerCase();
+const DUPLICATE_ACTION = Object.freeze({
+    CREATE: 'create',
+    UPDATE: 'update',
+    EXACT: 'exact',
+});
+
+// Chuẩn hóa đáp án để so trùng theo nội dung đáp án, không phụ thuộc vị trí A/B/C...
+const sanitizeMultipleChoiceOptionsForCompare = (options = []) => (
+    (Array.isArray(options) ? options : [])
+        .map((option, index) => {
+            const key = option?.key || option?.label || String.fromCharCode(65 + index);
+            return {
+                key,
+                text: normalizeOptionText(option?.text || '', key),
+                isCorrect: Boolean(option?.isCorrect),
+            };
+        })
+        .filter((option) => option.text)
+);
 
 // Đồng bộ chuẩn hóa nội dung giữa luồng duyệt và luồng lưu trực tiếp.
 const normalizeQuestionPayloadForSave = (payload = {}) => {
@@ -800,28 +825,68 @@ const normalizeEssayPayloadForSave = (payload = {}) => {
 };
 
 const checkDuplicateQuestionOnProduction = async (model, category, content, options, excludeId = '') => {
-    // Giữ tham số `options` để tương thích với luồng gọi cũ.
-    // Tiêu chí trùng hiện tại chỉ còn theo category + content chuẩn hóa.
-    void options;
+    // Phân loại theo 3 trạng thái:
+    // - create: chưa có bản ghi tương thích
+    // - update/exact: đã có bản ghi cần gộp cập nhật hoặc trùng hoàn toàn
     const normalizedCategory = sanitizeId(category);
     const normalizedContent = normalizeQuestionContent(content);
-    if (!normalizedCategory || !normalizedContent) return false;
-
-    const inputKey = normalizeComparableContent(normalizedContent);
-    if (!inputKey) return false;
+    const normalizedExcludeId = sanitizeId(excludeId);
+    const contentKey = buildMultipleChoiceContentKey(normalizedContent);
+    if (!normalizedCategory || !contentKey) {
+        return {
+            action: DUPLICATE_ACTION.CREATE,
+            targetId: '',
+            matchedCandidate: null,
+        };
+    }
 
     const query = { category: normalizedCategory };
-    const normalizedExcludeId = sanitizeId(excludeId);
     if (normalizedExcludeId) {
         query._id = { $ne: normalizedExcludeId };
     }
 
-    const candidates = await model.find(query, 'content');
-    return candidates.some((item) => {
-        const decodedContent = decodeTextWithAnnotationMarkup(item?.content || '').text;
-        const candidateKey = normalizeComparableContent(decodedContent);
-        return candidateKey && candidateKey === inputKey;
-    });
+    const candidates = await model.find(query, '_id content options updatedAt').sort({ updatedAt: -1 }).lean();
+    const sameContentCandidates = candidates
+        .map((item) => {
+            const id = sanitizeId(item?._id || item?.id);
+            const decodedContent = decodeTextWithAnnotationMarkup(item?.content || '').text;
+            if (!id || buildMultipleChoiceContentKey(decodedContent) !== contentKey) return null;
+            return {
+                id,
+                optionState: buildMultipleChoiceOptionState(
+                    sanitizeMultipleChoiceOptionsForCompare(item?.options || [])
+                ),
+                updatedAt: item?.updatedAt || null,
+            };
+        })
+        .filter(Boolean);
+
+    if (!sameContentCandidates.length) {
+        return {
+            action: DUPLICATE_ACTION.CREATE,
+            targetId: '',
+            matchedCandidate: null,
+        };
+    }
+
+    const incomingOptionState = buildMultipleChoiceOptionState(
+        sanitizeMultipleChoiceOptionsForCompare(options)
+    );
+    const picked = pickBestCompatibleOptionCandidate(incomingOptionState, sameContentCandidates);
+    if (!picked) {
+        return {
+            action: DUPLICATE_ACTION.CREATE,
+            targetId: '',
+            matchedCandidate: null,
+        };
+    }
+
+    const isExact = picked.comparison.isEqualOptionSet && picked.comparison.isEqualCorrectSet;
+    return {
+        action: isExact ? DUPLICATE_ACTION.EXACT : DUPLICATE_ACTION.UPDATE,
+        targetId: sanitizeId(picked.candidate?.id),
+        matchedCandidate: picked.candidate || null,
+    };
 };
 
 const applyQuestionChange = async (changeRequest) => {
@@ -838,16 +903,34 @@ const applyQuestionChange = async (changeRequest) => {
     const testTargetId = getRequestTestTargetId(changeRequest);
 
     if (changeRequest.operation === CHANGE_OPERATION.CREATE) {
-        const duplicated = await checkDuplicateQuestionOnProduction(
+        const duplicateDecision = await checkDuplicateQuestionOnProduction(
             ProductionQuestionModel,
             category,
             payload.content,
             payload.options
         );
-        if (duplicated) {
-            const error = new Error('Câu hỏi trắc nghiệm đã tồn tại (trùng nội dung).');
-            error.status = 409;
-            throw error;
+
+        if (duplicateDecision.action !== DUPLICATE_ACTION.CREATE) {
+            const updateData = {
+                ...payload,
+                ...storedPayload,
+                category,
+                ...(requesterInfo ? { lastEditedBy: requesterInfo } : {}),
+            };
+            delete updateData.id;
+            delete updateData._id;
+
+            const updatedDoc = await ProductionQuestionModel.findByIdAndUpdate(
+                toObjectIdIfValid(duplicateDecision.targetId),
+                updateData,
+                { new: true }
+            );
+            if (!updatedDoc) {
+                const error = new Error('Không tìm thấy question trên production để cập nhật.');
+                error.status = 404;
+                throw error;
+            }
+            return { id: sanitizeId(updatedDoc._id) };
         }
 
         const createData = {
@@ -876,15 +959,15 @@ const applyQuestionChange = async (changeRequest) => {
     }
 
     if (changeRequest.operation === CHANGE_OPERATION.UPDATE) {
-        const duplicated = await checkDuplicateQuestionOnProduction(
+        const duplicateDecision = await checkDuplicateQuestionOnProduction(
             ProductionQuestionModel,
             category,
             payload.content,
             payload.options,
             productionTargetId
         );
-        if (duplicated) {
-            const error = new Error('Câu hỏi trắc nghiệm đã tồn tại (trùng nội dung).');
+        if (duplicateDecision.action !== DUPLICATE_ACTION.CREATE) {
+            const error = new Error('Câu hỏi trắc nghiệm đã tồn tại theo nội dung và đáp án.');
             error.status = 409;
             throw error;
         }
@@ -1135,6 +1218,57 @@ const applyDictionaryChange = async (changeRequest) => {
                         sourceToProductionId.set(sourceId, mappedId);
                     }
                 });
+            }
+
+            // Fallback cuối: map theo thuật ngữ từ snapshot preview.
+            // Mục tiêu:
+            // - Hỗ trợ request bulk tạo trên server test nhưng ID khác production.
+            // - Cho phép "duyệt lại" request cũ mà không cần tạo request mới.
+            const stillUnresolvedSourceIds = sourceDictionaryIds.filter(
+                (sourceId) => !sourceToProductionId.has(sourceId)
+            );
+            if (stillUnresolvedSourceIds.length > 0) {
+                const previewBeforeItems = parseDictionaryBulkSnapshotItems(changeRequest?.preview?.before?.items);
+                const previewAfterItems = parseDictionaryBulkSnapshotItems(changeRequest?.preview?.after?.items);
+                const sourceTermById = new Map();
+
+                [...previewBeforeItems, ...previewAfterItems].forEach((item) => {
+                    const sourceId = sanitizeId(item?.id);
+                    const normalizedTerm = normalizeDictionaryTerm(item?.term);
+                    if (!sourceId || !normalizedTerm) return;
+                    if (!sourceTermById.has(sourceId)) {
+                        sourceTermById.set(sourceId, normalizedTerm);
+                    }
+                });
+
+                const requiredTermKeys = Array.from(new Set(
+                    stillUnresolvedSourceIds
+                        .map((sourceId) => sourceTermById.get(sourceId))
+                        .filter(Boolean)
+                ));
+
+                if (requiredTermKeys.length > 0) {
+                    const productionTermDocs = await ProductionDictionaryModel.find({}, '_id term').lean();
+                    const productionIdByTerm = new Map();
+
+                    productionTermDocs.forEach((doc) => {
+                        const normalizedTerm = normalizeDictionaryTerm(doc?.term);
+                        const productionId = sanitizeId(doc?._id);
+                        if (!normalizedTerm || !productionId) return;
+                        if (!productionIdByTerm.has(normalizedTerm)) {
+                            productionIdByTerm.set(normalizedTerm, productionId);
+                        }
+                    });
+
+                    stillUnresolvedSourceIds.forEach((sourceId) => {
+                        const normalizedTerm = sourceTermById.get(sourceId);
+                        if (!normalizedTerm) return;
+                        const mappedId = productionIdByTerm.get(normalizedTerm);
+                        if (mappedId) {
+                            sourceToProductionId.set(sourceId, mappedId);
+                        }
+                    });
+                }
             }
 
             const resolvedProductionIds = Array.from(new Set(sourceToProductionId.values()));
@@ -3330,6 +3464,7 @@ export const createChangeRequest = async ({
     batchStt = '',
     payload = null,
     requester,
+    stageOptions = null,
 }) => {
     if (!Object.values(CHANGE_MODULE).includes(module)) {
         const error = new Error('Module thay đổi không hợp lệ.');
@@ -3400,20 +3535,27 @@ export const createChangeRequest = async ({
         targetId,
         payload: payloadForStage,
         requester: sanitizedRequester,
+        stageOptions,
     });
+    const resolvedOperation = sanitizeId(stageResult?.resolvedOperation) || operation;
+    const resolvedTargetId = sanitizeId(
+        resolvedOperation === CHANGE_OPERATION.UPDATE
+            ? (targetId || stageResult?.testTargetId || '')
+            : targetId
+    );
     const normalizedPreview = normalizePreview(stageResult?.preview || {});
     const targetLabel = buildTargetLabel({
         module,
-        operation,
+        operation: resolvedOperation,
         category: sanitizeId(category),
-        targetId: sanitizeId(targetId),
+        targetId: resolvedTargetId,
         testTargetId: sanitizeId(stageResult?.testTargetId),
         payload: payloadForStage,
         preview: normalizedPreview,
     });
     const summary = buildRequestSummary({
         module,
-        operation,
+        operation: resolvedOperation,
         targetLabel,
     });
 
@@ -3422,9 +3564,9 @@ export const createChangeRequest = async ({
         requestId: randomUUID(),
         idempotencyKey: randomUUID(),
         module,
-        operation,
+        operation: resolvedOperation,
         category: sanitizeId(category),
-        targetId: sanitizeId(targetId),
+        targetId: resolvedTargetId,
         batchId: normalizedBatchId,
         batchType: normalizedBatchId ? normalizedBatchType : '',
         batchOrder: normalizedBatchId ? normalizedBatchOrder : 0,

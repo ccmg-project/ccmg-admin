@@ -35,34 +35,56 @@ const duplicateCheckSchema = Joi.object({
 export const checkDuplicate = async (req, res, next) => {
     try {
         const value = await duplicateCheckSchema.validateAsync(req.body);
-        const { type, group, excludeId } = value;
+        const { type, group, excludeId, options = [] } = value;
         const content = normalizeQuestionContent(value.content);
 
-        let exists = false;
-
         if (type === 'essay') {
-            exists = await essayService.checkContentExists(content, excludeId);
-        } else {
-            const courseId = getCourseId(group);
-            // Trắc nghiệm hiện kiểm tra trùng theo category + nội dung đã chuẩn hóa.
-            exists = await questionService.checkDuplicateByContent(
-                courseId,
-                content,
-                excludeId
-            );
-        }
+            const exists = await essayService.checkContentExists(content, excludeId);
+            if (exists) {
+                return res.status(httpStatus.OK).json({
+                    exists: true,
+                    action: 'exact',
+                    targetId: '',
+                    message: 'Câu hỏi này đã tồn tại trong hệ thống.',
+                });
+            }
 
-        if (exists) {
             return res.status(httpStatus.OK).json({
-                exists: true,
-                message: type === 'multiple-choice'
-                    ? 'Câu hỏi này đã tồn tại trong hệ thống (trùng nội dung).'
-                    : 'Câu hỏi này đã tồn tại trong hệ thống.',
+                exists: false,
+                action: 'create',
+                targetId: '',
+                message: 'Nội dung hợp lệ.',
             });
         }
 
-        res.status(httpStatus.OK).json({
+        const courseId = getCourseId(group);
+        const decision = await questionService.checkDuplicateByContentAndOptions(
+            courseId,
+            content,
+            options,
+            excludeId
+        );
+        const action = decision?.action || 'create';
+        const targetId = decision?.targetId || '';
+        const exists = Boolean(decision?.exists);
+
+        if (exists) {
+            const actionMessage = action === 'exact'
+                ? 'trùng hoàn toàn'
+                : 'có thể gộp cập nhật';
+
+            return res.status(httpStatus.OK).json({
+                exists: true,
+                action,
+                targetId,
+                message: 'Câu hỏi này đã tồn tại trong hệ thống (' + actionMessage + ').',
+            });
+        }
+
+        return res.status(httpStatus.OK).json({
             exists: false,
+            action: 'create',
+            targetId: '',
             message: 'Nội dung hợp lệ.',
         });
     } catch (error) {

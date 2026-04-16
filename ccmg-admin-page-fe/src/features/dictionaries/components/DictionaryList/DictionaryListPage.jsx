@@ -71,6 +71,23 @@ const DictionaryListPage = () => {
       .filter(Boolean),
     [dictionaries]
   );
+  const bulkDisableCandidateIds = useMemo(
+    () => dictionaries
+      .filter((item) => Boolean(item?.autoAnnotateEnabled))
+      .map((item) => item?.id)
+      .filter(Boolean),
+    [dictionaries]
+  );
+  // Ưu tiên thao tác bật trước; khi không còn mục để bật thì tự động chuyển sang tắt tất cả.
+  const isBulkActionEnableMode = bulkEnableCandidateIds.length > 0;
+  const bulkActionDictionaryIds = isBulkActionEnableMode ? bulkEnableCandidateIds : bulkDisableCandidateIds;
+  const bulkActionCount = bulkActionDictionaryIds.length;
+  const bulkActionLabel = isBulkActionEnableMode
+    ? `Bật tự động chú thích (${bulkActionCount})`
+    : `Tắt tất cả chú thích (${bulkActionCount})`;
+  const bulkActionTitle = isBulkActionEnableMode
+    ? 'Bật tự động chú thích hàng loạt cho danh sách đang lọc'
+    : 'Tắt tự động chú thích hàng loạt cho danh sách đang lọc';
 
   const handleRefresh = async () => {
     await refresh([QUERY_KEYS.DICTIONARIES]);
@@ -152,34 +169,48 @@ const DictionaryListPage = () => {
       setTogglingId('');
     }
   };
-  const handleOpenBulkEnableAutoAnnotate = () => {
-    if (!bulkEnableCandidateIds.length) {
-      toast.info('Không còn thuật ngữ nào đang tắt tự động chú thích trong danh sách hiện tại.');
+  const handleOpenBulkAutoAnnotate = () => {
+    if (!bulkActionCount) {
+      toast.info('Không có thuật ngữ nào để cập nhật trạng thái tự động chú thích trong danh sách hiện tại.');
       return;
     }
 
     setBulkAutoAnnotateModal({
       isOpen: true,
-      enabled: true,
+      enabled: isBulkActionEnableMode,
     });
   };
-  const handleConfirmBulkEnableAutoAnnotate = async () => {
-    if (!bulkAutoAnnotateModal.enabled || !bulkEnableCandidateIds.length || isBulkAutoAnnotating) return;
+  const handleConfirmBulkAutoAnnotate = async () => {
+    if (isBulkAutoAnnotating) return;
+    const actionEnabled = Boolean(bulkAutoAnnotateModal.enabled);
+    const targetDictionaryIds = actionEnabled ? bulkEnableCandidateIds : bulkDisableCandidateIds;
+    if (!targetDictionaryIds.length) return;
 
     setIsBulkAutoAnnotating(true);
     try {
       const response = await dictionaryApi.bulkToggleDictionaryAutoAnnotate({
-        dictionaryIds: bulkEnableCandidateIds,
-        enabled: true,
+        dictionaryIds: targetDictionaryIds,
+        enabled: actionEnabled,
       });
       await invalidate([QUERY_KEYS.DICTIONARIES]);
 
       if (response?.approvalRequest?.requestId) {
-        toast.success(response.message || 'Đã tạo một request duyệt cho thao tác bật tự động chú thích hàng loạt.');
+        toast.success(
+          response.message
+          || (
+            actionEnabled
+              ? 'Đã tạo một request duyệt cho thao tác bật tự động chú thích hàng loạt.'
+              : 'Đã tạo một request duyệt cho thao tác tắt tự động chú thích hàng loạt.'
+          )
+        );
       } else {
         const result = response?.data || response;
         const changedCount = Number(result?.changedCount || 0);
-        toast.success(`Đã bật tự động chú thích cho ${changedCount} thuật ngữ.`);
+        toast.success(
+          actionEnabled
+            ? `Đã bật tự động chú thích cho ${changedCount} thuật ngữ.`
+            : `Đã tắt tự động chú thích cho ${changedCount} thuật ngữ.`
+        );
       }
 
       setBulkAutoAnnotateModal({
@@ -188,7 +219,14 @@ const DictionaryListPage = () => {
       });
     } catch (error) {
       console.error(error);
-      toast.error(error.message || 'Không thể bật tự động chú thích hàng loạt.');
+      toast.error(
+        error.message
+        || (
+          actionEnabled
+            ? 'Không thể bật tự động chú thích hàng loạt.'
+            : 'Không thể tắt tự động chú thích hàng loạt.'
+        )
+      );
     } finally {
       setIsBulkAutoAnnotating(false);
     }
@@ -319,11 +357,11 @@ const DictionaryListPage = () => {
           </button>
           <button
             className="bulk-auto-btn desktop-only"
-            onClick={handleOpenBulkEnableAutoAnnotate}
-            disabled={isLoading || isRefetching || !bulkEnableCandidateIds.length || isBulkAutoAnnotating}
-            title="Bật tự động chú thích hàng loạt cho danh sách đang lọc"
+            onClick={handleOpenBulkAutoAnnotate}
+            disabled={isLoading || isRefetching || !bulkActionCount || isBulkAutoAnnotating}
+            title={bulkActionTitle}
           >
-            <FiToggleRight /> Bật tự động chú thích ({bulkEnableCandidateIds.length})
+            <FiToggleRight /> {bulkActionLabel}
           </button>
         </div>
       </div>
@@ -360,13 +398,13 @@ const DictionaryListPage = () => {
 
         <button
           className="drawer-add-btn drawer-bulk-btn"
-          disabled={isLoading || isRefetching || !bulkEnableCandidateIds.length || isBulkAutoAnnotating}
+          disabled={isLoading || isRefetching || !bulkActionCount || isBulkAutoAnnotating}
           onClick={() => {
-            handleOpenBulkEnableAutoAnnotate();
+            handleOpenBulkAutoAnnotate();
             setIsMobileFilterOpen(false);
           }}
         >
-          <FiToggleRight /> Bật tự động chú thích ({bulkEnableCandidateIds.length})
+          <FiToggleRight /> {bulkActionLabel}
         </button>
 
         <button
@@ -423,10 +461,14 @@ const DictionaryListPage = () => {
       <ConfirmationModal
         isOpen={bulkAutoAnnotateModal.isOpen}
         onClose={() => setBulkAutoAnnotateModal({ isOpen: false, enabled: true })}
-        onConfirm={handleConfirmBulkEnableAutoAnnotate}
-        title="Bật tự động chú thích hàng loạt"
-        message={`Bạn có chắc chắn muốn bật tự động chú thích cho ${bulkEnableCandidateIds.length} thuật ngữ trong danh sách hiện tại? Hệ thống sẽ tạo một yêu cầu duyệt duy nhất.`}
-        confirmLabel="Xác nhận bật hàng loạt"
+        onConfirm={handleConfirmBulkAutoAnnotate}
+        title={bulkAutoAnnotateModal.enabled ? 'Bật tự động chú thích hàng loạt' : 'Tắt tự động chú thích hàng loạt'}
+        message={
+          bulkAutoAnnotateModal.enabled
+            ? `Bạn có chắc chắn muốn bật tự động chú thích cho ${bulkEnableCandidateIds.length} thuật ngữ trong danh sách hiện tại? Hệ thống sẽ tạo một yêu cầu duyệt duy nhất.`
+            : `Bạn có chắc chắn muốn tắt tự động chú thích cho ${bulkDisableCandidateIds.length} thuật ngữ trong danh sách hiện tại? Hệ thống sẽ tạo một yêu cầu duyệt duy nhất.`
+        }
+        confirmLabel={bulkAutoAnnotateModal.enabled ? 'Xác nhận bật hàng loạt' : 'Xác nhận tắt hàng loạt'}
         cancelLabel="Hủy"
         isLoading={isBulkAutoAnnotating}
       />
