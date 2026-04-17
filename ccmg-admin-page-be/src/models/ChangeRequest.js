@@ -9,6 +9,8 @@ export const CHANGE_MODULE = {
     TOPIC: 'topic',
     LESSON: 'lesson',
     ANNOUNCEMENT: 'announcement',
+    BANNER: 'banner',
+    VIDEO_AD: 'video_ad',
 };
 
 export const CHANGE_OPERATION = {

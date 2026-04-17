@@ -107,9 +107,14 @@ const BannerListPage = () => {
     // Xóa banner
     const deleteMutation = useMutation({
         mutationFn: bannerApi.deleteBanner,
-        onSuccess: () => {
-            invalidate([QUERY_KEYS.BANNERS]);
-            toast.success('Xóa banner thành công');
+        onSuccess: async (response) => {
+            await invalidate([QUERY_KEYS.BANNERS]);
+            if (response?.queued) {
+                await invalidate([QUERY_KEYS.APPROVAL_REQUESTS]);
+                toast.info(response.message || 'Đã gửi request chờ duyệt xóa banner.');
+            } else {
+                toast.success('Xóa banner thành công');
+            }
             setDeleteModal({ isOpen: false, banner: null });
         },
         onError: () => toast.error('Xóa banner thất bại')
@@ -121,9 +126,14 @@ const BannerListPage = () => {
             if (id) return bannerApi.updateBanner(id, formData);
             return bannerApi.createBanner(formData);
         },
-        onSuccess: () => {
-            invalidate([QUERY_KEYS.BANNERS]);
-            toast.success('Lưu banner thành công');
+        onSuccess: async (response) => {
+            await invalidate([QUERY_KEYS.BANNERS]);
+            if (response?.queued) {
+                await invalidate([QUERY_KEYS.APPROVAL_REQUESTS]);
+                toast.info(response.message || 'Đã gửi request chờ duyệt lưu banner.');
+            } else {
+                toast.success('Lưu banner thành công');
+            }
             handleCloseModal();
         },
         onError: () => toast.error('Lưu banner thất bại')
@@ -185,11 +195,19 @@ const BannerListPage = () => {
             queryClient.setQueryData([QUERY_KEYS.BANNERS], newBanners);
 
             try {
-                await Promise.all(updates.map(u => {
+                const responses = await Promise.all(updates.map(u => {
                     const formData = new FormData();
                     formData.append('priority', u.priority);
                     return bannerApi.updateBanner(u.id, formData);
                 }));
+                const hasQueuedRequest = responses.some((item) => item?.queued);
+                if (hasQueuedRequest) {
+                    await Promise.all([
+                        invalidate([QUERY_KEYS.BANNERS]),
+                        invalidate([QUERY_KEYS.APPROVAL_REQUESTS]),
+                    ]);
+                    toast.info('Đã gửi request chờ duyệt thay đổi thứ tự banner.');
+                }
             } catch (error) {
                 console.error("Lỗi cập nhật thứ tự:", error);
                 toast.error("Lỗi lưu thứ tự sắp xếp");
@@ -208,7 +226,14 @@ const BannerListPage = () => {
         try {
             const formData = new FormData();
             formData.append('isActive', desiredActive);
-            await bannerApi.updateBanner(banner.id, formData);
+            const response = await bannerApi.updateBanner(banner.id, formData);
+            if (response?.queued) {
+                await Promise.all([
+                    invalidate([QUERY_KEYS.BANNERS]),
+                    invalidate([QUERY_KEYS.APPROVAL_REQUESTS]),
+                ]);
+                toast.info(response.message || 'Đã gửi request chờ duyệt cập nhật trạng thái banner.');
+            }
         } catch (error) {
             console.error("Lỗi cập nhật trạng thái:", error);
             toast.error("Không thể cập nhật trạng thái");

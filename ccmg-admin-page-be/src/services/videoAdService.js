@@ -25,8 +25,43 @@ const mapVideoAdDoc = (doc) => {
         priority: doc.priority,
         startDate: doc.startDate,
         endDate: doc.endDate,
+        autoStartExecutedAt: doc.autoStartExecutedAt || null,
+        autoEndExecutedAt: doc.autoEndExecutedAt || null,
         effectiveStatus: doc.effectiveStatus,
     };
+};
+
+const normalizeBooleanInput = (value, fallback = false) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+        const normalized = value.trim().toLowerCase();
+        if (['true', '1', 'yes', 'on'].includes(normalized)) return true;
+        if (['false', '0', 'no', 'off'].includes(normalized)) return false;
+    }
+    if (typeof value === 'number') return value !== 0;
+    return fallback;
+};
+
+const normalizeDateInput = (value, fallback = null) => {
+    if (value === null || value === undefined || value === '') return fallback;
+    const parsed = value instanceof Date ? value : new Date(value);
+    return Number.isNaN(parsed.getTime()) ? fallback : parsed;
+};
+
+const isDifferentDate = (oldValue, newValue) => {
+    const oldDate = normalizeDateInput(oldValue, null);
+    const nextDate = normalizeDateInput(newValue, null);
+    if (!oldDate && !nextDate) return false;
+    if (!oldDate || !nextDate) return true;
+    return oldDate.getTime() !== nextDate.getTime();
+};
+
+const ensureDateRangeValid = (startDate, endDate) => {
+    if (startDate && endDate && endDate.getTime() <= startDate.getTime()) {
+        const error = new Error('Ngày kết thúc phải sau ngày bắt đầu.');
+        error.status = 400;
+        throw error;
+    }
 };
 
 // Chuẩn hóa lại thứ tự ưu tiên để không bị hở số
@@ -81,7 +116,7 @@ export const uploadVideoToStorage = async (file) => {
 
 // Tạo video ads
 export const createVideoAd = async (data, file) => {
-    const requiredFields = ['title', 'description', 'linkUrl', 'startDate', 'endDate'];
+    const requiredFields = ['title', 'description', 'linkUrl', 'startDate'];
     for (const field of requiredFields) {
         if (!data[field]) {
             throw new Error(`Thiếu trường bắt buộc: ${field}`);
@@ -101,16 +136,27 @@ export const createVideoAd = async (data, file) => {
     const nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
 
     let { title, description, linkUrl } = data;
-    if (title) title = title.trim().replace(/\s+/g, ' ');
+    title = (title || '').trim().replace(/\s+/g, ' ');
+    if (!title) {
+        const error = new Error('Tiêu đề video ads không được để trống.');
+        error.status = 400;
+        throw error;
+    }
+
+    const startDate = normalizeDateInput(data.startDate, null);
+    const endDate = normalizeDateInput(data.endDate, null);
+    ensureDateRangeValid(startDate, endDate);
 
     const videoAd = await VideoAd.create({
         title,
         description,
         videoUrl,
         linkUrl,
-        isActive: data.isActive !== undefined ? (String(data.isActive) === 'true') : true,
-        startDate: new Date(data.startDate),
-        endDate: new Date(data.endDate),
+        isActive: normalizeBooleanInput(data.isActive, true),
+        startDate: startDate || new Date(),
+        endDate,
+        autoStartExecutedAt: null,
+        autoEndExecutedAt: null,
         priority: nextPriority,
     });
 
@@ -125,34 +171,66 @@ export const getVideoAds = async () => {
 
 // Cập nhật video ads
 export const updateVideoAd = async (id, data, file) => {
+    const existingDoc = await VideoAd.findById(id);
+    if (!existingDoc) throw new Error('Video ads không tồn tại');
+
     const updates = { ...data };
-    if (updates.title) updates.title = updates.title.trim().replace(/\s+/g, ' ');
+    if (Object.prototype.hasOwnProperty.call(updates, 'title')) {
+        updates.title = (updates.title || '').trim().replace(/\s+/g, ' ');
+        if (!updates.title) {
+            const error = new Error('Tiêu đề video ads không được để trống.');
+            error.status = 400;
+            throw error;
+        }
+    }
 
     if (file) {
         updates.videoUrl = await uploadVideoToStorage(file);
     }
 
     if (updates.priority !== undefined) {
-        updates.priority = parseInt(updates.priority, 10);
+        const parsedPriority = Number.parseInt(updates.priority, 10);
+        if (Number.isInteger(parsedPriority) && parsedPriority > 0) {
+            updates.priority = parsedPriority;
+        } else {
+            delete updates.priority;
+        }
     }
 
-    if (updates.startDate) updates.startDate = new Date(updates.startDate);
-    if (updates.endDate) updates.endDate = new Date(updates.endDate);
+    const hasStartDate = Object.prototype.hasOwnProperty.call(updates, 'startDate');
+    const hasEndDate = Object.prototype.hasOwnProperty.call(updates, 'endDate');
+    if (hasStartDate) {
+        updates.startDate = normalizeDateInput(updates.startDate, existingDoc.startDate || new Date());
+    }
+    if (hasEndDate) {
+        updates.endDate = normalizeDateInput(updates.endDate, null);
+    }
 
     if (updates.isActive !== undefined) {
-        updates.isActive = String(updates.isActive) === 'true';
+        updates.isActive = normalizeBooleanInput(updates.isActive, Boolean(existingDoc.isActive));
     }
 
     if (updates.status !== undefined && updates.isActive === undefined) {
-        updates.isActive = updates.status === 'active';
+        updates.isActive = String(updates.status).toLowerCase() === 'active';
         delete updates.status;
+    }
+
+    const nextStartDate = hasStartDate ? updates.startDate : existingDoc.startDate;
+    const nextEndDate = hasEndDate ? updates.endDate : existingDoc.endDate;
+    ensureDateRangeValid(nextStartDate, nextEndDate);
+
+    // Khi đổi mốc giờ, cần reset marker để cron tự động đánh giá lại theo lịch mới.
+    if (hasStartDate && isDifferentDate(existingDoc.startDate, updates.startDate)) {
+        updates.autoStartExecutedAt = null;
+    }
+    if (hasEndDate && isDifferentDate(existingDoc.endDate, updates.endDate)) {
+        updates.autoEndExecutedAt = null;
     }
 
     Object.keys(updates).forEach((key) => updates[key] === undefined && delete updates[key]);
     delete updates.statusChangedAt;
 
     const videoAd = await VideoAd.findByIdAndUpdate(id, updates, { new: true });
-    if (!videoAd) throw new Error('Video ads không tồn tại');
     return mapVideoAdDoc(videoAd);
 };
 

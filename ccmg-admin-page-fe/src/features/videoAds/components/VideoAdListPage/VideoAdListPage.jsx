@@ -99,9 +99,14 @@ const VideoAdListPage = () => {
 
     const deleteMutation = useMutation({
         mutationFn: videoAdApi.deleteVideoAd,
-        onSuccess: () => {
-            invalidate([QUERY_KEYS.VIDEO_ADS]);
-            toast.success('Xóa video ads thành công');
+        onSuccess: async (response) => {
+            await invalidate([QUERY_KEYS.VIDEO_ADS]);
+            if (response?.queued) {
+                await invalidate([QUERY_KEYS.APPROVAL_REQUESTS]);
+                toast.info(response.message || 'Đã gửi request chờ duyệt xóa video ads.');
+            } else {
+                toast.success('Xóa video ads thành công');
+            }
             setDeleteModal({ isOpen: false, videoAd: null });
         },
         onError: () => toast.error('Xóa video ads thất bại'),
@@ -112,9 +117,14 @@ const VideoAdListPage = () => {
             if (id) return videoAdApi.updateVideoAd(id, formData);
             return videoAdApi.createVideoAd(formData);
         },
-        onSuccess: () => {
-            invalidate([QUERY_KEYS.VIDEO_ADS]);
-            toast.success('Lưu video ads thành công');
+        onSuccess: async (response) => {
+            await invalidate([QUERY_KEYS.VIDEO_ADS]);
+            if (response?.queued) {
+                await invalidate([QUERY_KEYS.APPROVAL_REQUESTS]);
+                toast.info(response.message || 'Đã gửi request chờ duyệt lưu video ads.');
+            } else {
+                toast.success('Lưu video ads thành công');
+            }
             handleCloseModal();
         },
         onError: () => toast.error('Lưu video ads thất bại'),
@@ -163,11 +173,19 @@ const VideoAdListPage = () => {
             queryClient.setQueryData([QUERY_KEYS.VIDEO_ADS], newVideoAds);
 
             try {
-                await Promise.all(updates.map((u) => {
+                const responses = await Promise.all(updates.map((u) => {
                     const formData = new FormData();
                     formData.append('priority', u.priority);
                     return videoAdApi.updateVideoAd(u.id, formData);
                 }));
+                const hasQueuedRequest = responses.some((item) => item?.queued);
+                if (hasQueuedRequest) {
+                    await Promise.all([
+                        invalidate([QUERY_KEYS.VIDEO_ADS]),
+                        invalidate([QUERY_KEYS.APPROVAL_REQUESTS]),
+                    ]);
+                    toast.info('Đã gửi request chờ duyệt thay đổi thứ tự video ads.');
+                }
             } catch (error) {
                 console.error('Lỗi cập nhật thứ tự:', error);
                 toast.error('Lỗi lưu thứ tự sắp xếp');
@@ -186,7 +204,14 @@ const VideoAdListPage = () => {
         try {
             const formData = new FormData();
             formData.append('isActive', desiredActive);
-            await videoAdApi.updateVideoAd(videoAd.id, formData);
+            const response = await videoAdApi.updateVideoAd(videoAd.id, formData);
+            if (response?.queued) {
+                await Promise.all([
+                    invalidate([QUERY_KEYS.VIDEO_ADS]),
+                    invalidate([QUERY_KEYS.APPROVAL_REQUESTS]),
+                ]);
+                toast.info(response.message || 'Đã gửi request chờ duyệt cập nhật trạng thái video ads.');
+            }
         } catch (error) {
             console.error('Lỗi cập nhật trạng thái:', error);
             toast.error('Không thể cập nhật trạng thái');

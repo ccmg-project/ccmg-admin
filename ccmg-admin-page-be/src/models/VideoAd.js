@@ -34,6 +34,16 @@ const videoAdSchema = new mongoose.Schema(
             type: Date,
             default: null, // Null nghĩa là vô thời hạn nếu isActive = true
         },
+        // Đánh dấu đã xử lý tự động bật theo mốc startDate để tránh lặp.
+        autoStartExecutedAt: {
+            type: Date,
+            default: null,
+        },
+        // Đánh dấu đã xử lý tự động tắt theo mốc endDate để tránh lặp.
+        autoEndExecutedAt: {
+            type: Date,
+            default: null,
+        },
     },
     {
         timestamps: true,

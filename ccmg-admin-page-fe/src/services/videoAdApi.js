@@ -1,5 +1,11 @@
 import { apiFetch, handleResponse } from './apiClient';
 
+const isApprovalQueuePayload = (payload) => {
+    const requestId = payload?.approvalRequest?.requestId || payload?.data?.requestId;
+    const status = payload?.approvalRequest?.status || payload?.data?.status;
+    return Boolean(requestId && status);
+};
+
 export const getVideoAds = async () => {
     const response = await apiFetch('/api/video-ads');
     return handleResponse(response);
@@ -10,7 +16,16 @@ export const createVideoAd = async (formData) => {
         method: 'POST',
         body: formData,
     });
-    return handleResponse(response);
+    const payload = await handleResponse(response);
+    if (isApprovalQueuePayload(payload)) {
+        return {
+            queued: true,
+            message: payload.message || 'Đã gửi request chờ duyệt.',
+            request: payload.approvalRequest || payload.data || null,
+            data: payload.data || null,
+        };
+    }
+    return payload;
 };
 
 export const updateVideoAd = async (id, formData) => {
@@ -18,14 +33,32 @@ export const updateVideoAd = async (id, formData) => {
         method: 'PUT',
         body: formData,
     });
-    return handleResponse(response);
+    const payload = await handleResponse(response);
+    if (isApprovalQueuePayload(payload)) {
+        return {
+            queued: true,
+            message: payload.message || 'Đã gửi request chờ duyệt.',
+            request: payload.approvalRequest || payload.data || null,
+            data: payload.data || null,
+        };
+    }
+    return payload;
 };
 
 export const deleteVideoAd = async (id) => {
     const response = await apiFetch(`/api/video-ads/${id}`, {
         method: 'DELETE',
     });
-    return handleResponse(response);
+    const payload = await handleResponse(response);
+    if (isApprovalQueuePayload(payload)) {
+        return {
+            queued: true,
+            message: payload.message || 'Đã gửi request chờ duyệt.',
+            request: payload.approvalRequest || payload.data || null,
+            data: payload.data || null,
+        };
+    }
+    return payload;
 };
 
 export const checkDuplicateVideoAd = async (title, excludeId = null) => {

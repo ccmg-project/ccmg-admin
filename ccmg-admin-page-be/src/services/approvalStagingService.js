@@ -5,6 +5,8 @@ import Topic from '../models/Topic.js';
 import Lesson from '../models/Lesson.js';
 import Announcement from '../models/Announcement.js';
 import Exam from '../models/Exam.js';
+import Banner from '../models/Banner.js';
+import VideoAd from '../models/VideoAd.js';
 import { getApprovalDataConnection } from '../config/approvalDatabase.js';
 import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 import {
@@ -20,6 +22,8 @@ import {
     getProductionLessonModel,
     getProductionAnnouncementModel,
     getProductionExamModel,
+    getProductionBannerModel,
+    getProductionVideoAdModel,
 } from './productionModelService.js';
 import { decodeTextWithAnnotationMarkup } from '../utils/annotationMarkup.js';
 import {
@@ -48,6 +52,8 @@ let StagingTopicModel = null;
 let StagingLessonModel = null;
 let StagingAnnouncementModel = null;
 let StagingExamModel = null;
+let StagingBannerModel = null;
+let StagingVideoAdModel = null;
 const isApprovalDebugEnabled = String(process.env.APPROVAL_DEBUG || '').toLowerCase() === 'true';
 
 const sanitizeId = (value) => {
@@ -165,6 +171,8 @@ const DICTIONARY_BULK_AUTO_ANNOTATE_ACTION = 'bulk_auto_annotate';
 const normalizeTopicName = (value) => normalizeQuestionContent(value);
 const normalizeLessonName = (value) => normalizeQuestionContent(value);
 const normalizeAnnouncementTitle = (value) => normalizeQuestionContent(value);
+const normalizeBannerTitle = (value) => normalizeQuestionContent(value);
+const normalizeVideoAdTitle = (value) => normalizeQuestionContent(value);
 const EXAM_TYPES = new Set(['multiple-choice', 'essay']);
 const normalizeExamName = (value) => sanitizeId(value).replace(/\s+/g, ' ').trim();
 const normalizeExamType = (value, fallback = 'multiple-choice') => {
@@ -238,7 +246,23 @@ const normalizeAnnouncementDate = (value, fallback = null) => {
     const parsedDate = value instanceof Date ? value : new Date(value);
     return Number.isNaN(parsedDate.getTime()) ? fallback : parsedDate;
 };
-const normalizeBoolean = (value, fallback = false) => (typeof value === 'boolean' ? value : fallback);
+const normalizeBoolean = (value, fallback = false) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+        const normalized = value.trim().toLowerCase();
+        if (['true', '1', 'yes', 'on'].includes(normalized)) return true;
+        if (['false', '0', 'no', 'off'].includes(normalized)) return false;
+    }
+    if (typeof value === 'number') return value !== 0;
+    return fallback;
+};
+const ensureDateRangeValid = (startDate, endDate, contextLabel = 'dữ liệu') => {
+    if (startDate && endDate && endDate.getTime() <= startDate.getTime()) {
+        const error = new Error(`Ngày kết thúc phải sau ngày bắt đầu (${contextLabel}).`);
+        error.status = 400;
+        throw error;
+    }
+};
 const normalizeAnnouncementPriorityUpdates = (updates = []) => {
     if (!Array.isArray(updates) || updates.length === 0) {
         const error = new Error('Danh sách cập nhật thứ tự thông báo không hợp lệ.');
@@ -465,6 +489,20 @@ const getStagingExamModel = () => {
     return StagingExamModel;
 };
 
+const getStagingBannerModel = () => {
+    if (StagingBannerModel) return StagingBannerModel;
+    const connection = getApprovalDataConnection();
+    StagingBannerModel = connection.model('ApprovalStagingBanner', Banner.schema, 'banners');
+    return StagingBannerModel;
+};
+
+const getStagingVideoAdModel = () => {
+    if (StagingVideoAdModel) return StagingVideoAdModel;
+    const connection = getApprovalDataConnection();
+    StagingVideoAdModel = connection.model('ApprovalStagingVideoAd', VideoAd.schema, 'video_ads');
+    return StagingVideoAdModel;
+};
+
 const mapTopicDoc = (doc) => {
     if (!doc) return null;
     const plainDoc = typeof doc.toObject === 'function' ? doc.toObject() : doc;
@@ -503,6 +541,46 @@ const mapAnnouncementDoc = (doc) => {
         title: sanitizeId(plainDoc.title),
         targetUrl: sanitizeId(plainDoc.targetUrl),
         type: sanitizeId(plainDoc.type),
+        isActive: Boolean(plainDoc.isActive),
+        priority: Number.isInteger(plainDoc.priority) ? plainDoc.priority : null,
+        startDate: plainDoc.startDate || null,
+        endDate: plainDoc.endDate || null,
+        autoStartExecutedAt: plainDoc.autoStartExecutedAt || null,
+        autoEndExecutedAt: plainDoc.autoEndExecutedAt || null,
+        createdAt: plainDoc.createdAt || null,
+        updatedAt: plainDoc.updatedAt || null,
+    };
+};
+
+const mapBannerDoc = (doc) => {
+    if (!doc) return null;
+    const plainDoc = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+    return {
+        id: sanitizeId(plainDoc.id || plainDoc._id),
+        title: sanitizeId(plainDoc.title),
+        description: sanitizeId(plainDoc.description),
+        imageUrl: sanitizeId(plainDoc.imageUrl),
+        linkUrl: sanitizeId(plainDoc.linkUrl),
+        isActive: Boolean(plainDoc.isActive),
+        priority: Number.isInteger(plainDoc.priority) ? plainDoc.priority : null,
+        startDate: plainDoc.startDate || null,
+        endDate: plainDoc.endDate || null,
+        autoStartExecutedAt: plainDoc.autoStartExecutedAt || null,
+        autoEndExecutedAt: plainDoc.autoEndExecutedAt || null,
+        createdAt: plainDoc.createdAt || null,
+        updatedAt: plainDoc.updatedAt || null,
+    };
+};
+
+const mapVideoAdDoc = (doc) => {
+    if (!doc) return null;
+    const plainDoc = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+    return {
+        id: sanitizeId(plainDoc.id || plainDoc._id),
+        title: sanitizeId(plainDoc.title),
+        description: sanitizeId(plainDoc.description),
+        videoUrl: sanitizeId(plainDoc.videoUrl),
+        linkUrl: sanitizeId(plainDoc.linkUrl),
         isActive: Boolean(plainDoc.isActive),
         priority: Number.isInteger(plainDoc.priority) ? plainDoc.priority : null,
         startDate: plainDoc.startDate || null,
@@ -2076,6 +2154,476 @@ const stageDeleteAnnouncement = async ({ targetId, payload = null }) => {
     };
 };
 
+const findBannerTestIdByTitle = async (title, excludeId = '') => {
+    const normalizedTitle = normalizeBannerTitle(title);
+    if (!normalizedTitle) return '';
+
+    const BannerModel = getStagingBannerModel();
+    const query = { title: { $regex: createFlexibleRegex(normalizedTitle) } };
+    const normalizedExcludeId = sanitizeId(excludeId);
+    if (normalizedExcludeId) {
+        query._id = { $ne: normalizedExcludeId };
+    }
+
+    const matchedDoc = await BannerModel.findOne(query).sort({ updatedAt: -1 });
+    return sanitizeId(matchedDoc?._id);
+};
+
+const ensureNoDuplicateBannerTitleOnTest = async (title, excludeId = '') => {
+    const duplicatedId = await findBannerTestIdByTitle(title, excludeId);
+    if (!duplicatedId) return;
+
+    const error = new Error('Tiêu đề banner đã tồn tại trên server test.');
+    error.status = 409;
+    throw error;
+};
+
+const resolveBannerTestTargetId = async ({ targetId, payload = null }) => {
+    const normalizedTargetId = sanitizeId(targetId);
+    if (!normalizedTargetId) {
+        const error = new Error('Thiếu targetId khi lưu dữ liệu test cho banner.');
+        error.status = 400;
+        throw error;
+    }
+
+    const BannerModel = getStagingBannerModel();
+    const mappedTargetId = sanitizeId(await getMappedTestTargetId(CHANGE_MODULE.BANNER, normalizedTargetId));
+    if (mappedTargetId) {
+        const hasMappedDoc = await BannerModel.exists({ _id: mappedTargetId });
+        if (hasMappedDoc) return mappedTargetId;
+    }
+
+    const hasDirectDoc = await BannerModel.exists({ _id: normalizedTargetId });
+    if (hasDirectDoc) {
+        await upsertResolvedMap(CHANGE_MODULE.BANNER, normalizedTargetId, normalizedTargetId);
+        return normalizedTargetId;
+    }
+
+    const payloadTitle = normalizeBannerTitle(payload?.title);
+    if (payloadTitle) {
+        const foundByPayload = await findBannerTestIdByTitle(payloadTitle);
+        if (foundByPayload) {
+            await upsertResolvedMap(CHANGE_MODULE.BANNER, normalizedTargetId, foundByPayload);
+            return foundByPayload;
+        }
+    }
+
+    const ProductionBannerModel = getProductionBannerModel();
+    const productionDoc = await ProductionBannerModel.findById(normalizedTargetId, 'title');
+    if (productionDoc?.title) {
+        const foundByProduction = await findBannerTestIdByTitle(productionDoc.title);
+        if (foundByProduction) {
+            await upsertResolvedMap(CHANGE_MODULE.BANNER, normalizedTargetId, foundByProduction);
+            return foundByProduction;
+        }
+    }
+
+    return '';
+};
+
+const stageCreateBanner = async ({ payload }) => {
+    const BannerModel = getStagingBannerModel();
+    const normalizedTitle = sanitizeId(payload?.title).replace(/\s+/g, ' ').trim();
+    if (!normalizedTitle) {
+        const error = new Error('Tiêu đề banner không được để trống.');
+        error.status = 400;
+        throw error;
+    }
+
+    const normalizedLinkUrl = sanitizeId(payload?.linkUrl).trim();
+    if (!normalizedLinkUrl) {
+        const error = new Error('Đường dẫn đích của banner là bắt buộc.');
+        error.status = 400;
+        throw error;
+    }
+
+    const normalizedImageUrl = sanitizeId(payload?.imageUrl).trim();
+    if (!normalizedImageUrl) {
+        const error = new Error('Banner cần có hình ảnh hợp lệ.');
+        error.status = 400;
+        throw error;
+    }
+
+    await ensureNoDuplicateBannerTitleOnTest(normalizedTitle);
+
+    const startDate = normalizeAnnouncementDate(payload?.startDate, new Date());
+    const endDate = normalizeAnnouncementDate(payload?.endDate, null);
+    ensureDateRangeValid(startDate, endDate, 'banner');
+
+    const lastItem = await BannerModel.findOne().sort({ priority: -1 });
+    const nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
+    const parsedPriority = Number.parseInt(payload?.priority, 10);
+    const priority = Number.isInteger(parsedPriority) && parsedPriority > 0 ? parsedPriority : nextPriority;
+
+    const createdDoc = await BannerModel.create({
+        title: normalizedTitle,
+        description: sanitizeId(payload?.description),
+        imageUrl: normalizedImageUrl,
+        linkUrl: normalizedLinkUrl,
+        isActive: normalizeBoolean(payload?.isActive, true),
+        priority,
+        startDate,
+        endDate,
+        autoStartExecutedAt: null,
+        autoEndExecutedAt: null,
+    });
+
+    return createdDoc;
+};
+
+const stageUpdateBanner = async ({ targetId, payload = {} }) => {
+    const BannerModel = getStagingBannerModel();
+    const resolvedTestTargetId = await resolveBannerTestTargetId({ targetId, payload });
+    if (!resolvedTestTargetId) {
+        const error = new Error('Không tìm thấy banner trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
+
+    const beforeDoc = await BannerModel.findById(resolvedTestTargetId).lean();
+    if (!beforeDoc) {
+        const error = new Error('Không tìm thấy banner trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
+
+    const updateData = {};
+    if (Object.prototype.hasOwnProperty.call(payload, 'title')) {
+        const normalizedTitle = sanitizeId(payload?.title).replace(/\s+/g, ' ').trim();
+        if (!normalizedTitle) {
+            const error = new Error('Tiêu đề banner không được để trống.');
+            error.status = 400;
+            throw error;
+        }
+        await ensureNoDuplicateBannerTitleOnTest(normalizedTitle, resolvedTestTargetId);
+        updateData.title = normalizedTitle;
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, 'description')) {
+        updateData.description = sanitizeId(payload?.description);
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, 'imageUrl')) {
+        const normalizedImageUrl = sanitizeId(payload?.imageUrl).trim();
+        if (!normalizedImageUrl) {
+            const error = new Error('Banner cần có hình ảnh hợp lệ.');
+            error.status = 400;
+            throw error;
+        }
+        updateData.imageUrl = normalizedImageUrl;
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, 'linkUrl')) {
+        const normalizedLinkUrl = sanitizeId(payload?.linkUrl).trim();
+        if (!normalizedLinkUrl) {
+            const error = new Error('Đường dẫn đích của banner là bắt buộc.');
+            error.status = 400;
+            throw error;
+        }
+        updateData.linkUrl = normalizedLinkUrl;
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, 'isActive')) {
+        updateData.isActive = normalizeBoolean(payload?.isActive, Boolean(beforeDoc?.isActive));
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, 'priority')) {
+        const parsedPriority = Number.parseInt(payload?.priority, 10);
+        if (!Number.isInteger(parsedPriority) || parsedPriority < 1) {
+            const error = new Error('Độ ưu tiên của banner phải là số nguyên lớn hơn hoặc bằng 1.');
+            error.status = 400;
+            throw error;
+        }
+        updateData.priority = parsedPriority;
+    }
+
+    const hasStartDate = Object.prototype.hasOwnProperty.call(payload, 'startDate');
+    const hasEndDate = Object.prototype.hasOwnProperty.call(payload, 'endDate');
+    if (hasStartDate) {
+        updateData.startDate = normalizeAnnouncementDate(payload?.startDate, beforeDoc?.startDate || new Date());
+    }
+    if (hasEndDate) {
+        updateData.endDate = normalizeAnnouncementDate(payload?.endDate, null);
+    }
+
+    const nextStartDate = hasStartDate ? updateData.startDate : beforeDoc?.startDate;
+    const nextEndDate = hasEndDate ? updateData.endDate : beforeDoc?.endDate;
+    ensureDateRangeValid(nextStartDate, nextEndDate, 'banner');
+
+    // Khi đổi mốc giờ, cần reset marker để cron tự động đánh giá lại theo lịch mới.
+    if (hasStartDate && isDifferentDate(beforeDoc?.startDate, updateData.startDate)) {
+        updateData.autoStartExecutedAt = null;
+    }
+    if (hasEndDate && isDifferentDate(beforeDoc?.endDate, updateData.endDate)) {
+        updateData.autoEndExecutedAt = null;
+    }
+
+    const updatedDoc = await BannerModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
+    if (!updatedDoc) {
+        const error = new Error('Không tìm thấy banner trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
+
+    return {
+        testTargetId: resolvedTestTargetId,
+        before: beforeDoc,
+        after: updatedDoc,
+    };
+};
+
+const stageDeleteBanner = async ({ targetId, payload = null }) => {
+    const BannerModel = getStagingBannerModel();
+    const resolvedTestTargetId = await resolveBannerTestTargetId({ targetId, payload });
+    if (!resolvedTestTargetId) {
+        const error = new Error('Không tìm thấy banner trên server test để xóa.');
+        error.status = 404;
+        throw error;
+    }
+
+    const deletedDoc = await BannerModel.findByIdAndDelete(resolvedTestTargetId);
+    if (!deletedDoc) {
+        const error = new Error('Không tìm thấy banner trên server test để xóa.');
+        error.status = 404;
+        throw error;
+    }
+
+    return {
+        testTargetId: resolvedTestTargetId,
+        before: deletedDoc,
+    };
+};
+
+const findVideoAdTestIdByTitle = async (title, excludeId = '') => {
+    const normalizedTitle = normalizeVideoAdTitle(title);
+    if (!normalizedTitle) return '';
+
+    const VideoAdModel = getStagingVideoAdModel();
+    const query = { title: { $regex: createFlexibleRegex(normalizedTitle) } };
+    const normalizedExcludeId = sanitizeId(excludeId);
+    if (normalizedExcludeId) {
+        query._id = { $ne: normalizedExcludeId };
+    }
+
+    const matchedDoc = await VideoAdModel.findOne(query).sort({ updatedAt: -1 });
+    return sanitizeId(matchedDoc?._id);
+};
+
+const ensureNoDuplicateVideoAdTitleOnTest = async (title, excludeId = '') => {
+    const duplicatedId = await findVideoAdTestIdByTitle(title, excludeId);
+    if (!duplicatedId) return;
+
+    const error = new Error('Tiêu đề video ads đã tồn tại trên server test.');
+    error.status = 409;
+    throw error;
+};
+
+const resolveVideoAdTestTargetId = async ({ targetId, payload = null }) => {
+    const normalizedTargetId = sanitizeId(targetId);
+    if (!normalizedTargetId) {
+        const error = new Error('Thiếu targetId khi lưu dữ liệu test cho video ads.');
+        error.status = 400;
+        throw error;
+    }
+
+    const VideoAdModel = getStagingVideoAdModel();
+    const mappedTargetId = sanitizeId(await getMappedTestTargetId(CHANGE_MODULE.VIDEO_AD, normalizedTargetId));
+    if (mappedTargetId) {
+        const hasMappedDoc = await VideoAdModel.exists({ _id: mappedTargetId });
+        if (hasMappedDoc) return mappedTargetId;
+    }
+
+    const hasDirectDoc = await VideoAdModel.exists({ _id: normalizedTargetId });
+    if (hasDirectDoc) {
+        await upsertResolvedMap(CHANGE_MODULE.VIDEO_AD, normalizedTargetId, normalizedTargetId);
+        return normalizedTargetId;
+    }
+
+    const payloadTitle = normalizeVideoAdTitle(payload?.title);
+    if (payloadTitle) {
+        const foundByPayload = await findVideoAdTestIdByTitle(payloadTitle);
+        if (foundByPayload) {
+            await upsertResolvedMap(CHANGE_MODULE.VIDEO_AD, normalizedTargetId, foundByPayload);
+            return foundByPayload;
+        }
+    }
+
+    const ProductionVideoAdModel = getProductionVideoAdModel();
+    const productionDoc = await ProductionVideoAdModel.findById(normalizedTargetId, 'title');
+    if (productionDoc?.title) {
+        const foundByProduction = await findVideoAdTestIdByTitle(productionDoc.title);
+        if (foundByProduction) {
+            await upsertResolvedMap(CHANGE_MODULE.VIDEO_AD, normalizedTargetId, foundByProduction);
+            return foundByProduction;
+        }
+    }
+
+    return '';
+};
+
+const stageCreateVideoAd = async ({ payload }) => {
+    const VideoAdModel = getStagingVideoAdModel();
+    const normalizedTitle = sanitizeId(payload?.title).replace(/\s+/g, ' ').trim();
+    if (!normalizedTitle) {
+        const error = new Error('Tiêu đề video ads không được để trống.');
+        error.status = 400;
+        throw error;
+    }
+
+    const normalizedLinkUrl = sanitizeId(payload?.linkUrl).trim();
+    if (!normalizedLinkUrl) {
+        const error = new Error('Đường dẫn đích của video ads là bắt buộc.');
+        error.status = 400;
+        throw error;
+    }
+
+    const normalizedVideoUrl = sanitizeId(payload?.videoUrl).trim();
+    if (!normalizedVideoUrl) {
+        const error = new Error('Video ads cần có video hợp lệ.');
+        error.status = 400;
+        throw error;
+    }
+
+    await ensureNoDuplicateVideoAdTitleOnTest(normalizedTitle);
+
+    const startDate = normalizeAnnouncementDate(payload?.startDate, new Date());
+    const endDate = normalizeAnnouncementDate(payload?.endDate, null);
+    ensureDateRangeValid(startDate, endDate, 'video ads');
+
+    const lastItem = await VideoAdModel.findOne().sort({ priority: -1 });
+    const nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
+    const parsedPriority = Number.parseInt(payload?.priority, 10);
+    const priority = Number.isInteger(parsedPriority) && parsedPriority > 0 ? parsedPriority : nextPriority;
+
+    const createdDoc = await VideoAdModel.create({
+        title: normalizedTitle,
+        description: sanitizeId(payload?.description),
+        videoUrl: normalizedVideoUrl,
+        linkUrl: normalizedLinkUrl,
+        isActive: normalizeBoolean(payload?.isActive, true),
+        priority,
+        startDate,
+        endDate,
+        autoStartExecutedAt: null,
+        autoEndExecutedAt: null,
+    });
+
+    return createdDoc;
+};
+
+const stageUpdateVideoAd = async ({ targetId, payload = {} }) => {
+    const VideoAdModel = getStagingVideoAdModel();
+    const resolvedTestTargetId = await resolveVideoAdTestTargetId({ targetId, payload });
+    if (!resolvedTestTargetId) {
+        const error = new Error('Không tìm thấy video ads trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
+
+    const beforeDoc = await VideoAdModel.findById(resolvedTestTargetId).lean();
+    if (!beforeDoc) {
+        const error = new Error('Không tìm thấy video ads trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
+
+    const updateData = {};
+    if (Object.prototype.hasOwnProperty.call(payload, 'title')) {
+        const normalizedTitle = sanitizeId(payload?.title).replace(/\s+/g, ' ').trim();
+        if (!normalizedTitle) {
+            const error = new Error('Tiêu đề video ads không được để trống.');
+            error.status = 400;
+            throw error;
+        }
+        await ensureNoDuplicateVideoAdTitleOnTest(normalizedTitle, resolvedTestTargetId);
+        updateData.title = normalizedTitle;
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, 'description')) {
+        updateData.description = sanitizeId(payload?.description);
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, 'videoUrl')) {
+        const normalizedVideoUrl = sanitizeId(payload?.videoUrl).trim();
+        if (!normalizedVideoUrl) {
+            const error = new Error('Video ads cần có video hợp lệ.');
+            error.status = 400;
+            throw error;
+        }
+        updateData.videoUrl = normalizedVideoUrl;
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, 'linkUrl')) {
+        const normalizedLinkUrl = sanitizeId(payload?.linkUrl).trim();
+        if (!normalizedLinkUrl) {
+            const error = new Error('Đường dẫn đích của video ads là bắt buộc.');
+            error.status = 400;
+            throw error;
+        }
+        updateData.linkUrl = normalizedLinkUrl;
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, 'isActive')) {
+        updateData.isActive = normalizeBoolean(payload?.isActive, Boolean(beforeDoc?.isActive));
+    }
+    if (Object.prototype.hasOwnProperty.call(payload, 'priority')) {
+        const parsedPriority = Number.parseInt(payload?.priority, 10);
+        if (!Number.isInteger(parsedPriority) || parsedPriority < 1) {
+            const error = new Error('Độ ưu tiên của video ads phải là số nguyên lớn hơn hoặc bằng 1.');
+            error.status = 400;
+            throw error;
+        }
+        updateData.priority = parsedPriority;
+    }
+
+    const hasStartDate = Object.prototype.hasOwnProperty.call(payload, 'startDate');
+    const hasEndDate = Object.prototype.hasOwnProperty.call(payload, 'endDate');
+    if (hasStartDate) {
+        updateData.startDate = normalizeAnnouncementDate(payload?.startDate, beforeDoc?.startDate || new Date());
+    }
+    if (hasEndDate) {
+        updateData.endDate = normalizeAnnouncementDate(payload?.endDate, null);
+    }
+
+    const nextStartDate = hasStartDate ? updateData.startDate : beforeDoc?.startDate;
+    const nextEndDate = hasEndDate ? updateData.endDate : beforeDoc?.endDate;
+    ensureDateRangeValid(nextStartDate, nextEndDate, 'video ads');
+
+    // Khi đổi mốc giờ, cần reset marker để cron tự động đánh giá lại theo lịch mới.
+    if (hasStartDate && isDifferentDate(beforeDoc?.startDate, updateData.startDate)) {
+        updateData.autoStartExecutedAt = null;
+    }
+    if (hasEndDate && isDifferentDate(beforeDoc?.endDate, updateData.endDate)) {
+        updateData.autoEndExecutedAt = null;
+    }
+
+    const updatedDoc = await VideoAdModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
+    if (!updatedDoc) {
+        const error = new Error('Không tìm thấy video ads trên server test để cập nhật.');
+        error.status = 404;
+        throw error;
+    }
+
+    return {
+        testTargetId: resolvedTestTargetId,
+        before: beforeDoc,
+        after: updatedDoc,
+    };
+};
+
+const stageDeleteVideoAd = async ({ targetId, payload = null }) => {
+    const VideoAdModel = getStagingVideoAdModel();
+    const resolvedTestTargetId = await resolveVideoAdTestTargetId({ targetId, payload });
+    if (!resolvedTestTargetId) {
+        const error = new Error('Không tìm thấy video ads trên server test để xóa.');
+        error.status = 404;
+        throw error;
+    }
+
+    const deletedDoc = await VideoAdModel.findByIdAndDelete(resolvedTestTargetId);
+    if (!deletedDoc) {
+        const error = new Error('Không tìm thấy video ads trên server test để xóa.');
+        error.status = 404;
+        throw error;
+    }
+
+    return {
+        testTargetId: resolvedTestTargetId,
+        before: deletedDoc,
+    };
+};
+
 const stageCreateDictionary = async ({ payload }) => {
     const term = normalizeDictionaryTerm(payload?.term);
     const definition = normalizeDictionaryDefinition(payload?.definition);
@@ -2591,6 +3139,90 @@ export const stageChangeOnTestBeforeApproval = async ({
                 testTargetId: sanitizeId(stagedResult?.testTargetId),
                 preview: {
                     before: mapAnnouncementDoc(stagedResult?.before),
+                    after: null,
+                },
+            };
+        }
+    }
+
+    if (module === CHANGE_MODULE.BANNER) {
+        if (operation === CHANGE_OPERATION.CREATE) {
+            const stagedDoc = await stageCreateBanner({ payload: payload || {} });
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedDoc?.id || stagedDoc?._id),
+                preview: {
+                    before: null,
+                    after: mapBannerDoc(stagedDoc),
+                },
+            };
+        }
+        if (operation === CHANGE_OPERATION.UPDATE) {
+            const stagedDoc = await stageUpdateBanner({
+                targetId,
+                payload: payload || {},
+            });
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedDoc?.testTargetId),
+                preview: {
+                    before: mapBannerDoc(stagedDoc?.before),
+                    after: mapBannerDoc(stagedDoc?.after),
+                },
+            };
+        }
+        if (operation === CHANGE_OPERATION.DELETE) {
+            const stagedResult = await stageDeleteBanner({
+                targetId,
+                payload: payload || {},
+            });
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedResult?.testTargetId),
+                preview: {
+                    before: mapBannerDoc(stagedResult?.before),
+                    after: null,
+                },
+            };
+        }
+    }
+
+    if (module === CHANGE_MODULE.VIDEO_AD) {
+        if (operation === CHANGE_OPERATION.CREATE) {
+            const stagedDoc = await stageCreateVideoAd({ payload: payload || {} });
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedDoc?.id || stagedDoc?._id),
+                preview: {
+                    before: null,
+                    after: mapVideoAdDoc(stagedDoc),
+                },
+            };
+        }
+        if (operation === CHANGE_OPERATION.UPDATE) {
+            const stagedDoc = await stageUpdateVideoAd({
+                targetId,
+                payload: payload || {},
+            });
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedDoc?.testTargetId),
+                preview: {
+                    before: mapVideoAdDoc(stagedDoc?.before),
+                    after: mapVideoAdDoc(stagedDoc?.after),
+                },
+            };
+        }
+        if (operation === CHANGE_OPERATION.DELETE) {
+            const stagedResult = await stageDeleteVideoAd({
+                targetId,
+                payload: payload || {},
+            });
+            return {
+                staged: true,
+                testTargetId: sanitizeId(stagedResult?.testTargetId),
+                preview: {
+                    before: mapVideoAdDoc(stagedResult?.before),
                     after: null,
                 },
             };
