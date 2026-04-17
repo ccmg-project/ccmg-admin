@@ -77,7 +77,11 @@
     font-size: 14px;
     color: #111827;
     background-color: #f9fafb;
-    transition: all 0.2s;
+    transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+}
+
+.login-form .password-input {
+    padding-right: 44px;
 }
 
 .login-form .form-control:focus {
@@ -89,6 +93,55 @@
 
 .login-form .form-control.is-invalid {
     border-color: #dc3545;
+}
+
+/* Tắt nút hiển thị mật khẩu mặc định của trình duyệt để tránh giao diện lúc có lúc không. */
+.login-form input[type="password"]::-ms-reveal,
+.login-form input[type="password"]::-ms-clear {
+    display: none;
+}
+
+.password-visibility-toggle {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: none;
+    background: transparent;
+    color: #64748b;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s;
+    z-index: 2;
+}
+
+.password-visibility-toggle:hover:not(:disabled) {
+    background-color: #eef2ff;
+    color: #4f46e5;
+}
+
+.password-visibility-toggle:focus-visible {
+    outline: 2px solid #4f46e5;
+    outline-offset: 1px;
+}
+
+.password-visibility-toggle:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+/* Giữ giao diện ổn định khi trình duyệt tự động điền để tránh cảm giác form bị "refresh". */
+.login-form .form-control:-webkit-autofill,
+.login-form .form-control:-webkit-autofill:hover,
+.login-form .form-control:-webkit-autofill:focus {
+    -webkit-text-fill-color: #111827;
+    -webkit-box-shadow: 0 0 0 1000px #f9fafb inset;
+    box-shadow: 0 0 0 1000px #f9fafb inset;
 }
 
 .login-form .invalid-feedback {
