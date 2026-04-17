@@ -1,4 +1,4 @@
-﻿// API client - xử lý tất cả các request tới backend
+// API client - xử lý tất cả các request tới backend
 import { toast } from 'react-toastify';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';
@@ -6,19 +6,25 @@ const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';
 // Cờ tránh nhiều toast khi session hết hạn
 let isRedirecting = false;
 
+// Kiểm tra path login linh hoạt để tránh false-negative khi có dấu "/" cuối.
+const isLoginPath = () => /^\/login\/?$/.test(window.location.pathname);
+
 // Promise dùng chung để tránh spam refresh khi nhiều request bị 401 cùng lúc
 let refreshPromise = null;
 
 // Hàm xử lý phiên hết hạn (chỉ chạy 1 lần)
 const handleSessionExpired = () => {
   // Bỏ qua nếu đang ở trang login hoặc đã redirect
-  if (isRedirecting || window.location.pathname === '/login') return;
+  if (isRedirecting || isLoginPath()) return;
   isRedirecting = true;
 
   toast.error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', {
     autoClose: 2000,
     onClose: () => {
-      window.location.href = '/login';
+      // Dùng replace để không tạo thêm lịch sử và tránh cảm giác "back rồi forward".
+      if (!isLoginPath()) {
+        window.location.replace('/login');
+      }
     },
   });
 };

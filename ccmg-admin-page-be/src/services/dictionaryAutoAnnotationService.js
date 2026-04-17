@@ -126,16 +126,18 @@ const mergeAllAnnotations = (doc, sources) => {
     pushMergedAnnotation(merged, item, sources);
   });
 
-  return Array.from(merged.values()).sort((a, b) => {
-    if (FIELD_ORDER[a.field] !== FIELD_ORDER[b.field]) {
-      return FIELD_ORDER[a.field] - FIELD_ORDER[b.field];
-    }
-    if ((a.optionIndex ?? -1) !== (b.optionIndex ?? -1)) {
-      return (a.optionIndex ?? -1) - (b.optionIndex ?? -1);
-    }
-    if (a.startIndex !== b.startIndex) return a.startIndex - b.startIndex;
-    return a.endIndex - b.endIndex;
-  });
+  return Array.from(merged.values()).sort(compareAnnotationPosition);
+};
+
+const compareAnnotationPosition = (a, b) => {
+  if (FIELD_ORDER[a.field] !== FIELD_ORDER[b.field]) {
+    return FIELD_ORDER[a.field] - FIELD_ORDER[b.field];
+  }
+  if ((a.optionIndex ?? -1) !== (b.optionIndex ?? -1)) {
+    return (a.optionIndex ?? -1) - (b.optionIndex ?? -1);
+  }
+  if (a.startIndex !== b.startIndex) return a.startIndex - b.startIndex;
+  return a.endIndex - b.endIndex;
 };
 
 const isOverlappingRange = (annotations, field, optionIndex, startIndex, endIndex) => (
@@ -179,45 +181,108 @@ const findTermRanges = (sourceText, term) => {
   return ranges;
 };
 
-const addAutoAnnotations = ({ annotations, sources, dictionaryId, term }) => {
-  const nextAnnotations = [...annotations];
-  let addedCount = 0;
+const compareAutoAnnotationCandidate = (a, b) => {
+  if (FIELD_ORDER[a.field] !== FIELD_ORDER[b.field]) {
+    return FIELD_ORDER[a.field] - FIELD_ORDER[b.field];
+  }
+  if ((a.optionIndex ?? -1) !== (b.optionIndex ?? -1)) {
+    return (a.optionIndex ?? -1) - (b.optionIndex ?? -1);
+  }
 
-  const pushByField = (field, optionIndex = null) => {
+  // Trong cùng một vùng, ưu tiên match dài hơn để hạn chế trường hợp thuật ngữ ngắn "ăn" mất thuật ngữ dài.
+  const lengthDiff = (b.endIndex - b.startIndex) - (a.endIndex - a.startIndex);
+  if (lengthDiff !== 0) return lengthDiff;
+
+  if (a.startIndex !== b.startIndex) return a.startIndex - b.startIndex;
+  if (a.endIndex !== b.endIndex) return a.endIndex - b.endIndex;
+
+  // Tie-break cố định để kết quả ổn định qua nhiều lần chạy, không phụ thuộc thứ tự query DB.
+  const dictionaryIdCompare = a.dictionaryId.localeCompare(b.dictionaryId, 'vi');
+  if (dictionaryIdCompare !== 0) return dictionaryIdCompare;
+  return a.term.localeCompare(b.term, 'vi');
+};
+
+const collectAutoAnnotationCandidates = ({
+  annotations,
+  sources,
+  dictionaries,
+}) => {
+  const candidates = [];
+  const seenCandidates = new Set();
+
+  const pushByField = (dictionaryItem, field, optionIndex = null) => {
     const source = getSourceByField(sources, field, optionIndex);
     if (!source) return;
 
-    const ranges = findTermRanges(source, term);
+    const ranges = findTermRanges(source, dictionaryItem.term);
     ranges.forEach(({ startIndex, endIndex }) => {
-      if (isOverlappingRange(nextAnnotations, field, optionIndex, startIndex, endIndex)) return;
+      // Giữ nguyên nguyên tắc: không đè lên annotation có sẵn ngoài phạm vi dictionary đang sync.
+      if (isOverlappingRange(annotations, field, optionIndex, startIndex, endIndex)) return;
 
-      nextAnnotations.push({
+      const candidateKey = [
+        field,
+        optionIndex ?? -1,
+        startIndex,
+        endIndex,
+        dictionaryItem.dictionaryId,
+      ].join(':');
+      if (seenCandidates.has(candidateKey)) return;
+      seenCandidates.add(candidateKey);
+
+      candidates.push({
         term: source.slice(startIndex, endIndex),
-        dictionaryId,
+        dictionaryId: dictionaryItem.dictionaryId,
         startIndex,
         endIndex,
         field,
         ...(field === ANNOTATION_FIELD.OPTION ? { optionIndex } : {}),
       });
-      addedCount += 1;
     });
   };
 
-  pushByField(ANNOTATION_FIELD.CONTENT);
-  pushByField(ANNOTATION_FIELD.EXPLANATION);
-  sources.options.forEach((_, index) => pushByField(ANNOTATION_FIELD.OPTION, index));
+  (Array.isArray(dictionaries) ? dictionaries : []).forEach((dictionaryItem) => {
+    if (!dictionaryItem?.enabled || !dictionaryItem?.term) return;
 
-  nextAnnotations.sort((a, b) => {
-    if (FIELD_ORDER[a.field] !== FIELD_ORDER[b.field]) {
-      return FIELD_ORDER[a.field] - FIELD_ORDER[b.field];
-    }
-    if ((a.optionIndex ?? -1) !== (b.optionIndex ?? -1)) {
-      return (a.optionIndex ?? -1) - (b.optionIndex ?? -1);
-    }
-    if (a.startIndex !== b.startIndex) return a.startIndex - b.startIndex;
-    return a.endIndex - b.endIndex;
+    pushByField(dictionaryItem, ANNOTATION_FIELD.CONTENT);
+    pushByField(dictionaryItem, ANNOTATION_FIELD.EXPLANATION);
+    sources.options.forEach((_, index) => pushByField(dictionaryItem, ANNOTATION_FIELD.OPTION, index));
   });
 
+  return candidates;
+};
+
+const addAutoAnnotationsDeterministic = ({
+  annotations,
+  sources,
+  dictionaries,
+}) => {
+  const nextAnnotations = [...annotations];
+  let addedCount = 0;
+
+  const candidates = collectAutoAnnotationCandidates({
+    annotations,
+    sources,
+    dictionaries,
+  }).sort(compareAutoAnnotationCandidate);
+
+  candidates.forEach((candidate) => {
+    if (
+      isOverlappingRange(
+        nextAnnotations,
+        candidate.field,
+        candidate.optionIndex ?? null,
+        candidate.startIndex,
+        candidate.endIndex
+      )
+    ) {
+      return;
+    }
+
+    nextAnnotations.push(candidate);
+    addedCount += 1;
+  });
+
+  nextAnnotations.sort(compareAnnotationPosition);
   return { nextAnnotations, addedCount };
 };
 
@@ -276,20 +341,10 @@ export const syncBulkDictionaryAutoAnnotationForQuestions = async ({
     );
     const removedCount = mergedAnnotations.length - withoutAffectedDictionaries.length;
 
-    let nextAnnotations = withoutAffectedDictionaries;
-    let addedCount = 0;
-
-    normalizedDictionaries.forEach((dictionaryItem) => {
-      if (!dictionaryItem.enabled || !dictionaryItem.term) return;
-
-      const addResult = addAutoAnnotations({
-        annotations: nextAnnotations,
-        sources,
-        dictionaryId: dictionaryItem.dictionaryId,
-        term: dictionaryItem.term,
-      });
-      nextAnnotations = addResult.nextAnnotations;
-      addedCount += addResult.addedCount;
+    const { nextAnnotations, addedCount } = addAutoAnnotationsDeterministic({
+      annotations: withoutAffectedDictionaries,
+      sources,
+      dictionaries: normalizedDictionaries,
     });
 
     const storedPayload = buildStoredQuestionPayloadWithMarkup({

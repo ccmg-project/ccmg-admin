@@ -283,6 +283,7 @@ const buildQuestionCandidateForDuplicateCompare = (item = {}, source = '') => {
     options: decodedOptions,
     explanation: decodedExplanation,
     explanationKey: normalizeExplanationForCompare(decodedExplanation),
+    isLawUpdating: Boolean(item?.isLawUpdating),
     isPriority: Boolean(item?.isPriority),
     source,
     existsInProduction: source === 'production',
@@ -380,7 +381,7 @@ const buildExistingQuestionMapByDuplicateKey = async (category, options = {}) =>
   const questionModel =
     options?.model
     || (useApprovalData ? getApprovalImportQuestionModel() || Question : Question);
-  const candidates = await questionModel.find({}, '_id category content options explanation isPriority updatedAt')
+  const candidates = await questionModel.find({}, '_id category content options explanation isLawUpdating isPriority updatedAt')
     .sort({ updatedAt: -1 })
     .lean();
 
@@ -533,6 +534,11 @@ const buildQuestionCandidateForImportMap = ({
     options: decodedOptions,
     explanation: decodedExplanation,
     explanationKey: normalizeExplanationForCompare(decodedExplanation),
+    isLawUpdating: Boolean(
+      Object.prototype.hasOwnProperty.call(payload || {}, 'isLawUpdating')
+        ? payload?.isLawUpdating
+        : fallbackCandidate?.isLawUpdating
+    ),
     isPriority: Boolean(payload?.isPriority),
     source: sanitizeId(source) || sanitizeId(fallbackCandidate.source),
     existsInProduction: Boolean(fallbackCandidate.existsInProduction),
@@ -679,12 +685,15 @@ const buildPendingRequestBlockedMessage = (pendingRequest) => {
 const getExistingQuestionChangeDecision = ({
   existingQuestion,
   explanation,
+  isLawUpdating,
   isPriority,
+  hasLawUpdatingInput,
   hasPriorityInput,
   hasExplanationInput,
   optionComparison = null,
 }) => {
   const explanationKey = normalizeExplanationForCompare(explanation);
+  const normalizedLawUpdating = Boolean(isLawUpdating);
   const normalizedPriority = Boolean(isPriority);
   const optionSetChanged = Boolean(optionComparison) && !optionComparison.isEqualOptionSet;
   const correctOptionChanged = Boolean(optionComparison) && !optionComparison.isEqualCorrectSet;
@@ -695,20 +704,26 @@ const getExistingQuestionChangeDecision = ({
   const priorityChanged =
     Boolean(hasPriorityInput) &&
     Boolean(existingQuestion.isPriority) !== normalizedPriority;
+  const lawUpdatingChanged =
+    Boolean(hasLawUpdatingInput) &&
+    Boolean(existingQuestion.isLawUpdating) !== normalizedLawUpdating;
 
   const changedFields = [];
   if (optionSetChanged) changedFields.push('danh sách đáp án');
   if (correctOptionChanged) changedFields.push('đáp án đúng');
   if (explanationChanged) changedFields.push('giải thích');
+  if (lawUpdatingChanged) changedFields.push('sửa đổi');
   if (priorityChanged) changedFields.push('ưu tiên');
 
   return {
     optionSetChanged,
     correctOptionChanged,
     explanationChanged,
+    lawUpdatingChanged,
     priorityChanged,
     changedFields,
     explanationKey,
+    normalizedLawUpdating,
     normalizedPriority,
   };
 };
@@ -1575,7 +1590,7 @@ const questionService = {
 
     const candidateDocs = await Question.find(
       query,
-      '_id content options explanation isPriority updatedAt'
+      '_id content options explanation isLawUpdating isPriority updatedAt'
     ).lean();
     const candidates = candidateDocs
       .map((item) => buildQuestionCandidateForDuplicateCompare(item, ''))
@@ -1994,8 +2009,10 @@ const questionService = {
 
       const lawRawValue = columnIndex.isLawUpdating !== undefined ? row[columnIndex.isLawUpdating] : '';
       const lawRawText = getCellText(lawRawValue);
+      const hasLawUpdatingInput = Boolean(lawRawText);
       const isLawUpdating = parseYesNoOptional(lawRawValue);
-      // Cột "Sửa đổi" là tùy chọn: để trống thì mặc định false, không tạo cảnh báo gây nhiễu.
+      // Cột "Sửa đổi" là tùy chọn: để trống thì không xem là thay đổi khi cập nhật,
+      // nhưng vẫn mặc định false cho bản ghi tạo mới.
       if (lawRawText && isLawUpdating === null) {
         results.push({ rowIndex, stt, status: 'error', message: 'Cột "Sửa đổi" chỉ nhận Yes hoặc No.' });
         continue;
@@ -2090,12 +2107,15 @@ const questionService = {
           optionSetChanged,
           correctOptionChanged,
           explanationChanged,
+          lawUpdatingChanged,
           priorityChanged,
           changedFields,
         } = getExistingQuestionChangeDecision({
           existingQuestion: effectiveExistingQuestion,
           explanation,
+          isLawUpdating: payload.isLawUpdating,
           isPriority: payload.isPriority,
+          hasLawUpdatingInput,
           hasPriorityInput,
           hasExplanationInput: Boolean(explanationKey),
           optionComparison: resolveMultipleChoiceDuplicateDecisionByCandidates({
@@ -2110,7 +2130,7 @@ const questionService = {
             rowIndex,
             stt,
             status: 'skip',
-            message: 'Đã tồn tại (trùng theo nội dung và đáp án), giải thích và ưu tiên không đổi nên bỏ qua.',
+            message: 'Đã tồn tại (trùng theo nội dung và đáp án), không có dữ liệu cần cập nhật nên bỏ qua.',
           });
           continue;
         }
@@ -2129,6 +2149,9 @@ const questionService = {
 
         if (!explanationChanged) {
           payload.explanation = effectiveExistingQuestion.explanation || '';
+        }
+        if (!lawUpdatingChanged) {
+          payload.isLawUpdating = Boolean(effectiveExistingQuestion.isLawUpdating);
         }
         if (!priorityChanged) {
           payload.isPriority = Boolean(effectiveExistingQuestion.isPriority);
@@ -2149,10 +2172,12 @@ const questionService = {
             options: optionSetChanged,
             correctAnswer: correctOptionChanged,
             explanation: explanationChanged,
+            isLawUpdating: lawUpdatingChanged,
             isPriority: priorityChanged,
           },
           // Lưu lại metadata đầu vào để confirm có thể xử lý idempotent khi dữ liệu đổi sau preview.
           inputMeta: {
+            hasLawUpdatingInput,
             hasPriorityInput,
             hasExplanationInput: Boolean(explanationKey),
           },
@@ -2191,6 +2216,7 @@ const questionService = {
         targetId: '',
         payload,
         inputMeta: {
+          hasLawUpdatingInput,
           hasPriorityInput,
           hasExplanationInput: Boolean(explanationKey),
         },
@@ -2622,6 +2648,7 @@ const questionService = {
       if (updateFields?.options) changedFields.push('danh sách đáp án');
       if (updateFields?.correctAnswer) changedFields.push('đáp án đúng');
       if (updateFields?.explanation) changedFields.push('giải thích');
+      if (updateFields?.isLawUpdating) changedFields.push('sửa đổi');
       if (updateFields?.isPriority) changedFields.push('ưu tiên');
       return changedFields;
     };
@@ -2808,14 +2835,19 @@ const questionService = {
         seenRowFingerprintsInConfirm.add(rowFingerprint);
         continue;
       }
+      // Ưu tiên metadata từ preview để giữ đúng ý nghĩa "người dùng có nhập hay không".
+      // Fallback sang updateFields để không làm vỡ các phiên preview cũ chưa có inputMeta mới.
+      const hasLawUpdatingInput = Boolean(item?.inputMeta?.hasLawUpdatingInput || item?.updateFields?.isLawUpdating);
       const hasPriorityInput = Boolean(item?.inputMeta?.hasPriorityInput || item?.updateFields?.isPriority);
       const hasExplanationInput = Boolean(item?.inputMeta?.hasExplanationInput || item?.updateFields?.explanation);
+      const normalizedLawUpdating = Boolean(payload.isLawUpdating);
       const normalizedPriority = Boolean(payload.isPriority);
 
       let action = previewAction;
       let resolvedUpdateTargetId = '';
       let changedFields = [];
       let explanationChanged = false;
+      let lawUpdatingChanged = false;
       let priorityChanged = false;
 
       // Đồng bộ hành vi confirm với preview:
@@ -2841,12 +2873,15 @@ const questionService = {
         const decision = getExistingQuestionChangeDecision({
           existingQuestion,
           explanation: payload.explanation || '',
+          isLawUpdating: normalizedLawUpdating,
           isPriority: normalizedPriority,
+          hasLawUpdatingInput,
           hasPriorityInput,
           hasExplanationInput,
           optionComparison: duplicateDecision.comparison || null,
         });
         explanationChanged = decision.explanationChanged;
+        lawUpdatingChanged = decision.lawUpdatingChanged;
         priorityChanged = decision.priorityChanged;
         changedFields = decision.changedFields;
 
@@ -2854,7 +2889,7 @@ const questionService = {
           if (!changedFields.length) {
             if (resultItem) {
               resultItem.status = 'skip';
-              resultItem.message = 'Đã tồn tại (trùng theo nội dung và đáp án), giải thích và ưu tiên không đổi nên bỏ qua.';
+              resultItem.message = 'Đã tồn tại (trùng theo nội dung và đáp án), không có dữ liệu cần cập nhật nên bỏ qua.';
             }
             seenRowFingerprintsInConfirm.add(rowFingerprint);
             continue;
@@ -2886,12 +2921,15 @@ const questionService = {
             const decision = getExistingQuestionChangeDecision({
               existingQuestion,
               explanation: payload.explanation || '',
+              isLawUpdating: normalizedLawUpdating,
               isPriority: normalizedPriority,
+              hasLawUpdatingInput,
               hasPriorityInput,
               hasExplanationInput,
               optionComparison: duplicateDecision.comparison || null,
             });
             explanationChanged = decision.explanationChanged;
+            lawUpdatingChanged = decision.lawUpdatingChanged;
             priorityChanged = decision.priorityChanged;
             changedFields = decision.changedFields;
           }
@@ -2899,7 +2937,7 @@ const questionService = {
           if (existingQuestion && !changedFields.length) {
             if (resultItem) {
               resultItem.status = 'skip';
-              resultItem.message = 'Giải thích và ưu tiên đã trùng với dữ liệu hiện tại, bỏ qua cập nhật.';
+              resultItem.message = 'Dữ liệu cập nhật đã trùng với hiện tại, bỏ qua cập nhật.';
             }
             seenRowFingerprintsInConfirm.add(rowFingerprint);
             continue;
@@ -2913,6 +2951,9 @@ const questionService = {
 
           if (!explanationChanged && existingQuestion) {
             payload.explanation = existingQuestion.explanation || '';
+          }
+          if (!lawUpdatingChanged && existingQuestion) {
+            payload.isLawUpdating = Boolean(existingQuestion.isLawUpdating);
           }
           if (!priorityChanged && existingQuestion) {
             payload.isPriority = Boolean(existingQuestion.isPriority);

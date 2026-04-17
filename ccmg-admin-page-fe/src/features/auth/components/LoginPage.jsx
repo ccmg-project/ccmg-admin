@@ -11,6 +11,8 @@ const LoginPage = () => {
     const location = useLocation();
     const { login, isAuthenticated } = useAuth();
     const [isLoading, setIsLoading] = useState(false);
+    // Quản lý trạng thái hiển thị mật khẩu để người dùng chủ động kiểm tra dữ liệu nhập.
+    const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
     const {
         register,
@@ -33,7 +35,8 @@ const LoginPage = () => {
         try {
             await login(data.username, data.password);
             toast.success('Đăng nhập thành công!');
-            navigate(from, { replace: true });
+            // Điều hướng được xử lý tập trung trong useEffect theo isAuthenticated
+            // để tránh navigate hai lần liên tiếp.
         } catch (error) {
             toast.error(error.message || 'Đăng nhập thất bại');
         } finally {
@@ -57,7 +60,8 @@ const LoginPage = () => {
                         <p>Đăng nhập để quản lý hệ thống</p>
                     </div>
 
-                    <form onSubmit={handleSubmit(onSubmit)} className="login-form">
+                    {/* Bật autocomplete đúng chuẩn field để trình duyệt điền ổn định, tránh nháy lại form */}
+                    <form onSubmit={handleSubmit(onSubmit)} className="login-form" autoComplete="on">
                         <div className="form-group">
                             <label htmlFor="username">Tên đăng nhập</label>
                             <div className="input-with-icon">
@@ -70,6 +74,7 @@ const LoginPage = () => {
                                 <input
                                     id="username"
                                     type="text"
+                                    autoComplete="username"
                                     className={`form-control ${errors.username ? 'is-invalid' : ''}`}
                                     {...register('username', { required: 'Vui lòng nhập tên đăng nhập' })}
                                     disabled={isLoading}
@@ -92,12 +97,36 @@ const LoginPage = () => {
                                 </span>
                                 <input
                                     id="password"
-                                    type="password"
-                                    className={`form-control ${errors.password ? 'is-invalid' : ''}`}
+                                    type={isPasswordVisible ? 'text' : 'password'}
+                                    autoComplete="current-password"
+                                    className={`form-control password-input ${errors.password ? 'is-invalid' : ''}`}
                                     {...register('password', { required: 'Vui lòng nhập mật khẩu' })}
                                     disabled={isLoading}
                                     placeholder="••••••"
                                 />
+                                {/* Nút con mắt dùng type=button để không kích hoạt submit form. */}
+                                <button
+                                    type="button"
+                                    className="password-visibility-toggle"
+                                    onClick={() => setIsPasswordVisible((currentValue) => !currentValue)}
+                                    aria-label={isPasswordVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                                    title={isPasswordVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                                    disabled={isLoading}
+                                >
+                                    {isPasswordVisible ? (
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                            <path d="M17.94 17.94C16.17 19.24 14.14 20 12 20C7 20 2.73 15.89 1 12C1.69 10.57 2.6 9.26 3.69 8.11" strokeLinecap="round" strokeLinejoin="round" />
+                                            <path d="M9.9 4.24C10.58 4.08 11.28 4 12 4C17 4 21.27 8.11 23 12C22.48 13.14 21.79 14.21 20.95 15.15" strokeLinecap="round" strokeLinejoin="round" />
+                                            <path d="M14.12 14.12C13.56 14.68 12.8 15 12 15C10.34 15 9 13.66 9 12C9 11.2 9.32 10.44 9.88 9.88" strokeLinecap="round" strokeLinejoin="round" />
+                                            <path d="M1 1L23 23" strokeLinecap="round" strokeLinejoin="round" />
+                                        </svg>
+                                    ) : (
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                            <path d="M1 12C2.73 8.11 7 4 12 4C17 4 21.27 8.11 23 12C21.27 15.89 17 20 12 20C7 20 2.73 15.89 1 12Z" strokeLinecap="round" strokeLinejoin="round" />
+                                            <circle cx="12" cy="12" r="3" />
+                                        </svg>
+                                    )}
+                                </button>
                             </div>
                             {errors.password && (
                                 <div className="invalid-feedback">{errors.password.message}</div>
