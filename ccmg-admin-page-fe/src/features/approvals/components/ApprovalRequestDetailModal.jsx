@@ -27,6 +27,8 @@ const FIELD_LABELS = {
     order: 'Thứ tự',
     topicId: 'ID chủ đề',
     imageUrl: 'Ảnh minh họa',
+    videoUrl: 'Video quảng cáo',
+    linkUrl: 'Đường dẫn đích',
     title: 'Tiêu đề',
     targetUrl: 'Đường dẫn',
     type: 'Loại tin',
@@ -64,6 +66,8 @@ const MODULE_LABELS = {
     topic: 'Chủ đề',
     lesson: 'Bài học',
     announcement: 'Thông báo',
+    banner: 'Banner quảng cáo',
+    video_ad: 'Video quảng cáo',
 };
 
 const formatValueByField = (field, value) => {

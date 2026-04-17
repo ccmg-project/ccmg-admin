@@ -55,6 +55,8 @@ const MODULE_OPTIONS = [
     { value: 'topic', label: 'Chủ đề' },
     { value: 'lesson', label: 'Bài học' },
     { value: 'announcement', label: 'Thông báo' },
+    { value: 'banner', label: 'Banner quảng cáo' },
+    { value: 'video_ad', label: 'Video quảng cáo' },
 ];
 
 const formatDateTime = (value) => {
@@ -99,6 +101,8 @@ const getModuleLabel = (moduleName) => {
     if (moduleName === 'topic') return 'Chủ đề';
     if (moduleName === 'lesson') return 'Bài học';
     if (moduleName === 'announcement') return 'Thông báo';
+    if (moduleName === 'banner') return 'Banner quảng cáo';
+    if (moduleName === 'video_ad') return 'Video quảng cáo';
     return moduleName || '--';
 };
 
@@ -109,6 +113,8 @@ const buildTargetLabel = (item) => {
     if (item?.module === 'exam') return `${item?.category || '--'} / ${item?.targetId || 'CREATE'}`;
     if (item?.module === 'topic') return `${item?.category || '--'} / ${item?.targetId || 'CREATE'}`;
     if (item?.module === 'lesson') return `${item?.category || '--'} / ${item?.targetId || 'CREATE'}`;
+    if (item?.module === 'banner') return item?.targetId || 'CREATE';
+    if (item?.module === 'video_ad') return item?.targetId || 'CREATE';
     return item?.targetId || 'CREATE';
 };
 

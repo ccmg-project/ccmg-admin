@@ -1,5 +1,11 @@
 import { apiFetch, handleResponse } from './apiClient';
 
+const isApprovalQueuePayload = (payload) => {
+    const requestId = payload?.approvalRequest?.requestId || payload?.data?.requestId;
+    const status = payload?.approvalRequest?.status || payload?.data?.status;
+    return Boolean(requestId && status);
+};
+
 export const getBanners = async () => {
     const response = await apiFetch('/api/banners');
     return handleResponse(response);
@@ -12,7 +18,16 @@ export const createBanner = async (formData) => {
         // KHÔNG set thủ công Content-Type
         body: formData,
     });
-    return handleResponse(response);
+    const payload = await handleResponse(response);
+    if (isApprovalQueuePayload(payload)) {
+        return {
+            queued: true,
+            message: payload.message || 'Đã gửi request chờ duyệt.',
+            request: payload.approvalRequest || payload.data || null,
+            data: payload.data || null,
+        };
+    }
+    return payload;
 };
 
 export const updateBanner = async (id, formData) => {
@@ -20,14 +35,32 @@ export const updateBanner = async (id, formData) => {
         method: 'PUT',
         body: formData,
     });
-    return handleResponse(response);
+    const payload = await handleResponse(response);
+    if (isApprovalQueuePayload(payload)) {
+        return {
+            queued: true,
+            message: payload.message || 'Đã gửi request chờ duyệt.',
+            request: payload.approvalRequest || payload.data || null,
+            data: payload.data || null,
+        };
+    }
+    return payload;
 };
 
 export const deleteBanner = async (id) => {
     const response = await apiFetch(`/api/banners/${id}`, {
         method: 'DELETE',
     });
-    return handleResponse(response);
+    const payload = await handleResponse(response);
+    if (isApprovalQueuePayload(payload)) {
+        return {
+            queued: true,
+            message: payload.message || 'Đã gửi request chờ duyệt.',
+            request: payload.approvalRequest || payload.data || null,
+            data: payload.data || null,
+        };
+    }
+    return payload;
 };
 
 export const checkDuplicateBanner = async (title, excludeId = null) => {

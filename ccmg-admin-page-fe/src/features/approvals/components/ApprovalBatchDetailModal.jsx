@@ -26,6 +26,8 @@ const MODULE_LABELS = {
     topic: 'Chủ đề',
     lesson: 'Bài học',
     announcement: 'Thông báo',
+    banner: 'Banner quảng cáo',
+    video_ad: 'Video quảng cáo',
 };
 
 const OPERATION_LABELS = {

@@ -3,7 +3,11 @@ import Announcement from '../models/Announcement.js';
 import Banner from '../models/Banner.js';
 import VideoAd from '../models/VideoAd.js';
 import { isApprovalEnabled } from './approvalConfig.js';
-import { getProductionAnnouncementModel } from './productionModelService.js';
+import {
+    getProductionAnnouncementModel,
+    getProductionBannerModel,
+    getProductionVideoAdModel,
+} from './productionModelService.js';
 
 const ANNOUNCEMENT_CRON_EXPRESSION = '*/10 * * * * *';
 const MEDIA_CRON_EXPRESSION = '* * * * *';
@@ -32,9 +36,8 @@ const shouldExecuteEnd = (item, now) => {
     return autoEndExecutedAt.getTime() < endDate.getTime();
 };
 
-// Đồng bộ isActive cho announcement theo mốc startDate/endDate.
-// Chạy chu kỳ ngắn để tránh trễ nhịp với các khoảng hiệu lực ngắn.
-const syncAnnouncementStatus = async (Model, collectionName) => {
+// Đồng bộ cờ isActive theo mốc startDate/endDate cho collection có lịch hiệu lực.
+const syncScheduledCollectionStatus = async (Model, collectionName) => {
     try {
         const now = new Date();
         const candidates = await Model.find(
@@ -66,17 +69,17 @@ const syncAnnouncementStatus = async (Model, collectionName) => {
                 hasUpdate = true;
             }
 
-            if (hasUpdate) {
-                if (nextIsActive !== Boolean(item?.isActive)) {
-                    setData.isActive = nextIsActive;
-                }
-                operations.push({
-                    updateOne: {
-                        filter: { _id: item._id },
-                        update: { $set: setData },
-                    },
-                });
+            if (!hasUpdate) continue;
+            if (nextIsActive !== Boolean(item?.isActive)) {
+                setData.isActive = nextIsActive;
             }
+
+            operations.push({
+                updateOne: {
+                    filter: { _id: item._id },
+                    update: { $set: setData },
+                },
+            });
         }
 
         if (operations.length === 0) return;
@@ -84,40 +87,10 @@ const syncAnnouncementStatus = async (Model, collectionName) => {
         const result = await Model.bulkWrite(operations, { ordered: false });
         const updatedCount = Number(result?.modifiedCount || 0);
         if (updatedCount > 0) {
-            console.log(`[CronJob] [${collectionName}] Đã đồng bộ ${updatedCount} announcement.`);
+            console.log(`[CronJob] [${collectionName}] Đã đồng bộ ${updatedCount} bản ghi theo lịch.`);
         }
     } catch (error) {
-        console.error(`[CronJob] Lỗi đồng bộ announcement cho ${collectionName}:`, error);
-    }
-};
-
-// Đồng bộ trạng thái cho banner/video ad theo chu kỳ phút.
-const syncCollectionStatus = async (Model, collectionName) => {
-    try {
-        const now = new Date();
-
-        const activated = await Model.updateMany(
-            {
-                startDate: { $lte: now },
-                isActive: { $ne: true },
-            },
-            { $set: { isActive: true } }
-        );
-
-        const deactivated = await Model.updateMany(
-            {
-                endDate: { $ne: null, $lte: now },
-                isActive: { $ne: false },
-            },
-            { $set: { isActive: false } }
-        );
-
-        const updateCount = Number(activated?.modifiedCount || 0) + Number(deactivated?.modifiedCount || 0);
-        if (updateCount > 0) {
-            console.log(`[CronJob] [${collectionName}] Đã tự động cập nhật ${updateCount} items.`);
-        }
-    } catch (error) {
-        console.error(`[CronJob] Lỗi khi chạy cron job cho ${collectionName}:`, error);
+        console.error(`[CronJob] Lỗi đồng bộ lịch cho ${collectionName}:`, error);
     }
 };
 
@@ -125,17 +98,17 @@ let isAnnouncementSyncRunning = false;
 let isMediaSyncRunning = false;
 
 const runAnnouncementSyncCycle = async () => {
-    // Chặn chồng lệnh khi chu kỳ trước chưa xong để tránh ghi trạng thái sai thứ tự.
+    // Chặn chồng lệnh để tránh ghi trạng thái sai thứ tự.
     if (isAnnouncementSyncRunning) return;
     isAnnouncementSyncRunning = true;
 
     try {
-        await syncAnnouncementStatus(Announcement, 'announcements-main');
+        await syncScheduledCollectionStatus(Announcement, 'announcements-main');
 
         if (isApprovalEnabled()) {
             try {
                 const ProductionAnnouncementModel = getProductionAnnouncementModel();
-                await syncAnnouncementStatus(ProductionAnnouncementModel, 'announcements-production');
+                await syncScheduledCollectionStatus(ProductionAnnouncementModel, 'announcements-production');
             } catch (error) {
                 console.error('[CronJob] Lỗi đồng bộ announcement production:', error);
             }
@@ -150,8 +123,19 @@ const runMediaSyncCycle = async () => {
     isMediaSyncRunning = true;
 
     try {
-        await syncCollectionStatus(Banner, 'banners');
-        await syncCollectionStatus(VideoAd, 'video_ads');
+        await syncScheduledCollectionStatus(Banner, 'banners-main');
+        await syncScheduledCollectionStatus(VideoAd, 'video_ads-main');
+
+        if (isApprovalEnabled()) {
+            try {
+                const ProductionBannerModel = getProductionBannerModel();
+                const ProductionVideoAdModel = getProductionVideoAdModel();
+                await syncScheduledCollectionStatus(ProductionBannerModel, 'banners-production');
+                await syncScheduledCollectionStatus(ProductionVideoAdModel, 'video_ads-production');
+            } catch (error) {
+                console.error('[CronJob] Lỗi đồng bộ media production:', error);
+            }
+        }
     } finally {
         isMediaSyncRunning = false;
     }
@@ -160,7 +144,7 @@ const runMediaSyncCycle = async () => {
 // Khởi động cron job.
 export const startCronJobs = () => {
     if (!isApprovalEnabled()) {
-        console.log('[CronJob] APPROVAL_ENABLED=false nên bỏ qua đồng bộ announcement production.');
+        console.log('[CronJob] APPROVAL_ENABLED=false nên bỏ qua đồng bộ dữ liệu production.');
     }
 
     // Chạy ngay khi khởi động để không phải chờ tới nhịp kế tiếp.
