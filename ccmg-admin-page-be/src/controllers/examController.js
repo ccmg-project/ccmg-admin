@@ -12,9 +12,9 @@ import {
   checkDuplicateExamName,
   getExamById,
   randomMultipleChoiceQuestionsByPriority,
-} from '../services/examService.js';
-import { findAdminById } from '../services/authService.js';
-import approvalService from '../services/approvalService.js';
+} from '../services/exam/examService.js';
+import { findAdminById } from '../services/auth/authService.js';
+import approvalService from '../services/approval/approvalService.js';
 import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 
 // Tạo thông tin người gửi request duyệt.
@@ -339,3 +339,4 @@ export default {
   deleteEssayExamController,
   checkDuplicateController,
 };
+

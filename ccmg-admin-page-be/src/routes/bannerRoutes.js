@@ -2,6 +2,8 @@
 import express from 'express';
 import upload from '../middlewares/uploadMiddleware.js';
 import authorize from '../middlewares/authorize.js';
+import validateRequest from '../middlewares/validateRequest.js';
+import { createBannerSchema, updateBannerSchema } from '../validators/adValidator.js';
 import {
     createBannerController,
     listBannerController,
@@ -24,10 +26,10 @@ router.get('/', listBannerController);
 
 // POST /api/banners - Tạo banner mới (có upload ảnh)
 // Sử dụng upload.single('image') để xử lý field 'image' trong form-data
-router.post('/', upload.single('image'), createBannerController);
+router.post('/', upload.single('image'), validateRequest(createBannerSchema), createBannerController);
 
 // PUT /api/banners/:id - Cập nhật banner (có thể upload ảnh mới)
-router.put('/:id', upload.single('image'), updateBannerController);
+router.put('/:id', upload.single('image'), validateRequest(updateBannerSchema), updateBannerController);
 
 // DELETE /api/banners/:id - Xóa banner
 router.delete('/:id', deleteBannerController);

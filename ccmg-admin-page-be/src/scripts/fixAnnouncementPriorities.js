@@ -2,12 +2,17 @@ import 'dotenv/config';
 import { connectApprovalDB, getApprovalConnection, getApprovalDataConnection } from '../config/approvalDatabase.js';
 import { connectProductionDB, getProductionConnection } from '../config/productionDatabase.js';
 import Announcement from '../models/Announcement.js';
-import { normalizeAnnouncementPriorities } from '../services/announcementPriorityService.js';
+import { normalizeAnnouncementPriorities } from '../services/announcement/announcementPriorityService.js';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 const SUPPORTED_SCOPES = new Set(['production', 'test', 'both']);
 let productionConnectionRef = null;
 let testConnectionRef = null;
 let approvalConnectionRef = null;
+const currentFilePath = fileURLToPath(import.meta.url);
+const executedFilePath = process.argv[1] ? path.resolve(process.argv[1]) : '';
+const isDirectRun = executedFilePath === currentFilePath;
 
 const getScopeArg = () => {
     const rawValue = (process.argv[2] || 'both').toString().trim().toLowerCase();
@@ -79,4 +84,7 @@ const run = async () => {
     }
 };
 
-run();
+// Chỉ chạy khi script được gọi trực tiếp để tránh side-effect khi import module.
+if (isDirectRun) {
+    run();
+}

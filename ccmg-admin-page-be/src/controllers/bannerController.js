@@ -1,6 +1,6 @@
-import * as bannerService from '../services/bannerService.js';
-import { findAdminById } from '../services/authService.js';
-import approvalService from '../services/approvalService.js';
+import * as bannerService from '../services/banner/bannerService.js';
+import { findAdminById } from '../services/auth/authService.js';
+import approvalService from '../services/approval/approvalService.js';
 import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 
 // Chuẩn hóa thông tin người gửi request duyệt để lưu vết thao tác đầy đủ.
@@ -22,7 +22,7 @@ const buildRequesterInfo = async (req) => {
 
 export const createBannerController = async (req, res, next) => {
     try {
-        const payload = { ...req.body };
+        const payload = { ...(req.validatedBody || req.body) };
         if (req.file) {
             payload.imageUrl = await bannerService.uploadImageToStorage(req.file);
         }
@@ -62,7 +62,7 @@ export const listBannerController = async (req, res, next) => {
 export const updateBannerController = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const payload = { ...req.body };
+        const payload = { ...(req.validatedBody || req.body) };
         if (req.file) {
             payload.imageUrl = await bannerService.uploadImageToStorage(req.file);
         }
@@ -130,3 +130,4 @@ export const checkDuplicateTitleController = async (req, res, next) => {
         return next(error);
     }
 };
+

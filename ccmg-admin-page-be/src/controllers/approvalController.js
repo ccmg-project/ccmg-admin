@@ -5,7 +5,7 @@ import {
     approveChangeRequest,
     rejectChangeRequest,
     retryChangeRequest,
-} from '../services/approvalService.js';
+} from '../services/approval/approvalService.js';
 import {
     listImportBatches,
     getImportBatchDetailByBatchId,
@@ -15,8 +15,8 @@ import {
     rejectSelectedImportBatchRequests,
     startImportBatchActionJob,
     getImportBatchActionJobStatus,
-} from '../services/approvalBatchService.js';
-import { findAdminById } from '../services/authService.js';
+} from '../services/approval/approvalBatchService.js';
+import { findAdminById } from '../services/auth/authService.js';
 import {
     approvalListQuerySchema,
     approvalBatchListQuerySchema,
@@ -300,3 +300,4 @@ export default {
     rejectSelectedApprovalBatchRequests,
     getApprovalBatchActionJobStatusController,
 };
+

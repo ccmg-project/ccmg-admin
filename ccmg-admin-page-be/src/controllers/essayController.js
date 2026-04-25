@@ -1,4 +1,4 @@
-﻿// Controller quản lý câu hỏi tự luận
+// Controller quản lý câu hỏi tự luận
 import httpStatus from 'http-status';
 import {
   createEssayQuestion,
@@ -6,11 +6,11 @@ import {
   listEssayQuestions,
   getEssayQuestionById,
   deleteEssayQuestion,
-} from '../services/essayService.js';
-import examService from '../services/examService.js';
+} from '../services/essay/essayService.js';
+import examService from '../services/exam/examService.js';
 import { queryEssaySchema } from '../validators/essayValidator.js';
-import { findAdminById } from '../services/authService.js';
-import approvalService from '../services/approvalService.js';
+import { findAdminById } from '../services/auth/authService.js';
+import approvalService from '../services/approval/approvalService.js';
 import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 
 // Lấy thông tin người chỉnh sửa để lưu vào câu hỏi
@@ -194,3 +194,4 @@ export default {
   deleteEssay,
   checkUsage,
 };
+

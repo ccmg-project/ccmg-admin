@@ -1,0 +1,664 @@
+import mongoose from 'mongoose';
+import { randomUUID } from 'crypto';
+import { isModuleApprovalEnabled } from './approvalConfig.js';
+import { stageChangeOnTestBeforeApproval } from './approvalStagingService.js';
+import {
+    getMappedProductionTargetId,
+    upsertChangeTargetMap,
+    removeChangeTargetMap,
+} from './core/changeTargetMapService.js';
+import { cleanupDictionaryReferencesByModels } from '../dictionary/dictionaryAnnotationCleanupService.js';
+import {
+    getProductionDictionaryModel,
+    getProductionEssayModel,
+    getProductionQuestionModel,
+    getProductionTopicModel,
+    getProductionLessonModel,
+    getProductionAnnouncementModel,
+    getProductionExamModel,
+    getProductionBannerModel,
+    getProductionVideoAdModel,
+} from '../production/productionModelService.js';
+import {
+    getStagingAnnouncementModel,
+    getStagingBannerModel,
+    getStagingDictionaryModel,
+    getStagingEssayModel,
+    getStagingExamModel,
+    getStagingLessonModel,
+    getStagingQuestionModel,
+    getStagingTopicModel,
+    getStagingVideoAdModel,
+} from './core/stagingModelService.js';
+import {
+    DICTIONARY_BULK_AUTO_ANNOTATE_ACTION,
+    createFlexibleRegex,
+    ensureDateRangeValid,
+    isDifferentDate,
+    normalizeAnnouncementDate,
+    normalizeBannerTitle,
+    normalizeBoolean,
+    normalizeDictionaryDefinition,
+    normalizeDictionaryTerm,
+    normalizeExamName,
+    normalizeEssayPayloadForSave,
+    normalizeExamQuestions,
+    normalizeExamTime,
+    normalizeExamType,
+    normalizeIdList,
+    normalizeLessonName,
+    normalizeAnnouncementPriorityUpdatesLoose,
+    parseDictionaryBulkAutoAnnotatePayload,
+    parseLessonOrder,
+    normalizeQuestionPayloadForSave,
+    sanitizeId,
+    sanitizePayloadObject,
+    sanitizeText,
+    sanitizeMultipleChoiceOptionsForCompare,
+    normalizeTopicName,
+    normalizeVideoAdTitle,
+} from './core/sharedService.js';
+import {
+    buildListFilter,
+    getModuleLabel,
+    getQuestionCategory,
+    parseListQuery,
+} from './core/queryHelperService.js';
+import {
+    buildRequestSummary,
+    buildTargetLabel,
+    normalizePreview,
+} from './core/presentationService.js';
+import { createApprovalApplyAnnouncementDuplicateService } from './apply/announcement/applyAnnouncementDuplicateService.js';
+import { createApprovalApplyBannerDuplicateService } from './apply/banner/applyBannerDuplicateService.js';
+import { createApprovalApplyVideoAdsDuplicateService } from './apply/videoAds/applyVideoAdsDuplicateService.js';
+import { createApprovalApplyDictionaryService } from './apply/dictionary/applyDictionaryService.js';
+import { createApprovalApplyExamService } from './apply/exam/applyExamService.js';
+import { createApprovalApplyAnnouncementService } from './apply/announcement/applyAnnouncementService.js';
+import { createApprovalApplyBannerService } from './apply/banner/applyBannerService.js';
+import { createApprovalApplyVideoAdsService } from './apply/videoAds/applyVideoAdsService.js';
+import { createApprovalApplyTopicService } from './apply/topic/applyTopicService.js';
+import { createApprovalApplyLessonService } from './apply/lesson/applyLessonService.js';
+import { createApprovalApplyQuestionService } from './apply/question/applyQuestionService.js';
+import { createApprovalApplyEssayService } from './apply/essay/applyEssayService.js';
+import { createApprovalApplyTopicLessonResolverService } from './apply/topic/applyTopicLessonResolverService.js';
+import { createApprovalApplyExamResolverService } from './apply/exam/applyExamResolverService.js';
+import { createApprovalRollbackExecutionService } from './rollback/rollbackExecutionService.js';
+import { createApprovalRequestReviewService } from './request/requestReviewService.js';
+import { createApprovalRequestTargetResolverService } from './request/requestTargetResolverService.js';
+import { createApprovalRequestCrudService } from './request/requestCrudService.js';
+import {
+    buildRollbackAnnouncementUpdateData,
+    buildRollbackBannerUpdateData,
+    buildRollbackDictionaryUpdateData,
+    buildRollbackEssayUpdateData,
+    buildRollbackExamUpdateData,
+    buildRollbackLessonUpdateData,
+    buildRollbackQuestionUpdateData,
+    buildRollbackTopicUpdateData,
+    buildRollbackVideoAdUpdateData,
+    ensureRollbackSnapshot,
+    parseSnapshotDate,
+} from './rollback/rollbackBuilderService.js';
+import {
+    normalizeHtmlContent,
+    normalizeQuestionContent,
+} from '../../utils/textSanitizer.js';
+import { buildStoredEssayPayloadWithMarkup, buildStoredQuestionPayloadWithMarkup } from '../../utils/questionAnnotationStorage.js';
+import { decodeTextWithAnnotationMarkup } from '../../utils/annotationMarkup.js';
+import {
+    buildMultipleChoiceContentKey,
+    buildMultipleChoiceOptionState,
+    pickBestCompatibleOptionCandidate,
+} from '../../utils/multipleChoiceDuplicate.js';
+import {
+    syncDictionaryAutoAnnotationForQuestions,
+    syncBulkDictionaryAutoAnnotationForQuestions,
+} from '../dictionary/dictionaryAutoAnnotationService.js';
+import { normalizeAnnouncementPriorities } from '../announcement/announcementPriorityService.js';
+import {
+    getChangeRequestModel,
+    CHANGE_MODULE,
+    CHANGE_OPERATION,
+    CHANGE_BATCH_TYPE,
+    CHANGE_STATUS,
+} from '../../models/ChangeRequest.js';
+
+const sanitizeRequester = (requester = {}) => {
+    const id = sanitizeId(requester.id);
+    const username = sanitizeId(requester.username);
+    if (!id || !username) {
+        const error = new Error('Người tạo yêu cầu không hợp lệ.');
+        error.status = 400;
+        throw error;
+    }
+
+    return {
+        id,
+        username,
+        displayName: sanitizeId(requester.displayName) || username,
+        roles: Array.isArray(requester.roles)
+            ? requester.roles.map((role) => sanitizeId(role)).filter(Boolean)
+            : [],
+    };
+};
+
+const normalizeDictionaryIdList = (dictionaryIds = []) => normalizeIdList(dictionaryIds, sanitizeId);
+
+const isDictionaryBulkAutoAnnotatePayload = (payload = {}) => Boolean(
+    parseDictionaryBulkAutoAnnotatePayload(payload)
+);
+const mapDictionaryBulkSnapshotItem = (item = {}) => ({
+    id: sanitizeId(item?.id || item?._id),
+    term: normalizeDictionaryTerm(item?.term),
+    autoAnnotateEnabled: Boolean(item?.autoAnnotateEnabled),
+    updatedAt: normalizeAnnouncementDate(item?.updatedAt, null),
+});
+const parseDictionaryBulkSnapshotItems = (items = []) => (
+    (Array.isArray(items) ? items : [])
+        .map((item) => mapDictionaryBulkSnapshotItem(item))
+        .filter((item) => item.id)
+);
+const normalizeAnnouncementPriorityUpdates = (updates = []) =>
+    normalizeAnnouncementPriorityUpdatesLoose(updates);
+
+const toObjectIdIfValid = (value) => {
+    const normalizedValue = sanitizeId(value);
+    if (!normalizedValue || !mongoose.Types.ObjectId.isValid(normalizedValue)) return null;
+    return new mongoose.Types.ObjectId(normalizedValue);
+};
+
+const getRequestTestTargetId = (requestDoc) =>
+    sanitizeId(requestDoc?.staging?.testTargetId || requestDoc?.targetId);
+
+const {
+    existsById,
+    getRequestDependencyState,
+    ensureNoBlockingPreviousRequests,
+    resolveProductionTargetIdForApply,
+} = createApprovalRequestTargetResolverService({
+    CHANGE_MODULE,
+    CHANGE_OPERATION,
+    CHANGE_STATUS,
+    getChangeRequestModel,
+    getMappedProductionTargetId,
+    upsertChangeTargetMap,
+    getRequestTestTargetId,
+    getModuleLabel,
+    sanitizeId,
+    sanitizePayloadObject,
+    createFlexibleRegex,
+    normalizeBannerTitle,
+    normalizeVideoAdTitle,
+    getProductionQuestionModel,
+    getProductionEssayModel,
+    getProductionExamModel,
+    getProductionDictionaryModel,
+    getProductionTopicModel,
+    getProductionLessonModel,
+    getProductionAnnouncementModel,
+    getProductionBannerModel,
+    getProductionVideoAdModel,
+    toObjectIdIfValid,
+});
+
+const {
+    mapChangeRequest,
+    createChangeRequest,
+    listChangeRequests,
+    getChangeRequestByRequestId,
+    getChangeRequestDetailByRequestId,
+} = createApprovalRequestCrudService({
+    CHANGE_MODULE,
+    CHANGE_OPERATION,
+    CHANGE_BATCH_TYPE,
+    CHANGE_STATUS,
+    randomUUID,
+    sanitizeId,
+    sanitizeRequester,
+    normalizePreview,
+    buildTargetLabel,
+    buildRequestSummary,
+    stageChangeOnTestBeforeApproval,
+    getChangeRequestModel,
+    parseListQuery,
+    buildListFilter,
+    getRequestDependencyState,
+});
+
+const normalizeComparableContent = (value) => normalizeQuestionContent(value).toLowerCase();
+const DUPLICATE_ACTION = Object.freeze({
+    CREATE: 'create',
+    UPDATE: 'update',
+    EXACT: 'exact',
+});
+
+const checkDuplicateQuestionOnProduction = async (model, category, content, options, excludeId = '') => {
+    // Phân loại theo 3 trạng thái:
+    // - create: chưa có bản ghi tương thích
+    // - update/exact: đã có bản ghi cần gộp cập nhật hoặc trùng hoàn toàn
+    const normalizedCategory = sanitizeId(category);
+    const normalizedContent = normalizeQuestionContent(content);
+    const normalizedExcludeId = sanitizeId(excludeId);
+    const contentKey = buildMultipleChoiceContentKey(normalizedContent);
+    if (!normalizedCategory || !contentKey) {
+        return {
+            action: DUPLICATE_ACTION.CREATE,
+            targetId: '',
+            matchedCandidate: null,
+        };
+    }
+
+    const query = { category: normalizedCategory };
+    if (normalizedExcludeId) {
+        query._id = { $ne: normalizedExcludeId };
+    }
+
+    const candidates = await model.find(query, '_id content options updatedAt').sort({ updatedAt: -1 }).lean();
+    const sameContentCandidates = candidates
+        .map((item) => {
+            const id = sanitizeId(item?._id || item?.id);
+            const decodedContent = decodeTextWithAnnotationMarkup(item?.content || '').text;
+            if (!id || buildMultipleChoiceContentKey(decodedContent) !== contentKey) return null;
+            return {
+                id,
+                optionState: buildMultipleChoiceOptionState(
+                    sanitizeMultipleChoiceOptionsForCompare(item?.options || [])
+                ),
+                updatedAt: item?.updatedAt || null,
+            };
+        })
+        .filter(Boolean);
+
+    if (!sameContentCandidates.length) {
+        return {
+            action: DUPLICATE_ACTION.CREATE,
+            targetId: '',
+            matchedCandidate: null,
+        };
+    }
+
+    const incomingOptionState = buildMultipleChoiceOptionState(
+        sanitizeMultipleChoiceOptionsForCompare(options)
+    );
+    const picked = pickBestCompatibleOptionCandidate(incomingOptionState, sameContentCandidates);
+    if (!picked) {
+        return {
+            action: DUPLICATE_ACTION.CREATE,
+            targetId: '',
+            matchedCandidate: null,
+        };
+    }
+
+    const isExact = picked.comparison.isEqualOptionSet && picked.comparison.isEqualCorrectSet;
+    return {
+        action: isExact ? DUPLICATE_ACTION.EXACT : DUPLICATE_ACTION.UPDATE,
+        targetId: sanitizeId(picked.candidate?.id),
+        matchedCandidate: picked.candidate || null,
+    };
+};
+
+const checkDuplicateDictionaryTerm = async (model, term, excludeId = '') => {
+    const normalizedTerm = normalizeDictionaryTerm(term);
+    if (!normalizedTerm) return false;
+
+    const query = {
+        term: { $regex: createFlexibleRegex(normalizedTerm) },
+    };
+    const normalizedExcludeId = sanitizeId(excludeId);
+    if (normalizedExcludeId) {
+        query._id = { $ne: normalizedExcludeId };
+    }
+
+    const exists = await model.exists(query);
+    return Boolean(exists);
+};
+
+const {
+    checkDuplicateAnnouncementTitleOnProduction,
+} = createApprovalApplyAnnouncementDuplicateService({
+    sanitizeId,
+    normalizeQuestionContent,
+    createFlexibleRegex,
+});
+const {
+    checkDuplicateBannerTitleOnProduction,
+} = createApprovalApplyBannerDuplicateService({
+    sanitizeId,
+    normalizeBannerTitle,
+    createFlexibleRegex,
+});
+const {
+    checkDuplicateVideoAdTitleOnProduction,
+} = createApprovalApplyVideoAdsDuplicateService({
+    sanitizeId,
+    normalizeVideoAdTitle,
+    createFlexibleRegex,
+});
+
+const {
+    checkDuplicateTopicNameOnProduction,
+    findProductionTopicIdByTestTopicId,
+    checkDuplicateLessonNameOnProduction,
+    checkDuplicateLessonOrderOnProduction,
+} = createApprovalApplyTopicLessonResolverService({
+    CHANGE_MODULE,
+    CHANGE_OPERATION,
+    CHANGE_STATUS,
+    sanitizeId,
+    normalizeTopicName,
+    createFlexibleRegex,
+    getProductionTopicModel,
+    existsById,
+    getMappedProductionTargetId,
+    getStagingTopicModel,
+    toObjectIdIfValid,
+    upsertChangeTargetMap,
+    getChangeRequestModel,
+    normalizeLessonName,
+    parseLessonOrder,
+});
+
+const {
+    checkDuplicateExamNameOnProduction,
+    mapExamQuestionsToProduction,
+} = createApprovalApplyExamResolverService({
+    CHANGE_MODULE,
+    CHANGE_OPERATION,
+    CHANGE_STATUS,
+    sanitizeId,
+    createFlexibleRegex,
+    normalizeExamType,
+    normalizeExamName,
+    getStagingEssayModel,
+    getProductionEssayModel,
+    decodeTextWithAnnotationMarkup,
+    normalizeComparableContent,
+    getStagingQuestionModel,
+    getProductionQuestionModel,
+    checkDuplicateQuestionOnProduction,
+    DUPLICATE_ACTION,
+    normalizeExamQuestions,
+    getMappedProductionTargetId,
+    getChangeRequestModel,
+    toObjectIdIfValid,
+});
+
+// Gom dependency dùng chung để tránh lặp cấu hình giữa question và essay.
+const approvalApplyQuestionEssayDeps = {
+    CHANGE_OPERATION,
+    getProductionQuestionModel,
+    getProductionEssayModel,
+    getQuestionCategory,
+    normalizeQuestionPayloadForSave,
+    sanitizePayloadObject,
+    buildStoredQuestionPayloadWithMarkup,
+    getRequestTestTargetId,
+    checkDuplicateQuestionOnProduction,
+    DUPLICATE_ACTION,
+    toObjectIdIfValid,
+    sanitizeId,
+    resolveProductionTargetIdForApply,
+    normalizeEssayPayloadForSave,
+    buildStoredEssayPayloadWithMarkup,
+};
+const { applyQuestionChange } = createApprovalApplyQuestionService(approvalApplyQuestionEssayDeps);
+const { applyEssayChange } = createApprovalApplyEssayService(approvalApplyQuestionEssayDeps);
+
+const { applyDictionaryChange } = createApprovalApplyDictionaryService({
+    CHANGE_OPERATION,
+    CHANGE_MODULE,
+    DICTIONARY_BULK_AUTO_ANNOTATE_ACTION,
+    getProductionDictionaryModel,
+    getProductionQuestionModel,
+    getProductionEssayModel,
+    sanitizePayloadObject,
+    getRequestTestTargetId,
+    normalizeDictionaryTerm,
+    normalizeDictionaryDefinition,
+    toObjectIdIfValid,
+    sanitizeId,
+    checkDuplicateDictionaryTerm,
+    syncDictionaryAutoAnnotationForQuestions,
+    parseDictionaryBulkAutoAnnotatePayload,
+    normalizeDictionaryIdList,
+    getMappedProductionTargetId,
+    parseDictionaryBulkSnapshotItems,
+    syncBulkDictionaryAutoAnnotationForQuestions,
+    resolveProductionTargetIdForApply,
+    cleanupDictionaryReferencesByModels,
+});
+
+// Gom dependency dùng chung để đảm bảo topic/lesson dùng cùng quy tắc resolve id.
+const approvalApplyTopicLessonDeps = {
+    CHANGE_OPERATION,
+    getProductionTopicModel,
+    getProductionLessonModel,
+    sanitizePayloadObject,
+    sanitizeId,
+    normalizeTopicName,
+    toObjectIdIfValid,
+    getRequestTestTargetId,
+    checkDuplicateTopicNameOnProduction,
+    resolveProductionTargetIdForApply,
+    normalizeLessonName,
+    parseLessonOrder,
+    checkDuplicateLessonNameOnProduction,
+    checkDuplicateLessonOrderOnProduction,
+    normalizeHtmlContent,
+    findProductionTopicIdByTestTopicId,
+};
+const { applyTopicChange } = createApprovalApplyTopicService(approvalApplyTopicLessonDeps);
+const { applyLessonChange } = createApprovalApplyLessonService(approvalApplyTopicLessonDeps);
+
+const { applyExamChange } = createApprovalApplyExamService({
+    CHANGE_OPERATION,
+    getProductionExamModel,
+    sanitizePayloadObject,
+    getRequestTestTargetId,
+    sanitizeId,
+    normalizeExamType,
+    normalizeExamName,
+    normalizeExamTime,
+    checkDuplicateExamNameOnProduction,
+    mapExamQuestionsToProduction,
+    toObjectIdIfValid,
+    resolveProductionTargetIdForApply,
+});
+
+// Gom dependency dùng chung để đồng bộ quy tắc ngày hiệu lực và trạng thái hiển thị.
+const approvalApplyAdsDeps = {
+    CHANGE_OPERATION,
+    getProductionAnnouncementModel,
+    getProductionBannerModel,
+    getProductionVideoAdModel,
+    sanitizePayloadObject,
+    sanitizeId,
+    sanitizeText,
+    normalizeBoolean,
+    normalizeAnnouncementDate,
+    normalizeAnnouncementPriorities,
+    normalizeBannerTitle,
+    normalizeVideoAdTitle,
+    ensureDateRangeValid,
+    isDifferentDate,
+    toObjectIdIfValid,
+    getRequestTestTargetId,
+    resolveProductionTargetIdForApply,
+    normalizeAnnouncementPriorityUpdates,
+    checkDuplicateAnnouncementTitleOnProduction,
+    checkDuplicateBannerTitleOnProduction,
+    checkDuplicateVideoAdTitleOnProduction,
+};
+const { applyAnnouncementChange } = createApprovalApplyAnnouncementService(approvalApplyAdsDeps);
+const { applyBannerChange } = createApprovalApplyBannerService(approvalApplyAdsDeps);
+const { applyVideoAdChange } = createApprovalApplyVideoAdsService(approvalApplyAdsDeps);
+
+const applyChangeByModule = async (changeRequest) => {
+    if (changeRequest.module === CHANGE_MODULE.QUESTION) {
+        return applyQuestionChange(changeRequest);
+    }
+    if (changeRequest.module === CHANGE_MODULE.ESSAY) {
+        return applyEssayChange(changeRequest);
+    }
+    if (changeRequest.module === CHANGE_MODULE.EXAM) {
+        return applyExamChange(changeRequest);
+    }
+    if (changeRequest.module === CHANGE_MODULE.DICTIONARY) {
+        return applyDictionaryChange(changeRequest);
+    }
+    if (changeRequest.module === CHANGE_MODULE.TOPIC) {
+        return applyTopicChange(changeRequest);
+    }
+    if (changeRequest.module === CHANGE_MODULE.LESSON) {
+        return applyLessonChange(changeRequest);
+    }
+    if (changeRequest.module === CHANGE_MODULE.ANNOUNCEMENT) {
+        return applyAnnouncementChange(changeRequest);
+    }
+    if (changeRequest.module === CHANGE_MODULE.BANNER) {
+        return applyBannerChange(changeRequest);
+    }
+    if (changeRequest.module === CHANGE_MODULE.VIDEO_AD) {
+        return applyVideoAdChange(changeRequest);
+    }
+    const error = new Error('Module thay đổi không được hỗ trợ.');
+    error.status = 400;
+    throw error;
+};
+
+const extractEntityIdFromApplyResult = (applyResult) => {
+    if (!applyResult || typeof applyResult !== 'object') return '';
+    return sanitizeId(applyResult.id || applyResult._id);
+};
+
+const syncTargetMapAfterApply = async (requestDoc, applyResult) => {
+    const module = requestDoc.module;
+    const operation = requestDoc.operation;
+    const requestId = sanitizeId(requestDoc.requestId);
+    const productionTargetId = sanitizeId(requestDoc.targetId);
+    const testTargetId = getRequestTestTargetId(requestDoc);
+
+    if (!Object.values(CHANGE_MODULE).includes(module)) return;
+
+    if (operation === CHANGE_OPERATION.CREATE) {
+        const createdProductionId = extractEntityIdFromApplyResult(applyResult);
+        if (!createdProductionId || !testTargetId) return;
+
+        await upsertChangeTargetMap({
+            module,
+            productionTargetId: createdProductionId,
+            testTargetId,
+            sourceRequestId: requestId,
+        });
+        return;
+    }
+
+    if (operation === CHANGE_OPERATION.UPDATE) {
+        if (!productionTargetId || !testTargetId) return;
+
+        await upsertChangeTargetMap({
+            module,
+            productionTargetId,
+            testTargetId,
+            sourceRequestId: requestId,
+        });
+        return;
+    }
+
+    if (operation === CHANGE_OPERATION.DELETE) {
+        if (!productionTargetId) return;
+        await removeChangeTargetMap(module, productionTargetId);
+    }
+};
+
+const { rollbackRejectedRequestOnTest } = createApprovalRollbackExecutionService({
+    CHANGE_MODULE,
+    CHANGE_OPERATION,
+    DICTIONARY_BULK_AUTO_ANNOTATE_ACTION,
+    getStagingQuestionModel,
+    getStagingEssayModel,
+    getStagingDictionaryModel,
+    getStagingTopicModel,
+    getStagingLessonModel,
+    getStagingAnnouncementModel,
+    getStagingBannerModel,
+    getStagingVideoAdModel,
+    getStagingExamModel,
+    getRequestTestTargetId,
+    toObjectIdIfValid,
+    sanitizeId,
+    ensureRollbackSnapshot,
+    buildRollbackQuestionUpdateData,
+    buildRollbackEssayUpdateData,
+    buildRollbackDictionaryUpdateData,
+    buildRollbackTopicUpdateData,
+    buildRollbackLessonUpdateData,
+    buildRollbackAnnouncementUpdateData,
+    buildRollbackBannerUpdateData,
+    buildRollbackVideoAdUpdateData,
+    buildRollbackExamUpdateData,
+    parseSnapshotDate,
+    sanitizePayloadObject,
+    normalizeAnnouncementPriorityUpdates,
+    isDictionaryBulkAutoAnnotatePayload,
+    parseDictionaryBulkSnapshotItems,
+    syncBulkDictionaryAutoAnnotationForQuestions,
+    syncDictionaryAutoAnnotationForQuestions,
+    cleanupDictionaryReferencesByModels,
+    parseLessonOrder,
+});
+
+export const shouldQueueOperation = (moduleName) => {
+    return isModuleApprovalEnabled(moduleName);
+};
+
+export {
+    createChangeRequest,
+    listChangeRequests,
+    getChangeRequestByRequestId,
+    getChangeRequestDetailByRequestId,
+};
+const {
+    approveChangeRequest: approveChangeRequestHandler,
+    rejectChangeRequest: rejectChangeRequestHandler,
+    retryChangeRequest: retryChangeRequestHandler,
+} = createApprovalRequestReviewService({
+    CHANGE_STATUS,
+    sanitizeId,
+    sanitizeRequester,
+    getChangeRequestModel,
+    getChangeRequestByRequestId,
+    ensureNoBlockingPreviousRequests,
+    applyChangeByModule,
+    mapChangeRequest,
+    rollbackRejectedRequestOnTest,
+    syncTargetMapAfterApply,
+});
+
+export const approveChangeRequest = (requestId, reviewer, reviewNote = '') => (
+    approveChangeRequestHandler(requestId, reviewer, reviewNote)
+);
+
+export const rejectChangeRequest = (requestId, reviewer, reviewNote = '') => (
+    rejectChangeRequestHandler(requestId, reviewer, reviewNote)
+);
+
+export const retryChangeRequest = (requestId, reviewer, reviewNote = '') => (
+    retryChangeRequestHandler(requestId, reviewer, reviewNote)
+);
+
+export default {
+    shouldQueueOperation,
+    createChangeRequest,
+    listChangeRequests,
+    getChangeRequestByRequestId,
+    getChangeRequestDetailByRequestId,
+    approveChangeRequest,
+    rejectChangeRequest,
+    retryChangeRequest,
+    CHANGE_MODULE,
+    CHANGE_OPERATION,
+    CHANGE_STATUS,
+};
+

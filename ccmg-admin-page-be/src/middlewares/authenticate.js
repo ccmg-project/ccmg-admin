@@ -1,7 +1,7 @@
 // Middleware xác thực JWT - bảo vệ các routes cần đăng nhập
 import jwt from 'jsonwebtoken';
-import { isBlacklisted } from '../services/tokenBlacklist.js';
-import { logInvalidToken } from '../services/securityLogger.js';
+import { isBlacklisted } from '../services/security/tokenBlacklist.js';
+import { logInvalidToken } from '../services/security/securityLogger.js';
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
@@ -59,3 +59,4 @@ const authenticate = (req, res, next) => {
 };
 
 export default authenticate;
+

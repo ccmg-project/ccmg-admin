@@ -1,7 +1,7 @@
-﻿import httpStatus from 'http-status';
-import topicService from '../services/topicService.js';
-import { findAdminById } from '../services/authService.js';
-import approvalService from '../services/approvalService.js';
+import httpStatus from 'http-status';
+import topicService from '../services/topic/topicService.js';
+import { findAdminById } from '../services/auth/authService.js';
+import approvalService from '../services/approval/approvalService.js';
 import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 
 // Tạo thông tin người tạo yêu cầu duyệt.
@@ -158,3 +158,4 @@ export default {
     deleteTopic,
     checkDuplicateController,
 };
+

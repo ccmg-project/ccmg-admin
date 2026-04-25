@@ -1,7 +1,7 @@
 import httpStatus from 'http-status';
-import { findAdminById } from '../services/authService.js';
-import approvalService from '../services/approvalService.js';
-import approvalBatchService from '../services/approvalBatchService.js';
+import { findAdminById } from '../services/auth/authService.js';
+import approvalService from '../services/approval/approvalService.js';
+import approvalBatchService from '../services/approval/approvalBatchService.js';
 import { CHANGE_BATCH_TYPE, CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 import {
   listDictionaries,
@@ -15,7 +15,7 @@ import {
   previewDictionaryImportFromSpreadsheet,
   getDictionaryImportPreviewInfo,
   confirmDictionaryImportFromSpreadsheet,
-} from '../services/dictionaryService.js';
+} from '../services/dictionary/dictionaryService.js';
 
 const BULK_AUTO_ANNOTATE_ACTION = 'bulk_auto_annotate';
 const BULK_AUTO_ANNOTATE_TARGET_ID = 'BULK_AUTO_ANNOTATE';
@@ -354,3 +354,4 @@ export default {
   importDictionariesFromSpreadsheetController,
   confirmImportDictionariesFromSpreadsheetController,
 };
+

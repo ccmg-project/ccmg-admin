@@ -1,7 +1,7 @@
-﻿import httpStatus from 'http-status';
-import lessonService from '../services/lessonService.js';
-import { findAdminById } from '../services/authService.js';
-import approvalService from '../services/approvalService.js';
+import httpStatus from 'http-status';
+import lessonService from '../services/lesson/lessonService.js';
+import { findAdminById } from '../services/auth/authService.js';
+import approvalService from '../services/approval/approvalService.js';
 import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 
 // Tạo thông tin người tạo yêu cầu duyệt.
@@ -143,3 +143,4 @@ export default {
     updateLesson,
     deleteLesson,
 };
+

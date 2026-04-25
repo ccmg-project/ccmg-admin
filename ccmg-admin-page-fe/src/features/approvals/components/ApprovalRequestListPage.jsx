@@ -190,13 +190,19 @@ const ApprovalRequestListPage = () => {
 
     React.useEffect(() => {
         const parsedTotalPages = Number.parseInt(activeQuery.data?.totalPages, 10);
-        const totalPages = Number.isInteger(parsedTotalPages) && parsedTotalPages > 0 ? parsedTotalPages : 1;
+        const fallbackTotalPages = Math.ceil((Number(activeQuery.data?.total) || 0) / limit);
+        const totalPages = Number.isInteger(parsedTotalPages) && parsedTotalPages > 0
+            ? parsedTotalPages
+            : fallbackTotalPages > 0
+                ? fallbackTotalPages
+                : null;
 
-        // Khi dữ liệu giảm sau thao tác duyệt/từ chối ở trang cuối, tự lùi về trang hợp lệ.
+        // Chỉ hiệu chỉnh trang khi backend đã trả về tổng trang hợp lệ, tránh kéo người dùng về trang 1 lúc dữ liệu đang tải.
+        if (!totalPages) return;
         if (page > totalPages) {
             setPage(totalPages);
         }
-    }, [activeQuery.data?.totalPages, page]);
+    }, [activeQuery.data?.totalPages, activeQuery.data?.total, page, limit]);
 
     const closeConfirm = () => {
         setConfirmState({ isOpen: false, type: '', item: null });

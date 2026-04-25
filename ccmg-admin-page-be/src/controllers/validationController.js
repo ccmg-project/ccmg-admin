@@ -1,8 +1,8 @@
 // Controller kiểm tra trùng lặp câu hỏi
 import httpStatus from 'http-status';
 import Joi from 'joi';
-import essayService from '../services/essayService.js';
-import questionService from '../services/questionService.js';
+import essayService from '../services/essay/essayService.js';
+import questionService from '../services/question/questionService.js';
 import { normalizeQuestionContent } from '../utils/textSanitizer.js';
 
 // Xác định courseId từ group
@@ -93,3 +93,4 @@ export const checkDuplicate = async (req, res, next) => {
 };
 
 export default { checkDuplicate };
+

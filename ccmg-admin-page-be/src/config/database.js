@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { isApprovalEnabled } from '../services/approvalConfig.js';
+import { isApprovalEnabled } from '../services/approval/approvalConfig.js';
 
 const resolveMainDatabaseConfig = () => {
     const manualMainUri = process.env.MAIN_MONGODB_URI;

@@ -25,9 +25,13 @@ const phoneNumberSchema = Joi.string()
 
 // Schema cập nhật user - có ít nhất 1 field
 export const updateUserSchema = Joi.object({
+  // Hỗ trợ đồng thời các tên field cũ/mới để tránh lỗi tương thích API.
   userName: Joi.string().trim().min(2).max(120),
+  name: Joi.string().trim().min(2).max(120),
+  displayName: Joi.string().trim().min(2).max(120),
   email: Joi.string().trim().email({ allowFullyQualified: true }),
   phoneNumber: phoneNumberSchema,
+  phone: phoneNumberSchema,
   gender: Joi.string().trim().allow('', null),
   occupation: Joi.string().trim().max(200).allow('', null),
   nickname: Joi.string().trim().max(120).allow('', null),
@@ -40,16 +44,27 @@ export const updateUserSchema = Joi.object({
   .custom((value, helpers) => {
     const sanitized = {};
 
-    if (value.userName !== undefined) {
-      sanitized.userName = value.userName?.toString().trim() || '';
+    // Gom tên hiển thị về một nguồn dữ liệu thống nhất để service xử lý nhất quán.
+    const normalizedName = [
+      value.displayName,
+      value.userName,
+      value.name,
+    ].find((item) => item !== undefined);
+    if (normalizedName !== undefined) {
+      const cleanedName = normalizedName?.toString().trim() || '';
+      sanitized.name = cleanedName;
+      sanitized.userName = cleanedName;
+      sanitized.displayName = cleanedName;
     }
 
     if (value.email !== undefined) {
       sanitized.email = value.email?.toString().trim().toLowerCase() || '';
     }
 
-    if (value.phoneNumber !== undefined) {
-      const phoneNumber = value.phoneNumber?.toString().trim() || '';
+    // Giữ đồng bộ cả hai alias phone/phoneNumber để không vỡ payload cũ.
+    const normalizedPhone = value.phoneNumber !== undefined ? value.phoneNumber : value.phone;
+    if (normalizedPhone !== undefined) {
+      const phoneNumber = normalizedPhone?.toString().trim() || '';
       if (phoneNumber && !/^[0-9+()\-\s]{8,20}$/.test(phoneNumber)) {
         return helpers.error('any.invalid', { message: 'Số điện thoại không hợp lệ.' });
       }
@@ -96,8 +111,8 @@ export const updateUserSchema = Joi.object({
     }
 
     // Tạo field lowercase để tìm kiếm
-    if (sanitized.userName) {
-      sanitized.userNameLowercase = sanitized.userName.toLowerCase();
+    if (sanitized.name) {
+      sanitized.userNameLowercase = sanitized.name.toLowerCase();
     }
 
     return sanitized;

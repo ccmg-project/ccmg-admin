@@ -1,12 +1,14 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
-import questionService from '../services/questionService.js';
+import questionService from '../services/question/questionService.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+const executedFilePath = process.argv[1] ? path.resolve(process.argv[1]) : '';
+const isDirectRun = executedFilePath === __filename;
 
 const connectDB = async () => {
     try {
@@ -37,4 +39,7 @@ const run = async () => {
     process.exit(0);
 };
 
-run();
+// Chỉ chạy khi gọi script trực tiếp để tránh khởi chạy ngoài ý muốn khi import.
+if (isDirectRun) {
+    run();
+}

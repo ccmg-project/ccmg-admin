@@ -1,0 +1,1872 @@
+# API Reference Module
+
+Tài liệu tham chiếu API backend cho hệ thống CCMG Admin, viết theo cấu trúc module để đội frontend/backend cùng dùng trong phát triển và kiểm thử.
+
+## Tài liệu liên quan
+
+- Luồng duyệt dữ liệu: [approvalWorkflow.md](./approvalWorkflow.md)
+- Quy tắc xử lý nghiệp vụ: [backendProcessingRules.md](./backendProcessingRules.md)
+- Đặc tả schema dữ liệu: [dataModelReference.md](./dataModelReference.md)
+
+## Module Structure
+
+```text
+src/
+├── routes/
+│   ├── authRoutes.js
+│   ├── questionRoutes.js
+│   ├── essayRoutes.js
+│   ├── examRoutes.js
+│   ├── topicRoutes.js
+│   ├── lessonRoutes.js
+│   ├── dictionaryRoutes.js
+│   ├── announcementRoutes.js
+│   ├── bannerRoutes.js
+│   ├── videoAdRoutes.js
+│   ├── userRoutes.js
+│   ├── uploadRoutes.js
+│   ├── validationRoutes.js
+│   └── approvalRoutes.js
+├── controllers/
+│   ├── authController.js
+│   ├── questionController.js
+│   ├── essayController.js
+│   ├── examController.js
+│   ├── topicController.js
+│   ├── lessonController.js
+│   ├── dictionaryController.js
+│   ├── announcementController.js
+│   ├── bannerController.js
+│   ├── videoAdController.js
+│   ├── userController.js
+│   ├── uploadController.js
+│   ├── validationController.js
+│   └── approvalController.js
+└── validators/
+    ├── authValidator.js
+    ├── questionValidator.js
+    ├── essayValidator.js
+    ├── examValidator.js
+    ├── adValidator.js
+    ├── courseContentValidator.js
+    ├── dictionaryValidator.js
+    ├── announcementValidator.js
+    ├── approvalValidator.js
+    └── userValidator.js
+```
+
+## API Coverage Checklist
+
+Bảng này đối chiếu trực tiếp từ `src/routes` và `src/index.js` để đảm bảo tài liệu đã bao phủ đủ endpoint đang được mount thực tế.
+
+| Route File | Mount Prefix | Số endpoint |
+|---|---|---:|
+| `authRoutes.js` | `/api/auth` | 5 |
+| `questionRoutes.js` | `/api` | 12 |
+| `essayRoutes.js` | `/api` | 6 |
+| `examRoutes.js` | `/api` | 12 |
+| `topicRoutes.js` | `/api/categories/:category/topics` | 6 |
+| `lessonRoutes.js` | `/api/categories/:category/topics/:topicId/lessons` | 5 |
+| `dictionaryRoutes.js` | `/api` | 10 |
+| `announcementRoutes.js` | `/api` | 6 |
+| `bannerRoutes.js` | `/api/banners` | 5 |
+| `videoAdRoutes.js` | `/api/video-ads` | 5 |
+| `userRoutes.js` | `/api` | 4 |
+| `uploadRoutes.js` | `/api/upload` | 1 |
+| `validationRoutes.js` | `/api` | 1 |
+| `approvalRoutes.js` | `/api` | 12 |
+
+Ghi chú:
+- Endpoint `GET /healthz` được khai báo trực tiếp trong `src/index.js` (không đi qua route file).
+- Route approval chỉ được mount khi `APPROVAL_ENABLED=true`.
+
+## Data Model (Response Contract)
+
+### 1. Response Envelope phổ biến
+
+- Dạng chuẩn:
+  - `{"message": "...", "data": ...}`
+- Dạng list có phân trang:
+  - `{"data": [...], "pagination": {...}}` (module user)
+  - `{"data": {"items": [...], "page": 1, "limit": 10, "total": 100, "totalPages": 10}}` (module approval)
+- Dạng dữ liệu trực tiếp:
+  - `{...}` hoặc `[...]` (topic/lesson/banner/video-ads)
+- Dạng check duplicate:
+  - `{"exists": true|false}` hoặc `{"exists": ..., "action": ..., "targetId": ..., "message": ...}`
+
+### 2. Quy ước trạng thái approval
+
+- `change_requests.status`: `PENDING | APPROVED | REJECTED | APPLIED | FAILED`
+- `import_batches.status`: `PENDING_ALL | PENDING_PARTIAL | APPLIED_ALL | REJECTED_ALL | PARTIAL_DONE`
+- `action jobs.status`: `pending | running | completed | failed`
+
+### 3. Quy ước lỗi API
+
+- Mọi lỗi đều trả JSON theo dạng:
+  - `{"message":"..."}`
+  - Có thể kèm `details` khi lỗi validation hoặc lỗi nghiệp vụ theo field.
+- Mã lỗi thường gặp:
+  - `400`: dữ liệu gửi lên không hợp lệ.
+  - `401`: chưa đăng nhập/phiên hết hạn.
+  - `403`: không đủ quyền.
+  - `404`: không tìm thấy tài nguyên.
+  - `409`: xung đột dữ liệu (ví dụ trùng tên/trùng thuật ngữ).
+  - `500`: lỗi hệ thống.
+
+## Capabilities
+
+### 1. Authentication
+
+- Đăng nhập, làm mới token, lấy user hiện tại, đăng xuất một phiên hoặc toàn bộ phiên.
+
+### 2. Learning Content
+
+- Quản lý câu hỏi trắc nghiệm, câu hỏi tự luận, bộ đề, chủ đề và bài học.
+- Hỗ trợ import/export câu hỏi trắc nghiệm.
+
+### 3. Dictionary & Annotation
+
+- Quản lý thuật ngữ, import từ file, xác nhận import.
+- Bật/tắt auto annotate đơn lẻ hoặc hàng loạt.
+
+### 4. Marketing Content
+
+- Quản lý announcement, banner, video ads.
+- Hỗ trợ check duplicate theo tiêu đề.
+
+### 5. Approval Workflow
+
+- Stage dữ liệu trước khi đồng bộ production.
+- Duyệt/từ chối/retry theo request hoặc theo lô import.
+- Hỗ trợ xử lý nền cho batch action (`async=true`).
+
+## Security & RBAC
+
+### Authentication
+
+- Route public: `POST /api/auth/login`, `POST /api/auth/refresh`.
+- Các route còn lại yêu cầu đăng nhập qua cookie token hoặc bearer token.
+- Refresh token lấy từ cookie `refreshToken`.
+
+### Permissions
+
+- `admin`: toàn quyền, bắt buộc cho user/approval/announcement/banner/video/upload.
+- `law`: được dùng module learning và dictionary theo route cho phép.
+- Các route approval chỉ được mount khi cấu hình `APPROVAL_ENABLED=true`.
+
+### Rate Limit
+
+- Toàn hệ thống: `1000 request / 10 phút` trong production.
+- Nhóm auth: `100 request / 10 phút` trong production.
+
+### Runtime Configuration
+
+- `APPROVAL_ENABLED`:
+  - `true` (mặc định): bật cơ chế duyệt và mount `/api/approval`.
+  - `false`: ghi trực tiếp vào DB chính, không có endpoint approval.
+- `APPROVAL_MODULES`:
+  - Danh sách module bật duyệt theo dạng CSV.
+  - Mặc định trong code: `question, essay, exam, dictionary, topic, lesson, announcement`.
+  - `banner`, `video_ad` chỉ vào luồng duyệt khi được thêm vào `APPROVAL_MODULES`.
+- `ALLOWED_ORIGINS`:
+  - Danh sách origin được phép gọi API qua CORS.
+  - Backend bật `credentials: true`, vì vậy frontend cần gửi request kèm cookie khi dùng auth cookie.
+- Cron đồng bộ trạng thái lịch:
+  - Announcement chạy mỗi `10 giây`.
+  - Banner/Video Ads chạy mỗi `1 phút`.
+  - Cron cập nhật `isActive` theo `startDate/endDate` và ghi marker `autoStartExecutedAt/autoEndExecutedAt`.
+
+## Endpoints (Summary)
+
+Base URL: `http://localhost:4000`
+
+| Module | Base Path |
+|---|---|
+| System | `/healthz` |
+| Auth | `/api/auth` |
+| Question | `/api/categories/:category/questions` |
+| Essay | `/api/essays` |
+| Exam | `/api/categories/:category/exams`, `/api/essay-exams` |
+| Topic | `/api/categories/:category/topics` |
+| Lesson | `/api/categories/:category/topics/:topicId/lessons` |
+| Dictionary | `/api/dictionaries` |
+| Announcement | `/api/announcements` |
+| Banner | `/api/banners` |
+| Video Ads | `/api/video-ads` |
+| User | `/api/users` |
+| Upload | `/api/upload` |
+| Validation | `/api/check-duplicate` |
+| Approval | `/api/approval` |
+
+---
+
+## 0. System Module
+
+Base Path: `/healthz`
+
+### 0.1 GET `/healthz` — Kiểm tra trạng thái server
+
+Access: `Public`
+
+**Response `200`**:
+
+```json
+{
+  "status": "ok",
+  "timestamp": "2026-04-22T09:24:31.126Z"
+}
+```
+
+Cookie được set sau khi login:
+
+- `accessToken` (HTTP-only, mặc định 15 phút).
+- `refreshToken` (HTTP-only, mặc định 7 ngày).
+- `secure`/`sameSite` thay đổi theo `NODE_ENV` để phù hợp môi trường local/production.
+
+---
+
+## 1. Auth Module
+
+Base Path: `/api/auth`
+
+### 1.1 POST `/login` — Đăng nhập
+
+Access: `Public`
+
+**Request Body**:
+
+```json
+{
+  "username": "admin",
+  "password": "Password@123"
+}
+```
+
+**Response `200`**:
+
+```json
+{
+  "message": "Đăng nhập thành công.",
+  "data": {
+    "user": {
+      "id": "6806f9e2d80b0a1f3d2cb4c1",
+      "username": "admin",
+      "displayName": "Admin Boss",
+      "roles": ["admin"],
+      "isActive": true,
+      "createdAt": "2026-04-01T10:00:00.000Z",
+      "updatedAt": "2026-04-16T05:44:13.336Z"
+    }
+  }
+}
+```
+
+### 1.2 POST `/refresh` — Làm mới access token
+
+Access: `Public` (cần cookie `refreshToken`)
+
+**Response `200`**:
+
+```json
+{
+  "message": "Token đã được làm mới.",
+  "data": {
+    "user": {
+      "id": "6806f9e2d80b0a1f3d2cb4c1",
+      "username": "admin",
+      "displayName": "Admin Boss",
+      "roles": ["admin"],
+      "isActive": true
+    }
+  }
+}
+```
+
+### 1.3 GET `/me` — Lấy user hiện tại
+
+Access: `Authenticated`
+
+**Response `200`**:
+
+```json
+{
+  "id": "6806f9e2d80b0a1f3d2cb4c1",
+  "username": "admin",
+  "displayName": "Admin Boss",
+  "roles": ["admin"],
+  "isActive": true,
+  "createdAt": "2026-04-01T10:00:00.000Z",
+  "updatedAt": "2026-04-16T05:44:13.336Z"
+}
+```
+
+### 1.4 POST `/logout` — Đăng xuất phiên hiện tại
+
+Access: `Public` (controller cho phép gọi ngay cả khi access token đã hết hạn)
+
+**Response `200`**:
+
+```json
+{
+  "message": "Đã đăng xuất thành công."
+}
+```
+
+### 1.5 POST `/logout-all` — Đăng xuất tất cả thiết bị
+
+Access: `Authenticated`
+
+**Response `200`**:
+
+```json
+{
+  "message": "Đã đăng xuất khỏi tất cả thiết bị."
+}
+```
+
+---
+
+## 2. Question Module (Multiple Choice)
+
+Base Path: `/api/categories/:category/questions`
+
+`category`: `CO_SO | CHUYEN_MON`
+
+### 2.1 GET `/api/questions/import/template` — Tải file import mẫu
+
+Access: `admin`, `law`
+
+Response: file `.xlsx` (binary).
+
+### 2.2 GET `/api/questions/export` — Export toàn bộ ngân hàng câu hỏi
+
+Access: `admin`
+
+Response: file `.xlsx` (binary).
+
+### 2.3 GET `/` — Danh sách câu hỏi
+
+Access: `admin`, `law`
+
+**Response `200`**:
+
+```json
+{
+  "data": [
+    {
+      "id": "68073f56d80b0a1f3d2cb5a2",
+      "content": "Luật Đất đai 2024 có hiệu lực từ thời điểm nào?",
+      "category": "CO_SO",
+      "options": [
+        { "key": "A", "text": "01/01/2024", "isCorrect": false },
+        { "key": "B", "text": "01/08/2024", "isCorrect": true }
+      ],
+      "isLawUpdating": false,
+      "isPriority": true,
+      "usedInExams": ["Đề Cơ Sở Số 56"]
+    }
+  ]
+}
+```
+
+### 2.4 GET `/:questionId` — Chi tiết câu hỏi
+
+Access: `admin`, `law`
+
+**Response `200`**:
+
+```json
+{
+  "data": {
+    "id": "68073f56d80b0a1f3d2cb5a2",
+    "content": "Luật Đất đai 2024 có hiệu lực từ thời điểm nào?",
+    "category": "CO_SO",
+    "options": [
+      { "key": "A", "text": "01/01/2024", "isCorrect": false },
+      { "key": "B", "text": "01/08/2024", "isCorrect": true }
+    ],
+    "isLawUpdating": false,
+    "isPriority": true,
+    "explanation": "Theo điều khoản hiệu lực của luật.",
+    "usedInExams": []
+  }
+}
+```
+
+### 2.5 POST `/` — Tạo câu hỏi
+
+Access: `admin`, `law`
+
+**Request Body**:
+
+```json
+{
+  "content": "Luật Đất đai 2024 có hiệu lực từ thời điểm nào?",
+  "options": [
+    { "label": "A", "text": "01/01/2024", "isCorrect": false },
+    { "label": "B", "text": "01/08/2024", "isCorrect": true }
+  ],
+  "topicNumber": 5,
+  "isLawUpdating": false,
+  "isPriority": true,
+  "annotations": [],
+  "explanation": "Theo điều khoản hiệu lực của luật.",
+  "youtubeUrl": ""
+}
+```
+
+Ghi chú xử lý:
+
+- Backend luôn chuẩn hóa payload trước khi lưu hoặc stage duyệt (`content`, `options`, `explanation`, `topicNumber`).
+- Backend tự quét thuật ngữ từ `Dictionary(autoAnnotateEnabled=true)` trên `content`, `options[].text`, `explanation`.
+- Annotation thủ công trong `annotations[]` được ưu tiên giữ nguyên; annotation tự động sẽ bỏ qua vùng đã có annotation bị chồng lấp.
+- `annotations[].term` không giới hạn độ dài; backend chỉ yêu cầu giá trị còn nội dung sau `trim`.
+- Khi bật approval, payload đẩy vào request duyệt đã là payload chuẩn hóa giống luồng lưu trực tiếp.
+
+**Response `201`** (approval tắt):
+
+```json
+{
+  "message": "Tạo câu hỏi thành công",
+  "data": {
+    "id": "68073f56d80b0a1f3d2cb5a2",
+    "content": "Luật Đất đai 2024 có hiệu lực từ thời điểm nào?",
+    "category": "CO_SO"
+  }
+}
+```
+
+**Response `202`** (approval bật):
+
+```json
+{
+  "message": "Đã gửi yêu cầu tạo câu hỏi, chờ admin duyệt.",
+  "data": {
+    "requestId": "8e9f29cf-e3b2-4f8a-bf9b-c353b6ce5a7d",
+    "module": "question",
+    "operation": "CREATE",
+    "status": "PENDING"
+  }
+}
+```
+
+### 2.6 PUT `/:questionId` — Cập nhật câu hỏi
+
+Access: `admin`, `law`
+
+Request Body: giống `POST /`.
+
+**Response `200`** (approval tắt):
+
+```json
+{
+  "message": "Cập nhật câu hỏi thành công",
+  "data": {
+    "id": "68073f56d80b0a1f3d2cb5a2"
+  }
+}
+```
+
+**Response `202`** (approval bật): cùng shape với tạo mới.
+
+### 2.7 DELETE `/:questionId` — Xóa câu hỏi
+
+Access: `admin`, `law`
+
+**Response `204`** (approval tắt): không có body.
+
+**Response `202`** (approval bật): cùng shape approval request.
+
+### 2.8 POST `/check-existence` — Kiểm tra tồn tại theo danh sách nội dung
+
+Access: `admin`, `law`
+
+**Request Body**:
+
+```json
+{
+  "contents": [
+    "Nội dung câu hỏi 1",
+    "Nội dung câu hỏi 2"
+  ]
+}
+```
+
+**Response `200`**:
+
+```json
+{
+  "found": [],
+  "missing": ["Nội dung câu hỏi 2"]
+}
+```
+
+### 2.9 POST `/import` — Quét file import
+
+Access: `admin`, `law`
+
+Content-Type: `multipart/form-data`
+
+- `file`: bắt buộc
+- `sheetName`: tùy chọn
+- Giới hạn file: tối đa `20MB`.
+- Định dạng hỗ trợ: `.xlsx`, `.xls`, `.xlsm`, `.xlsb`, `.csv`, `.tsv`, `.ods`.
+- Cột bắt buộc (tên cột có thể khác dấu/hoa-thường, hệ thống tự nhận diện alias):
+  - `Câu Hỏi`
+  - `Đáp án`
+  - `Đáp án đúng`
+  - `Chuyên đề`
+  - `Import`
+- Cột tùy chọn:
+  - `Giải thích`
+  - `Sửa đổi` (`Yes/No`)
+  - `Ưu tiên` (`Yes/No`)
+- Quy tắc dòng:
+  - Dòng ẩn trong Excel được bỏ qua.
+  - `Import = No` sẽ bỏ qua.
+  - `Đáp án` phải theo định dạng `A. ...`, `B. ...` (tối thiểu 2 phương án).
+- Preview lưu thêm snapshot từ điển auto-annotate trong phiên import để bước confirm dùng lại cùng dữ liệu quét.
+
+**Response `200`**:
+
+```json
+{
+  "message": "Quét file import thành công",
+  "data": {
+    "previewId": "a7f1c0d8-71f7-4ef3-91b9-74b8f71c5e6e",
+    "expiresAt": 1760000000000,
+    "category": "CO_SO",
+    "selectedSheet": "Cơ Sở",
+    "availableSheets": ["Cơ Sở", "Chuyên Môn"],
+    "summary": {
+      "total": 296,
+      "valid": 74,
+      "savable": 74,
+      "warnings": 71,
+      "errors": 2,
+      "skipped": 220
+    },
+    "results": []
+  }
+}
+```
+
+### 2.10 POST `/import/confirm` — Xác nhận lưu import
+
+Access: `admin`, `law`
+
+**Request Body**:
+
+```json
+{
+  "previewId": "a7f1c0d8-71f7-4ef3-91b9-74b8f71c5e6e",
+  "async": false
+}
+```
+
+**Response `200`** (approval tắt):
+
+```json
+{
+  "message": "Lưu câu hỏi import thành công.",
+  "data": {
+    "summary": {
+      "total": 296,
+      "imported": 73,
+      "created": 32,
+      "updated": 41,
+      "valid": 3,
+      "savable": 74,
+      "warnings": 71,
+      "errors": 2,
+      "skipped": 221
+    },
+    "selectedSheet": "Cơ Sở",
+    "sourceFileName": "data.xlsx",
+    "results": []
+  }
+}
+```
+
+**Response `200`** (approval bật, chạy đồng bộ):
+
+```json
+{
+  "message": "Đã gửi yêu cầu duyệt cho các câu hỏi import hợp lệ.",
+  "data": {
+    "summary": {
+      "total": 296,
+      "queued": 73,
+      "created": 32,
+      "updated": 41,
+      "valid": 3,
+      "savable": 74,
+      "warnings": 71,
+      "errors": 2,
+      "skipped": 221
+    },
+    "batch": {
+      "batchId": "ab7a5538-71f7-4ef3-91b9-74b8f71c5e6e",
+      "module": "question",
+      "batchType": "IMPORT_QUESTION",
+      "status": "PENDING_ALL"
+    }
+  }
+}
+```
+
+**Response `202`** (chạy nền):
+
+```json
+{
+  "message": "Đã nhận yêu cầu xác nhận import. Hệ thống đang xử lý nền.",
+  "data": {
+    "mode": "async",
+    "jobId": "b7f7b3b8-2d46-4d96-b88d-9ea64d9a6d7b",
+    "category": "CO_SO",
+    "previewId": "a7f1c0d8-71f7-4ef3-91b9-74b8f71c5e6e",
+    "status": "pending"
+  }
+}
+```
+
+Ghi chú xử lý confirm:
+
+- Nếu trùng theo `nội dung + tập đáp án`, hệ thống đi nhánh `update` thay vì `create`.
+- Cột `Giải thích`:
+  - Để trống: không ghi đè dữ liệu hiện có khi cập nhật.
+  - Có giá trị: cập nhật trường `explanation`.
+- Cột `Sửa đổi` / `Ưu tiên`:
+  - Nhập `Yes/No`: cập nhật trường tương ứng.
+  - Để trống: không ghi đè khi cập nhật bản ghi cũ.
+  - Với bản ghi tạo mới, giá trị trống mặc định lưu `false`.
+- Auto annotation:
+  - Luồng `direct`: mỗi lần confirm dùng một snapshot từ điển thống nhất cho toàn bộ queue.
+  - Luồng `approval_queue`: ưu tiên snapshot đã lưu ở preview; nếu snapshot không còn dữ liệu mới fallback quét danh sách hiện tại.
+  - Payload stage duyệt được chuẩn hóa giống create/update thủ công trước khi tạo change request.
+
+### 2.11 GET `/import/confirm/jobs/:jobId` — Trạng thái job import confirm
+
+Access: `admin`, `law`
+
+**Response `200`**:
+
+```json
+{
+  "message": "Lấy trạng thái xác nhận import thành công.",
+  "data": {
+    "jobId": "b7f7b3b8-2d46-4d96-b88d-9ea64d9a6d7b",
+    "status": "completed",
+    "result": {
+      "summary": {
+        "total": 296,
+        "imported": 73
+      }
+    }
+  }
+}
+```
+
+### 2.12 GET `/:questionId/usage` — Kiểm tra câu hỏi đang dùng
+
+Access: `admin`, `law`
+
+**Response `200`**:
+
+```json
+{
+  "data": {
+    "isUsed": true,
+    "exams": ["Đề Cơ Sở Số 56"]
+  }
+}
+```
+
+---
+
+## 3. Essay Module
+
+Base Path: `/api/essays`
+
+### 3.1 GET `/` — Danh sách câu hỏi tự luận
+
+Access: `admin`, `law`
+
+Query: `category` (tùy chọn).
+
+**Response `200`**:
+
+```json
+{
+  "data": [
+    {
+      "id": "6808f2f5d80b0a1f3d2cb9e1",
+      "category": "CO_SO",
+      "content": "Trình bày các nguyên tắc định giá đất theo Luật Đất đai 2024."
+    }
+  ]
+}
+```
+
+### 3.2 GET `/:id` — Chi tiết câu hỏi tự luận
+
+Access: `admin`, `law`
+
+Response `200`: `{"data": {...}}`
+
+### 3.3 POST `/` — Tạo câu hỏi tự luận
+
+Access: `admin`, `law`
+
+**Request Body**:
+
+```json
+{
+  "content": "Trình bày các nguyên tắc định giá đất theo Luật Đất đai 2024.",
+  "category": "CO_SO",
+  "topicNumber": 5,
+  "keywords": ["định giá đất", "nguyên tắc"],
+  "isLawUpdating": false,
+  "isPriority": true,
+  "isVerified": false,
+  "annotations": []
+}
+```
+
+Ghi chú xử lý:
+
+- `annotations[].term` không giới hạn độ dài; backend chỉ yêu cầu giá trị còn nội dung sau `trim`.
+
+**Response `201`** (approval tắt):
+
+```json
+{
+  "message": "Tạo câu hỏi tự luận thành công",
+  "data": {
+    "id": "6808f2f5d80b0a1f3d2cb9e1"
+  }
+}
+```
+
+**Response `202`** (approval bật): `{"message":"...","data":{request...}}`
+
+### 3.4 PUT `/:id` — Cập nhật câu hỏi tự luận
+
+Access: `admin`, `law`
+
+Response:
+- `200` (approval tắt): `{"message":"Cập nhật câu hỏi tự luận thành công","data":{...}}`
+- `202` (approval bật): tạo request duyệt.
+
+### 3.5 GET `/:id/usage` — Kiểm tra đang dùng trong đề tự luận
+
+Access: `admin`, `law`
+
+Query: `category` (tùy chọn).
+
+Response `200`: `{"data":{"isUsed":true,"exams":[...]}}`
+
+### 3.6 DELETE `/:id` — Xóa câu hỏi tự luận
+
+Access: `admin`, `law`
+
+Response:
+- `200` (approval tắt):
+
+```json
+{
+  "message": "Đã xóa câu hỏi tự luận thành công."
+}
+```
+
+- `202` (approval bật): tạo request duyệt.
+
+---
+
+## 4. Exam Module
+
+Base Paths:
+
+- `/api/categories/:category/exams` (trắc nghiệm)
+- `/api/essay-exams` (tự luận)
+
+### 4.1 GET `/api/check-duplicate` — Kiểm tra trùng tên đề
+
+Access: `admin`, `law`
+
+Query:
+
+- `name` (bắt buộc)
+- `contextId` (bắt buộc)
+- `type` (tùy chọn)
+- `excludeId` (tùy chọn)
+
+Response `200`: `{"exists": true|false}`
+
+### 4.2 GET `/api/categories/:category/exams` — Danh sách đề trắc nghiệm
+
+Access: `admin`, `law`
+
+Response `200`: `{"data":[...]}`
+
+### 4.3 GET `/api/categories/:category/exams/random-questions` — Random câu hỏi theo ưu tiên
+
+Access: `admin`, `law`
+
+Response `200`: `{"data": {...}}`
+
+### 4.4 GET `/api/categories/:category/exams/:examId` — Chi tiết đề trắc nghiệm
+
+Access: `admin`, `law`
+
+Response `200`: `{"data": {...}}`
+
+### 4.5 POST `/api/categories/:category/exams` — Tạo đề trắc nghiệm
+
+Access: `admin`, `law`
+
+**Request Body**:
+
+```json
+{
+  "name": "Đề Cơ Sở Số 56",
+  "time": 7200,
+  "category": "CO_SO",
+  "questions": [
+    { "order": 1, "questionId": "69b6dc7292280ad8885c3768" },
+    { "order": 2, "questionId": "69b6e40d333ac7cb5a0b2a2a" }
+  ]
+}
+```
+
+Ràng buộc nghiệp vụ:
+
+- `time` là số phút hợp lệ trong khoảng `1..10080`.
+- Danh sách `questions` không được trùng `questionId`, tối đa `50` phần tử.
+- Đề trắc nghiệm `CO_SO` phải đúng `40` câu.
+- Đề trắc nghiệm `CHUYEN_MON` phải đúng `30` câu.
+
+**Response `201`** (approval tắt):
+
+```json
+{
+  "message": "Tạo bộ đề trắc nghiệm thành công.",
+  "data": {
+    "id": "69e07f50086e0e722b333fab",
+    "name": "Đề Cơ Sở Số 56",
+    "category": "CO_SO",
+    "type": "multiple-choice",
+    "time": 7200
+  }
+}
+```
+
+**Response `202`** (approval bật):
+
+```json
+{
+  "message": "Đã tạo bộ đề trên server test và gửi request duyệt đồng bộ production.",
+  "data": { "id": "69e07f50086e0e722b333fab" },
+  "approvalRequest": {
+    "requestId": "9568b641-a8ab-4541-8c2c-5dba54ecf4b2",
+    "module": "exam",
+    "operation": "CREATE",
+    "status": "PENDING"
+  }
+}
+```
+
+### 4.6 PUT `/api/categories/:category/exams/:examId` — Cập nhật đề trắc nghiệm
+
+Access: `admin`, `law`
+
+Response:
+- `200` (approval tắt): `{"message":"Cập nhật bộ đề trắc nghiệm thành công.","data":{...}}`
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+### 4.7 DELETE `/api/categories/:category/exams/:examId` — Xóa đề trắc nghiệm
+
+Access: `admin`, `law`
+
+Response:
+- `204` (approval tắt): không body
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+### 4.8 GET `/api/essay-exams` — Danh sách đề tự luận
+
+Access: `admin`, `law`
+
+Query: `category` (tùy chọn)
+
+Response `200`: `{"data":[...]}`
+
+### 4.9 GET `/api/essay-exams/:category/:examId` — Chi tiết đề tự luận
+
+Access: `admin`, `law`
+
+Response `200`: `{"data": {...}}`
+
+### 4.10 POST `/api/essay-exams` — Tạo đề tự luận
+
+Access: `admin`, `law`
+
+Request Body: cùng schema exam (`name`, `time`, `category`, `questions[]`).
+
+Response:
+- `201` (approval tắt): `{"message":"Tạo bộ đề tự luận thành công.","data":{...}}`
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+### 4.11 PUT `/api/essay-exams/:category/:examId` — Cập nhật đề tự luận
+
+Access: `admin`, `law`
+
+Response:
+- `200` (approval tắt)
+- `202` (approval bật)
+
+### 4.12 DELETE `/api/essay-exams/:category/:examId` — Xóa đề tự luận
+
+Access: `admin`, `law`
+
+Response:
+- `204` (approval tắt)
+- `202` (approval bật)
+
+---
+
+## 5. Topic Module
+
+Base Path: `/api/categories/:category/topics`
+
+### 5.1 GET `/` — Danh sách chủ đề
+
+Access: `admin`, `law`
+
+Response `200`: trả về trực tiếp mảng topic.
+
+### 5.2 GET `/check-duplicate` — Kiểm tra trùng tên chủ đề
+
+Access: `admin`, `law`
+
+Query: `name` (bắt buộc), `excludeId` (tùy chọn)
+
+Response `200`: `{"exists": true|false}`
+
+### 5.3 GET `/:topicId` — Chi tiết chủ đề
+
+Access: `admin`, `law`
+
+Response `200`: trả về trực tiếp object topic.
+
+### 5.4 POST `/` — Tạo chủ đề
+
+Access: `admin`, `law`
+
+**Request Body**:
+
+```json
+{
+  "topicName": "Pháp luật đất đai",
+  "description": "Nội dung tổng quan"
+}
+```
+
+Ràng buộc nghiệp vụ:
+
+- `topicName` được chuẩn hóa khoảng trắng trước khi lưu.
+- Tên chủ đề được kiểm tra trùng theo so khớp linh hoạt (không phân biệt hoa/thường, co giãn khoảng trắng).
+
+Response:
+- `201` (approval tắt): trả về trực tiếp object topic.
+- `202` (approval bật): `{message,data,approvalRequest}`.
+
+### 5.5 PUT `/:topicId` — Cập nhật chủ đề
+
+Access: `admin`, `law`
+
+Request Body: giống tạo mới.
+
+Response:
+- `200` (approval tắt): object topic
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+### 5.6 DELETE `/:topicId` — Xóa chủ đề
+
+Access: `admin`, `law`
+
+Response:
+- `204` (approval tắt)
+- `202` (approval bật)
+
+Lưu ý:
+
+- Khi xóa topic, hệ thống xóa cascade toàn bộ lesson thuộc topic để tránh dữ liệu mồ côi.
+
+---
+
+## 6. Lesson Module
+
+Base Path: `/api/categories/:category/topics/:topicId/lessons`
+
+### 6.1 GET `/` — Danh sách bài học
+
+Access: `admin`, `law`
+
+Response `200`: trả về trực tiếp mảng lesson.
+
+### 6.2 GET `/:lessonId` — Chi tiết bài học
+
+Access: `admin`, `law`
+
+Response `200`: trả về trực tiếp object lesson.
+
+### 6.3 POST `/` — Tạo bài học
+
+Access: `admin`, `law`
+
+**Request Body**:
+
+```json
+{
+  "lessonName": "Bài 1",
+  "description": "Mô tả ngắn",
+  "content": "Nội dung bài học",
+  "imageUrl": "https://example.com/lesson.png",
+  "order": 1
+}
+```
+
+Ràng buộc nghiệp vụ:
+
+- `lessonName` không được trùng trong cùng topic (so khớp linh hoạt).
+- Nếu không truyền `order`, hệ thống tự gán theo thứ tự kế tiếp trong topic.
+
+Response:
+- `201` (approval tắt): object lesson
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+### 6.4 PUT `/:lessonId` — Cập nhật bài học
+
+Access: `admin`, `law`
+
+Response:
+- `200` (approval tắt): object lesson
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+Ràng buộc nghiệp vụ:
+
+- `order` phải duy nhất trong cùng topic.
+- Trường `content` được chuẩn hóa HTML trước khi lưu.
+
+### 6.5 DELETE `/:lessonId` — Xóa bài học
+
+Access: `admin`, `law`
+
+Response:
+- `204` (approval tắt)
+- `202` (approval bật)
+
+---
+
+## 7. Dictionary Module
+
+Base Path: `/api/dictionaries`
+
+### 7.1 GET `/import/template` — Tải file import mẫu
+
+Access: `admin`, `law`
+
+Response: file `.xlsx` (binary).
+
+### 7.2 POST `/import` — Quét file import từ điển
+
+Access: `admin`, `law`
+
+Content-Type: `multipart/form-data`
+
+- `file`: bắt buộc
+- `sheetName`: tùy chọn
+- Giới hạn file: tối đa `20MB`.
+- Định dạng hỗ trợ: `.xlsx`, `.xls`, `.xlsm`, `.xlsb`, `.csv`, `.tsv`, `.ods`.
+- Cột bắt buộc:
+  - `Thuật ngữ`
+  - `Nội dung thuật ngữ`
+- Dòng trống cả hai cột bắt buộc sẽ bị bỏ qua khi quét preview.
+
+Response `200`: `{message,data:{previewId,summary,results,...}}`
+
+### 7.3 POST `/import/confirm` — Xác nhận lưu import từ điển
+
+Access: `admin`, `law`
+
+**Request Body**:
+
+```json
+{
+  "previewId": "6e992b67-013f-47f5-a4cf-4f29f1272a91"
+}
+```
+
+**Response `200`** (approval tắt):
+
+```json
+{
+  "message": "Lưu import từ điển thành công.",
+  "data": {
+    "summary": {
+      "total": 50,
+      "imported": 48,
+      "created": 30,
+      "updated": 18,
+      "warnings": 2,
+      "errors": 0,
+      "skipped": 2
+    },
+    "results": []
+  }
+}
+```
+
+**Response `200`** (approval bật):
+
+```json
+{
+  "message": "Đã gửi yêu cầu duyệt cho các thuật ngữ import hợp lệ.",
+  "data": {
+    "summary": {
+      "total": 50,
+      "queued": 48
+    },
+    "batch": {
+      "batchId": "ab7a5538-71f7-4ef3-91b9-74b8f71c5e6e",
+      "module": "dictionary",
+      "batchType": "IMPORT_DICTIONARY",
+      "status": "PENDING_ALL"
+    }
+  }
+}
+```
+
+### 7.4 GET `/check-duplicate` — Kiểm tra trùng thuật ngữ
+
+Access: `admin`, `law`
+
+Query: `term` (bắt buộc), `excludeId` (tùy chọn)
+
+Response `200`: `{"exists": true|false}`
+
+### 7.5 POST `/auto-annotate/bulk` — Bật/tắt auto annotate hàng loạt
+
+Access: `admin`, `law`
+
+**Request Body**:
+
+```json
+{
+  "dictionaryIds": ["69c2106cca2a06e81283407d", "69c23aeeca2a06e8129811e1"],
+  "enabled": true
+}
+```
+
+Response:
+- `200` (approval tắt): `{message,data:{totalTargets,resolvedTargets,changedCount,skippedCount,...}}`
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+### 7.6 GET `/` — Danh sách thuật ngữ
+
+Access: `admin`, `law`
+
+Query: `search` (tùy chọn)
+
+Response `200`: `{"data":[...]}`
+
+### 7.7 GET `/:id` — Chi tiết thuật ngữ
+
+Access: `admin`, `law`
+
+Response `200`: `{"data": {...}}`
+
+### 7.8 POST `/` — Tạo thuật ngữ
+
+Access: `admin`, `law`
+
+**Request Body**:
+
+```json
+{
+  "term": "khoản 5 Điều 158 Luật Đất đai 2024",
+  "definition": "Điều 158. Nguyên tắc, căn cứ, phương pháp định giá đất",
+  "autoAnnotateEnabled": true
+}
+```
+
+Response:
+- `201` (approval tắt): `{message,data}`
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+### 7.9 PUT `/:id` — Cập nhật thuật ngữ
+
+Access: `admin`, `law`
+
+Response:
+- `200` (approval tắt): `{message,data}`
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+### 7.10 DELETE `/:id` — Xóa thuật ngữ
+
+Access: `admin`, `law`
+
+Response:
+- `204` (approval tắt)
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+---
+
+## 8. Announcement Module
+
+Base Path: `/api/announcements`
+
+### 8.1 GET `/check-duplicate` — Kiểm tra trùng tiêu đề
+
+Access: `admin`
+
+Query: `title` (bắt buộc), `excludeId` (tùy chọn)
+
+Response `200`: `{"exists": true|false}`
+
+### 8.2 GET `/` — Danh sách thông báo
+
+Access: `admin`
+
+Query: `status` (`active | expired`, tùy chọn)
+
+Response `200`:
+
+```json
+{
+  "data": [
+    {
+      "id": "69ddee74011427e7536069d0",
+      "title": "Thông báo lịch thi",
+      "targetUrl": "https://example.com",
+      "type": "exam",
+      "isActive": true,
+      "priority": 1,
+      "startDate": "2026-04-16T05:44:13.336Z",
+      "endDate": null,
+      "autoStartExecutedAt": null,
+      "autoEndExecutedAt": null,
+      "effectiveStatus": true
+    }
+  ]
+}
+```
+
+### 8.3 POST `/` — Tạo thông báo
+
+Access: `admin`
+
+**Request Body**:
+
+```json
+{
+  "title": "Thông báo lịch thi 2026",
+  "targetUrl": "https://example.com/schedule",
+  "type": "exam",
+  "isActive": true,
+  "startDate": "2026-04-16T05:44:13.336Z",
+  "endDate": null
+}
+```
+
+Response:
+- `201` (approval tắt): `{message,data}`
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+Ràng buộc nghiệp vụ:
+
+- `endDate` phải sau `startDate` (nếu có `endDate`).
+- Khi thay đổi `startDate/endDate`, hệ thống reset marker `autoStartExecutedAt/autoEndExecutedAt` để cron tính lại trạng thái.
+
+### 8.4 PUT `/reorder` — Cập nhật thứ tự ưu tiên
+
+Access: `admin`
+
+**Request Body**:
+
+```json
+{
+  "updates": [
+    { "id": "69ddee74011427e7536069d0", "priority": 1 },
+    { "id": "69ddee74011427e7536069d5", "priority": 2 }
+  ]
+}
+```
+
+Response:
+- `200` (approval tắt): `{message,data:{updatedCount,totalRequested,normalizedCount}}`
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+### 8.5 PUT `/:id` — Cập nhật thông báo
+
+Access: `admin`
+
+Response:
+- `200` (approval tắt)
+- `202` (approval bật)
+
+### 8.6 DELETE `/:id` — Xóa thông báo
+
+Access: `admin`
+
+Response:
+- `204` (approval tắt)
+- `202` (approval bật)
+
+---
+
+## 9. Banner Module
+
+Base Path: `/api/banners`
+
+### 9.1 GET `/check-duplicate` — Kiểm tra trùng tiêu đề
+
+Access: `admin`
+
+Query: `title`, `excludeId`
+
+Response `200`: `{"exists": true|false}`
+
+### 9.2 GET `/` — Danh sách banner
+
+Access: `admin`
+
+**Response `200`** (raw array):
+
+```json
+[
+  {
+    "id": "69ddee74011427e753606a05",
+    "title": "Banner tháng 4",
+    "description": "Mô tả",
+    "imageUrl": "https://...",
+    "linkUrl": "https://...",
+    "isActive": true,
+    "priority": 1,
+    "startDate": "2026-04-16T05:44:13.336Z",
+    "endDate": null,
+    "autoStartExecutedAt": null,
+    "autoEndExecutedAt": null,
+    "effectiveStatus": true
+  }
+]
+```
+
+### 9.3 POST `/` — Tạo banner
+
+Access: `admin`
+
+Content-Type: `multipart/form-data`
+
+- Field text: `title`, `description`, `linkUrl`, `startDate`, `endDate`, `isActive`
+- File: `image` (nếu không gửi file thì cần `imageUrl`)
+
+Response:
+- `201` (approval tắt): trả về raw object banner
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+Ràng buộc nghiệp vụ:
+
+- `endDate` phải sau `startDate`.
+- Nếu không truyền `image` thì bắt buộc có `imageUrl` hợp lệ.
+
+### 9.4 PUT `/:id` — Cập nhật banner
+
+Access: `admin`
+
+Content-Type: `multipart/form-data` hoặc JSON.
+
+Response:
+- `200` (approval tắt): raw object banner
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+Lưu ý:
+
+- Khi cập nhật `startDate/endDate`, hệ thống reset marker auto để cron đồng bộ lại `isActive` theo lịch.
+
+### 9.5 DELETE `/:id` — Xóa banner
+
+Access: `admin`
+
+Response:
+- `200` (approval tắt):
+
+```json
+{
+  "message": "Xóa banner thành công",
+  "id": "69ddee74011427e753606a05"
+}
+```
+
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+---
+
+## 10. Video Ads Module
+
+Base Path: `/api/video-ads`
+
+### 10.1 GET `/check-duplicate` — Kiểm tra trùng tiêu đề
+
+Access: `admin`
+
+Query: `title`, `excludeId`
+
+Response `200`: `{"exists": true|false}`
+
+### 10.2 GET `/` — Danh sách video ads
+
+Access: `admin`
+
+**Response `200`** (raw array):
+
+```json
+[
+  {
+    "id": "69ddee74011427e753606a10",
+    "title": "Video ads tháng 4",
+    "description": "Mô tả",
+    "videoUrl": "https://...",
+    "linkUrl": "https://...",
+    "isActive": true,
+    "priority": 1,
+    "startDate": "2026-04-16T05:44:13.336Z",
+    "endDate": null,
+    "autoStartExecutedAt": null,
+    "autoEndExecutedAt": null,
+    "effectiveStatus": true
+  }
+]
+```
+
+### 10.3 POST `/` — Tạo video ads
+
+Access: `admin`
+
+Content-Type: `multipart/form-data`
+
+- Field text: `title`, `description`, `linkUrl`, `startDate`, `endDate`, `isActive`
+- File: `video` (nếu không gửi file thì cần `videoUrl`)
+
+Response:
+- `201` (approval tắt): raw object video ad
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+Ràng buộc nghiệp vụ:
+
+- `endDate` phải sau `startDate`.
+- Nếu không truyền `video` thì bắt buộc có `videoUrl` hợp lệ.
+
+### 10.4 PUT `/:id` — Cập nhật video ads
+
+Access: `admin`
+
+Response:
+- `200` (approval tắt): raw object video ad
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+Lưu ý:
+
+- Khi cập nhật `startDate/endDate`, hệ thống reset marker auto để cron đồng bộ lại `isActive` theo lịch.
+
+### 10.5 DELETE `/:id` — Xóa video ads
+
+Access: `admin`
+
+Response:
+- `200` (approval tắt):
+
+```json
+{
+  "message": "Xóa video ads thành công",
+  "id": "69ddee74011427e753606a05"
+}
+```
+
+- `202` (approval bật): `{message,data,approvalRequest}`
+
+---
+
+## 11. User Module
+
+Base Path: `/api/users`
+
+### 11.1 GET `/` — Danh sách người dùng
+
+Access: `admin`
+
+Query:
+
+- `page` (mặc định `1`)
+- `limit` (mặc định `10`)
+- `search` (tùy chọn)
+
+**Response `200`**:
+
+```json
+{
+  "data": [
+    {
+      "id": "680d3b52739c4b6f56f2d005",
+      "userName": "Nguyễn Văn A",
+      "displayName": "Nguyễn Văn A",
+      "phoneNumber": "0901234567",
+      "email": "user@example.com",
+      "isActive": true
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 1,
+    "totalPages": 1
+  }
+}
+```
+
+### 11.2 GET `/:id` — Chi tiết người dùng
+
+Access: `admin`
+
+Response `200`: raw object user.
+
+### 11.3 PUT `/:id` — Cập nhật người dùng
+
+Access: `admin`
+
+Request Body: cập nhật linh hoạt theo field (ví dụ `displayName`, `phoneNumber`, `email`, `gender`, `isActive`...).
+
+Response `200`: raw object user sau cập nhật.
+
+### 11.4 DELETE `/:id` — Xóa người dùng
+
+Access: `admin`
+
+Response `200`:
+
+```json
+{
+  "message": "Xóa người dùng thành công."
+}
+```
+
+---
+
+## 12. Upload Module
+
+Base Path: `/api/upload`
+
+### 12.1 POST `/image` — Upload ảnh cho editor
+
+Access: `admin`
+
+Content-Type: `multipart/form-data`
+
+- `image`: file ảnh bắt buộc.
+- MIME được chấp nhận: `image/*`.
+- Dung lượng tối đa: `20MB`.
+
+Response `200`:
+
+```json
+{
+  "url": "https://firebasestorage.googleapis.com/v0/b/..."
+}
+```
+
+Ghi chú:
+
+- Upload video ads không dùng endpoint này; upload video được xử lý trực tiếp tại `POST/PUT /api/video-ads`.
+- Video ads giới hạn `video/*`, dung lượng tối đa `200MB`.
+
+---
+
+## 13. Validation Module
+
+Base Path: `/api`
+
+### 13.1 POST `/check-duplicate` — Kiểm tra trùng câu hỏi realtime
+
+Access: `admin`, `law`
+
+**Request Body**:
+
+```json
+{
+  "type": "multiple-choice",
+  "group": "co-so",
+  "content": "Luật Đất đai 2024 có hiệu lực từ thời điểm nào?",
+  "excludeId": "",
+  "options": [
+    { "label": "A", "text": "01/01/2024", "isCorrect": false },
+    { "label": "B", "text": "01/08/2024", "isCorrect": true }
+  ]
+}
+```
+
+**Response `200`**:
+
+```json
+{
+  "exists": true,
+  "action": "exact",
+  "targetId": "68073f56d80b0a1f3d2cb5a2",
+  "message": "Câu hỏi này đã tồn tại trong hệ thống (trùng hoàn toàn)."
+}
+```
+
+---
+
+## 14. Approval Module
+
+Base Path: `/api/approval`
+
+Access chung: `admin`
+
+Ghi chú:
+
+- Cụm endpoint này chỉ khả dụng khi `APPROVAL_ENABLED=true`.
+- Module nào đi qua luồng duyệt phụ thuộc `APPROVAL_MODULES`.
+- Mặc định chỉ bật: `question, essay, exam, dictionary, topic, lesson, announcement`.
+- `banner`, `video_ad` chỉ đi qua luồng duyệt khi được cấu hình thêm.
+
+### 14.1 GET `/change-requests` — Danh sách request duyệt
+
+Query:
+
+- `status`: `PENDING | APPROVED | REJECTED | APPLIED | FAILED`
+- `module`: `question | essay | exam | dictionary | topic | lesson | announcement | banner | video_ad`
+- `operation`: `CREATE | UPDATE | DELETE`
+- `search`, `page`, `limit`
+
+**Response `200`**:
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "requestId": "10d0af3a-053b-4e5b-838a-ba5cde92c7b1",
+        "module": "dictionary",
+        "operation": "UPDATE",
+        "status": "FAILED",
+        "targetLabel": "Thuật ngữ: Bật tự động chú thích hàng loạt (645 thuật ngữ)"
+      }
+    ],
+    "page": 1,
+    "limit": 10,
+    "total": 1,
+    "totalPages": 1
+  }
+}
+```
+
+### 14.2 GET `/change-requests/:requestId` — Chi tiết request
+
+Response `200`: `{"data": {...}}`
+
+### 14.3 POST `/change-requests/:requestId/approve` — Duyệt request
+
+**Request Body**:
+
+```json
+{
+  "reviewNote": "Duyệt theo dữ liệu nghiệp vụ."
+}
+```
+
+**Response `200`**:
+
+```json
+{
+  "message": "Đã duyệt và áp dụng thay đổi thành công.",
+  "data": {
+    "requestId": "10d0af3a-053b-4e5b-838a-ba5cde92c7b1",
+    "status": "APPLIED"
+  }
+}
+```
+
+### 14.4 POST `/change-requests/:requestId/reject` — Từ chối request
+
+Request Body: `{"reviewNote":"..."}`
+
+Response `200`: `{message,data}`
+
+### 14.5 POST `/change-requests/:requestId/retry` — Thử lại request FAILED
+
+Request Body: `{"reviewNote":"..."}`
+
+Response `200`: `{message,data}`
+
+### 14.6 GET `/import-batches` — Danh sách lô import
+
+Query:
+
+- `status`: `PENDING_ALL | PENDING_PARTIAL | APPLIED_ALL | REJECTED_ALL | PARTIAL_DONE`
+- `module`, `batchType`, `search`, `page`, `limit`
+
+Response `200`: `{"data":{"items":[...],"page":1,"limit":10,"total":1,"totalPages":1}}`
+
+### 14.7 GET `/import-batches/:batchId` — Chi tiết lô import
+
+Response `200`: `{"data":{"batch...","requests":[...]}}`
+
+### 14.8 POST `/import-batches/:batchId/approve-all` — Duyệt toàn bộ lô
+
+### 14.9 POST `/import-batches/:batchId/reject-all` — Từ chối toàn bộ lô
+
+### 14.10 POST `/import-batches/:batchId/approve-selected` — Duyệt chọn lọc
+
+### 14.11 POST `/import-batches/:batchId/reject-selected` — Từ chối chọn lọc
+
+Request Body chuẩn cho 14.8-14.11:
+
+```json
+{
+  "reviewNote": "Duyệt theo kết quả kiểm tra.",
+  "mode": "best_effort",
+  "async": true,
+  "requestIds": [
+    "9568b641-a8ab-4541-8c2c-5dba54ecf4b2",
+    "ae76ac35-89b4-4fb5-b69c-29946f76d3b0"
+  ]
+}
+```
+
+Ghi chú:
+
+- `requestIds` chỉ bắt buộc cho endpoint `approve-selected` và `reject-selected`.
+- `mode`: `strict | best_effort`.
+- `async=true`: trả `202` và chạy nền.
+
+**Response `200`** (sync):
+
+```json
+{
+  "message": "Đã xử lý duyệt các request đã chọn trong lô.",
+  "data": {
+    "batch": {
+      "batchId": "ab7a5538-71f7-4ef3-91b9-74b8f71c5e6e",
+      "status": "PARTIAL_DONE"
+    },
+    "operation": {
+      "mode": "best_effort",
+      "halted": false,
+      "applied": 73,
+      "failed": 1,
+      "skipped": 0,
+      "total": 74,
+      "results": []
+    }
+  }
+}
+```
+
+**Response `202`** (async):
+
+```json
+{
+  "message": "Đã nhận yêu cầu xử lý lô duyệt. Hệ thống đang xử lý nền.",
+  "data": {
+    "jobId": "6ccf1f56-2fd0-42b8-99e9-4e58f316b5af",
+    "batchId": "ab7a5538-71f7-4ef3-91b9-74b8f71c5e6e",
+    "action": "approve-selected",
+    "requestIds": [
+      "10d0af3a-053b-4e5b-838a-ba5cde92c7b1"
+    ],
+    "status": "pending",
+    "mode": "async",
+    "actionMode": "best_effort"
+  }
+}
+```
+
+### 14.12 GET `/import-batches/:batchId/action-jobs/:jobId` — Trạng thái job batch action
+
+**Response `200`**:
+
+```json
+{
+  "message": "Đã lấy trạng thái job xử lý lô duyệt.",
+  "data": {
+    "jobId": "6ccf1f56-2fd0-42b8-99e9-4e58f316b5af",
+    "batchId": "ab7a5538-71f7-4ef3-91b9-74b8f71c5e6e",
+    "action": "approve-selected",
+    "mode": "best_effort",
+    "requestIds": ["10d0af3a-053b-4e5b-838a-ba5cde92c7b1"],
+    "status": "completed",
+    "createdAt": 1760000000000,
+    "startedAt": 1760000000100,
+    "finishedAt": 1760000004500,
+    "expiresAt": 1760003604500,
+    "result": {
+      "batch": {
+        "batchId": "ab7a5538-71f7-4ef3-91b9-74b8f71c5e6e",
+        "status": "PARTIAL_DONE"
+      },
+      "operation": {
+        "mode": "best_effort",
+        "applied": 73,
+        "failed": 1,
+        "skipped": 0,
+        "total": 74,
+        "results": []
+      }
+    },
+    "error": null
+  }
+}
+```
+
+---
+
+## Business Logic Notes
+
+### 1. Cơ chế approval theo cấu hình
+
+- Khi `APPROVAL_ENABLED=true`, các thao tác create/update/delete ở nhiều module sẽ trả `202` và tạo request duyệt.
+- Module thực sự đi qua duyệt được quyết định bởi `APPROVAL_MODULES` (không phải module nào cũng luôn bật duyệt).
+- Khi `APPROVAL_ENABLED=false`, hệ thống ghi trực tiếp vào DB chính, thường trả `200/201/204`.
+
+### 2. Khác biệt response giữa module
+
+- `topic`, `lesson`, `banner`, `video-ads`, `user` có endpoint trả raw object/array.
+- Các module còn lại phần lớn trả envelope `{ message, data }` hoặc `{ data }`.
+
+### 3. Import question/dictionary
+
+- Luồng chuẩn: `import (preview)` → `confirm`.
+- Question import hỗ trợ thêm polling job khi `async=true`.
+- Dictionary import confirm hiện xử lý đồng bộ, không có endpoint job riêng.
+
+### 4. Cơ chế lịch hiển thị marketing
+
+- `announcement`, `banner`, `video ad` đều dùng bộ ba `startDate`, `endDate`, `isActive`.
+- `effectiveStatus` là trạng thái hiển thị thực tế (virtual field), không phải cờ lưu cứng độc lập.
+- Cron tự đồng bộ:
+  - Announcement: mỗi 10 giây.
+  - Banner/Video ad: mỗi 1 phút.
+- Marker `autoStartExecutedAt`, `autoEndExecutedAt` dùng để tránh chạy lặp sai trạng thái ở cùng một mốc lịch.
+
+## Performance considerations
+
+### 1. Batch operations
+
+- Duyệt lô lớn nên dùng `async=true` để tránh timeout HTTP.
+- FE nên polling endpoint job status tới khi `completed/failed`.
+
+### 2. Pagination
+
+- `users` và `approval lists` đã hỗ trợ phân trang server-side.
+- Nên luôn truyền `page/limit` để tránh tải toàn bộ dữ liệu khi bản ghi tăng lớn.

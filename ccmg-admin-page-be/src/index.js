@@ -1,4 +1,4 @@
-﻿// File chính khởi tạo Express server
+// File chính khởi tạo Express server
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
@@ -21,7 +21,7 @@ import validationRoutes from './routes/validationRoutes.js';
 import announcementRoutes from './routes/announcementRoutes.js';
 import authenticate from './middlewares/authenticate.js';
 import { notFoundHandler, errorHandler } from './middlewares/errorHandlers.js';
-import { logRateLimitHit } from './services/securityLogger.js';
+import { logRateLimitHit } from './services/security/securityLogger.js';
 import topicRoutes from './routes/topicRoutes.js';
 import lessonRoutes from './routes/lessonRoutes.js';
 import bannerRoutes from './routes/bannerRoutes.js';
@@ -29,8 +29,8 @@ import uploadRoutes from './routes/uploadRoutes.js';
 import videoAdRoutes from './routes/videoAdRoutes.js';
 import dictionaryRoutes from './routes/dictionaryRoutes.js';
 import approvalRoutes from './routes/approvalRoutes.js';
-import { startCronJobs } from './services/cronJobService.js';
-import { isApprovalEnabled } from './services/approvalConfig.js';
+import { startCronJobs } from './services/system/cronJobService.js';
+import { isApprovalEnabled } from './services/approval/approvalConfig.js';
 
 const app = express();
 const isProduction = process.env.NODE_ENV === 'production';
@@ -160,3 +160,4 @@ app.listen(PORT, async () => {
     process.exit(1);
   }
 });
+
