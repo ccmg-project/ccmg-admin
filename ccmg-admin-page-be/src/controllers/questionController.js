@@ -1,10 +1,10 @@
 // Controller quản lý câu hỏi trắc nghiệm
 import httpStatus from 'http-status';
-import questionService from '../services/questionService.js';
-import examService from '../services/examService.js';
-import { findAdminById } from '../services/authService.js';
-import approvalService from '../services/approvalService.js';
-import approvalBatchService from '../services/approvalBatchService.js';
+import questionService from '../services/question/questionService.js';
+import examService from '../services/exam/examService.js';
+import { findAdminById } from '../services/auth/authService.js';
+import approvalService from '../services/approval/approvalService.js';
+import approvalBatchService from '../services/approval/approvalBatchService.js';
 import { CHANGE_BATCH_TYPE, CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 
 // Lấy thông tin người chỉnh sửa để lưu vào câu hỏi
@@ -54,12 +54,16 @@ export const createMultipleChoiceQuestion = async (req, res, next) => {
     const payload = req.validatedBody;
 
     if (approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION)) {
+      // Chuẩn hóa dữ liệu giống luồng lưu trực tiếp để request duyệt luôn mang payload hợp lệ.
+      const normalizedPayload = await questionService.prepareMultipleChoicePayloadForChangeRequest(payload, {
+        category,
+      });
       const requester = await buildRequesterInfo(req);
       const request = await approvalService.createChangeRequest({
         module: CHANGE_MODULE.QUESTION,
         operation: CHANGE_OPERATION.CREATE,
         category,
-        payload,
+        payload: normalizedPayload,
         requester,
       });
 
@@ -87,13 +91,17 @@ export const updateMultipleChoiceQuestion = async (req, res, next) => {
     const payload = req.validatedBody;
 
     if (approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION)) {
+      // Chuẩn hóa dữ liệu giống luồng lưu trực tiếp để request duyệt luôn mang payload hợp lệ.
+      const normalizedPayload = await questionService.prepareMultipleChoicePayloadForChangeRequest(payload, {
+        category,
+      });
       const requester = await buildRequesterInfo(req);
       const request = await approvalService.createChangeRequest({
         module: CHANGE_MODULE.QUESTION,
         operation: CHANGE_OPERATION.UPDATE,
         category,
         targetId: questionId,
-        payload,
+        payload: normalizedPayload,
         requester,
       });
 
@@ -387,3 +395,4 @@ export default {
   getImportMultipleChoiceConfirmJobStatus,
   checkUsage,
 };
+

@@ -1,0 +1,481 @@
+# Backend Processing Rules
+
+Tài liệu này mô tả các quy tắc xử lý nghiệp vụ trọng tâm của backend, bám theo code thực tế trong `controllers`, `middlewares`, `services`, `utils`, `validators`.
+
+## Module Structure
+
+```text
+src/
+├── controllers/
+├── middlewares/
+├── services/
+│   ├── approval/
+│   ├── dictionary/
+│   ├── question/
+│   ├── exam/
+│   ├── announcement/
+│   ├── banner/
+│   ├── videoAds/
+│   └── system/
+├── utils/
+└── validators/
+```
+
+## Service Coverage Map
+
+### 1. Nhóm `auth`
+
+- Vai trò: xác thực đăng nhập, refresh token, logout theo phiên và theo toàn bộ thiết bị.
+- File:
+  - `src/services/auth/authService.js`
+
+### 2. Nhóm `question`
+
+- Vai trò: CRUD câu hỏi, import/export Excel, kiểm tra trùng, xử lý annotation.
+- File:
+  - `src/services/question/questionService.js`
+  - `src/services/question/core/questionAnnotationService.js`
+  - `src/services/question/core/questionDuplicateService.js`
+  - `src/services/question/core/questionSharedService.js`
+  - `src/services/question/import/questionImportService.js`
+  - `src/services/question/import/questionImportSpreadsheetService.js`
+  - `src/services/question/import/questionImportPreviewProcessorService.js`
+  - `src/services/question/import/questionImportConfirmProcessorService.js`
+  - `src/services/question/import/questionImportStoreService.js`
+  - `src/services/question/export/questionSpreadsheetExportService.js`
+
+### 3. Nhóm `essay`, `exam`, `topic`, `lesson`
+
+- Vai trò: xử lý nghiệp vụ khối học liệu.
+- File:
+  - `src/services/essay/essayService.js`
+  - `src/services/exam/examService.js`
+  - `src/services/topic/topicService.js`
+  - `src/services/lesson/lessonService.js`
+
+### 4. Nhóm `dictionary`
+
+- Vai trò: quản lý thuật ngữ, auto-annotate, cleanup annotation, import từ điển.
+- File:
+  - `src/services/dictionary/dictionaryService.js`
+  - `src/services/dictionary/dictionaryAutoAnnotationService.js`
+  - `src/services/dictionary/dictionaryAnnotationCleanupService.js`
+  - `src/services/dictionary/dictionaryImportPreviewStoreService.js`
+
+### 5. Nhóm `announcement`, `banner`, `videoAds`
+
+- Vai trò: quản lý dữ liệu marketing và trạng thái hiển thị theo lịch.
+- File:
+  - `src/services/announcement/announcementService.js`
+  - `src/services/announcement/announcementPriorityService.js`
+  - `src/services/banner/bannerService.js`
+  - `src/services/videoAds/videoAdService.js`
+
+### 6. Nhóm `user`
+
+- Vai trò: truy vấn và cập nhật tài khoản người dùng cuối.
+- File:
+  - `src/services/user/userService.js`
+
+### 7. Nhóm `approval`
+
+- Vai trò: staging, review/apply/retry, rollback, trình bày dữ liệu duyệt.
+- File điều phối chính:
+  - `src/services/approval/approvalService.js`
+  - `src/services/approval/approvalStagingService.js`
+  - `src/services/approval/approvalBatchService.js`
+  - `src/services/approval/approvalConfig.js`
+- File lõi:
+  - `src/services/approval/core/changeTargetMapService.js`
+  - `src/services/approval/core/presentationService.js`
+  - `src/services/approval/core/queryHelperService.js`
+  - `src/services/approval/core/sharedService.js`
+  - `src/services/approval/core/stagingModelService.js`
+- File request:
+  - `src/services/approval/request/requestCrudService.js`
+  - `src/services/approval/request/requestReviewService.js`
+  - `src/services/approval/request/requestTargetResolverService.js`
+- File apply theo module:
+  - `src/services/approval/apply/announcement/applyAnnouncementService.js`
+  - `src/services/approval/apply/announcement/applyAnnouncementDuplicateService.js`
+  - `src/services/approval/apply/banner/applyBannerService.js`
+  - `src/services/approval/apply/banner/applyBannerDuplicateService.js`
+  - `src/services/approval/apply/dictionary/applyDictionaryService.js`
+  - `src/services/approval/apply/essay/applyEssayService.js`
+  - `src/services/approval/apply/exam/applyExamService.js`
+  - `src/services/approval/apply/exam/applyExamResolverService.js`
+  - `src/services/approval/apply/lesson/applyLessonService.js`
+  - `src/services/approval/apply/question/applyQuestionService.js`
+  - `src/services/approval/apply/topic/applyTopicService.js`
+  - `src/services/approval/apply/topic/applyTopicLessonResolverService.js`
+  - `src/services/approval/apply/videoAds/applyVideoAdsService.js`
+  - `src/services/approval/apply/videoAds/applyVideoAdsDuplicateService.js`
+- File staging theo module:
+  - `src/services/approval/staging/announcement/stagingAnnouncementService.js`
+  - `src/services/approval/staging/banner/stagingBannerService.js`
+  - `src/services/approval/staging/dictionary/stagingDictionaryService.js`
+  - `src/services/approval/staging/essay/stagingEssayService.js`
+  - `src/services/approval/staging/exam/stagingExamService.js`
+  - `src/services/approval/staging/lesson/stagingLessonService.js`
+  - `src/services/approval/staging/question/stagingQuestionService.js`
+  - `src/services/approval/staging/topic/stagingTopicService.js`
+  - `src/services/approval/staging/videoAds/stagingVideoAdsService.js`
+- File rollback:
+  - `src/services/approval/rollback/rollbackBuilderService.js`
+  - `src/services/approval/rollback/rollbackExecutionService.js`
+
+### 8. Nhóm `security`, `system`, `production`
+
+- Vai trò: bảo mật runtime, cron đồng bộ trạng thái lịch, truy cập DB production.
+- File:
+  - `src/services/security/securityLogger.js`
+  - `src/services/security/tokenBlacklist.js`
+  - `src/services/system/cronJobService.js`
+  - `src/services/production/productionModelService.js`
+
+## Capabilities
+
+### 1. Request Pipeline
+
+Luồng chuẩn của một API:
+
+1. Route nhận request.
+2. `authenticate` giải mã JWT từ cookie hoặc Bearer token.
+3. `authorize` kiểm tra role theo route.
+4. `validateRequest` kiểm tra body bằng Joi (nếu có schema).
+5. Controller gọi service nghiệp vụ.
+6. `errorHandler` chuẩn hóa lỗi trả về JSON.
+
+### 2. Middleware Contracts
+
+#### `authenticate.js`
+
+- Nguồn token:
+  - `req.cookies.accessToken`, hoặc
+  - `Authorization: Bearer <token>`.
+- Từ chối khi:
+  - thiếu token (`401`),
+  - token nằm trong blacklist (`401`),
+  - token hết hạn/không hợp lệ (`401`),
+  - payload có `type` khác `access` (`401`).
+- Gắn thông tin vào `req.user`:
+  - `id`, `username`, `roles[]`.
+
+#### `authorize.js`
+
+- Nhận danh sách `allowedRoles`.
+- Route không truyền role (`allowedRoles=[]`) vẫn cho qua sau khi đã authenticate.
+- Trả `403` khi user không có bất kỳ role phù hợp.
+
+#### `validateRequest.js`
+
+- Dùng `validateAsync` với cấu hình:
+  - `abortEarly: false`,
+  - `stripUnknown: true`,
+  - `convert: true`.
+- Dữ liệu đã chuẩn hóa nằm ở `req.validatedBody`.
+- Lỗi Joi trả:
+  - `status: 400`,
+  - `message`,
+  - `details[]` theo `path`.
+
+#### Upload middleware
+
+- `uploadExcelMiddleware.js`
+  - Giới hạn `20MB`.
+  - Hỗ trợ `.xlsx`, `.xls`, `.xlsm`, `.xlsb`, `.csv`, `.tsv`, `.ods`.
+  - Kiểm tra cả extension và MIME.
+- `uploadMiddleware.js`
+  - Chỉ nhận `image/*`, giới hạn `20MB`.
+- `uploadVideoMiddleware.js`
+  - Chỉ nhận `video/*`, giới hạn `200MB`.
+
+#### `errorHandlers.js`
+
+- `notFoundHandler`: trả `404` khi route không tồn tại.
+- `errorHandler`:
+  - Chuẩn hóa lỗi Multer về `400`,
+  - Trả `{ message, details? }`,
+  - Thêm `stack` ở môi trường non-production.
+
+### 3. Validation Rules (Joi)
+
+#### Authentication
+
+- `authValidator.loginSchema`
+  - `username` tối thiểu 3 ký tự.
+  - `password` tối thiểu 6 ký tự.
+
+#### Question (multiple-choice)
+
+- `questionValidator.createQuestionSchema`
+  - Nội dung được normalize trước khi kiểm tra.
+  - Tối thiểu 2 đáp án.
+  - Đúng 1 đáp án `isCorrect=true`.
+  - `topicNumber` trong `[1..14]` nếu có nhập.
+  - `annotations` tối đa 100.
+  - `annotations[].term` không giới hạn độ dài; chỉ yêu cầu còn nội dung sau `trim`.
+  - `youtubeUrl` bắt buộc đúng URI nếu có giá trị.
+
+#### Essay
+
+- `essayValidator.createEssaySchema`
+  - `content` sau normalize tối thiểu 10 ký tự.
+  - `category` chỉ nhận `CO_SO | CHUYEN_MON`.
+  - `keywords` tối thiểu 1 phần tử.
+  - `annotations[].term` không giới hạn độ dài; chỉ yêu cầu còn nội dung sau `trim`.
+
+#### Exam
+
+- `examValidator.createCourseExamSchema`
+  - Danh sách câu hỏi không trùng `questionId`.
+  - Trắc nghiệm `CO_SO` phải đúng 40 câu.
+  - Trắc nghiệm `CHUYEN_MON` phải đúng 30 câu.
+  - `time` là số nguyên phút trong `[1..10080]`.
+
+#### Dictionary
+
+- `dictionaryValidator`
+  - `term` tối đa 255 ký tự.
+  - `definition` bắt buộc.
+  - `bulk auto-annotate` yêu cầu `dictionaryIds[]` không rỗng.
+
+#### Announcement
+
+- `announcementValidator`
+  - `title`, `targetUrl`, `type`, `startDate` bắt buộc ở luồng tạo.
+  - `reorder` yêu cầu danh sách `{ id, priority>=1 }`.
+
+#### Banner / Video Ads
+
+- `adValidator`
+  - `isActive` chấp nhận nhiều định dạng: boolean, `true/false`, `1/0`, `yes/no`, `on/off`.
+  - `status` alias: `active/inactive`.
+  - Nếu có cả `startDate` và `endDate` thì `endDate > startDate`.
+
+#### User
+
+- `userValidator.updateUserSchema`
+  - Hỗ trợ alias field:
+    - tên: `name/userName/displayName`,
+    - điện thoại: `phone/phoneNumber`.
+  - Chuẩn hóa email về lowercase.
+  - Chuẩn hóa `gender` về `Nam/Nữ/Khác`.
+
+#### Approval
+
+- `approvalValidator`
+  - Query list request/batch có enum cố định.
+  - Batch action hỗ trợ `mode: strict | best_effort`.
+  - Batch selected yêu cầu `requestIds[]`.
+
+### 4. Text Normalize và Duplicate Detection
+
+#### `utils/textSanitizer.js`
+
+- `normalizeQuestionContent`:
+  - chuẩn hóa Unicode NFC,
+  - loại bỏ ký tự ẩn,
+  - gộp whitespace.
+- `normalizeOptionText`:
+  - bỏ prefix nhãn (`A.`, `B)`, ...),
+  - chuẩn hóa dấu câu cuối câu,
+  - viết hoa ký tự đầu.
+- `normalizeExplanationText`:
+  - làm sạch xuống dòng, dấu `;` dư, khoảng trắng đuôi.
+
+#### `utils/multipleChoiceDuplicate.js`
+
+- Khóa so trùng dựa trên:
+  - `contentKey` (nội dung đã normalize + lowercase + bỏ punctuation),
+  - `optionState` gồm tập đáp án và tập đáp án đúng.
+- `pickBestCompatibleOptionCandidate` chọn bản ghi đích theo thứ tự ưu tiên:
+  1. trùng hoàn toàn tập đáp án,
+  2. trùng hoàn toàn tập đáp án đúng,
+  3. giao cắt đáp án lớn hơn,
+  4. sai khác đối xứng nhỏ hơn,
+  5. `updatedAt` mới hơn.
+
+#### `services/question/core/questionDuplicateService.js`
+
+- Chuẩn hóa category về `CO_SO` / `CHUYEN_MON`.
+- Khi import ở mode approval:
+  - so trùng trên cả test + production,
+  - ưu tiên target tồn tại ở test để tạo request cập nhật.
+- Chặn gửi trùng request import đang `PENDING/APPROVED`.
+
+### 5. Annotation Markup và Đồng bộ chú thích
+
+#### Marker format
+
+- Dạng lưu DB: `{{term - dictionaryId}}`.
+- Tiện ích:
+  - `encodeTextWithAnnotationMarkup`,
+  - `decodeTextWithAnnotationMarkup`,
+  - `stripAnnotationMarkupByDictionaryId`,
+  - `countAnnotationMarkupByDictionaryId`.
+
+#### Lưu payload câu hỏi / tự luận
+
+- `questionAnnotationStorage.buildStoredQuestionPayloadWithMarkup`:
+  - chèn marker vào `content`, `explanation`, từng `options[i].text`.
+- `questionAnnotationService.sanitizeAnnotations`:
+  - hợp lệ hóa range,
+  - chống trùng range trong cùng field,
+  - tương thích dữ liệu cũ chưa có range.
+
+#### Đồng bộ auto-annotate từ dictionary
+
+- `dictionaryAutoAnnotationService`
+  - quét theo field: `content`, `explanation`, `option`.
+  - ưu tiên match dài hơn để tránh thuật ngữ ngắn “ăn” thuật ngữ dài.
+  - tie-break cố định theo `dictionaryId` rồi `term` để kết quả ổn định.
+  - không ghi đè lên annotation đang tồn tại ở vùng overlap.
+- `questionAnnotationService.buildAutoAnnotationsFromDictionarySnapshot`
+  - dùng chung cho create/update/import của câu hỏi trắc nghiệm.
+  - áp dụng thứ tự xử lý cố định theo `content -> option -> explanation`.
+- `questionService.prepareMultipleChoicePayloadForChangeRequest`
+  - chuẩn hóa payload trước khi tạo request duyệt để đảm bảo cùng logic với luồng ghi trực tiếp.
+
+#### Cleanup khi xóa dictionary
+
+- `dictionaryAnnotationCleanupService`
+  - gỡ reference khỏi `annotations[]`,
+  - gỡ marker trong `content/explanation/options.text`,
+  - cập nhật đồng loạt bằng `bulkWrite`.
+
+### 6. Import Question Workflow
+
+#### Preview (`POST /questions/import`)
+
+- Parse workbook:
+  - tự phát hiện header row tốt nhất,
+  - bỏ qua dòng ẩn,
+  - hỗ trợ sheet cụ thể.
+- Cột bắt buộc:
+  - `Câu Hỏi`, `Đáp án`, `Đáp án đúng`, `Chuyên đề`, `Import`.
+- Cột tùy chọn:
+  - `Giải thích`, `Sửa đổi`, `Ưu tiên`.
+- Kết quả:
+  - `results[]`,
+  - `importQueue[]`,
+  - lưu phiên preview in-memory có TTL 30 phút,
+  - lưu kèm snapshot dictionary auto-annotate.
+
+#### Confirm (`POST /questions/import/confirm`)
+
+- Hỗ trợ 2 mode:
+  - `direct`: ghi trực tiếp DB chính.
+  - `approval_queue`: tạo request duyệt.
+- Có thể chạy nền:
+  - tạo `jobId`,
+  - poll trạng thái job.
+- Trạng thái job in-memory:
+  - `pending`, `running`, `completed`, `failed`.
+- Luồng auto-annotate:
+  - `direct`: dùng một snapshot dictionary chung cho toàn bộ queue confirm.
+  - `approval_queue`: ưu tiên snapshot đã lưu trong preview để giữ nhất quán giữa 2 bước preview/confirm.
+
+### 7. Approval Runtime Rules
+
+#### Cấu hình
+
+- `APPROVAL_ENABLED=true`:
+  - mount route `/api/approval`,
+  - create/update/delete của module có bật approval sẽ trả `202`.
+- `APPROVAL_MODULES`:
+  - module mặc định: `question, essay, exam, dictionary, topic, lesson, announcement`.
+  - `banner`, `video_ad` chỉ đi qua approval khi được thêm vào biến môi trường.
+
+#### DB topology
+
+- Main DB: dữ liệu test/staging đang thao tác.
+- Approval DB: `change_requests`, `import_batches`, `change_target_maps`.
+- Production DB: dữ liệu production thật để apply.
+
+#### Batch action
+
+- `approve-all/reject-all/approve-selected/reject-selected`.
+- `mode`:
+  - `best_effort`: xử lý tối đa bản ghi hợp lệ.
+  - `strict`: dừng theo quy tắc của action khi có lỗi.
+- `async=true`: trả `202` và chạy nền.
+
+### 8. Marketing Schedule Rules (`startDate/endDate/isActive`)
+
+`announcement`, `banner`, `video_ad` dùng chung nguyên tắc:
+
+- Có `startDate` đã tới hạn:
+  - bật `isActive=true`,
+  - ghi `autoStartExecutedAt`.
+- Có `endDate` đã quá hạn:
+  - tắt `isActive=false`,
+  - ghi `autoEndExecutedAt`.
+- Marker `auto*ExecutedAt` giúp tránh xử lý lặp cho cùng một mốc.
+- Cron:
+  - announcement: mỗi 10 giây.
+  - banner/video ads: mỗi 1 phút.
+- Mỗi vòng cron có cờ chống chạy chồng (`isAnnouncementSyncRunning`, `isMediaSyncRunning`).
+
+## Security & RBAC
+
+### Authentication
+
+- Cookie auth được bật `httpOnly`.
+- `secure` và `sameSite` phụ thuộc `NODE_ENV`.
+- Logout sẽ:
+  - đưa access token vào blacklist,
+  - thu hồi refresh token theo `jti`.
+
+### Authorization
+
+- Approval và user management: `admin` only.
+- Nhóm learning/dictionary: `admin` hoặc `law` tùy route.
+
+### Rate Limit
+
+- Global limiter: `1000 req / 10 phút` (production).
+- Auth limiter: `100 req / 10 phút` (production).
+
+## Error Contract
+
+Mọi lỗi đều trả JSON:
+
+```json
+{
+  "message": "Mô tả lỗi",
+  "details": [
+    {
+      "path": "fieldName",
+      "message": "Nội dung lỗi"
+    }
+  ]
+}
+```
+
+Quy ước mã trạng thái:
+
+- `400`: body/query/file không hợp lệ.
+- `401`: chưa đăng nhập hoặc token không hợp lệ.
+- `403`: không đủ quyền.
+- `404`: không tìm thấy dữ liệu.
+- `409`: xung đột nghiệp vụ (trùng dữ liệu).
+- `500`: lỗi hệ thống.
+
+## Performance Considerations
+
+### 1. Bulk Operations
+
+- Auto-annotate cleanup dùng `bulkWrite`.
+- Import confirm xử lý theo queue, hỗ trợ async job.
+
+### 2. Indexing
+
+- `change_requests`: index cho `status`, `module`, `batchId`.
+- `import_batches`: index cho `status`, `module`, `createdAt`.
+- `questions/essays/topics/...`: index theo trường lọc chính (`category`, `topicNumber`, `term`, ...).
+
+### 3. Query Scope
+
+- Nhiều API list đã giới hạn field khi truy vấn để giảm payload.
+- Approval list/batch list dùng phân trang server-side.

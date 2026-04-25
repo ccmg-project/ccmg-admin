@@ -11,9 +11,9 @@ import {
   invalidateRefreshToken,
   invalidateAllRefreshTokens,
   sanitizeAdminForResponse,
-} from '../services/authService.js';
-import { logFailedLogin, logSuccessfulLogin, logLogout } from '../services/securityLogger.js';
-import { addToBlacklist } from '../services/tokenBlacklist.js';
+} from '../services/auth/authService.js';
+import { logFailedLogin, logSuccessfulLogin, logLogout } from '../services/security/securityLogger.js';
+import { addToBlacklist } from '../services/security/tokenBlacklist.js';
 
 const LOGIN_FAILURE_MESSAGE = 'Tên đăng nhập hoặc mật khẩu không chính xác.';
 const isProduction = process.env.NODE_ENV === 'production';
@@ -174,3 +174,4 @@ export const getCurrentUser = async (req, res, next) => {
 };
 
 export default { login, refresh, logout, logoutAll, getCurrentUser };
+

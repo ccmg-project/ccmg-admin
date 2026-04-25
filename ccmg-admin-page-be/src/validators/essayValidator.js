@@ -1,9 +1,10 @@
-﻿// Validator cho câu hỏi tự luận
+// Validator cho câu hỏi tự luận
 import Joi from 'joi';
 import { capitalizeFirstCharacter, normalizeQuestionContent } from '../utils/textSanitizer.js';
 
 const annotationSchema = Joi.object({
-  term: Joi.string().trim().min(1).max(255).required().messages({
+  // Cho phép chú thích dài theo đúng cụm văn bản được chọn, chỉ ràng buộc không rỗng sau khi trim.
+  term: Joi.string().trim().min(1).required().messages({
     'string.empty': 'Thuật ngữ chú thích không được để trống.',
     'any.required': 'Thuật ngữ chú thích là bắt buộc.',
   }),

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { isApprovalEnabled } from '../services/approvalConfig.js';
+import { isApprovalEnabled } from '../services/approval/approvalConfig.js';
 
 let approvalConnection = null;
 let approvalDataConnection = null;

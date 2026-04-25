@@ -1,6 +1,6 @@
-import * as videoAdService from '../services/videoAdService.js';
-import { findAdminById } from '../services/authService.js';
-import approvalService from '../services/approvalService.js';
+import * as videoAdService from '../services/videoAds/videoAdService.js';
+import { findAdminById } from '../services/auth/authService.js';
+import approvalService from '../services/approval/approvalService.js';
 import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 
 // Chuẩn hóa thông tin người gửi request duyệt để lưu vết thao tác đầy đủ.
@@ -22,7 +22,7 @@ const buildRequesterInfo = async (req) => {
 
 export const createVideoAdController = async (req, res, next) => {
     try {
-        const payload = { ...req.body };
+        const payload = { ...(req.validatedBody || req.body) };
         if (req.file) {
             payload.videoUrl = await videoAdService.uploadVideoToStorage(req.file);
         }
@@ -62,7 +62,7 @@ export const listVideoAdController = async (req, res, next) => {
 export const updateVideoAdController = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const payload = { ...req.body };
+        const payload = { ...(req.validatedBody || req.body) };
         if (req.file) {
             payload.videoUrl = await videoAdService.uploadVideoToStorage(req.file);
         }
@@ -138,3 +138,4 @@ export default {
     deleteVideoAdController,
     checkDuplicateTitleController,
 };
+

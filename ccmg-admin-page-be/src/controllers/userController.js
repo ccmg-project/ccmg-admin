@@ -1,5 +1,5 @@
 // Controller quản lý người dùng
-import userService from '../services/userService.js';
+import userService from '../services/user/userService.js';
 
 // Lấy danh sách người dùng với phân trang
 export const listUsersController = async (req, res, next) => {
@@ -30,7 +30,8 @@ export const getUserController = async (req, res, next) => {
 export const updateUserController = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const updatedUser = await userService.updateUser(id, req.body);
+    const payload = req.validatedBody || req.body;
+    const updatedUser = await userService.updateUser(id, payload);
     res.json(updatedUser);
   } catch (error) {
     next(error);

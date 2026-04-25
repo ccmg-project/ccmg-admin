@@ -1,4 +1,4 @@
-﻿// Routes quản lý bài học (lessons)
+// Routes quản lý bài học (lessons)
 import { Router } from 'express';
 import validateRequest from '../middlewares/validateRequest.js';
 import authorize from '../middlewares/authorize.js';

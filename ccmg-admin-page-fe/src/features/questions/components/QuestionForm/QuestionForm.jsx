@@ -451,6 +451,7 @@ const QuestionForm = ({
     optionIndex: null,
     startIndex: null,
     endIndex: null,
+    selectedDictionaryId: '',
     x: 0,
     y: 0,
   });
@@ -469,6 +470,7 @@ const QuestionForm = ({
   const [dictionarySuggestionError, setDictionarySuggestionError] = useState('');
   const [dictionaryDefinitionMap, setDictionaryDefinitionMap] = useState({});
   const fetchedDictionaryIdsRef = React.useRef(new Set());
+  const dictionarySuggestionCacheRef = React.useRef(new Map());
   const annotationHydrationLockRef = React.useRef(false);
   const annotationHydrationTimerRef = React.useRef(null);
   const startAnnotationHydrationLock = React.useCallback((delayMs = 250) => {
@@ -522,22 +524,37 @@ const QuestionForm = ({
         item.endIndex === dictionaryPanelState.endIndex
     ) || null;
   }, [selectedScopeAnnotations, dictionaryPanelState.visible, dictionaryPanelState.startIndex, dictionaryPanelState.endIndex]);
+  // Ưu tiên dictionaryId tìm theo vùng bôi đen; nếu không khớp thì dùng dictionaryId từ payload click.
+  const selectedDictionaryIdForPanel = React.useMemo(() => {
+    const fromSelectionRange = String(currentSelectionAnnotation?.dictionaryId || '').trim();
+    if (fromSelectionRange) return fromSelectionRange;
+    return String(dictionaryPanelState.selectedDictionaryId || '').trim();
+  }, [currentSelectionAnnotation?.dictionaryId, dictionaryPanelState.selectedDictionaryId]);
+  const normalizedSelectedTermForPanel = React.useMemo(
+    () => normalizeQuestionContent(dictionaryPanelState.text).toLowerCase(),
+    [dictionaryPanelState.text]
+  );
   const orderedDictionarySuggestions = React.useMemo(() => {
     if (!Array.isArray(dictionarySuggestions) || dictionarySuggestions.length === 0) return [];
 
-    const selectedDictionaryId = String(currentSelectionAnnotation?.dictionaryId || '').trim();
+    const selectedDictionaryId = selectedDictionaryIdForPanel;
     return dictionarySuggestions
       .map((item, index) => ({
         item,
         index,
-        isSelected: selectedDictionaryId !== '' && String(item?.id || '').trim() === selectedDictionaryId,
+        isSelectedById: selectedDictionaryId !== '' && String(item?.id || '').trim() === selectedDictionaryId,
+        // Khi chưa xác định được dictionaryId, ưu tiên mục có thuật ngữ trùng đúng cụm đang mở panel.
+        isSelectedByTerm: selectedDictionaryId === ''
+          && normalizedSelectedTermForPanel !== ''
+          && normalizeQuestionContent(item?.term || '').toLowerCase() === normalizedSelectedTermForPanel,
       }))
       .sort((a, b) => {
-        if (a.isSelected !== b.isSelected) return a.isSelected ? -1 : 1;
+        if (a.isSelectedById !== b.isSelectedById) return a.isSelectedById ? -1 : 1;
+        if (a.isSelectedByTerm !== b.isSelectedByTerm) return a.isSelectedByTerm ? -1 : 1;
         return a.index - b.index;
       })
       .map((entry) => entry.item);
-  }, [dictionarySuggestions, currentSelectionAnnotation?.dictionaryId]);
+  }, [dictionarySuggestions, selectedDictionaryIdForPanel, normalizedSelectedTermForPanel]);
   const optionAnnotationSummary = React.useMemo(() => {
     const entries = Object.entries(optionAnnotatedTerms)
       .map(([key, list]) => {
@@ -1059,6 +1076,7 @@ const QuestionForm = ({
     if (!term) return;
 
     const rect = payload?.rect;
+    const clickedDictionaryId = String(payload?.dictionaryId || '').trim();
     const startIndex = Number.isInteger(payload?.startIndex) ? payload.startIndex : null;
     const endIndex = Number.isInteger(payload?.endIndex) ? payload.endIndex : null;
     const safeWidth = 380;
@@ -1078,6 +1096,7 @@ const QuestionForm = ({
         : null,
       startIndex,
       endIndex,
+      selectedDictionaryId: clickedDictionaryId,
       x,
       y,
     });
@@ -1104,6 +1123,7 @@ const QuestionForm = ({
       optionIndex: selectionAction.optionIndex,
       startIndex: selectionAction.startIndex,
       endIndex: selectionAction.endIndex,
+      selectedDictionaryId: '',
       x: selectionAction.x,
       y: panelY,
     });
@@ -1309,6 +1329,53 @@ const QuestionForm = ({
     if (normalizedDefinition.includes(normalizedSelected)) return 3;
     return 10;
   }, []);
+  const ensureSelectedSuggestionVisible = React.useCallback(async (items = []) => {
+    const selectedDictionaryId = String(selectedDictionaryIdForPanel || '').trim();
+    const selectedTerm = normalizedSelectedTermForPanel;
+    const sourceItems = Array.isArray(items) ? items : [];
+    let pinnedItem = null;
+
+    if (selectedDictionaryId) {
+      pinnedItem = sourceItems.find((item) => String(item?.id || '').trim() === selectedDictionaryId) || null;
+      if (!pinnedItem) {
+        pinnedItem = dictionarySuggestionCacheRef.current.get(selectedDictionaryId) || null;
+      }
+
+      if (!pinnedItem) {
+        try {
+          const response = await getDictionary(selectedDictionaryId);
+          const payload = response?.data || response || {};
+          const normalizedId = String(payload?.id || payload?._id || '').trim();
+          if (normalizedId) {
+            pinnedItem = {
+              ...payload,
+              id: normalizedId,
+              term: normalizeQuestionContent(payload?.term || ''),
+              definition: normalizeMultilineContent(payload?.definition || ''),
+            };
+            dictionarySuggestionCacheRef.current.set(normalizedId, pinnedItem);
+          }
+        } catch (error) {
+          pinnedItem = null;
+        }
+      }
+    } else if (selectedTerm) {
+      pinnedItem = sourceItems.find(
+        (item) => normalizeQuestionContent(item?.term || '').toLowerCase() === selectedTerm
+      ) || null;
+    }
+
+    if (!pinnedItem) return sourceItems.slice(0, 40);
+    const pinnedId = String(pinnedItem?.id || '').trim();
+    const orderedItems = [
+      pinnedItem,
+      ...sourceItems.filter((item) => {
+        if (pinnedId) return String(item?.id || '').trim() !== pinnedId;
+        return normalizeQuestionContent(item?.term || '').toLowerCase() !== selectedTerm;
+      }),
+    ];
+    return orderedItems.slice(0, 40);
+  }, [selectedDictionaryIdForPanel, normalizedSelectedTermForPanel]);
 
   const handleUseExistingDictionary = React.useCallback((item) => {
     if (
@@ -1321,7 +1388,7 @@ const QuestionForm = ({
     }
 
     const clickedDictionaryId = String(item?.id || '').trim();
-    const currentDictionaryId = String(currentSelectionAnnotation?.dictionaryId || '').trim();
+    const currentDictionaryId = selectedDictionaryIdForPanel;
     if (clickedDictionaryId && currentDictionaryId && clickedDictionaryId === currentDictionaryId) {
       removeAnnotation({
         field: dictionaryPanelState.field,
@@ -1345,12 +1412,12 @@ const QuestionForm = ({
     });
     const dictionaryId = String(item?.id || '').trim();
     if (dictionaryId) {
-        fetchedDictionaryIdsRef.current.add(dictionaryId);
-        setDictionaryDefinitionMap((prev) => ({
-          ...prev,
-          [dictionaryId]: normalizeMultilineContent(item?.definition || ''),
-        }));
-      }
+      fetchedDictionaryIdsRef.current.add(dictionaryId);
+      setDictionaryDefinitionMap((prev) => ({
+        ...prev,
+        [dictionaryId]: normalizeMultilineContent(item?.definition || ''),
+      }));
+    }
     toast.success(`Đã gán chú thích cho cụm từ "${dictionaryPanelState.text}".`);
     setSelectionAction((prev) => ({ ...prev, visible: false }));
     setDictionaryPanelState((prev) => ({ ...prev, visible: false }));
@@ -1360,7 +1427,7 @@ const QuestionForm = ({
     dictionaryPanelState.optionIndex,
     dictionaryPanelState.startIndex,
     dictionaryPanelState.endIndex,
-    currentSelectionAnnotation?.dictionaryId,
+    selectedDictionaryIdForPanel,
     removeAnnotation,
     upsertAnnotation,
   ]);
@@ -1400,7 +1467,10 @@ const QuestionForm = ({
           : items;
 
         if (isActive) {
-          setDictionarySuggestions(rankedItems.slice(0, 40));
+          // Luôn giữ chú thích đang gắn trong danh sách để có thể ưu tiên hiển thị lên đầu.
+          const visibleItems = await ensureSelectedSuggestionVisible(rankedItems);
+          if (!isActive) return;
+          setDictionarySuggestions(visibleItems);
         }
       } catch (error) {
         if (isActive) {
@@ -1419,7 +1489,7 @@ const QuestionForm = ({
     return () => {
       isActive = false;
     };
-  }, [dictionaryPanelState.visible, debouncedDictionarySearchTerm, getSuggestionScore]);
+  }, [dictionaryPanelState.visible, debouncedDictionarySearchTerm, getSuggestionScore, ensureSelectedSuggestionVisible]);
 
   // Chỉ ẩn popup khi click ra ngoài popup.
   React.useEffect(() => {
@@ -1866,7 +1936,12 @@ const QuestionForm = ({
             {!isLoadingSuggestions && !dictionarySuggestionError && orderedDictionarySuggestions.length > 0 && (
               <div className="dictionary-selection-list">
                 {orderedDictionarySuggestions.map((item) => {
-                  const isSelected = String(currentSelectionAnnotation?.dictionaryId || '') === String(item.id || '');
+                  const isSelectedById = selectedDictionaryIdForPanel !== ''
+                    && String(item.id || '').trim() === selectedDictionaryIdForPanel;
+                  const isSelectedByTerm = selectedDictionaryIdForPanel === ''
+                    && normalizedSelectedTermForPanel !== ''
+                    && normalizeQuestionContent(item?.term || '').toLowerCase() === normalizedSelectedTermForPanel;
+                  const isSelected = isSelectedById || isSelectedByTerm;
                   return (
                     <button
                       key={item.id || `${item.term}-${item.definition}`}

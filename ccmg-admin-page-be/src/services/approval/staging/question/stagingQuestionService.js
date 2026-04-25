@@ -1,0 +1,337 @@
+export const createApprovalStagingQuestionService = (deps = {}) => {
+    const {
+        CHANGE_MODULE,
+        CHANGE_OPERATION,
+        getMappedTestTargetId,
+        upsertResolvedMap,
+        getStagingQuestionModel,
+        getProductionQuestionModel,
+        normalizeQuestionPayloadForSave,
+        buildStoredQuestionPayloadWithMarkup,
+        sanitizeId,
+        normalizeQuestionContent,
+        decodeTextWithAnnotationMarkup,
+        buildMultipleChoiceContentKey,
+        sanitizeMultipleChoiceOptionsForCompare,
+        buildMultipleChoiceOptionState,
+        pickBestCompatibleOptionCandidate,
+        debugLog,
+    } = deps;
+
+    const DUPLICATE_ACTION = Object.freeze({
+        CREATE: 'create',
+        UPDATE: 'update',
+        EXACT: 'exact',
+    });
+
+    const normalizeComparableCategory = (value) => sanitizeId(value).toUpperCase();
+    const normalizeComparableContent = (value) => normalizeQuestionContent(value).toLowerCase();
+    const logger = typeof debugLog === 'function' ? debugLog : () => {};
+
+    const buildQuestionCompareCandidate = (doc = {}) => {
+        const id = sanitizeId(doc?._id || doc?.id);
+        const content = decodeTextWithAnnotationMarkup(doc?.content || '').text;
+        const contentKey = buildMultipleChoiceContentKey(content);
+        if (!id || !contentKey) return null;
+
+        const options = sanitizeMultipleChoiceOptionsForCompare(doc?.options || []);
+        return {
+            id,
+            contentKey,
+            optionState: buildMultipleChoiceOptionState(options),
+            updatedAt: doc?.updatedAt || null,
+        };
+    };
+
+    // So khớp theo danh mục + nội dung chuẩn hóa + tập đáp án để đồng bộ preview/confirm.
+    const classifyQuestionDuplicateOnStaging = async ({
+        category,
+        content,
+        options = [],
+        excludeId = '',
+    }) => {
+        const normalizedCategory = normalizeComparableCategory(category);
+        const normalizedContent = normalizeQuestionContent(content);
+        const contentKey = buildMultipleChoiceContentKey(normalizedContent);
+        const normalizedExcludeId = sanitizeId(excludeId);
+        if (!normalizedCategory || !contentKey) {
+            return {
+                action: DUPLICATE_ACTION.CREATE,
+                targetId: '',
+                matchedCandidate: null,
+            };
+        }
+
+        const QuestionModel = getStagingQuestionModel();
+        const candidates = await QuestionModel.find(
+            { category: normalizedCategory },
+            '_id content options updatedAt'
+        )
+            .sort({ updatedAt: -1 })
+            .lean();
+        const sameContentCandidates = candidates
+            .map((item) => buildQuestionCompareCandidate(item))
+            .filter((item) => item?.contentKey === contentKey && item.id !== normalizedExcludeId);
+
+        if (!sameContentCandidates.length) {
+            return {
+                action: DUPLICATE_ACTION.CREATE,
+                targetId: '',
+                matchedCandidate: null,
+            };
+        }
+
+        const incomingOptionState = buildMultipleChoiceOptionState(
+            sanitizeMultipleChoiceOptionsForCompare(options)
+        );
+        const picked = pickBestCompatibleOptionCandidate(incomingOptionState, sameContentCandidates);
+        if (!picked) {
+            return {
+                action: DUPLICATE_ACTION.CREATE,
+                targetId: '',
+                matchedCandidate: null,
+            };
+        }
+
+        const isExact = picked.comparison.isEqualOptionSet && picked.comparison.isEqualCorrectSet;
+        return {
+            action: isExact ? DUPLICATE_ACTION.EXACT : DUPLICATE_ACTION.UPDATE,
+            targetId: sanitizeId(picked.candidate?.id),
+            matchedCandidate: picked.candidate || null,
+        };
+    };
+
+    const toEditorInfo = (requester = {}) => ({
+        id: sanitizeId(requester.id),
+        username: sanitizeId(requester.username),
+        displayName: sanitizeId(requester.displayName) || sanitizeId(requester.username),
+    });
+
+    const findQuestionTestId = async ({ category, content }) => {
+        const normalizedCategory = normalizeComparableCategory(category);
+        const normalizedContent = normalizeComparableContent(content);
+        if (!normalizedCategory || !normalizedContent) return '';
+
+        const QuestionModel = getStagingQuestionModel();
+        const candidates = await QuestionModel.find(
+            { category: normalizedCategory },
+            '_id category content options updatedAt'
+        )
+            .sort({ updatedAt: -1 })
+            .lean();
+
+        const contentMatched = candidates.filter((item) => {
+            const decoded = decodeTextWithAnnotationMarkup(item?.content || '').text;
+            return normalizeComparableContent(decoded) === normalizedContent;
+        });
+        logger('findQuestionTestId', {
+            category: normalizedCategory,
+            candidates: candidates.length,
+            contentMatched: contentMatched.length,
+        });
+
+        if (!contentMatched.length) return '';
+        logger('findQuestionTestId contentMatched', contentMatched[0]?._id?.toString());
+        return sanitizeId(contentMatched[0]?._id);
+    };
+
+    const resolveQuestionTestTargetId = async ({ targetId, category, payload = null }) => {
+        const normalizedTargetId = sanitizeId(targetId);
+        if (!normalizedTargetId) {
+            const error = new Error('Thiếu targetId khi lưu dữ liệu test.');
+            error.status = 400;
+            throw error;
+        }
+
+        const QuestionModel = getStagingQuestionModel();
+        const mappedTargetId = sanitizeId(await getMappedTestTargetId(CHANGE_MODULE.QUESTION, normalizedTargetId));
+        logger('resolveQuestionTestTargetId input', {
+            normalizedTargetId,
+            category: normalizeComparableCategory(category || payload?.category),
+            hasPayload: Boolean(payload),
+            mappedTargetId,
+        });
+        if (mappedTargetId) {
+            const hasMappedDoc = await QuestionModel.exists({ _id: mappedTargetId });
+            if (hasMappedDoc) return mappedTargetId;
+        }
+
+        const hasDirectDoc = await QuestionModel.exists({ _id: normalizedTargetId });
+        if (hasDirectDoc) {
+            await upsertResolvedMap(CHANGE_MODULE.QUESTION, normalizedTargetId, normalizedTargetId);
+            return normalizedTargetId;
+        }
+
+        const payloadContent = sanitizeId(payload?.content);
+        if (payloadContent) {
+            const foundByPayloadFingerprintId = await findQuestionTestId({
+                category: category || payload?.category,
+                content: payloadContent,
+            });
+            if (foundByPayloadFingerprintId) {
+                await upsertResolvedMap(CHANGE_MODULE.QUESTION, normalizedTargetId, foundByPayloadFingerprintId);
+                return foundByPayloadFingerprintId;
+            }
+        }
+
+        const ProductionQuestionModel = getProductionQuestionModel();
+        const productionDoc = await ProductionQuestionModel.findById(normalizedTargetId, 'category content');
+        if (productionDoc) {
+            const productionContent = decodeTextWithAnnotationMarkup(productionDoc.content || '').text;
+            const foundByProductionFingerprintId = await findQuestionTestId({
+                category: productionDoc.category || '',
+                content: productionContent,
+            });
+            if (foundByProductionFingerprintId) {
+                await upsertResolvedMap(CHANGE_MODULE.QUESTION, normalizedTargetId, foundByProductionFingerprintId);
+                return foundByProductionFingerprintId;
+            }
+        }
+
+        return '';
+    };
+
+    const stageUpdateQuestion = async ({ category, targetId, payload, requester, options = {} }) => {
+        const QuestionModel = getStagingQuestionModel();
+        const editorInfo = toEditorInfo(requester);
+        const resolvedTestTargetId = await resolveQuestionTestTargetId({ category, targetId, payload });
+        const normalizedCategory = sanitizeId(category || payload?.category);
+        if (!resolvedTestTargetId) {
+            const error = new Error('Không tìm thấy question trên server test để cập nhật.');
+            error.status = 404;
+            throw error;
+        }
+
+        const sanitizedPayload = normalizeQuestionPayloadForSave(payload);
+        if (!options?.skipDuplicateValidation) {
+            const duplicateDecision = await classifyQuestionDuplicateOnStaging({
+                category: normalizedCategory,
+                content: sanitizedPayload.content,
+                options: sanitizedPayload.options,
+                excludeId: resolvedTestTargetId,
+            });
+            if (duplicateDecision.action !== DUPLICATE_ACTION.CREATE) {
+                const error = new Error('Câu hỏi trắc nghiệm đã tồn tại theo nội dung và đáp án.');
+                error.status = 409;
+                throw error;
+            }
+        }
+
+        const storedPayload = buildStoredQuestionPayloadWithMarkup({
+            content: sanitizedPayload.content,
+            explanation: sanitizedPayload.explanation,
+            options: sanitizedPayload.options,
+            annotations: sanitizedPayload.annotations,
+        });
+        const updateData = {
+            ...sanitizedPayload,
+            ...storedPayload,
+            lastEditedBy: editorInfo,
+        };
+        if (normalizedCategory) {
+            updateData.category = normalizedCategory;
+        }
+
+        const beforeDoc = await QuestionModel.findById(resolvedTestTargetId).lean();
+        const updatedDoc = await QuestionModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
+        if (!updatedDoc) {
+            const error = new Error('Không tìm thấy question trên server test để cập nhật.');
+            error.status = 404;
+            throw error;
+        }
+
+        return {
+            testTargetId: resolvedTestTargetId,
+            before: beforeDoc,
+            after: updatedDoc,
+        };
+    };
+
+    const stageCreateQuestion = async ({ category, payload, requester }) => {
+        const normalizedCategory = sanitizeId(category || payload?.category);
+        if (!normalizedCategory) {
+            const error = new Error('Thiếu category khi lưu dữ liệu test cho question.');
+            error.status = 400;
+            throw error;
+        }
+
+        const QuestionModel = getStagingQuestionModel();
+        const editorInfo = toEditorInfo(requester);
+        const sanitizedPayload = normalizeQuestionPayloadForSave(payload);
+        const duplicateDecision = await classifyQuestionDuplicateOnStaging({
+            category: normalizedCategory,
+            content: sanitizedPayload.content,
+            options: sanitizedPayload.options,
+        });
+
+        // Nếu đã tồn tại bản ghi tương đương thì chuyển sang cập nhật để tránh tạo trùng.
+        if (duplicateDecision.action !== DUPLICATE_ACTION.CREATE) {
+            const stagedUpdated = await stageUpdateQuestion({
+                category: normalizedCategory,
+                targetId: duplicateDecision.targetId,
+                payload: sanitizedPayload,
+                requester,
+                options: { skipDuplicateValidation: true },
+            });
+
+            return {
+                resolvedOperation: CHANGE_OPERATION.UPDATE,
+                testTargetId: stagedUpdated.testTargetId,
+                before: stagedUpdated.before,
+                after: stagedUpdated.after,
+            };
+        }
+
+        const storedPayload = buildStoredQuestionPayloadWithMarkup({
+            content: sanitizedPayload.content,
+            explanation: sanitizedPayload.explanation,
+            options: sanitizedPayload.options,
+            annotations: sanitizedPayload.annotations,
+        });
+        const createdDoc = await QuestionModel.create({
+            ...sanitizedPayload,
+            ...storedPayload,
+            category: normalizedCategory,
+            lastEditedBy: editorInfo,
+        });
+
+        return {
+            resolvedOperation: CHANGE_OPERATION.CREATE,
+            testTargetId: sanitizeId(createdDoc?.id || createdDoc?._id),
+            before: null,
+            after: createdDoc,
+        };
+    };
+
+    const stageDeleteQuestion = async ({ targetId }) => {
+        const QuestionModel = getStagingQuestionModel();
+        const resolvedTestTargetId = await resolveQuestionTestTargetId({ targetId });
+        if (!resolvedTestTargetId) {
+            const error = new Error('Không tìm thấy question trên server test để xóa.');
+            error.status = 404;
+            throw error;
+        }
+
+        const deletedDoc = await QuestionModel.findByIdAndDelete(resolvedTestTargetId);
+        if (!deletedDoc) {
+            const error = new Error('Không tìm thấy question trên server test để xóa.');
+            error.status = 404;
+            throw error;
+        }
+
+        return {
+            testTargetId: resolvedTestTargetId,
+            before: deletedDoc,
+        };
+    };
+
+    return {
+        stageCreateQuestion,
+        stageUpdateQuestion,
+        stageDeleteQuestion,
+    };
+};
+
+export default {
+    createApprovalStagingQuestionService,
+};

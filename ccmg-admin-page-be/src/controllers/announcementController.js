@@ -7,9 +7,9 @@ import {
     reorderAnnouncementPriorities,
     deleteAnnouncement,
     checkDuplicateTitle,
-} from '../services/announcementService.js';
-import { findAdminById } from '../services/authService.js';
-import approvalService from '../services/approvalService.js';
+} from '../services/announcement/announcementService.js';
+import { findAdminById } from '../services/auth/authService.js';
+import approvalService from '../services/approval/approvalService.js';
 import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 
 // Tạo thông tin người tạo request duyệt announcement.
@@ -190,3 +190,4 @@ export default {
     deleteAnnouncementController,
     checkDuplicateTitleController,
 };
+
