@@ -691,6 +691,7 @@ Ghi chú xử lý:
 - Nếu bật approval:
   - Hệ thống tạo **một request duyệt nhóm** (`module=question`, `operation=UPDATE`).
   - Payload request chứa `action=bulk_update_topic_number`, `topicNumber`, `updates[]` và `totalTargets`.
+  - Request nhóm không bắt buộc `category` ở cấp root; `category` được lấy theo từng phần tử trong `updates[]`.
   - Các câu hợp lệ trong phiên xử lý được gom chung vào một request để duyệt một lần.
 - Nếu tắt approval:
   - Cập nhật trực tiếp bằng cùng luồng normalize như cập nhật thủ công.

@@ -21,8 +21,18 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
 
     const applyQuestionChange = async (changeRequest) => {
         const ProductionQuestionModel = getProductionQuestionModel();
-        const category = getQuestionCategory(changeRequest);
-        const payload = normalizeQuestionPayloadForSave(sanitizePayloadObject(changeRequest.payload));
+        const rawPayload = sanitizePayloadObject(changeRequest.payload);
+        const bulkPayloadOnRequest = changeRequest.operation === CHANGE_OPERATION.UPDATE
+            ? parseQuestionBulkUpdateTopicPayload(rawPayload)
+            : null;
+        // Request cập nhật chuyên đề hàng loạt không bắt buộc category ở cấp request.
+        const category = (
+            changeRequest.operation === CHANGE_OPERATION.CREATE
+            || (changeRequest.operation === CHANGE_OPERATION.UPDATE && !bulkPayloadOnRequest)
+        )
+            ? getQuestionCategory(changeRequest)
+            : '';
+        const payload = normalizeQuestionPayloadForSave(rawPayload);
         const storedPayload = buildStoredQuestionPayloadWithMarkup({
             content: payload.content,
             explanation: payload.explanation,
@@ -86,7 +96,7 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
         }
 
         if (changeRequest.operation === CHANGE_OPERATION.UPDATE) {
-            const bulkPayload = parseQuestionBulkUpdateTopicPayload(changeRequest.payload || {});
+            const bulkPayload = bulkPayloadOnRequest;
             if (bulkPayload) {
                 if (!Number.isInteger(bulkPayload.topicNumber) || bulkPayload.topicNumber < 1 || bulkPayload.topicNumber > 14) {
                     const error = new Error('Chuyên đề cần cập nhật phải nằm trong khoảng 1-14.');
@@ -212,6 +222,10 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
                 };
             }
 
+            const productionTargetId = await resolveProductionTargetIdForApply(changeRequest);
+            if (productionTargetId) {
+                changeRequest.targetId = productionTargetId;
+            }
             const duplicateDecision = await checkDuplicateQuestionOnProduction(
                 ProductionQuestionModel,
                 category,
