@@ -270,6 +270,33 @@ const normalizeQuestionPayload = (value, helpers) => {
 
 export const createQuestionSchema = baseSchema.custom(normalizeQuestionPayload, 'Chuẩn hóa dữ liệu câu hỏi');
 
+// Schema cập nhật chuyên đề hàng loạt cho câu hỏi trắc nghiệm.
+export const bulkUpdateQuestionTopicSchema = Joi.object({
+  questionIds: Joi.array()
+    .items(
+      Joi.string().trim().min(1).required().messages({
+        'string.empty': 'ID câu hỏi không được để trống.',
+        'string.min': 'ID câu hỏi không hợp lệ.',
+      })
+    )
+    .min(1)
+    .max(500)
+    .required()
+    .messages({
+      'array.base': 'Danh sách câu hỏi phải là mảng.',
+      'array.min': 'Vui lòng chọn ít nhất 1 câu hỏi.',
+      'array.max': 'Mỗi lần chỉ được cập nhật tối đa 500 câu hỏi.',
+      'any.required': 'Danh sách câu hỏi là bắt buộc.',
+    }),
+  topicNumber: Joi.number().integer().min(1).max(14).required().messages({
+    'number.base': 'Chuyên đề phải là số nguyên từ 1 đến 14.',
+    'number.min': 'Chuyên đề phải từ 1 đến 14.',
+    'number.max': 'Chuyên đề phải từ 1 đến 14.',
+    'any.required': 'Vui lòng chọn chuyên đề cần cập nhật.',
+  }),
+});
+
 export default {
   createQuestionSchema,
+  bulkUpdateQuestionTopicSchema,
 };

@@ -6,6 +6,7 @@ import {
     normalizeAnnouncementPriorityUpdatesLoose,
     normalizeExamType,
     parseDictionaryBulkAutoAnnotatePayload,
+    parseQuestionBulkUpdateTopicPayload,
     sanitizeId,
     sanitizePayloadObject,
 } from './sharedService.js';
@@ -310,6 +311,14 @@ const extractTargetSnippet = (moduleName, preview, payload = {}) => {
     }
 
     if (moduleName === CHANGE_MODULE.QUESTION || moduleName === CHANGE_MODULE.ESSAY) {
+        if (moduleName === CHANGE_MODULE.QUESTION) {
+            const bulkPayload = parseQuestionBulkUpdateTopicPayload(payloadData);
+            if (bulkPayload) {
+                const totalTargets = bulkPayload.totalTargets || bulkPayload.updates.length;
+                return `Cập nhật chuyên đề hàng loạt (${totalTargets} câu hỏi)`;
+            }
+        }
+
         return (
             toShortText(afterData.content, 88)
             || toShortText(beforeData.content, 88)
@@ -382,6 +391,13 @@ export const buildTargetLabel = ({
     const resolvedTargetId = sanitizeId(testTargetId || targetId);
 
     if (moduleName === CHANGE_MODULE.QUESTION || moduleName === CHANGE_MODULE.EXAM) {
+        if (moduleName === CHANGE_MODULE.QUESTION) {
+            const bulkPayload = parseQuestionBulkUpdateTopicPayload(payload);
+            if (bulkPayload) {
+                return snippet || `Cập nhật chuyên đề hàng loạt (${bulkPayload.totalTargets || bulkPayload.updates.length} câu hỏi)`;
+            }
+        }
+
         const categoryLabel = normalizedCategory || '--';
         if (snippet) return `${categoryLabel} | ${snippet}`;
         return `${categoryLabel} | ${operation === CHANGE_OPERATION.CREATE ? 'CREATE' : (resolvedTargetId || '--')}`;

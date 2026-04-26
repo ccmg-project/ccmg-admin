@@ -1,9 +1,9 @@
 ﻿// Component danh sách câu hỏi - có lọc, tìm kiếm và phân trang
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useNavigate } from 'react-router-dom';
 import 'bootstrap/dist/css/bootstrap.min.css';
-import { FiSearch, FiRefreshCw, FiUploadCloud, FiDownload } from 'react-icons/fi';
+import { FiSearch, FiRefreshCw, FiUploadCloud, FiDownload, FiEdit2, FiChevronDown } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import SearchInput from '../../../../components/common/SearchInput';
 import useSearch from '../../../../hooks/useSearch';
@@ -19,6 +19,7 @@ import QuestionImportModal from '../QuestionImportModal/QuestionImportModal';
 import { confirmQuestionsImport, downloadAllQuestionsExport, importQuestionsFromSpreadsheet } from '../../../../services/questionApi';
 import { QUESTION_CATEGORY_OPTIONS } from '../../constants';
 import { useAuth } from '../../../../context/AuthContext';
+import QuickTopicUpdateModal from './QuickTopicUpdateModal';
 
 // Bộ lọc loại câu hỏi
 const QUESTION_TYPE_FILTERS = [
@@ -48,6 +49,7 @@ const QuestionList = ({
     onEdit,
     onDelete,
     onRefresh,
+    onBulkUpdateTopic,
     busyQuestionId,
     isRefreshing,
 }) => {
@@ -64,6 +66,10 @@ const QuestionList = ({
     const [importCommitResult, setImportCommitResult] = useState(null);
     const [isImporting, setIsImporting] = useState(false);
     const [isExporting, setIsExporting] = useState(false);
+    const [isQuickTopicModalOpen, setIsQuickTopicModalOpen] = useState(false);
+    const [isBulkUpdatingTopic, setIsBulkUpdatingTopic] = useState(false);
+    const [isDataActionsMenuOpen, setIsDataActionsMenuOpen] = useState(false);
+    const dataActionsMenuRef = useRef(null);
     const ITEMS_PER_PAGE = 15;
     const canExportQuestions = Array.isArray(user?.roles) && user.roles.includes('admin');
 
@@ -186,10 +192,37 @@ const QuestionList = ({
         });
     }, [questions, filterType, filterCategory, sortBy, normalizedSearch, duplicateContentKeys]);
 
+    const quickTopicCandidateQuestions = useMemo(() => (
+        filteredQuestions.filter((question) => sanitizeQuestionType(question?.type) === 'multiple-choice')
+    ), [filteredQuestions]);
+
     // Reset trang khi filter thay đổi
-    React.useEffect(() => {
+    useEffect(() => {
         setCurrentPage(1);
     }, [filterType, filterCategory, sortBy, debouncedSearchTerm, questions]);
+
+    useEffect(() => {
+        if (!isDataActionsMenuOpen) return undefined;
+
+        // Đóng menu khi người dùng bấm ra ngoài hoặc nhấn Escape để tránh trạng thái treo menu.
+        const handleCloseByOutside = (event) => {
+            if (dataActionsMenuRef.current && !dataActionsMenuRef.current.contains(event.target)) {
+                setIsDataActionsMenuOpen(false);
+            }
+        };
+        const handleCloseByEscape = (event) => {
+            if (event.key === 'Escape') {
+                setIsDataActionsMenuOpen(false);
+            }
+        };
+
+        document.addEventListener('mousedown', handleCloseByOutside);
+        document.addEventListener('keydown', handleCloseByEscape);
+        return () => {
+            document.removeEventListener('mousedown', handleCloseByOutside);
+            document.removeEventListener('keydown', handleCloseByEscape);
+        };
+    }, [isDataActionsMenuOpen]);
 
     // Phân trang
     const totalPages = Math.ceil(filteredQuestions.length / ITEMS_PER_PAGE);
@@ -290,8 +323,52 @@ const QuestionList = ({
         }
     };
 
+    const handleBulkTopicUpdate = async ({ questionIds, topicNumber }) => {
+        if (typeof onBulkUpdateTopic !== 'function') return;
+
+        setIsBulkUpdatingTopic(true);
+        try {
+            await onBulkUpdateTopic({ questionIds, topicNumber });
+            setIsQuickTopicModalOpen(false);
+        } finally {
+            setIsBulkUpdatingTopic(false);
+        }
+    };
+
     // State cho mobile drawer
     const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+
+    // Tập trung các thao tác dữ liệu vào cùng một danh sách để dùng chung cho menu desktop.
+    const questionDataActions = [
+        {
+            key: 'import',
+            label: 'Import Excel',
+            icon: <FiUploadCloud />,
+            disabled: false,
+            onClick: handleOpenImport,
+        },
+        ...(canExportQuestions ? [{
+            key: 'export',
+            label: isExporting ? 'Đang xuất...' : 'Export Excel',
+            icon: <FiDownload />,
+            disabled: isExporting,
+            onClick: handleExportQuestions,
+        }] : []),
+        {
+            key: 'bulk-topic',
+            label: 'Cập nhật chuyên đề nhanh',
+            icon: <FiEdit2 />,
+            disabled: quickTopicCandidateQuestions.length === 0 || isBulkUpdatingTopic,
+            onClick: () => setIsQuickTopicModalOpen(true),
+        },
+    ];
+
+    const handleDataActionClick = async (actionHandler) => {
+        setIsDataActionsMenuOpen(false);
+        if (typeof actionHandler === 'function') {
+            await actionHandler();
+        }
+    };
 
     return (
         <div className="question-list-shell container py-4">
@@ -339,24 +416,37 @@ const QuestionList = ({
                         </div>
 
                         <div className="actions-group">
-                            <button
-                                type="button"
-                                className="btn btn-outline-primary question-import-btn"
-                                onClick={handleOpenImport}
-                            >
-                                <FiUploadCloud /> Import Excel
-                            </button>
-
-                            {canExportQuestions && (
+                            <div className="question-data-actions-menu" ref={dataActionsMenuRef}>
                                 <button
                                     type="button"
-                                    className="btn btn-outline-secondary question-export-btn"
-                                    onClick={handleExportQuestions}
-                                    disabled={isExporting}
+                                    className="btn btn-outline-primary question-data-actions-menu__trigger"
+                                    onClick={() => setIsDataActionsMenuOpen((prev) => !prev)}
+                                    aria-expanded={isDataActionsMenuOpen}
+                                    aria-haspopup="menu"
                                 >
-                                    <FiDownload /> {isExporting ? 'Đang xuất...' : 'Export Excel'}
+                                    <FiUploadCloud />
+                                    Công cụ dữ liệu
+                                    <FiChevronDown className={`question-data-actions-menu__chevron ${isDataActionsMenuOpen ? 'is-open' : ''}`} />
                                 </button>
-                            )}
+
+                                {isDataActionsMenuOpen && (
+                                    <div className="question-data-actions-menu__dropdown" role="menu">
+                                        {questionDataActions.map((action) => (
+                                            <button
+                                                key={action.key}
+                                                type="button"
+                                                role="menuitem"
+                                                className="question-data-actions-menu__item"
+                                                onClick={() => handleDataActionClick(action.onClick)}
+                                                disabled={action.disabled}
+                                            >
+                                                {action.icon}
+                                                {action.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
 
                             <button
                                 type="button"
@@ -491,28 +581,25 @@ const QuestionList = ({
                         + Thêm câu hỏi mới
                     </button>
 
-                    <button
-                        className="btn btn-outline-primary w-100 mb-2"
-                        onClick={() => {
-                            handleOpenImport();
-                            setIsMobileFilterOpen(false);
-                        }}
-                    >
-                        <FiUploadCloud /> Import Excel
-                    </button>
-
-                    {canExportQuestions && (
-                        <button
-                            className="btn btn-outline-secondary w-100 mb-2"
-                            onClick={async () => {
-                                await handleExportQuestions();
-                                setIsMobileFilterOpen(false);
-                            }}
-                            disabled={isExporting}
-                        >
-                            <FiDownload /> {isExporting ? 'Đang xuất...' : 'Export Excel'}
-                        </button>
-                    )}
+                    <details className="question-mobile-data-tools mb-2">
+                        <summary>Công cụ dữ liệu</summary>
+                        <div className="question-mobile-data-tools__list">
+                            {questionDataActions.map((action) => (
+                                <button
+                                    key={action.key}
+                                    type="button"
+                                    className="btn btn-outline-primary w-100 mb-2"
+                                    onClick={async () => {
+                                        await handleDataActionClick(action.onClick);
+                                        setIsMobileFilterOpen(false);
+                                    }}
+                                    disabled={action.disabled}
+                                >
+                                    {action.icon} {action.label}
+                                </button>
+                            ))}
+                        </div>
+                    </details>
 
                     <button className="drawer-btn refresh text-center justify-content-center" onClick={() => {
                         handleRefreshClick();
@@ -567,6 +654,14 @@ const QuestionList = ({
                     setImportCommitResult(null);
                 }}
             />
+
+            <QuickTopicUpdateModal
+                isOpen={isQuickTopicModalOpen}
+                questions={quickTopicCandidateQuestions}
+                isSubmitting={isBulkUpdatingTopic}
+                onClose={() => setIsQuickTopicModalOpen(false)}
+                onSubmit={handleBulkTopicUpdate}
+            />
         </div>
     );
 };
@@ -576,6 +671,7 @@ QuestionList.propTypes = {
     onEdit: PropTypes.func.isRequired,
     onDelete: PropTypes.func.isRequired,
     onRefresh: PropTypes.func,
+    onBulkUpdateTopic: PropTypes.func,
     busyQuestionId: PropTypes.string,
     isRefreshing: PropTypes.bool,
 };

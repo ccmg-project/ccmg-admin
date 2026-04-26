@@ -4,6 +4,7 @@ export const createApprovalRollbackExecutionService = (deps = {}) => {
         CHANGE_MODULE,
         CHANGE_OPERATION,
         DICTIONARY_BULK_AUTO_ANNOTATE_ACTION,
+        QUESTION_BULK_UPDATE_TOPIC_ACTION,
         getStagingQuestionModel,
         getStagingEssayModel,
         getStagingDictionaryModel,
@@ -31,14 +32,65 @@ export const createApprovalRollbackExecutionService = (deps = {}) => {
         normalizeAnnouncementPriorityUpdates,
         isDictionaryBulkAutoAnnotatePayload,
         parseDictionaryBulkSnapshotItems,
+        parseQuestionBulkUpdateTopicPayload,
         syncBulkDictionaryAutoAnnotationForQuestions,
         syncDictionaryAutoAnnotationForQuestions,
         cleanupDictionaryReferencesByModels,
         parseLessonOrder,
     } = deps;
 
+const parseQuestionBulkTopicSnapshotItems = (items = []) => (
+    (Array.isArray(items) ? items : [])
+        .map((item) => {
+            const id = sanitizeId(item?.id || item?._id);
+            const topicNumber = Number.parseInt(item?.topicNumber, 10);
+            if (!id || !Number.isInteger(topicNumber) || topicNumber < 1 || topicNumber > 14) return null;
+            return {
+                id,
+                topicNumber,
+            };
+        })
+        .filter(Boolean)
+);
+
 const rollbackQuestionOnTest = async (requestDoc) => {
     const QuestionModel = getStagingQuestionModel();
+    const payload = sanitizePayloadObject(requestDoc?.payload);
+
+    if (requestDoc.operation === CHANGE_OPERATION.UPDATE) {
+        const bulkPayload = parseQuestionBulkUpdateTopicPayload(payload);
+        if (bulkPayload) {
+            const beforeSnapshot = ensureRollbackSnapshot(requestDoc);
+            const rollbackItems = parseQuestionBulkTopicSnapshotItems(beforeSnapshot?.items);
+            if (!rollbackItems.length) {
+                const error = new Error('Không thể rollback cập nhật chuyên đề hàng loạt vì thiếu dữ liệu trước thay đổi.');
+                error.status = 409;
+                throw error;
+            }
+
+            await QuestionModel.bulkWrite(
+                rollbackItems.map((item) => ({
+                    updateOne: {
+                        filter: { _id: item.id },
+                        update: {
+                            $set: {
+                                topicNumber: item.topicNumber,
+                            },
+                        },
+                    },
+                })),
+                { ordered: false }
+            );
+
+            return {
+                module: CHANGE_MODULE.QUESTION,
+                operation: CHANGE_OPERATION.UPDATE,
+                action: QUESTION_BULK_UPDATE_TOPIC_ACTION,
+                restoredCount: rollbackItems.length,
+            };
+        }
+    }
+
     const testTargetId = getRequestTestTargetId(requestDoc);
     const testTargetObjectId = toObjectIdIfValid(testTargetId);
     if (!testTargetObjectId) {

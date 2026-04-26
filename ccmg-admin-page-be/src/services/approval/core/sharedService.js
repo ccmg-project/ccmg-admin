@@ -6,6 +6,7 @@ import {
 } from '../../../utils/textSanitizer.js';
 
 export const DICTIONARY_BULK_AUTO_ANNOTATE_ACTION = 'bulk_auto_annotate';
+export const QUESTION_BULK_UPDATE_TOPIC_ACTION = 'bulk_update_topic_number';
 export const EXAM_TYPES = new Set(['multiple-choice', 'essay']);
 
 const sanitizeScalarValue = (value) => {
@@ -187,6 +188,41 @@ export const parseDictionaryBulkAutoAnnotatePayload = (payload = {}) => {
     };
 };
 
+// Chuẩn hóa payload cập nhật chuyên đề hàng loạt để staging/apply/rollback dùng chung.
+export const parseQuestionBulkUpdateTopicPayload = (payload = {}) => {
+    const action = sanitizeId(payload?.action);
+    if (action !== QUESTION_BULK_UPDATE_TOPIC_ACTION) return null;
+
+    const normalizedUpdates = [];
+    const seenQuestionIds = new Set();
+    const updates = Array.isArray(payload?.updates) ? payload.updates : [];
+    for (const item of updates) {
+        const questionId = sanitizeId(item?.questionId || item?.id);
+        if (!questionId || seenQuestionIds.has(questionId)) continue;
+        seenQuestionIds.add(questionId);
+
+        const parsedCurrentTopicNumber = Number.parseInt(item?.currentTopicNumber, 10);
+        const currentTopicNumber = Number.isInteger(parsedCurrentTopicNumber)
+            ? parsedCurrentTopicNumber
+            : null;
+        normalizedUpdates.push({
+            questionId,
+            category: sanitizeId(item?.category),
+            // Dùng fingerprint nhẹ để fallback map id khi test/prod lệch id.
+            contentFingerprint: normalizeQuestionContent(item?.contentFingerprint).toLowerCase(),
+            currentTopicNumber,
+        });
+    }
+
+    const parsedTopicNumber = Number.parseInt(payload?.topicNumber, 10);
+    return {
+        action,
+        topicNumber: Number.isInteger(parsedTopicNumber) ? parsedTopicNumber : null,
+        updates: normalizedUpdates,
+        totalTargets: Number.parseInt(payload?.totalTargets, 10) || normalizedUpdates.length,
+    };
+};
+
 // Luồng hiển thị/dò thay đổi: bỏ phần tử không hợp lệ và tự loại trùng ID.
 export const normalizeAnnouncementPriorityUpdatesLoose = (updates = []) => {
     if (!Array.isArray(updates) || updates.length === 0) return [];
@@ -270,6 +306,8 @@ export default {
     createFlexibleRegex,
     sanitizeMultipleChoiceOptionsForCompare,
     parseDictionaryBulkAutoAnnotatePayload,
+    QUESTION_BULK_UPDATE_TOPIC_ACTION,
+    parseQuestionBulkUpdateTopicPayload,
     normalizeAnnouncementPriorityUpdatesLoose,
     normalizeAnnouncementPriorityUpdatesStrict,
     parseLessonOrder,

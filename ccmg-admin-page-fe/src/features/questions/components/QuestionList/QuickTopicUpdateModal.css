@@ -1,0 +1,206 @@
+.quick-topic-modal__overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 1400;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.quick-topic-modal__container {
+    width: min(980px, 100%);
+    max-height: min(92vh, 860px);
+    background: #ffffff;
+    border-radius: 20px;
+    box-shadow: 0 20px 40px rgba(15, 23, 42, 0.2);
+    border: 1px solid #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.quick-topic-modal__header {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px 24px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.quick-topic-modal__header h3 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 800;
+    color: #1e293b;
+}
+
+.quick-topic-modal__header p {
+    margin: 6px 0 0;
+    color: #64748b;
+    font-size: 14px;
+}
+
+.quick-topic-modal__close-btn {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    border-radius: 10px;
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #64748b;
+}
+
+.quick-topic-modal__controls {
+    display: grid;
+    grid-template-columns: 1fr 260px;
+    gap: 12px;
+    padding: 16px 24px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.quick-topic-modal__topic-select {
+    border-radius: 10px;
+}
+
+.quick-topic-modal__summary {
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 14px;
+    color: #334155;
+}
+
+.quick-topic-modal__select-all-btn {
+    border: none;
+    background: transparent;
+    padding: 0;
+    color: #4f46e5;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.quick-topic-modal__list {
+    flex: 1;
+    overflow: auto;
+    padding: 10px 24px 18px;
+    background: #f8fafc;
+}
+
+.quick-topic-modal__empty {
+    text-align: center;
+    color: #64748b;
+    padding: 28px 12px;
+    border: 1px dashed #cbd5e1;
+    border-radius: 14px;
+    background: #ffffff;
+}
+
+.quick-topic-modal__item {
+    width: 100%;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #ffffff;
+    margin-top: 10px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px;
+    text-align: left;
+    transition: all 0.2s;
+}
+
+.quick-topic-modal__item:first-child {
+    margin-top: 0;
+}
+
+.quick-topic-modal__item:hover {
+    border-color: #a5b4fc;
+}
+
+.quick-topic-modal__item.is-selected {
+    border-color: #6366f1;
+    background: #eef2ff;
+}
+
+.quick-topic-modal__item-check {
+    color: #4f46e5;
+    font-size: 18px;
+    margin-top: 2px;
+}
+
+.quick-topic-modal__item-content {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.quick-topic-modal__item-text {
+    color: #0f172a;
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+.quick-topic-modal__item-meta {
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.quick-topic-modal__pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 12px 24px;
+    border-top: 1px solid #e2e8f0;
+    background: #ffffff;
+}
+
+.quick-topic-modal__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 16px 24px 20px;
+    border-top: 1px solid #e2e8f0;
+    background: #ffffff;
+}
+
+@media (max-width: 768px) {
+    .quick-topic-modal__overlay {
+        padding: 0;
+    }
+
+    .quick-topic-modal__container {
+        width: 100%;
+        height: 100%;
+        max-height: none;
+        border-radius: 0;
+    }
+
+    .quick-topic-modal__controls {
+        grid-template-columns: 1fr;
+    }
+
+    .quick-topic-modal__summary {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .quick-topic-modal__footer {
+        flex-direction: column-reverse;
+    }
+
+    .quick-topic-modal__footer .btn {
+        width: 100%;
+    }
+}

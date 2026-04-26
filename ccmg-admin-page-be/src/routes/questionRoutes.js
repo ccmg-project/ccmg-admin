@@ -3,6 +3,7 @@ import { Router } from 'express';
 import {
   createMultipleChoiceQuestion,
   updateMultipleChoiceQuestion,
+  bulkUpdateMultipleChoiceTopicNumber,
   deleteQuestion,
   listQuestions,
   getQuestionById,
@@ -17,7 +18,7 @@ import {
 import validateRequest from '../middlewares/validateRequest.js';
 import authorize from '../middlewares/authorize.js';
 import uploadExcel from '../middlewares/uploadExcelMiddleware.js';
-import { createQuestionSchema } from '../validators/questionValidator.js';
+import { createQuestionSchema, bulkUpdateQuestionTopicSchema } from '../validators/questionValidator.js';
 
 const router = Router();
 
@@ -27,6 +28,12 @@ const authAdmin = authorize(['admin']);
 router.get('/questions/import/template', authLaw, downloadMultipleChoiceImportTemplate);
 // Chỉ admin được phép export toàn bộ ngân hàng câu hỏi.
 router.get('/questions/export', authAdmin, downloadMultipleChoiceExportWorkbook);
+router.post(
+  '/questions/topic-number/bulk-update',
+  authLaw,
+  validateRequest(bulkUpdateQuestionTopicSchema),
+  bulkUpdateMultipleChoiceTopicNumber
+);
 
 router.get('/categories/:category/questions', authLaw, listQuestions);
 router.get('/categories/:category/questions/:questionId', authLaw, getQuestionById);

@@ -1,6 +1,7 @@
 import Question from '../../models/Question.js';
 import Exam from '../../models/Exam.js';
 import Dictionary from '../../models/Dictionary.js';
+import mongoose from 'mongoose';
 import {
   capitalizeFirstCharacter,
   normalizeExplanationText,
@@ -394,6 +395,203 @@ const questionService = {
     }
 
     return mapFirestoreDoc(question);
+  },
+
+  // Cập nhật chuyên đề hàng loạt, dùng chung cho cả luồng lưu trực tiếp và luồng gửi duyệt.
+  async bulkUpdateMultipleChoiceTopicNumber({
+    questionIds = [],
+    topicNumber,
+    editorInfo = null,
+    mode = 'direct',
+    queueBulkUpdateRequest = null,
+  } = {}) {
+    const parsedTopicNumber = parseTopicNumber(topicNumber);
+    if (parsedTopicNumber === null) {
+      throwBadRequestError('Vui lòng chọn chuyên đề hợp lệ (1-14).');
+    }
+
+    if (!Array.isArray(questionIds) || questionIds.length === 0) {
+      throwBadRequestError('Vui lòng chọn ít nhất 1 câu hỏi để cập nhật chuyên đề.');
+    }
+
+    const normalizedQuestionIds = questionIds
+      .map((item) => sanitizeId(item))
+      .filter(Boolean);
+    const uniqueQuestionIds = Array.from(new Set(normalizedQuestionIds));
+    if (uniqueQuestionIds.length === 0) {
+      throwBadRequestError('Danh sách câu hỏi không hợp lệ.');
+    }
+
+    if (uniqueQuestionIds.length > 500) {
+      throwBadRequestError('Mỗi lần chỉ được cập nhật tối đa 500 câu hỏi.');
+    }
+
+    if (mode === 'approval_queue' && typeof queueBulkUpdateRequest !== 'function') {
+      const error = new Error('Thiếu hàm tạo request duyệt nhóm cho cập nhật hàng loạt.');
+      error.status = 500;
+      throw error;
+    }
+
+    const validObjectIds = uniqueQuestionIds.filter((item) => mongoose.Types.ObjectId.isValid(item));
+    const invalidIdSet = new Set(uniqueQuestionIds.filter((item) => !mongoose.Types.ObjectId.isValid(item)));
+    const questionDocs = validObjectIds.length > 0
+      ? await Question.find({ _id: { $in: validObjectIds } }).lean()
+      : [];
+    const questionMap = new Map(
+      questionDocs.map((doc) => [sanitizeId(doc?._id || doc?.id), doc])
+    );
+
+    // Chỉ cần snapshot từ điển ở luồng ghi trực tiếp; luồng duyệt nhóm không cần chuẩn hóa lại toàn payload.
+    const dictionarySnapshot = mode === 'direct'
+      ? await loadQuestionAutoAnnotationSnapshot()
+      : null;
+    const queuedCandidates = [];
+    const results = [];
+
+    for (const questionId of uniqueQuestionIds) {
+      if (invalidIdSet.has(questionId)) {
+        results.push({
+          questionId,
+          status: 'failed',
+          message: 'ID câu hỏi không hợp lệ.',
+        });
+        continue;
+      }
+
+      const questionDoc = questionMap.get(questionId);
+      if (!questionDoc) {
+        results.push({
+          questionId,
+          status: 'failed',
+          message: 'Không tìm thấy câu hỏi tương ứng.',
+        });
+        continue;
+      }
+
+      const mappedQuestion = mapFirestoreDoc(questionDoc);
+      const category = sanitizeId(mappedQuestion?.category || questionDoc?.category);
+      if (!category) {
+        results.push({
+          questionId,
+          status: 'failed',
+          message: 'Không xác định được danh mục câu hỏi.',
+        });
+        continue;
+      }
+
+      const currentTopicNumber = parseTopicNumber(mappedQuestion?.topicNumber);
+      if (currentTopicNumber === parsedTopicNumber) {
+        results.push({
+          questionId,
+          status: 'skipped',
+          message: 'Câu hỏi đã ở đúng chuyên đề, không cần cập nhật.',
+        });
+        continue;
+      }
+
+      // Luồng ghi trực tiếp vẫn tái sử dụng payload đầy đủ để thống nhất chuẩn hóa với cập nhật thủ công.
+      const updatePayload = mode === 'direct'
+        ? {
+          content: mappedQuestion?.content || '',
+          options: (Array.isArray(mappedQuestion?.options) ? mappedQuestion.options : []).map((option, index) => ({
+            label: option?.key || option?.label || String.fromCharCode(65 + index),
+            text: option?.text || '',
+            isCorrect: Boolean(option?.isCorrect),
+          })),
+          topicNumber: parsedTopicNumber,
+          isLawUpdating: Boolean(mappedQuestion?.isLawUpdating),
+          isPriority: Boolean(mappedQuestion?.isPriority),
+          annotations: Array.isArray(mappedQuestion?.annotations) ? mappedQuestion.annotations : [],
+          explanation: mappedQuestion?.explanation || '',
+          youtubeUrl: mappedQuestion?.youtubeUrl || '',
+        }
+        : null;
+
+      try {
+        if (mode === 'approval_queue') {
+          queuedCandidates.push({
+            questionId,
+            category,
+            currentTopicNumber,
+            // Dùng fingerprint nhẹ để fallback map id nếu test/prod lệch id.
+            contentFingerprint: normalizeQuestionContent(mappedQuestion?.content || '').toLowerCase(),
+          });
+          results.push({
+            questionId,
+            status: 'ready',
+            category,
+            message: 'Đã sẵn sàng đưa vào request duyệt nhóm.',
+          });
+          continue;
+        }
+
+        await this.updateMultipleChoiceQuestion(
+          category,
+          questionId,
+          updatePayload,
+          editorInfo,
+          {
+            skipDuplicateValidation: true,
+            dictionarySnapshot,
+          }
+        );
+        results.push({
+          questionId,
+          status: 'updated',
+          category,
+          message: 'Đã cập nhật chuyên đề thành công.',
+        });
+      } catch (error) {
+        results.push({
+          questionId,
+          status: 'failed',
+          category,
+          message: error?.message || 'Không thể cập nhật chuyên đề cho câu hỏi.',
+        });
+      }
+    }
+
+    let approvalRequest = null;
+    if (mode === 'approval_queue' && queuedCandidates.length > 0) {
+      const queuedRequest = await queueBulkUpdateRequest({
+        topicNumber: parsedTopicNumber,
+        updates: queuedCandidates,
+      });
+      const requestId = sanitizeId(queuedRequest?.requestId);
+      approvalRequest = requestId
+        ? {
+          requestId,
+          status: sanitizeId(queuedRequest?.status),
+          targetId: sanitizeId(queuedRequest?.targetId),
+        }
+        : null;
+
+      for (let index = 0; index < results.length; index += 1) {
+        if (results[index]?.status !== 'ready') continue;
+        results[index] = {
+          ...results[index],
+          status: 'queued',
+          requestId,
+          message: 'Đã đưa vào request duyệt nhóm cập nhật chuyên đề.',
+        };
+      }
+    }
+
+    const summary = {
+      total: uniqueQuestionIds.length,
+      updated: results.filter((item) => item.status === 'updated').length,
+      queued: results.filter((item) => item.status === 'queued').length,
+      skipped: results.filter((item) => item.status === 'skipped').length,
+      failed: results.filter((item) => item.status === 'failed').length,
+      requestCount: approvalRequest ? 1 : 0,
+      targetTopicNumber: parsedTopicNumber,
+    };
+
+    return {
+      summary,
+      results,
+      approvalRequest,
+    };
   },
 
   // Danh sách câu hỏi trắc nghiệm

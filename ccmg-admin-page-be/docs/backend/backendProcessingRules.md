@@ -216,6 +216,11 @@ Luồng chuẩn của một API:
   - `annotations` tối đa 100.
   - `annotations[].term` không giới hạn độ dài; chỉ yêu cầu còn nội dung sau `trim`.
   - `youtubeUrl` bắt buộc đúng URI nếu có giá trị.
+- `questionValidator.bulkUpdateQuestionTopicSchema`
+  - `questionIds[]` bắt buộc, tối thiểu 1, tối đa 500.
+  - `topicNumber` bắt buộc trong `[1..14]`.
+  - Khi bật approval, hệ thống gom các câu hợp lệ thành một request nhóm với `action=bulk_update_topic_number`.
+  - Ở luồng apply request nhóm, `category` không bắt buộc ở cấp request; backend lấy theo từng phần tử trong `updates[]`.
 
 #### Essay
 

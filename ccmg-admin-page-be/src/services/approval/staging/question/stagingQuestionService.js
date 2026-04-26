@@ -15,6 +15,8 @@ export const createApprovalStagingQuestionService = (deps = {}) => {
         sanitizeMultipleChoiceOptionsForCompare,
         buildMultipleChoiceOptionState,
         pickBestCompatibleOptionCandidate,
+        QUESTION_BULK_UPDATE_TOPIC_ACTION,
+        parseQuestionBulkUpdateTopicPayload,
         debugLog,
     } = deps;
 
@@ -105,6 +107,14 @@ export const createApprovalStagingQuestionService = (deps = {}) => {
         id: sanitizeId(requester.id),
         username: sanitizeId(requester.username),
         displayName: sanitizeId(requester.displayName) || sanitizeId(requester.username),
+    });
+
+    const mapBulkTopicSnapshotItem = (doc = {}) => ({
+        id: sanitizeId(doc?._id || doc?.id),
+        category: sanitizeId(doc?.category),
+        topicNumber: Number.isInteger(doc?.topicNumber) ? doc.topicNumber : null,
+        content: decodeTextWithAnnotationMarkup(doc?.content || '').text,
+        updatedAt: doc?.updatedAt || null,
     });
 
     const findQuestionTestId = async ({ category, content }) => {
@@ -325,10 +335,113 @@ export const createApprovalStagingQuestionService = (deps = {}) => {
         };
     };
 
+    const stageBulkUpdateQuestionTopicNumber = async ({ payload = {} }) => {
+        const parsedPayload = parseQuestionBulkUpdateTopicPayload(payload);
+        if (!parsedPayload) {
+            const error = new Error('Payload cập nhật chuyên đề hàng loạt không hợp lệ.');
+            error.status = 400;
+            throw error;
+        }
+
+        if (!Number.isInteger(parsedPayload.topicNumber) || parsedPayload.topicNumber < 1 || parsedPayload.topicNumber > 14) {
+            const error = new Error('Chuyên đề cần cập nhật phải nằm trong khoảng 1-14.');
+            error.status = 400;
+            throw error;
+        }
+
+        if (!parsedPayload.updates.length) {
+            const error = new Error('Danh sách câu hỏi cần cập nhật chuyên đề đang trống.');
+            error.status = 400;
+            throw error;
+        }
+
+        const resolvedTargets = [];
+        const unresolvedQuestionIds = [];
+        const resolvedTestTargetIdSet = new Set();
+
+        for (const item of parsedPayload.updates) {
+            const sourceQuestionId = sanitizeId(item?.questionId);
+            if (!sourceQuestionId) continue;
+
+            const testTargetId = sanitizeId(await resolveQuestionTestTargetId({
+                targetId: sourceQuestionId,
+                category: item?.category,
+                payload: null,
+            }));
+            if (!testTargetId) {
+                unresolvedQuestionIds.push(sourceQuestionId);
+                continue;
+            }
+            if (resolvedTestTargetIdSet.has(testTargetId)) continue;
+            resolvedTestTargetIdSet.add(testTargetId);
+            resolvedTargets.push({
+                sourceQuestionId,
+                testTargetId,
+            });
+        }
+
+        if (!resolvedTargets.length) {
+            const error = new Error('Không tìm thấy câu hỏi nào trên server test để cập nhật chuyên đề.');
+            error.status = 404;
+            throw error;
+        }
+
+        const QuestionModel = getStagingQuestionModel();
+        const resolvedTestTargetIds = resolvedTargets.map((item) => item.testTargetId);
+        const beforeDocs = await QuestionModel.find(
+            { _id: { $in: resolvedTestTargetIds } },
+            '_id category topicNumber content updatedAt'
+        ).lean();
+        const beforeDocMap = new Map(
+            beforeDocs.map((item) => [sanitizeId(item?._id), item])
+        );
+
+        const changedTargets = resolvedTargets.filter((item) => {
+            const currentDoc = beforeDocMap.get(item.testTargetId);
+            if (!currentDoc) return false;
+            return Number.parseInt(currentDoc.topicNumber, 10) !== parsedPayload.topicNumber;
+        });
+
+        if (!changedTargets.length) {
+            const error = new Error('Không có câu hỏi nào cần thay đổi chuyên đề.');
+            error.status = 409;
+            throw error;
+        }
+
+        const changedTestTargetIds = changedTargets.map((item) => item.testTargetId);
+        await QuestionModel.updateMany(
+            { _id: { $in: changedTestTargetIds } },
+            { $set: { topicNumber: parsedPayload.topicNumber } }
+        );
+        const afterDocs = await QuestionModel.find(
+            { _id: { $in: changedTestTargetIds } },
+            '_id category topicNumber content updatedAt'
+        ).lean();
+
+        return {
+            action: QUESTION_BULK_UPDATE_TOPIC_ACTION,
+            topicNumber: parsedPayload.topicNumber,
+            totalTargets: parsedPayload.totalTargets || parsedPayload.updates.length,
+            resolvedTargets: resolvedTargets.length,
+            changedCount: changedTargets.length,
+            skippedCount: Math.max(0, resolvedTargets.length - changedTargets.length),
+            sourceQuestionIds: parsedPayload.updates.map((item) => sanitizeId(item?.questionId)).filter(Boolean),
+            unresolvedQuestionIds,
+            changedQuestionIds: changedTargets.map((item) => sanitizeId(item?.sourceQuestionId)).filter(Boolean),
+            beforeItems: changedTargets
+                .map((item) => mapBulkTopicSnapshotItem(beforeDocMap.get(item.testTargetId)))
+                .filter((item) => item?.id),
+            afterItems: afterDocs
+                .map((item) => mapBulkTopicSnapshotItem(item))
+                .filter((item) => item?.id),
+        };
+    };
+
     return {
         stageCreateQuestion,
         stageUpdateQuestion,
         stageDeleteQuestion,
+        stageBulkUpdateQuestionTopicNumber,
     };
 };
 
