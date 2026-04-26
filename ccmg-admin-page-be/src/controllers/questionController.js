@@ -7,6 +7,9 @@ import approvalService from '../services/approval/approvalService.js';
 import approvalBatchService from '../services/approval/approvalBatchService.js';
 import { CHANGE_BATCH_TYPE, CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
 
+const BULK_TOPIC_UPDATE_ACTION = 'bulk_update_topic_number';
+const BULK_TOPIC_UPDATE_TARGET_ID = 'BULK_TOPIC_UPDATE';
+
 // Lấy thông tin người chỉnh sửa để lưu vào câu hỏi
 const buildEditorInfo = async (req) => {
   const userId = req.user?.id;
@@ -116,6 +119,54 @@ export const updateMultipleChoiceQuestion = async (req, res, next) => {
     return res.status(httpStatus.OK).json({
       message: 'Cập nhật câu hỏi thành công',
       data: question,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Cập nhật nhanh chuyên đề cho nhiều câu hỏi trắc nghiệm.
+export const bulkUpdateMultipleChoiceTopicNumber = async (req, res, next) => {
+  try {
+    const { questionIds, topicNumber } = req.validatedBody;
+
+    if (approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION)) {
+      const requester = await buildRequesterInfo(req);
+      const result = await questionService.bulkUpdateMultipleChoiceTopicNumber({
+        questionIds,
+        topicNumber,
+        mode: 'approval_queue',
+        queueBulkUpdateRequest: ({ updates, topicNumber: normalizedTopicNumber }) => approvalService.createChangeRequest({
+          module: CHANGE_MODULE.QUESTION,
+          operation: CHANGE_OPERATION.UPDATE,
+          targetId: BULK_TOPIC_UPDATE_TARGET_ID,
+          payload: {
+            action: BULK_TOPIC_UPDATE_ACTION,
+            topicNumber: normalizedTopicNumber,
+            totalTargets: Array.isArray(updates) ? updates.length : 0,
+            updates: Array.isArray(updates) ? updates : [],
+          },
+          requester,
+        }),
+      });
+
+      return res.status(httpStatus.OK).json({
+        message: 'Đã gửi yêu cầu duyệt nhóm cập nhật chuyên đề cho các câu hỏi hợp lệ.',
+        data: result,
+      });
+    }
+
+    const editorInfo = await buildEditorInfo(req);
+    const result = await questionService.bulkUpdateMultipleChoiceTopicNumber({
+      questionIds,
+      topicNumber,
+      mode: 'direct',
+      editorInfo,
+    });
+
+    return res.status(httpStatus.OK).json({
+      message: 'Đã xử lý cập nhật chuyên đề hàng loạt.',
+      data: result,
     });
   } catch (error) {
     next(error);
@@ -384,6 +435,7 @@ export const getImportMultipleChoiceConfirmJobStatus = async (req, res, next) =>
 export default {
   createMultipleChoiceQuestion,
   updateMultipleChoiceQuestion,
+  bulkUpdateMultipleChoiceTopicNumber,
   listQuestions,
   getQuestionById,
   deleteQuestion,

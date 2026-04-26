@@ -11,6 +11,7 @@ import {
     listEssayQuestions,
     deleteQuestion,
     checkQuestionUsage,
+    bulkUpdateQuestionTopicNumber,
 } from '../../../../services/questionApi';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 
@@ -126,6 +127,31 @@ const QuestionListPage = () => {
         invalidate([QUERY_KEYS.ESSAYS]);
     };
 
+    const handleBulkUpdateTopic = async ({ questionIds, topicNumber }) => {
+        const payload = await bulkUpdateQuestionTopicNumber(questionIds, topicNumber);
+        const data = payload?.data || payload;
+        const summary = data?.summary || {};
+        const queuedCount = Number(summary.queued || 0);
+        const requestCount = Number(summary.requestCount || 0);
+        const updatedCount = Number(summary.updated || 0);
+        const skippedCount = Number(summary.skipped || 0);
+        const failedCount = Number(summary.failed || 0);
+
+        if (queuedCount > 0) {
+            toast.success(
+                `Đã gửi ${requestCount || 1} request duyệt nhóm cho ${queuedCount} câu. Bỏ qua ${skippedCount}, lỗi ${failedCount}.`
+            );
+            invalidate([QUERY_KEYS.APPROVAL_REQUESTS]);
+        } else {
+            toast.success(
+                `Đã cập nhật ${updatedCount} câu. Bỏ qua ${skippedCount}, lỗi ${failedCount}.`
+            );
+        }
+
+        invalidate([QUERY_KEYS.QUESTIONS]);
+        return data;
+    };
+
     if (isLoading) {
         return (
             <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '400px' }}>
@@ -143,6 +169,7 @@ const QuestionListPage = () => {
                 onEdit={handleEdit}
                 onDelete={handleDelete}
                 onRefresh={handleRefresh}
+                onBulkUpdateTopic={handleBulkUpdateTopic}
                 busyQuestionId={busyQuestionId}
                 isRefreshing={isLoading}
             />

@@ -667,7 +667,73 @@ Access: `admin`, `law`
 }
 ```
 
-### 2.12 GET `/:questionId/usage` — Kiểm tra câu hỏi đang dùng
+### 2.12 POST `/api/questions/topic-number/bulk-update` — Cập nhật nhanh chuyên đề
+
+Access: `admin`, `law`
+
+**Request Body**:
+
+```json
+{
+  "questionIds": [
+    "68073f56d80b0a1f3d2cb5a2",
+    "68073f56d80b0a1f3d2cb5a3"
+  ],
+  "topicNumber": 6
+}
+```
+
+Ghi chú xử lý:
+
+- Chỉ áp dụng cho câu hỏi trắc nghiệm (`Question`).
+- Hệ thống tự loại trùng `questionIds`, giữ thứ tự theo danh sách gửi lên.
+- Nếu `topicNumber` mới trùng với chuyên đề hiện tại của câu hỏi thì trả `status=skipped`.
+- Nếu bật approval:
+  - Hệ thống tạo **một request duyệt nhóm** (`module=question`, `operation=UPDATE`).
+  - Payload request chứa `action=bulk_update_topic_number`, `topicNumber`, `updates[]` và `totalTargets`.
+  - Các câu hợp lệ trong phiên xử lý được gom chung vào một request để duyệt một lần.
+- Nếu tắt approval:
+  - Cập nhật trực tiếp bằng cùng luồng normalize như cập nhật thủ công.
+
+**Response `200`**:
+
+```json
+{
+  "message": "Đã gửi yêu cầu duyệt nhóm cập nhật chuyên đề cho các câu hỏi hợp lệ.",
+  "data": {
+    "summary": {
+      "total": 2,
+      "updated": 0,
+      "queued": 1,
+      "skipped": 1,
+      "failed": 0,
+      "requestCount": 1,
+      "targetTopicNumber": 6
+    },
+    "approvalRequest": {
+      "requestId": "9f585b7d-4132-49d8-a3f9-c31e36570d4a",
+      "status": "PENDING",
+      "targetId": "BULK_TOPIC_UPDATE"
+    },
+    "results": [
+      {
+        "questionId": "68073f56d80b0a1f3d2cb5a2",
+        "status": "queued",
+        "category": "CO_SO",
+        "requestId": "9f585b7d-4132-49d8-a3f9-c31e36570d4a",
+        "message": "Đã đưa vào request duyệt nhóm cập nhật chuyên đề."
+      },
+      {
+        "questionId": "68073f56d80b0a1f3d2cb5a3",
+        "status": "skipped",
+        "message": "Câu hỏi đã ở đúng chuyên đề, không cần cập nhật."
+      }
+    ]
+  }
+}
+```
+
+### 2.13 GET `/:questionId/usage` — Kiểm tra câu hỏi đang dùng
 
 Access: `admin`, `law`
 

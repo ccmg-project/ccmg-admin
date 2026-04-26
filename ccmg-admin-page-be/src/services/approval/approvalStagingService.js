@@ -62,6 +62,8 @@ import {
     parseDictionaryBulkAutoAnnotatePayload,
     parseLessonOrder,
     normalizeQuestionPayloadForSave,
+    QUESTION_BULK_UPDATE_TOPIC_ACTION,
+    parseQuestionBulkUpdateTopicPayload,
     sanitizeId,
     normalizeTopicName,
     normalizeVideoAdTitle,
@@ -132,12 +134,15 @@ const approvalStagingQuestionEssayDeps = {
     sanitizeMultipleChoiceOptionsForCompare,
     buildMultipleChoiceOptionState,
     pickBestCompatibleOptionCandidate,
+    QUESTION_BULK_UPDATE_TOPIC_ACTION,
+    parseQuestionBulkUpdateTopicPayload,
     debugLog,
 };
 const {
     stageCreateQuestion,
     stageUpdateQuestion,
     stageDeleteQuestion,
+    stageBulkUpdateQuestionTopicNumber,
 } = createApprovalStagingQuestionService(approvalStagingQuestionEssayDeps);
 const {
     stageCreateEssay,
@@ -276,6 +281,52 @@ export const stageChangeOnTestBeforeApproval = async ({
             };
         }
         if (operation === CHANGE_OPERATION.UPDATE) {
+            const bulkPayload = parseQuestionBulkUpdateTopicPayload(payload || {});
+            if (bulkPayload) {
+                const stagedResult = await stageBulkUpdateQuestionTopicNumber({
+                    payload: payload || {},
+                });
+                return {
+                    staged: true,
+                    testTargetId: '',
+                    stagedData: {
+                        action: QUESTION_BULK_UPDATE_TOPIC_ACTION,
+                        topicNumber: stagedResult.topicNumber,
+                        totalTargets: stagedResult.totalTargets,
+                        resolvedTargets: stagedResult.resolvedTargets,
+                        changedCount: stagedResult.changedCount,
+                        skippedCount: stagedResult.skippedCount,
+                        unresolvedCount: stagedResult.unresolvedQuestionIds.length,
+                    },
+                    preview: {
+                        before: {
+                            action: QUESTION_BULK_UPDATE_TOPIC_ACTION,
+                            topicNumber: stagedResult.topicNumber,
+                            totalTargets: stagedResult.totalTargets,
+                            resolvedTargets: stagedResult.resolvedTargets,
+                            changedCount: stagedResult.changedCount,
+                            skippedCount: stagedResult.skippedCount,
+                            sourceQuestionIds: stagedResult.sourceQuestionIds,
+                            changedQuestionIds: stagedResult.changedQuestionIds,
+                            unresolvedQuestionIds: stagedResult.unresolvedQuestionIds,
+                            items: stagedResult.beforeItems,
+                        },
+                        after: {
+                            action: QUESTION_BULK_UPDATE_TOPIC_ACTION,
+                            topicNumber: stagedResult.topicNumber,
+                            totalTargets: stagedResult.totalTargets,
+                            resolvedTargets: stagedResult.resolvedTargets,
+                            changedCount: stagedResult.changedCount,
+                            skippedCount: stagedResult.skippedCount,
+                            sourceQuestionIds: stagedResult.sourceQuestionIds,
+                            changedQuestionIds: stagedResult.changedQuestionIds,
+                            unresolvedQuestionIds: stagedResult.unresolvedQuestionIds,
+                            items: stagedResult.afterItems,
+                        },
+                    },
+                };
+            }
+
             // Với import đã qua preview, có thể bỏ check trùng lần 2 để giữ kết quả confirm nhất quán.
             const skipDuplicateValidation = Boolean(
                 stageOptions?.question?.skipDuplicateValidation || stageOptions?.skipDuplicateValidation

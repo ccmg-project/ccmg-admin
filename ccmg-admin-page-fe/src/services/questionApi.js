@@ -504,6 +504,31 @@ export const checkQuestionUsage = async (category, questionId, type = 'multiple-
     return handleResponse(response);
 };
 
+// Cập nhật nhanh chuyên đề cho nhiều câu hỏi trắc nghiệm.
+export const bulkUpdateQuestionTopicNumber = async (questionIds = [], topicNumber) => {
+    const normalizedQuestionIds = Array.isArray(questionIds)
+        ? questionIds.map((item) => String(item || '').trim()).filter(Boolean)
+        : [];
+    if (normalizedQuestionIds.length === 0) {
+        throw new Error('Vui lòng chọn ít nhất 1 câu hỏi.');
+    }
+
+    const parsedTopicNumber = Number(topicNumber);
+    if (!Number.isInteger(parsedTopicNumber) || parsedTopicNumber < 1 || parsedTopicNumber > 14) {
+        throw new Error('Vui lòng chọn chuyên đề hợp lệ (1-14).');
+    }
+
+    const response = await apiFetch('/api/questions/topic-number/bulk-update', {
+        method: 'POST',
+        body: JSON.stringify({
+            questionIds: normalizedQuestionIds,
+            topicNumber: parsedTopicNumber,
+        }),
+    });
+
+    return handleResponse(response);
+};
+
 // Kiểm tra danh sách câu hỏi import
 export const checkBatchExistence = async (contents, category) => {
     const normalizedContents = Array.isArray(contents)
@@ -607,6 +632,7 @@ export default {
     deleteQuestion,
     checkDuplicate,
     checkBatchExistence,
+    bulkUpdateQuestionTopicNumber,
     importQuestionsFromSpreadsheet,
     confirmQuestionsImport,
     checkQuestionUsage,
