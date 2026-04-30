@@ -58,6 +58,9 @@ const baseSchema = Joi.object({
     'number.min': 'Chuyên đề phải từ 1 đến 14.',
     'number.max': 'Chuyên đề phải từ 1 đến 14.',
   }),
+  status: Joi.string().trim().valid('active', 'inactive', 'outDate').optional().messages({
+    'any.only': 'Trạng thái câu hỏi chỉ nhận một trong các giá trị: active, inactive, outDate.',
+  }),
   isLawUpdating: Joi.boolean().optional().default(false),
   isPriority: Joi.boolean().optional().default(false),
   annotations: Joi.array().items(annotationSchema).max(100).optional().default([]),
@@ -256,6 +259,7 @@ const normalizeQuestionPayload = (value, helpers) => {
     content: normalizedContent,
     options: options,
     topicNumber: value.topicNumber,
+    status: value.status,
     isLawUpdating: Boolean(value.isLawUpdating),
     isPriority: Boolean(value.isPriority),
     annotations: normalizeAnnotations(value.annotations, {
@@ -280,12 +284,10 @@ export const bulkUpdateQuestionTopicSchema = Joi.object({
       })
     )
     .min(1)
-    .max(500)
     .required()
     .messages({
       'array.base': 'Danh sách câu hỏi phải là mảng.',
       'array.min': 'Vui lòng chọn ít nhất 1 câu hỏi.',
-      'array.max': 'Mỗi lần chỉ được cập nhật tối đa 500 câu hỏi.',
       'any.required': 'Danh sách câu hỏi là bắt buộc.',
     }),
   topicNumber: Joi.number().integer().min(1).max(14).required().messages({
@@ -294,9 +296,63 @@ export const bulkUpdateQuestionTopicSchema = Joi.object({
     'number.max': 'Chuyên đề phải từ 1 đến 14.',
     'any.required': 'Vui lòng chọn chuyên đề cần cập nhật.',
   }),
+  // Cờ async cho phép chuyển xử lý sang job nền để tránh timeout khi danh sách lớn.
+  async: Joi.boolean().optional(),
+});
+
+// Schema xóa nhanh nhiều câu hỏi trắc nghiệm theo danh sách id đã chọn trên giao diện.
+export const bulkDeleteQuestionSchema = Joi.object({
+  questionIds: Joi.array()
+    .items(
+      Joi.string().trim().min(1).required().messages({
+        'string.empty': 'ID câu hỏi không được để trống.',
+        'string.min': 'ID câu hỏi không hợp lệ.',
+      })
+    )
+    .min(1)
+    .required()
+    .messages({
+      'array.base': 'Danh sách câu hỏi phải là mảng.',
+      'array.min': 'Vui lòng chọn ít nhất 1 câu hỏi để xóa.',
+      'any.required': 'Danh sách câu hỏi là bắt buộc.',
+    }),
+  // Chuyên đề là metadata tùy chọn để hiển thị request duyệt rõ nghĩa hơn.
+  topicNumber: Joi.number().integer().min(1).max(14).optional().messages({
+    'number.base': 'Chuyên đề phải là số nguyên từ 1 đến 14.',
+    'number.min': 'Chuyên đề phải từ 1 đến 14.',
+    'number.max': 'Chuyên đề phải từ 1 đến 14.',
+  }),
+  // Cờ async cho phép chuyển xử lý sang job nền để tránh timeout khi danh sách lớn.
+  async: Joi.boolean().optional(),
+});
+
+// Schema cập nhật trạng thái hàng loạt cho câu hỏi trắc nghiệm.
+export const bulkUpdateQuestionStatusSchema = Joi.object({
+  questionIds: Joi.array()
+    .items(
+      Joi.string().trim().min(1).required().messages({
+        'string.empty': 'ID câu hỏi không được để trống.',
+        'string.min': 'ID câu hỏi không hợp lệ.',
+      })
+    )
+    .min(1)
+    .required()
+    .messages({
+      'array.base': 'Danh sách câu hỏi phải là mảng.',
+      'array.min': 'Vui lòng chọn ít nhất 1 câu hỏi.',
+      'any.required': 'Danh sách câu hỏi là bắt buộc.',
+    }),
+  status: Joi.string().trim().valid('active', 'inactive', 'outDate').required().messages({
+    'any.only': 'Trạng thái câu hỏi chỉ nhận một trong các giá trị: active, inactive, outDate.',
+    'any.required': 'Vui lòng chọn trạng thái cần cập nhật.',
+  }),
+  // Cờ async cho phép chuyển xử lý sang job nền để tránh timeout khi danh sách lớn.
+  async: Joi.boolean().optional(),
 });
 
 export default {
   createQuestionSchema,
   bulkUpdateQuestionTopicSchema,
+  bulkDeleteQuestionSchema,
+  bulkUpdateQuestionStatusSchema,
 };

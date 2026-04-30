@@ -5,7 +5,10 @@ import {
 import {
     normalizeAnnouncementPriorityUpdatesLoose,
     normalizeExamType,
+    parseExamBulkUpdateStatusPayload,
     parseDictionaryBulkAutoAnnotatePayload,
+    parseQuestionBulkDeletePayload,
+    parseQuestionBulkUpdateStatusPayload,
     parseQuestionBulkUpdateTopicPayload,
     sanitizeId,
     sanitizePayloadObject,
@@ -75,6 +78,7 @@ export const mapQuestionDoc = (doc) => {
         id: sanitizeId(plainDoc.id || plainDoc._id),
         category: sanitizeId(plainDoc.category),
         topicNumber: Number.isInteger(plainDoc.topicNumber) ? plainDoc.topicNumber : null,
+        status: sanitizeId(plainDoc.status) || 'active',
         content: decodeTextWithAnnotationMarkup(plainDoc.content || '').text,
         options: Array.isArray(plainDoc.options)
             ? plainDoc.options.map((option, index) => ({
@@ -251,6 +255,7 @@ export const mapExamDoc = (doc) => {
         category: sanitizeId(plainDoc.category),
         type: normalizeExamType(plainDoc.type, 'multiple-choice'),
         time: Number.isInteger(plainDoc.time) ? plainDoc.time : null,
+        status: sanitizeId(plainDoc.status) || 'active',
         questions,
         questionCount: questions.length,
         createdAt: plainDoc.createdAt || null,
@@ -317,6 +322,53 @@ const extractTargetSnippet = (moduleName, preview, payload = {}) => {
                 const totalTargets = bulkPayload.totalTargets || bulkPayload.updates.length;
                 return `Cập nhật chuyên đề hàng loạt (${totalTargets} câu hỏi)`;
             }
+
+            const bulkStatusPayload = parseQuestionBulkUpdateStatusPayload(payloadData);
+            if (bulkStatusPayload) {
+                const totalTargets = bulkStatusPayload.totalTargets || bulkStatusPayload.updates.length;
+                const statusLabel = sanitizeId(bulkStatusPayload.status) || 'trạng thái đã chọn';
+                return `Cập nhật trạng thái ${statusLabel} (${totalTargets} câu hỏi)`;
+            }
+
+            const bulkDeletePayload = parseQuestionBulkDeletePayload(payloadData);
+            if (bulkDeletePayload) {
+                const totalTargets = bulkDeletePayload.totalTargets || bulkDeletePayload.deletes.length;
+                const topicLabelFromPayload = sanitizeId(payloadData.topicLabel);
+                const topicLabel = Number.isInteger(bulkDeletePayload.topicNumber)
+                    ? `chuyên đề ${bulkDeletePayload.topicNumber}`
+                    : (topicLabelFromPayload || 'chuyên đề đã lọc');
+                return `Xóa nhanh ${topicLabel} (${totalTargets} câu hỏi)`;
+            }
+
+            // Tương thích ngược: một số request cũ chỉ có metadata bulk trong preview.
+            const previewAction = sanitizeId(afterData.action || beforeData.action);
+            if (previewAction === 'bulk_update_topic_number') {
+                const totalTargets = Number.parseInt(afterData.totalTargets ?? beforeData.totalTargets, 10) || 0;
+                return totalTargets > 0
+                    ? `Cập nhật chuyên đề hàng loạt (${totalTargets} câu hỏi)`
+                    : 'Cập nhật chuyên đề hàng loạt';
+            }
+            if (previewAction === 'bulk_update_status') {
+                const totalTargets = Number.parseInt(afterData.totalTargets ?? beforeData.totalTargets, 10) || 0;
+                const statusLabel = sanitizeId(payloadData.status || afterData.status || beforeData.status) || 'trạng thái đã chọn';
+                return totalTargets > 0
+                    ? `Cập nhật trạng thái ${statusLabel} (${totalTargets} câu hỏi)`
+                    : `Cập nhật trạng thái ${statusLabel}`;
+            }
+            if (previewAction === 'bulk_delete_question') {
+                const resolvedTopicNumber = Number.parseInt(
+                    payloadData.topicNumber ?? afterData.topicNumber ?? beforeData.topicNumber,
+                    10
+                );
+                const totalTargets = Number.parseInt(afterData.totalTargets ?? beforeData.totalTargets, 10) || 0;
+                const topicLabelFromPayload = sanitizeId(payloadData.topicLabel);
+                const topicLabel = Number.isInteger(resolvedTopicNumber)
+                    ? `chuyên đề ${resolvedTopicNumber}`
+                    : (topicLabelFromPayload || 'chuyên đề đã lọc');
+                return totalTargets > 0
+                    ? `Xóa nhanh ${topicLabel} (${totalTargets} câu hỏi)`
+                    : `Xóa nhanh ${topicLabel}`;
+            }
         }
 
         return (
@@ -327,6 +379,24 @@ const extractTargetSnippet = (moduleName, preview, payload = {}) => {
     }
 
     if (moduleName === CHANGE_MODULE.EXAM) {
+        const bulkStatusPayload = parseExamBulkUpdateStatusPayload(payloadData);
+        if (bulkStatusPayload) {
+            const totalTargets = bulkStatusPayload.totalTargets || bulkStatusPayload.updates.length;
+            const statusLabel = sanitizeId(bulkStatusPayload.status) || 'trạng thái đã chọn';
+            return totalTargets > 0
+                ? `Cập nhật trạng thái ${statusLabel} (${totalTargets} bộ đề)`
+                : `Cập nhật trạng thái ${statusLabel}`;
+        }
+
+        const previewAction = sanitizeId(afterData.action || beforeData.action);
+        if (previewAction === 'bulk_update_exam_status') {
+            const totalTargets = Number.parseInt(afterData.totalTargets ?? beforeData.totalTargets, 10) || 0;
+            const statusLabel = sanitizeId(payloadData.status || afterData.status || beforeData.status) || 'trạng thái đã chọn';
+            return totalTargets > 0
+                ? `Cập nhật trạng thái ${statusLabel} (${totalTargets} bộ đề)`
+                : `Cập nhật trạng thái ${statusLabel}`;
+        }
+
         return (
             toShortText(afterData.name, 88)
             || toShortText(beforeData.name, 88)
@@ -395,6 +465,38 @@ export const buildTargetLabel = ({
             const bulkPayload = parseQuestionBulkUpdateTopicPayload(payload);
             if (bulkPayload) {
                 return snippet || `Cập nhật chuyên đề hàng loạt (${bulkPayload.totalTargets || bulkPayload.updates.length} câu hỏi)`;
+            }
+
+            const bulkStatusPayload = parseQuestionBulkUpdateStatusPayload(payload);
+            if (bulkStatusPayload) {
+                const statusLabel = sanitizeId(bulkStatusPayload.status) || 'trạng thái đã chọn';
+                return snippet || `Cập nhật trạng thái ${statusLabel} (${bulkStatusPayload.totalTargets || bulkStatusPayload.updates.length} câu hỏi)`;
+            }
+
+            const bulkDeletePayload = parseQuestionBulkDeletePayload(payload);
+            if (bulkDeletePayload) {
+                return snippet || `Xóa nhanh chuyên đề (${bulkDeletePayload.totalTargets || bulkDeletePayload.deletes.length} câu hỏi)`;
+            }
+
+            // Tương thích ngược: request cũ có targetId dạng marker, không có action trong payload.
+            if (resolvedTargetId === 'BULK_TOPIC_UPDATE') {
+                return snippet || 'Cập nhật chuyên đề hàng loạt';
+            }
+            if (resolvedTargetId === 'BULK_STATUS_UPDATE') {
+                return snippet || 'Cập nhật trạng thái hàng loạt';
+            }
+            if (resolvedTargetId === 'BULK_QUESTION_DELETE') {
+                return snippet || 'Xóa nhanh theo chuyên đề';
+            }
+        }
+        if (moduleName === CHANGE_MODULE.EXAM) {
+            const bulkStatusPayload = parseExamBulkUpdateStatusPayload(payload);
+            if (bulkStatusPayload) {
+                const statusLabel = sanitizeId(bulkStatusPayload.status) || 'trạng thái đã chọn';
+                return snippet || `Cập nhật trạng thái ${statusLabel} (${bulkStatusPayload.totalTargets || bulkStatusPayload.updates.length} bộ đề)`;
+            }
+            if (resolvedTargetId === 'BULK_EXAM_STATUS_UPDATE') {
+                return snippet || 'Cập nhật trạng thái bộ đề hàng loạt';
             }
         }
 

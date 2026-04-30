@@ -3,8 +3,41 @@ import Essay from '../../models/Essay.js';
 import Question from '../../models/Question.js';
 import mongoose from 'mongoose';
 import { normalizeQuestionContent } from '../../utils/textSanitizer.js';
+import {
+  createBulkActionJob,
+  findBulkActionJob,
+  markBulkActionJobRunning,
+  markBulkActionJobCompleted,
+  markBulkActionJobFailed,
+  buildBulkActionJobResponse,
+} from '../common/bulkActionJobStoreService.js';
 
 const sanitizeId = (value) => (typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '');
+const BULK_EXAM_JOB_MODULE = 'exam';
+const EXAM_STATUS = Object.freeze({
+  ACTIVE: 'active',
+  INACTIVE: 'inactive',
+  OUT_DATE: 'outDate',
+});
+const EXAM_STATUS_VALUES = Object.freeze([
+  EXAM_STATUS.ACTIVE,
+  EXAM_STATUS.INACTIVE,
+  EXAM_STATUS.OUT_DATE,
+]);
+
+const parseExamStatus = (value, options = {}) => {
+  const defaultValue = Object.prototype.hasOwnProperty.call(options, 'defaultValue')
+    ? options.defaultValue
+    : EXAM_STATUS.ACTIVE;
+  if (value === null || value === undefined || value === '') {
+    return sanitizeId(defaultValue);
+  }
+
+  const normalized = sanitizeId(value);
+  if (!normalized) return sanitizeId(defaultValue);
+  if (!EXAM_STATUS_VALUES.includes(normalized)) return null;
+  return normalized;
+};
 
 const RANDOM_MULTIPLE_CHOICE_RULES = Object.freeze({
   CO_SO: Object.freeze({ total: 40, priorityRatio: 0.8 }),
@@ -91,6 +124,7 @@ const mapExamDoc = (doc, defaults = {}) => {
     name: doc.name,
     category: doc.category || defaults.category,
     time: doc.time,
+    status: parseExamStatus(doc.status, { defaultValue: EXAM_STATUS.ACTIVE }) || EXAM_STATUS.ACTIVE,
     type: doc.type || 'multiple-choice',
     questions: Array.isArray(doc.questions) ? doc.questions : [],
     createdAt: doc.createdAt,
@@ -253,7 +287,7 @@ export const randomMultipleChoiceQuestionsByPriority = async (category) => {
 
 // ========== ĐỀ THI TRẮC NGHIỆM TỰ LUẬN ==========
 
-const buildExamPayload = (name, time, category, questions, type) => {
+const buildExamPayload = (name, time, category, questions, type, options = {}) => {
   const normalizedName = name ? name.trim().replace(/\s+/g, ' ') : name;
   // Chuyển đổi questionId thành ObjectId nếu cần
   const formattedQuestions = (questions || []).map(q => {
@@ -268,13 +302,19 @@ const buildExamPayload = (name, time, category, questions, type) => {
     return { ...q, questionId: qId };
   });
 
-  return {
+  const payload = {
     name: normalizedName,
     category,
     type,
     time,
     questions: formattedQuestions
   };
+
+  if (options?.includeStatus) {
+    payload.status = options.status;
+  }
+
+  return payload;
 };
 
 // Lấy thông tin bộ đề
@@ -298,8 +338,24 @@ export const createMultipleChoiceExam = async (category, payload) => {
   if (!sanitizedCourseId) throw Object.assign(new Error('Không tìm thấy khóa học để tạo bộ đề.'), { status: 400 });
 
   await assertUniqueExamQuestions(sanitizedCourseId, payload.questions, 'multiple-choice');
+  const normalizedStatus = parseExamStatus(payload?.status, { defaultValue: EXAM_STATUS.ACTIVE });
+  if (!normalizedStatus) {
+    throw Object.assign(new Error(`Trạng thái bộ đề phải là một trong các giá trị: ${EXAM_STATUS_VALUES.join(', ')}.`), { status: 400 });
+  }
 
-  const exam = await Exam.create(buildExamPayload(payload.name, payload.time, sanitizedCourseId, payload.questions, 'multiple-choice'));
+  const exam = await Exam.create(
+    buildExamPayload(
+      payload.name,
+      payload.time,
+      sanitizedCourseId,
+      payload.questions,
+      'multiple-choice',
+      {
+        includeStatus: true,
+        status: normalizedStatus,
+      }
+    )
+  );
   return mapExamDoc(exam, { type: 'multiple-choice' });
 };
 
@@ -310,10 +366,26 @@ export const updateMultipleChoiceExam = async (category, examId, payload) => {
   if (!sanitizedCourseId || !sanitizedExamId) throw Object.assign(new Error('Thiếu ID.'), { status: 400 });
 
   await assertUniqueExamQuestions(sanitizedCourseId, payload.questions, 'multiple-choice');
+  const hasStatusInput = !(payload?.status === null || payload?.status === undefined || payload?.status === '');
+  const normalizedStatus = parseExamStatus(payload?.status, { defaultValue: '' });
+  if (hasStatusInput && !normalizedStatus) {
+    throw Object.assign(new Error(`Trạng thái bộ đề phải là một trong các giá trị: ${EXAM_STATUS_VALUES.join(', ')}.`), { status: 400 });
+  }
+
+  const updatePayload = buildExamPayload(
+    payload.name,
+    payload.time,
+    sanitizedCourseId,
+    payload.questions,
+    'multiple-choice'
+  );
+  if (hasStatusInput) {
+    updatePayload.status = normalizedStatus;
+  }
 
   const exam = await Exam.findOneAndUpdate(
     { _id: sanitizedExamId, category: sanitizedCourseId, type: 'multiple-choice' },
-    { $set: buildExamPayload(payload.name, payload.time, sanitizedCourseId, payload.questions, 'multiple-choice') },
+    { $set: updatePayload },
     { new: true }
   );
 
@@ -344,8 +416,24 @@ export const createEssayExam = async (payload) => {
   if (!categoryId) throw Object.assign(new Error('Thiếu danh mục.'), { status: 400 });
 
   await assertUniqueExamQuestions(categoryId, payload.questions, 'essay');
+  const normalizedStatus = parseExamStatus(payload?.status, { defaultValue: EXAM_STATUS.ACTIVE });
+  if (!normalizedStatus) {
+    throw Object.assign(new Error(`Trạng thái bộ đề phải là một trong các giá trị: ${EXAM_STATUS_VALUES.join(', ')}.`), { status: 400 });
+  }
 
-  const exam = await Exam.create(buildExamPayload(payload.name, payload.time, categoryId, payload.questions, 'essay'));
+  const exam = await Exam.create(
+    buildExamPayload(
+      payload.name,
+      payload.time,
+      categoryId,
+      payload.questions,
+      'essay',
+      {
+        includeStatus: true,
+        status: normalizedStatus,
+      }
+    )
+  );
   return mapExamDoc(exam, { type: 'essay' });
 };
 
@@ -354,10 +442,26 @@ export const updateEssayExam = async (category, examId, payload) => {
   const categoryId = sanitizeId(category);
 
   await assertUniqueExamQuestions(categoryId, payload.questions, 'essay');
+  const hasStatusInput = !(payload?.status === null || payload?.status === undefined || payload?.status === '');
+  const normalizedStatus = parseExamStatus(payload?.status, { defaultValue: '' });
+  if (hasStatusInput && !normalizedStatus) {
+    throw Object.assign(new Error(`Trạng thái bộ đề phải là một trong các giá trị: ${EXAM_STATUS_VALUES.join(', ')}.`), { status: 400 });
+  }
+
+  const updatePayload = buildExamPayload(
+    payload.name,
+    payload.time,
+    categoryId,
+    payload.questions,
+    'essay'
+  );
+  if (hasStatusInput) {
+    updatePayload.status = normalizedStatus;
+  }
 
   const result = await Exam.findOneAndUpdate(
     { _id: sanitizeId(examId), category: categoryId, type: 'essay' },
-    { $set: buildExamPayload(payload.name, payload.time, categoryId, payload.questions, 'essay') },
+    { $set: updatePayload },
     { new: true }
   );
   if (!result) throw Object.assign(new Error('Không có bộ đề này.'), { status: 404 });
@@ -381,6 +485,199 @@ export const listEssayExams = async (filters = {}) => {
   return exams.map(e => mapExamDoc(e, { type: 'essay' }));
 };
 
+// Cập nhật nhanh trạng thái cho nhiều bộ đề, dùng chung cho luồng trực tiếp và luồng gửi duyệt.
+export const bulkUpdateExamStatus = async ({
+  examIds = [],
+  status = '',
+  mode = 'direct',
+  queueBulkUpdateRequest = null,
+} = {}) => {
+  const normalizedStatus = parseExamStatus(status, { defaultValue: '' });
+  if (!EXAM_STATUS_VALUES.includes(normalizedStatus)) {
+    throw Object.assign(new Error(`Trạng thái bộ đề phải là một trong các giá trị: ${EXAM_STATUS_VALUES.join(', ')}.`), { status: 400 });
+  }
+
+  if (!Array.isArray(examIds) || examIds.length === 0) {
+    throw Object.assign(new Error('Vui lòng chọn ít nhất 1 bộ đề để cập nhật trạng thái.'), { status: 400 });
+  }
+
+  const normalizedExamIds = examIds.map((item) => sanitizeId(item)).filter(Boolean);
+  const uniqueExamIds = Array.from(new Set(normalizedExamIds));
+  if (uniqueExamIds.length === 0) {
+    throw Object.assign(new Error('Danh sách bộ đề không hợp lệ.'), { status: 400 });
+  }
+
+  if (mode === 'approval_queue' && typeof queueBulkUpdateRequest !== 'function') {
+    throw Object.assign(new Error('Thiếu hàm tạo request duyệt nhóm cho cập nhật trạng thái bộ đề.'), { status: 500 });
+  }
+
+  const validObjectIds = uniqueExamIds.filter((item) => mongoose.Types.ObjectId.isValid(item));
+  const invalidIdSet = new Set(uniqueExamIds.filter((item) => !mongoose.Types.ObjectId.isValid(item)));
+  const examDocs = validObjectIds.length > 0
+    ? await Exam.find({ _id: { $in: validObjectIds } }).lean()
+    : [];
+  const examMap = new Map(examDocs.map((doc) => [sanitizeId(doc?._id || doc?.id), doc]));
+
+  const queuedCandidates = [];
+  const results = [];
+  for (const examId of uniqueExamIds) {
+    if (invalidIdSet.has(examId)) {
+      results.push({
+        examId,
+        status: 'failed',
+        message: 'ID bộ đề không hợp lệ.',
+      });
+      continue;
+    }
+
+    const examDoc = examMap.get(examId);
+    if (!examDoc) {
+      results.push({
+        examId,
+        status: 'failed',
+        message: 'Không tìm thấy bộ đề tương ứng.',
+      });
+      continue;
+    }
+
+    const mappedExam = mapExamDoc(examDoc, { type: examDoc?.type || 'multiple-choice' });
+    const currentStatus = parseExamStatus(mappedExam?.status, {
+      defaultValue: EXAM_STATUS.ACTIVE,
+    }) || EXAM_STATUS.ACTIVE;
+    if (currentStatus === normalizedStatus) {
+      results.push({
+        examId,
+        status: 'skipped',
+        message: 'Bộ đề đã ở đúng trạng thái, không cần cập nhật.',
+      });
+      continue;
+    }
+
+    const category = sanitizeId(mappedExam?.category || examDoc?.category);
+    const examType = sanitizeId(mappedExam?.type || examDoc?.type || 'multiple-choice');
+    if (mode === 'approval_queue') {
+      queuedCandidates.push({
+        examId,
+        category,
+        type: examType,
+        name: sanitizeId(mappedExam?.name || examDoc?.name),
+        // Lưu fingerprint nhẹ để hỗ trợ fallback map khi id test/prod lệch nhau.
+        nameFingerprint: normalizeQuestionContent(mappedExam?.name || examDoc?.name || '').toLowerCase(),
+        currentStatus,
+      });
+      results.push({
+        examId,
+        status: 'ready',
+        category,
+        type: examType,
+        message: 'Đã sẵn sàng đưa vào request duyệt nhóm cập nhật trạng thái.',
+      });
+      continue;
+    }
+
+    await Exam.updateOne(
+      { _id: examId },
+      { $set: { status: normalizedStatus } }
+    );
+    results.push({
+      examId,
+      status: 'updated',
+      category,
+      type: examType,
+      message: 'Đã cập nhật trạng thái bộ đề thành công.',
+    });
+  }
+
+  let approvalRequest = null;
+  if (mode === 'approval_queue' && queuedCandidates.length > 0) {
+    const queuedRequest = await queueBulkUpdateRequest({
+      status: normalizedStatus,
+      updates: queuedCandidates,
+    });
+    const requestId = sanitizeId(queuedRequest?.requestId);
+    approvalRequest = requestId
+      ? {
+        requestId,
+        status: sanitizeId(queuedRequest?.status),
+        targetId: sanitizeId(queuedRequest?.targetId),
+      }
+      : null;
+
+    for (let index = 0; index < results.length; index += 1) {
+      if (results[index]?.status !== 'ready') continue;
+      results[index] = {
+        ...results[index],
+        status: 'queued',
+        requestId,
+        message: 'Đã đưa vào request duyệt nhóm cập nhật trạng thái.',
+      };
+    }
+  }
+
+  return {
+    summary: {
+      total: uniqueExamIds.length,
+      updated: results.filter((item) => item.status === 'updated').length,
+      queued: results.filter((item) => item.status === 'queued').length,
+      skipped: results.filter((item) => item.status === 'skipped').length,
+      failed: results.filter((item) => item.status === 'failed').length,
+      requestCount: approvalRequest ? 1 : 0,
+      targetStatus: normalizedStatus,
+    },
+    results,
+    approvalRequest,
+  };
+};
+
+// Khởi tạo job nền cho thao tác bulk của module exam để tránh timeout request lớn.
+export const startBulkExamActionJob = async ({
+  action = '',
+  metadata = null,
+  execute = null,
+} = {}) => {
+  if (typeof execute !== 'function') {
+    throw Object.assign(new Error('Thiếu hàm xử lý job bulk cho module exam.'), { status: 500 });
+  }
+
+  const normalizedAction = sanitizeId(action);
+  if (!normalizedAction) {
+    throw Object.assign(new Error('Thiếu action cho job xử lý bulk bộ đề.'), { status: 400 });
+  }
+
+  const jobRecord = createBulkActionJob({
+    module: BULK_EXAM_JOB_MODULE,
+    action: normalizedAction,
+    metadata,
+  });
+
+  setImmediate(async () => {
+    const runningJob = markBulkActionJobRunning(jobRecord.jobId);
+    if (!runningJob) return;
+
+    try {
+      const result = await execute();
+      markBulkActionJobCompleted(jobRecord.jobId, result || null);
+    } catch (error) {
+      markBulkActionJobFailed(jobRecord.jobId, {
+        message: error?.message || 'Xử lý tác vụ bulk bộ đề thất bại.',
+        status: Number.isInteger(error?.status) ? error.status : 500,
+      });
+    }
+  });
+
+  return buildBulkActionJobResponse(jobRecord);
+};
+
+// Lấy trạng thái job bulk của module exam để frontend polling.
+export const getBulkExamActionJobStatus = (jobId) => {
+  const job = findBulkActionJob(jobId);
+  if (!job || sanitizeId(job?.module) !== BULK_EXAM_JOB_MODULE) {
+    throw Object.assign(new Error('Không tìm thấy job xử lý bulk bộ đề hoặc job đã hết hạn.'), { status: 404 });
+  }
+
+  return buildBulkActionJobResponse(job);
+};
+
 export default {
   getExamById,
   createMultipleChoiceExam,
@@ -391,6 +688,9 @@ export default {
   listEssayExams,
   updateEssayExam,
   deleteEssayExam,
+  bulkUpdateExamStatus,
+  startBulkExamActionJob,
+  getBulkExamActionJobStatus,
   checkDuplicateExamName,
   isQuestionUsed,
   randomMultipleChoiceQuestionsByPriority,

@@ -13,10 +13,16 @@ import {
   getCourseExamById,
   getEssayExamByIdController,
   randomCourseQuestionsByPriority,
+  bulkUpdateExamStatusController,
+  getBulkExamActionJobStatusController,
 } from '../controllers/examController.js';
 import validateRequest from '../middlewares/validateRequest.js';
 import authorize from '../middlewares/authorize.js';
-import { createCourseExamSchema, createEssayExamSchema } from '../validators/examValidator.js';
+import {
+  createCourseExamSchema,
+  createEssayExamSchema,
+  bulkUpdateExamStatusSchema,
+} from '../validators/examValidator.js';
 
 const router = Router();
 
@@ -24,6 +30,8 @@ const authLaw = authorize(['admin', 'law']);
 
 // Check trùng tên realtime
 router.get('/check-duplicate', authLaw, checkDuplicateController);
+router.post('/exams/status/bulk-update', authLaw, validateRequest(bulkUpdateExamStatusSchema), bulkUpdateExamStatusController);
+router.get('/exams/bulk-actions/jobs/:jobId', authLaw, getBulkExamActionJobStatusController);
 
 // Đề thi trắc nghiệm - theo category
 router.get('/categories/:category/exams', authLaw, listCourseExams);

@@ -9,6 +9,9 @@ import {
   listEssayExams,
   updateEssayExam,
   deleteEssayExam,
+  bulkUpdateExamStatus,
+  startBulkExamActionJob,
+  getBulkExamActionJobStatus,
   checkDuplicateExamName,
   getExamById,
   randomMultipleChoiceQuestionsByPriority,
@@ -16,6 +19,22 @@ import {
 import { findAdminById } from '../services/auth/authService.js';
 import approvalService from '../services/approval/approvalService.js';
 import { CHANGE_MODULE, CHANGE_OPERATION } from '../models/ChangeRequest.js';
+
+const BULK_EXAM_STATUS_UPDATE_ACTION = 'bulk_update_exam_status';
+const BULK_EXAM_STATUS_UPDATE_TARGET_ID = 'BULK_EXAM_STATUS_UPDATE';
+
+// Parse cờ boolean linh hoạt từ body/query (true/false, 1/0, yes/no).
+const parseBooleanFlag = (value, defaultValue = false) => {
+  if (value === undefined || value === null || value === '') return defaultValue;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (['1', 'true', 'yes', 'y', 'on'].includes(normalized)) return true;
+    if (['0', 'false', 'no', 'n', 'off'].includes(normalized)) return false;
+  }
+  return defaultValue;
+};
 
 // Tạo thông tin người gửi request duyệt.
 const buildRequesterInfo = async (req) => {
@@ -103,6 +122,85 @@ export const randomCourseQuestionsByPriority = async (req, res, next) => {
     const { category } = req.params;
     const result = await randomMultipleChoiceQuestionsByPriority(category);
     return res.json({ data: result });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Cập nhật nhanh trạng thái cho nhiều bộ đề.
+export const bulkUpdateExamStatusController = async (req, res, next) => {
+  try {
+    const { examIds, status, async: asyncFlag } = req.validatedBody;
+    const shouldRunAsync = parseBooleanFlag(asyncFlag, false);
+
+    // Gom toàn bộ nhánh xử lý vào một hàm để có thể dùng chung cho cả sync và async job.
+    const executeBulkUpdate = async () => {
+      if (approvalService.shouldQueueOperation(CHANGE_MODULE.EXAM)) {
+        const requester = await buildRequesterInfo(req);
+        return bulkUpdateExamStatus({
+          examIds,
+          status,
+          mode: 'approval_queue',
+          queueBulkUpdateRequest: ({ updates, status: normalizedStatus }) => approvalService.createChangeRequest({
+            module: CHANGE_MODULE.EXAM,
+            operation: CHANGE_OPERATION.UPDATE,
+            targetId: BULK_EXAM_STATUS_UPDATE_TARGET_ID,
+            payload: {
+              action: BULK_EXAM_STATUS_UPDATE_ACTION,
+              status: normalizedStatus,
+              totalTargets: Array.isArray(updates) ? updates.length : 0,
+              updates: Array.isArray(updates) ? updates : [],
+            },
+            requester,
+          }),
+        });
+      }
+
+      return bulkUpdateExamStatus({
+        examIds,
+        status,
+        mode: 'direct',
+      });
+    };
+
+    if (shouldRunAsync) {
+      const job = await startBulkExamActionJob({
+        action: BULK_EXAM_STATUS_UPDATE_ACTION,
+        metadata: {
+          totalTargets: Array.isArray(examIds) ? examIds.length : 0,
+          status,
+        },
+        execute: executeBulkUpdate,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã nhận yêu cầu cập nhật trạng thái bộ đề hàng loạt. Hệ thống đang xử lý nền.',
+        data: {
+          mode: 'async',
+          ...job,
+        },
+      });
+    }
+
+    const result = await executeBulkUpdate();
+    return res.status(httpStatus.OK).json({
+      message: 'Đã xử lý cập nhật trạng thái bộ đề hàng loạt.',
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Lấy trạng thái job xử lý bulk exam để frontend polling khi chạy async.
+export const getBulkExamActionJobStatusController = async (req, res, next) => {
+  try {
+    const { jobId } = req.params;
+    const data = getBulkExamActionJobStatus(jobId);
+    return res.status(httpStatus.OK).json({
+      message: 'Lấy trạng thái job xử lý bulk bộ đề thành công.',
+      data,
+    });
   } catch (error) {
     next(error);
   }
@@ -337,6 +435,8 @@ export default {
   listEssayExamController,
   updateEssayExamController,
   deleteEssayExamController,
+  bulkUpdateExamStatusController,
+  getBulkExamActionJobStatusController,
   checkDuplicateController,
 };
 

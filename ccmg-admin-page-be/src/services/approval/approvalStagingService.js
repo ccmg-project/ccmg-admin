@@ -63,7 +63,13 @@ import {
     parseLessonOrder,
     normalizeQuestionPayloadForSave,
     QUESTION_BULK_UPDATE_TOPIC_ACTION,
+    QUESTION_BULK_UPDATE_STATUS_ACTION,
+    QUESTION_BULK_DELETE_ACTION,
+    EXAM_BULK_UPDATE_STATUS_ACTION,
     parseQuestionBulkUpdateTopicPayload,
+    parseQuestionBulkUpdateStatusPayload,
+    parseQuestionBulkDeletePayload,
+    parseExamBulkUpdateStatusPayload,
     sanitizeId,
     normalizeTopicName,
     normalizeVideoAdTitle,
@@ -136,6 +142,10 @@ const approvalStagingQuestionEssayDeps = {
     pickBestCompatibleOptionCandidate,
     QUESTION_BULK_UPDATE_TOPIC_ACTION,
     parseQuestionBulkUpdateTopicPayload,
+    QUESTION_BULK_UPDATE_STATUS_ACTION,
+    parseQuestionBulkUpdateStatusPayload,
+    QUESTION_BULK_DELETE_ACTION,
+    parseQuestionBulkDeletePayload,
     debugLog,
 };
 const {
@@ -143,6 +153,8 @@ const {
     stageUpdateQuestion,
     stageDeleteQuestion,
     stageBulkUpdateQuestionTopicNumber,
+    stageBulkUpdateQuestionStatus,
+    stageBulkDeleteQuestion,
 } = createApprovalStagingQuestionService(approvalStagingQuestionEssayDeps);
 const {
     stageCreateEssay,
@@ -175,6 +187,8 @@ const approvalStagingLearningExamDeps = {
     normalizeExamQuestions,
     decodeTextWithAnnotationMarkup,
     normalizeComparableContent,
+    EXAM_BULK_UPDATE_STATUS_ACTION,
+    parseExamBulkUpdateStatusPayload,
 };
 const {
     stageCreateTopic,
@@ -190,6 +204,7 @@ const {
     stageCreateExam,
     stageUpdateExam,
     stageDeleteExam,
+    stageBulkUpdateExamStatus,
 } = createApprovalStagingExamService(approvalStagingLearningExamDeps);
 
 // Dùng chung dependency staging cho announcement/banner/videoAds để đồng nhất xử lý lịch hiển thị.
@@ -327,6 +342,52 @@ export const stageChangeOnTestBeforeApproval = async ({
                 };
             }
 
+            const bulkStatusPayload = parseQuestionBulkUpdateStatusPayload(payload || {});
+            if (bulkStatusPayload) {
+                const stagedResult = await stageBulkUpdateQuestionStatus({
+                    payload: payload || {},
+                });
+                return {
+                    staged: true,
+                    testTargetId: '',
+                    stagedData: {
+                        action: QUESTION_BULK_UPDATE_STATUS_ACTION,
+                        status: stagedResult.status,
+                        totalTargets: stagedResult.totalTargets,
+                        resolvedTargets: stagedResult.resolvedTargets,
+                        changedCount: stagedResult.changedCount,
+                        skippedCount: stagedResult.skippedCount,
+                        unresolvedCount: stagedResult.unresolvedQuestionIds.length,
+                    },
+                    preview: {
+                        before: {
+                            action: QUESTION_BULK_UPDATE_STATUS_ACTION,
+                            status: stagedResult.status,
+                            totalTargets: stagedResult.totalTargets,
+                            resolvedTargets: stagedResult.resolvedTargets,
+                            changedCount: stagedResult.changedCount,
+                            skippedCount: stagedResult.skippedCount,
+                            sourceQuestionIds: stagedResult.sourceQuestionIds,
+                            changedQuestionIds: stagedResult.changedQuestionIds,
+                            unresolvedQuestionIds: stagedResult.unresolvedQuestionIds,
+                            items: stagedResult.beforeItems,
+                        },
+                        after: {
+                            action: QUESTION_BULK_UPDATE_STATUS_ACTION,
+                            status: stagedResult.status,
+                            totalTargets: stagedResult.totalTargets,
+                            resolvedTargets: stagedResult.resolvedTargets,
+                            changedCount: stagedResult.changedCount,
+                            skippedCount: stagedResult.skippedCount,
+                            sourceQuestionIds: stagedResult.sourceQuestionIds,
+                            changedQuestionIds: stagedResult.changedQuestionIds,
+                            unresolvedQuestionIds: stagedResult.unresolvedQuestionIds,
+                            items: stagedResult.afterItems,
+                        },
+                    },
+                };
+            }
+
             // Với import đã qua preview, có thể bỏ check trùng lần 2 để giữ kết quả confirm nhất quán.
             const skipDuplicateValidation = Boolean(
                 stageOptions?.question?.skipDuplicateValidation || stageOptions?.skipDuplicateValidation
@@ -348,6 +409,51 @@ export const stageChangeOnTestBeforeApproval = async ({
             };
         }
         if (operation === CHANGE_OPERATION.DELETE) {
+            const bulkDeletePayload = parseQuestionBulkDeletePayload(payload || {});
+            if (bulkDeletePayload) {
+                const stagedResult = await stageBulkDeleteQuestion({
+                    payload: payload || {},
+                });
+                return {
+                    staged: true,
+                    testTargetId: '',
+                    stagedData: {
+                        action: QUESTION_BULK_DELETE_ACTION,
+                        totalTargets: stagedResult.totalTargets,
+                        resolvedTargets: stagedResult.resolvedTargets,
+                        deletedCount: stagedResult.deletedCount,
+                        skippedCount: stagedResult.skippedCount,
+                        unresolvedCount: stagedResult.unresolvedQuestionIds.length,
+                    },
+                    preview: {
+                        before: {
+                            action: QUESTION_BULK_DELETE_ACTION,
+                            totalTargets: stagedResult.totalTargets,
+                            resolvedTargets: stagedResult.resolvedTargets,
+                            deletedCount: stagedResult.deletedCount,
+                            skippedCount: stagedResult.skippedCount,
+                            sourceQuestionIds: stagedResult.sourceQuestionIds,
+                            deletedQuestionIds: stagedResult.deletedQuestionIds,
+                            unresolvedQuestionIds: stagedResult.unresolvedQuestionIds,
+                            items: (Array.isArray(stagedResult.beforeItems) ? stagedResult.beforeItems : [])
+                                .map((item) => mapQuestionDoc(item))
+                                .filter(Boolean),
+                        },
+                        after: {
+                            action: QUESTION_BULK_DELETE_ACTION,
+                            totalTargets: stagedResult.totalTargets,
+                            resolvedTargets: stagedResult.resolvedTargets,
+                            deletedCount: stagedResult.deletedCount,
+                            skippedCount: stagedResult.skippedCount,
+                            sourceQuestionIds: stagedResult.sourceQuestionIds,
+                            deletedQuestionIds: stagedResult.deletedQuestionIds,
+                            unresolvedQuestionIds: stagedResult.unresolvedQuestionIds,
+                            items: [],
+                        },
+                    },
+                };
+            }
+
             const stagedResult = await stageDeleteQuestion({ targetId });
             return {
                 staged: true,
@@ -508,6 +614,52 @@ export const stageChangeOnTestBeforeApproval = async ({
             };
         }
         if (operation === CHANGE_OPERATION.UPDATE) {
+            const bulkStatusPayload = parseExamBulkUpdateStatusPayload(payload || {});
+            if (bulkStatusPayload) {
+                const stagedResult = await stageBulkUpdateExamStatus({
+                    payload: payload || {},
+                });
+                return {
+                    staged: true,
+                    testTargetId: '',
+                    stagedData: {
+                        action: EXAM_BULK_UPDATE_STATUS_ACTION,
+                        status: stagedResult.status,
+                        totalTargets: stagedResult.totalTargets,
+                        resolvedTargets: stagedResult.resolvedTargets,
+                        changedCount: stagedResult.changedCount,
+                        skippedCount: stagedResult.skippedCount,
+                        unresolvedCount: stagedResult.unresolvedExamIds.length,
+                    },
+                    preview: {
+                        before: {
+                            action: EXAM_BULK_UPDATE_STATUS_ACTION,
+                            status: stagedResult.status,
+                            totalTargets: stagedResult.totalTargets,
+                            resolvedTargets: stagedResult.resolvedTargets,
+                            changedCount: stagedResult.changedCount,
+                            skippedCount: stagedResult.skippedCount,
+                            sourceExamIds: stagedResult.sourceExamIds,
+                            changedExamIds: stagedResult.changedExamIds,
+                            unresolvedExamIds: stagedResult.unresolvedExamIds,
+                            items: stagedResult.beforeItems,
+                        },
+                        after: {
+                            action: EXAM_BULK_UPDATE_STATUS_ACTION,
+                            status: stagedResult.status,
+                            totalTargets: stagedResult.totalTargets,
+                            resolvedTargets: stagedResult.resolvedTargets,
+                            changedCount: stagedResult.changedCount,
+                            skippedCount: stagedResult.skippedCount,
+                            sourceExamIds: stagedResult.sourceExamIds,
+                            changedExamIds: stagedResult.changedExamIds,
+                            unresolvedExamIds: stagedResult.unresolvedExamIds,
+                            items: stagedResult.afterItems,
+                        },
+                    },
+                };
+            }
+
             const stagedDoc = await stageUpdateExam({
                 category,
                 targetId,

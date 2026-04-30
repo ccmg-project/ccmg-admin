@@ -88,6 +88,7 @@ export const buildRollbackQuestionUpdateData = (snapshot = {}, fallbackCategory 
     const updateData = {
         category: sanitizeId(snapshot?.category || fallbackCategory),
         topicNumber: Number.isInteger(snapshot?.topicNumber) ? snapshot.topicNumber : null,
+        status: sanitizeId(snapshot?.status) || 'active',
         content,
         explanation,
         options,
@@ -363,6 +364,7 @@ export const buildRollbackExamUpdateData = (snapshot = {}, fallbackCategory = ''
     const examName = normalizeExamName(snapshot?.name);
     const examType = normalizeExamType(snapshot?.type, 'multiple-choice');
     const examTime = normalizeExamTime(snapshot?.time, 7200);
+    const examStatus = sanitizeId(snapshot?.status) || 'active';
     const questions = normalizeExamQuestions(snapshot?.questions || []);
 
     if (!category) {
@@ -381,6 +383,7 @@ export const buildRollbackExamUpdateData = (snapshot = {}, fallbackCategory = ''
         category,
         type: examType,
         time: examTime,
+        status: examStatus,
         questions: questions.map((item) => ({
             order: item.order,
             questionId: item.questionId,

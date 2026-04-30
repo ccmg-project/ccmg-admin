@@ -213,14 +213,28 @@ Luồng chuẩn của một API:
   - Tối thiểu 2 đáp án.
   - Đúng 1 đáp án `isCorrect=true`.
   - `topicNumber` trong `[1..14]` nếu có nhập.
+  - `status` nếu có nhập chỉ nhận `active | inactive | outDate`.
   - `annotations` tối đa 100.
   - `annotations[].term` không giới hạn độ dài; chỉ yêu cầu còn nội dung sau `trim`.
   - `youtubeUrl` bắt buộc đúng URI nếu có giá trị.
 - `questionValidator.bulkUpdateQuestionTopicSchema`
-  - `questionIds[]` bắt buộc, tối thiểu 1, tối đa 500.
+  - `questionIds[]` bắt buộc, tối thiểu 1, không giới hạn tối đa.
   - `topicNumber` bắt buộc trong `[1..14]`.
   - Khi bật approval, hệ thống gom các câu hợp lệ thành một request nhóm với `action=bulk_update_topic_number`.
   - Ở luồng apply request nhóm, `category` không bắt buộc ở cấp request; backend lấy theo từng phần tử trong `updates[]`.
+  - Hỗ trợ `async=true` để chuyển xử lý sang job nền và frontend polling theo `jobId`.
+- `questionValidator.bulkUpdateQuestionStatusSchema`
+  - `questionIds[]` bắt buộc, tối thiểu 1, không giới hạn tối đa.
+  - `status` bắt buộc, chỉ nhận `active | inactive | outDate`.
+  - Khi bật approval, hệ thống gom các câu hợp lệ thành một request nhóm với `action=bulk_update_status`.
+  - Ở luồng apply request nhóm, `category` không bắt buộc ở cấp request; backend lấy theo từng phần tử trong `updates[]`.
+  - Với request cũ thiếu payload chuẩn, backend có cơ chế fallback đọc dữ liệu bulk từ `preview.before/preview.after`.
+  - Hỗ trợ `async=true` để chuyển xử lý sang job nền và frontend polling theo `jobId`.
+- `questionValidator.bulkDeleteQuestionSchema`
+  - `questionIds[]` bắt buộc, tối thiểu 1, không giới hạn tối đa.
+  - `topicNumber` là metadata tùy chọn, chỉ nhận `[1..14]` nếu có truyền.
+  - Khi bật approval, hệ thống gom các câu hợp lệ thành một request nhóm với `action=bulk_delete_question`.
+  - Hỗ trợ `async=true` để chuyển xử lý sang job nền và frontend polling theo `jobId`.
 
 #### Essay
 
@@ -237,6 +251,17 @@ Luồng chuẩn của một API:
   - Trắc nghiệm `CO_SO` phải đúng 40 câu.
   - Trắc nghiệm `CHUYEN_MON` phải đúng 30 câu.
   - `time` là số nguyên phút trong `[1..10080]`.
+  - `status` nếu có nhập chỉ nhận `active | inactive | outDate`.
+- `examValidator.createEssayExamSchema`
+  - Dùng cùng rule chuẩn hóa payload exam.
+  - `status` nếu có nhập chỉ nhận `active | inactive | outDate`.
+- `examValidator.bulkUpdateExamStatusSchema`
+  - `examIds[]` bắt buộc, tối thiểu 1, không giới hạn tối đa.
+  - `status` bắt buộc, chỉ nhận `active | inactive | outDate`.
+  - Khi bật approval, hệ thống gom các bộ đề hợp lệ thành một request nhóm với `action=bulk_update_exam_status`.
+  - Payload nhóm lưu `updates[]` gồm `examId`, `category`, `type`, `name`, `nameFingerprint`, `currentStatus` để hỗ trợ map id khi test/prod lệch nhau.
+  - Luồng rollback chấp nhận fallback từ `preview.before.items` để khôi phục trạng thái theo từng bản ghi.
+  - Hỗ trợ `async=true` để chuyển xử lý sang job nền và frontend polling theo `jobId`.
 
 #### Dictionary
 

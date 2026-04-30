@@ -391,4 +391,31 @@
         border-top: 1px dashed #e2e8f0;
         justify-content: center;
     }
+
+    /* Đồng bộ nhãn trên mobile sau khi bổ sung cột trạng thái. */
+    .exam-list-page .data-table td:nth-child(4)::before {
+        content: "Trạng thái:";
+    }
+
+    .exam-list-page .data-table td:nth-child(5)::before {
+        content: "Thời gian:";
+    }
+
+    .exam-list-page .data-table td:nth-child(6)::before {
+        content: "Số câu hỏi:";
+    }
+
+    .exam-list-page .data-table td:nth-child(6) {
+        margin-top: 0;
+        padding-top: 0.75rem;
+        border-top: none;
+        justify-content: space-between;
+    }
+
+    .exam-list-page .data-table td:nth-child(7) {
+        margin-top: 1rem;
+        padding-top: 1rem;
+        border-top: 1px dashed #e2e8f0;
+        justify-content: center;
+    }
 }

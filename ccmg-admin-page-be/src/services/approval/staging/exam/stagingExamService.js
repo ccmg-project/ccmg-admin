@@ -13,9 +13,18 @@ export const createApprovalStagingExamService = (deps = {}) => {
         normalizeExamName,
         normalizeExamTime,
         normalizeExamQuestions,
+        EXAM_BULK_UPDATE_STATUS_ACTION,
+        parseExamBulkUpdateStatusPayload,
         decodeTextWithAnnotationMarkup,
         normalizeComparableContent,
     } = deps;
+    const EXAM_STATUS_VALUES = new Set(['active', 'inactive', 'outDate']);
+    const parseExamStatus = (value, fallback = 'active') => {
+        const normalized = sanitizeId(value);
+        if (!normalized) return sanitizeId(fallback);
+        if (!EXAM_STATUS_VALUES.has(normalized)) return '';
+        return normalized;
+    };
 
     const findExamTestIdByIdentity = async ({ category, type, name, excludeId = '' }) => {
         const normalizedCategory = sanitizeId(category);
@@ -149,6 +158,7 @@ export const createApprovalStagingExamService = (deps = {}) => {
         const normalizedType = normalizeExamType(payload?.type, 'multiple-choice');
         const normalizedName = normalizeExamName(payload?.name);
         const normalizedTime = normalizeExamTime(payload?.time, 7200);
+        const normalizedStatus = parseExamStatus(payload?.status, 'active');
 
         if (!normalizedCategory) {
             const error = new Error('Thiếu category khi lưu dữ liệu test cho bộ đề.');
@@ -157,6 +167,12 @@ export const createApprovalStagingExamService = (deps = {}) => {
         }
         if (!normalizedName) {
             const error = new Error('Tên bộ đề không được để trống.');
+            error.status = 400;
+            throw error;
+        }
+
+        if (!normalizedStatus) {
+            const error = new Error('Trạng thái bộ đề không hợp lệ.');
             error.status = 400;
             throw error;
         }
@@ -178,6 +194,7 @@ export const createApprovalStagingExamService = (deps = {}) => {
             category: normalizedCategory,
             type: normalizedType,
             time: normalizedTime,
+            status: normalizedStatus,
             questions: normalizedQuestions.map((item) => ({
                 order: item.order,
                 questionId: item.questionId,
@@ -205,6 +222,10 @@ export const createApprovalStagingExamService = (deps = {}) => {
         const nextCategory = sanitizeId(category || payload?.category || beforeDoc?.category);
         const nextName = normalizeExamName(payload?.name || beforeDoc?.name);
         const nextTime = normalizeExamTime(payload?.time, beforeDoc?.time || 7200);
+        const hasStatusInput = !(payload?.status === null || payload?.status === undefined || payload?.status === '');
+        const nextStatus = hasStatusInput
+            ? parseExamStatus(payload?.status, '')
+            : parseExamStatus(beforeDoc?.status, 'active');
         const sourceQuestions = Object.prototype.hasOwnProperty.call(payload || {}, 'questions')
             ? (payload?.questions || [])
             : (beforeDoc?.questions || []);
@@ -216,6 +237,12 @@ export const createApprovalStagingExamService = (deps = {}) => {
         }
         if (!nextName) {
             const error = new Error('Tên bộ đề không được để trống.');
+            error.status = 400;
+            throw error;
+        }
+
+        if (!nextStatus) {
+            const error = new Error('Trạng thái bộ đề không hợp lệ.');
             error.status = 400;
             throw error;
         }
@@ -241,6 +268,7 @@ export const createApprovalStagingExamService = (deps = {}) => {
                     category: nextCategory,
                     type: nextType,
                     time: nextTime,
+                    status: nextStatus,
                     questions: normalizedQuestions.map((item) => ({
                         order: item.order,
                         questionId: item.questionId,
@@ -284,10 +312,120 @@ export const createApprovalStagingExamService = (deps = {}) => {
         };
     };
 
+    const mapBulkExamStatusSnapshotItem = (doc = {}) => ({
+        id: sanitizeId(doc?._id || doc?.id),
+        name: sanitizeId(doc?.name),
+        category: sanitizeId(doc?.category),
+        type: normalizeExamType(doc?.type, 'multiple-choice'),
+        status: sanitizeId(doc?.status) || 'active',
+        updatedAt: doc?.updatedAt || null,
+    });
+
+    const stageBulkUpdateExamStatus = async ({ payload = {} }) => {
+        const parsedPayload = parseExamBulkUpdateStatusPayload(payload);
+        if (!parsedPayload) {
+            const error = new Error('Payload cập nhật trạng thái bộ đề hàng loạt không hợp lệ.');
+            error.status = 400;
+            throw error;
+        }
+        if (!EXAM_STATUS_VALUES.has(sanitizeId(parsedPayload.status))) {
+            const error = new Error('Trạng thái cần cập nhật không hợp lệ.');
+            error.status = 400;
+            throw error;
+        }
+        if (!parsedPayload.updates.length) {
+            const error = new Error('Danh sách bộ đề cần cập nhật trạng thái đang trống.');
+            error.status = 400;
+            throw error;
+        }
+
+        const resolvedTargets = [];
+        const unresolvedExamIds = [];
+        const resolvedTestTargetIdSet = new Set();
+        for (const item of parsedPayload.updates) {
+            const sourceExamId = sanitizeId(item?.examId);
+            if (!sourceExamId) continue;
+
+            const testTargetId = sanitizeId(await resolveExamTestTargetId({
+                targetId: sourceExamId,
+                category: item?.category,
+                payload: {
+                    category: item?.category,
+                    type: item?.type,
+                    name: item?.name,
+                },
+            }));
+            if (!testTargetId) {
+                unresolvedExamIds.push(sourceExamId);
+                continue;
+            }
+            if (resolvedTestTargetIdSet.has(testTargetId)) continue;
+            resolvedTestTargetIdSet.add(testTargetId);
+            resolvedTargets.push({
+                sourceExamId,
+                testTargetId,
+            });
+        }
+
+        if (!resolvedTargets.length) {
+            const error = new Error('Không tìm thấy bộ đề nào trên server test để cập nhật trạng thái.');
+            error.status = 404;
+            throw error;
+        }
+
+        const ExamModel = getStagingExamModel();
+        const resolvedTestTargetIds = resolvedTargets.map((item) => item.testTargetId);
+        const beforeDocs = await ExamModel.find(
+            { _id: { $in: resolvedTestTargetIds } },
+            '_id name category type status updatedAt'
+        ).lean();
+        const beforeDocMap = new Map(beforeDocs.map((item) => [sanitizeId(item?._id), item]));
+
+        const changedTargets = resolvedTargets.filter((item) => {
+            const currentDoc = beforeDocMap.get(item.testTargetId);
+            if (!currentDoc) return false;
+            return sanitizeId(currentDoc?.status || 'active') !== parsedPayload.status;
+        });
+        if (!changedTargets.length) {
+            const error = new Error('Không có bộ đề nào cần thay đổi trạng thái.');
+            error.status = 409;
+            throw error;
+        }
+
+        const changedTestTargetIds = changedTargets.map((item) => item.testTargetId);
+        await ExamModel.updateMany(
+            { _id: { $in: changedTestTargetIds } },
+            { $set: { status: parsedPayload.status } }
+        );
+        const afterDocs = await ExamModel.find(
+            { _id: { $in: changedTestTargetIds } },
+            '_id name category type status updatedAt'
+        ).lean();
+
+        return {
+            action: EXAM_BULK_UPDATE_STATUS_ACTION,
+            status: parsedPayload.status,
+            totalTargets: parsedPayload.totalTargets || parsedPayload.updates.length,
+            resolvedTargets: resolvedTargets.length,
+            changedCount: changedTargets.length,
+            skippedCount: Math.max(0, resolvedTargets.length - changedTargets.length),
+            sourceExamIds: parsedPayload.updates.map((item) => sanitizeId(item?.examId)).filter(Boolean),
+            unresolvedExamIds,
+            changedExamIds: changedTargets.map((item) => sanitizeId(item?.sourceExamId)).filter(Boolean),
+            beforeItems: changedTargets
+                .map((item) => mapBulkExamStatusSnapshotItem(beforeDocMap.get(item.testTargetId)))
+                .filter((item) => item?.id),
+            afterItems: afterDocs
+                .map((item) => mapBulkExamStatusSnapshotItem(item))
+                .filter((item) => item?.id),
+        };
+    };
+
     return {
         stageCreateExam,
         stageUpdateExam,
         stageDeleteExam,
+        stageBulkUpdateExamStatus,
     };
 };
 

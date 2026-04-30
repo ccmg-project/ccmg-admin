@@ -7,7 +7,12 @@ import {
 
 export const DICTIONARY_BULK_AUTO_ANNOTATE_ACTION = 'bulk_auto_annotate';
 export const QUESTION_BULK_UPDATE_TOPIC_ACTION = 'bulk_update_topic_number';
+export const QUESTION_BULK_UPDATE_STATUS_ACTION = 'bulk_update_status';
+export const QUESTION_BULK_DELETE_ACTION = 'bulk_delete_question';
+export const EXAM_BULK_UPDATE_STATUS_ACTION = 'bulk_update_exam_status';
 export const EXAM_TYPES = new Set(['multiple-choice', 'essay']);
+const QUESTION_STATUS_VALUES = new Set(['active', 'inactive', 'outDate']);
+const EXAM_STATUS_VALUES = new Set(['active', 'inactive', 'outDate']);
 
 const sanitizeScalarValue = (value) => {
     if (value === null || value === undefined) return '';
@@ -191,12 +196,38 @@ export const parseDictionaryBulkAutoAnnotatePayload = (payload = {}) => {
 // Chuẩn hóa payload cập nhật chuyên đề hàng loạt để staging/apply/rollback dùng chung.
 export const parseQuestionBulkUpdateTopicPayload = (payload = {}) => {
     const action = sanitizeId(payload?.action);
-    if (action !== QUESTION_BULK_UPDATE_TOPIC_ACTION) return null;
+    const hasLegacyBulkShape = (
+        Array.isArray(payload?.updates)
+        || Array.isArray(payload?.items)
+        || Array.isArray(payload?.sourceQuestionIds)
+    );
+    if (action && action !== QUESTION_BULK_UPDATE_TOPIC_ACTION) return null;
+    if (!action && !hasLegacyBulkShape) return null;
 
     const normalizedUpdates = [];
     const seenQuestionIds = new Set();
     const updates = Array.isArray(payload?.updates) ? payload.updates : [];
-    for (const item of updates) {
+    const snapshotItems = Array.isArray(payload?.items) ? payload.items : [];
+    const fallbackQuestionIds = normalizeIdList(
+        Array.isArray(payload?.sourceQuestionIds) ? payload.sourceQuestionIds : [],
+        sanitizeId
+    );
+    const mergedUpdates = updates.length > 0
+        ? updates
+        : (
+            snapshotItems.length > 0
+                ? snapshotItems.map((item) => ({
+                    questionId: sanitizeId(item?.questionId || item?.id),
+                    category: sanitizeId(item?.category),
+                    contentFingerprint: normalizeQuestionContent(
+                        item?.contentFingerprint || item?.content || ''
+                    ).toLowerCase(),
+                    currentTopicNumber: item?.currentTopicNumber ?? item?.topicNumber ?? null,
+                }))
+                : fallbackQuestionIds.map((questionId) => ({ questionId }))
+        );
+
+    for (const item of mergedUpdates) {
         const questionId = sanitizeId(item?.questionId || item?.id);
         if (!questionId || seenQuestionIds.has(questionId)) continue;
         seenQuestionIds.add(questionId);
@@ -209,15 +240,199 @@ export const parseQuestionBulkUpdateTopicPayload = (payload = {}) => {
             questionId,
             category: sanitizeId(item?.category),
             // Dùng fingerprint nhẹ để fallback map id khi test/prod lệch id.
-            contentFingerprint: normalizeQuestionContent(item?.contentFingerprint).toLowerCase(),
+            contentFingerprint: normalizeQuestionContent(
+                item?.contentFingerprint || item?.content || ''
+            ).toLowerCase(),
             currentTopicNumber,
         });
     }
 
     const parsedTopicNumber = Number.parseInt(payload?.topicNumber, 10);
     return {
-        action,
+        // Giữ action chuẩn để các tầng staging/apply/rollback nhận diện nhất quán.
+        action: QUESTION_BULK_UPDATE_TOPIC_ACTION,
         topicNumber: Number.isInteger(parsedTopicNumber) ? parsedTopicNumber : null,
+        updates: normalizedUpdates,
+        totalTargets: Number.parseInt(payload?.totalTargets, 10) || normalizedUpdates.length,
+    };
+};
+
+// Chuẩn hóa payload cập nhật trạng thái hàng loạt để staging/apply/rollback dùng chung.
+export const parseQuestionBulkUpdateStatusPayload = (payload = {}) => {
+    const action = sanitizeId(payload?.action);
+    const hasLegacyBulkShape = (
+        Array.isArray(payload?.updates)
+        || Array.isArray(payload?.items)
+        || Array.isArray(payload?.sourceQuestionIds)
+    );
+    if (action && action !== QUESTION_BULK_UPDATE_STATUS_ACTION) return null;
+    if (!action && !hasLegacyBulkShape) return null;
+
+    const normalizedUpdates = [];
+    const seenQuestionIds = new Set();
+    const updates = Array.isArray(payload?.updates) ? payload.updates : [];
+    const snapshotItems = Array.isArray(payload?.items) ? payload.items : [];
+    const fallbackQuestionIds = normalizeIdList(
+        Array.isArray(payload?.sourceQuestionIds) ? payload.sourceQuestionIds : [],
+        sanitizeId
+    );
+    const mergedUpdates = updates.length > 0
+        ? updates
+        : (
+            snapshotItems.length > 0
+                ? snapshotItems.map((item) => ({
+                    questionId: sanitizeId(item?.questionId || item?.id),
+                    category: sanitizeId(item?.category),
+                    contentFingerprint: normalizeQuestionContent(
+                        item?.contentFingerprint || item?.content || ''
+                    ).toLowerCase(),
+                    currentStatus: sanitizeId(item?.currentStatus || item?.status),
+                }))
+                : fallbackQuestionIds.map((questionId) => ({ questionId }))
+        );
+
+    for (const item of mergedUpdates) {
+        const questionId = sanitizeId(item?.questionId || item?.id);
+        if (!questionId || seenQuestionIds.has(questionId)) continue;
+        seenQuestionIds.add(questionId);
+
+        normalizedUpdates.push({
+            questionId,
+            category: sanitizeId(item?.category),
+            // Dùng fingerprint nhẹ để fallback map id khi test/prod lệch id.
+            contentFingerprint: normalizeQuestionContent(
+                item?.contentFingerprint || item?.content || ''
+            ).toLowerCase(),
+            currentStatus: sanitizeId(item?.currentStatus || item?.status),
+        });
+    }
+
+    const normalizedStatus = sanitizeId(payload?.status);
+    return {
+        // Giữ action chuẩn để các tầng staging/apply/rollback nhận diện nhất quán.
+        action: QUESTION_BULK_UPDATE_STATUS_ACTION,
+        status: QUESTION_STATUS_VALUES.has(normalizedStatus) ? normalizedStatus : '',
+        updates: normalizedUpdates,
+        totalTargets: Number.parseInt(payload?.totalTargets, 10) || normalizedUpdates.length,
+    };
+};
+
+// Chuẩn hóa payload xóa câu hỏi hàng loạt để staging/apply/rollback dùng chung một định dạng.
+export const parseQuestionBulkDeletePayload = (payload = {}) => {
+    const action = sanitizeId(payload?.action);
+    const hasLegacyBulkShape = (
+        Array.isArray(payload?.deletes)
+        || Array.isArray(payload?.items)
+        || Array.isArray(payload?.sourceQuestionIds)
+    );
+    if (action && action !== QUESTION_BULK_DELETE_ACTION) return null;
+    if (!action && !hasLegacyBulkShape) return null;
+
+    const normalizedDeletes = [];
+    const seenQuestionIds = new Set();
+    const deletes = Array.isArray(payload?.deletes) ? payload.deletes : [];
+    const snapshotItems = Array.isArray(payload?.items) ? payload.items : [];
+    const fallbackQuestionIds = normalizeIdList(
+        Array.isArray(payload?.sourceQuestionIds) ? payload.sourceQuestionIds : [],
+        sanitizeId
+    );
+    const mergedDeletes = deletes.length > 0
+        ? deletes
+        : (
+            snapshotItems.length > 0
+                ? snapshotItems.map((item) => ({
+                    questionId: sanitizeId(item?.questionId || item?.id),
+                    category: sanitizeId(item?.category),
+                    contentFingerprint: normalizeQuestionContent(
+                        item?.contentFingerprint || item?.content || ''
+                    ).toLowerCase(),
+                }))
+                : fallbackQuestionIds.map((questionId) => ({ questionId }))
+        );
+
+    for (const item of mergedDeletes) {
+        const questionId = sanitizeId(item?.questionId || item?.id);
+        if (!questionId || seenQuestionIds.has(questionId)) continue;
+        seenQuestionIds.add(questionId);
+
+        normalizedDeletes.push({
+            questionId,
+            category: sanitizeId(item?.category),
+            // Dùng fingerprint nhẹ để fallback map id khi test/prod lệch id.
+            contentFingerprint: normalizeQuestionContent(
+                item?.contentFingerprint || item?.content || ''
+            ).toLowerCase(),
+        });
+    }
+
+    const parsedTopicNumber = Number.parseInt(payload?.topicNumber, 10);
+    return {
+        // Giữ action chuẩn để các tầng staging/apply/rollback nhận diện nhất quán.
+        action: QUESTION_BULK_DELETE_ACTION,
+        topicNumber: Number.isInteger(parsedTopicNumber) ? parsedTopicNumber : null,
+        deletes: normalizedDeletes,
+        totalTargets: Number.parseInt(payload?.totalTargets, 10) || normalizedDeletes.length,
+    };
+};
+
+// Chuẩn hóa payload cập nhật trạng thái bộ đề hàng loạt để staging/apply/rollback dùng chung.
+export const parseExamBulkUpdateStatusPayload = (payload = {}) => {
+    const action = sanitizeId(payload?.action);
+    const hasLegacyBulkShape = (
+        Array.isArray(payload?.updates)
+        || Array.isArray(payload?.items)
+        || Array.isArray(payload?.sourceExamIds)
+    );
+    if (action && action !== EXAM_BULK_UPDATE_STATUS_ACTION) return null;
+    if (!action && !hasLegacyBulkShape) return null;
+
+    const normalizedUpdates = [];
+    const seenExamIds = new Set();
+    const updates = Array.isArray(payload?.updates) ? payload.updates : [];
+    const snapshotItems = Array.isArray(payload?.items) ? payload.items : [];
+    const fallbackExamIds = normalizeIdList(
+        Array.isArray(payload?.sourceExamIds) ? payload.sourceExamIds : [],
+        sanitizeId
+    );
+    const mergedUpdates = updates.length > 0
+        ? updates
+        : (
+            snapshotItems.length > 0
+                ? snapshotItems.map((item) => ({
+                    examId: sanitizeId(item?.examId || item?.id),
+                    category: sanitizeId(item?.category),
+                    type: sanitizeId(item?.type),
+                    name: sanitizeText(item?.name),
+                    nameFingerprint: normalizeQuestionContent(
+                        item?.nameFingerprint || item?.name || ''
+                    ).toLowerCase(),
+                    currentStatus: sanitizeId(item?.currentStatus || item?.status),
+                }))
+                : fallbackExamIds.map((examId) => ({ examId }))
+        );
+
+    for (const item of mergedUpdates) {
+        const examId = sanitizeId(item?.examId || item?.id);
+        if (!examId || seenExamIds.has(examId)) continue;
+        seenExamIds.add(examId);
+
+        normalizedUpdates.push({
+            examId,
+            category: sanitizeId(item?.category),
+            type: sanitizeId(item?.type),
+            name: sanitizeText(item?.name),
+            // Dùng fingerprint tên để hỗ trợ map khi id test/prod lệch nhau.
+            nameFingerprint: normalizeQuestionContent(
+                item?.nameFingerprint || item?.name || ''
+            ).toLowerCase(),
+            currentStatus: sanitizeId(item?.currentStatus || item?.status),
+        });
+    }
+
+    const normalizedStatus = sanitizeId(payload?.status);
+    return {
+        action: EXAM_BULK_UPDATE_STATUS_ACTION,
+        status: EXAM_STATUS_VALUES.has(normalizedStatus) ? normalizedStatus : '',
         updates: normalizedUpdates,
         totalTargets: Number.parseInt(payload?.totalTargets, 10) || normalizedUpdates.length,
     };
@@ -307,7 +522,13 @@ export default {
     sanitizeMultipleChoiceOptionsForCompare,
     parseDictionaryBulkAutoAnnotatePayload,
     QUESTION_BULK_UPDATE_TOPIC_ACTION,
+    QUESTION_BULK_UPDATE_STATUS_ACTION,
+    QUESTION_BULK_DELETE_ACTION,
+    EXAM_BULK_UPDATE_STATUS_ACTION,
     parseQuestionBulkUpdateTopicPayload,
+    parseQuestionBulkUpdateStatusPayload,
+    parseQuestionBulkDeletePayload,
+    parseExamBulkUpdateStatusPayload,
     normalizeAnnouncementPriorityUpdatesLoose,
     normalizeAnnouncementPriorityUpdatesStrict,
     parseLessonOrder,

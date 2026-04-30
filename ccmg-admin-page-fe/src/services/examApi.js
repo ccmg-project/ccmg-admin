@@ -20,6 +20,49 @@ const normalizeExamMutationResponse = (payload, fallbackMessage) => {
     };
 };
 
+const BULK_ACTION_POLL_INTERVAL_MS = 1500;
+const BULK_ACTION_POLL_TIMEOUT_MS = 10 * 60 * 1000;
+
+const wait = (ms) => new Promise((resolve) => {
+    setTimeout(resolve, ms);
+});
+
+// Polling trạng thái job bulk async cho module exam để tránh timeout request lớn.
+const resolveExamBulkAsyncResponse = async (payload, fallbackSuccessMessage) => {
+    const data = payload?.data || payload;
+    const mode = typeof data?.mode === 'string' ? data.mode.trim().toLowerCase() : '';
+    const jobId = typeof data?.jobId === 'string' ? data.jobId.trim() : '';
+
+    // Tương thích ngược: backend cũ hoặc nhánh sync trả kết quả trực tiếp.
+    if (mode !== 'async' || !jobId) {
+        return payload;
+    }
+
+    const startedAt = Date.now();
+    while (Date.now() - startedAt <= BULK_ACTION_POLL_TIMEOUT_MS) {
+        const jobResponse = await apiFetch(`/api/exams/bulk-actions/jobs/${jobId}`);
+        const jobPayload = await handleResponse(jobResponse);
+        const jobData = jobPayload?.data || jobPayload;
+        const status = typeof jobData?.status === 'string' ? jobData.status.trim().toLowerCase() : '';
+
+        if (status === 'completed') {
+            return {
+                ...payload,
+                message: fallbackSuccessMessage || payload?.message || 'Xử lý bulk bộ đề thành công.',
+                data: jobData?.result || null,
+            };
+        }
+
+        if (status === 'failed') {
+            throw new Error(jobData?.error?.message || 'Xử lý bulk bộ đề thất bại.');
+        }
+
+        await wait(BULK_ACTION_POLL_INTERVAL_MS);
+    }
+
+    throw new Error('Hệ thống đang xử lý dữ liệu nhưng vượt thời gian chờ. Vui lòng kiểm tra lại sau ít phút.');
+};
+
 // Tạo bộ đề mới
 export const createExam = async (payload) => {
     const { category, name, time, durationMinutes, questions, type = 'multiple-choice' } = payload;
@@ -29,7 +72,8 @@ export const createExam = async (payload) => {
         name,
         time: finalTime,
         questions,
-        category
+        category,
+        status: payload.status,
     };
 
     let response;
@@ -60,7 +104,8 @@ export const updateExam = async (payload) => {
         name,
         time: finalTime,
         questions,
-        category
+        category,
+        status: payload.status,
     };
 
     let response;
@@ -117,7 +162,8 @@ export const getAllExams = async () => {
             ...item,
             id: item.id || item._id,
             type,
-            category
+            category,
+            status: String(item?.status || 'active').trim() || 'active',
         });
 
         const coSoExams = Array.isArray(coSoData) ? coSoData.map(e => norm(e, 'multiple-choice', 'CO_SO')) : [];
@@ -229,6 +275,33 @@ export const randomMultipleChoiceQuestions = async (category) => {
     return payload?.data || {};
 };
 
+// Cập nhật nhanh trạng thái cho nhiều bộ đề.
+export const bulkUpdateExamStatus = async (examIds = [], status = '') => {
+    const normalizedExamIds = Array.isArray(examIds)
+        ? examIds.map((item) => String(item || '').trim()).filter(Boolean)
+        : [];
+    if (normalizedExamIds.length === 0) {
+        throw new Error('Vui lòng chọn ít nhất 1 bộ đề.');
+    }
+
+    const normalizedStatus = String(status || '').trim();
+    if (!['active', 'inactive', 'outDate'].includes(normalizedStatus)) {
+        throw new Error('Vui lòng chọn trạng thái hợp lệ.');
+    }
+
+    const response = await apiFetch('/api/exams/status/bulk-update', {
+        method: 'POST',
+        body: JSON.stringify({
+            examIds: normalizedExamIds,
+            status: normalizedStatus,
+            async: true,
+        }),
+    });
+
+    const payload = await handleResponse(response);
+    return resolveExamBulkAsyncResponse(payload, 'Đã xử lý cập nhật trạng thái bộ đề hàng loạt.');
+};
+
 export default {
     createExam,
     getAllExams,
@@ -237,5 +310,6 @@ export default {
     deleteExam,
     checkDuplicateName,
     randomMultipleChoiceQuestions,
-    listExamsByCategory
+    listExamsByCategory,
+    bulkUpdateExamStatus,
 };

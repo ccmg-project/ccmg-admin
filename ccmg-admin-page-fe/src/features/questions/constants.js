@@ -29,6 +29,12 @@ export const QUESTION_TOPICS = Array.from({ length: 14 }, (_, index) => {
     return { value, label: `Chuyên đề ${value}` };
 });
 
+export const QUESTION_STATUS_OPTIONS = [
+    { value: 'active', label: 'Active' },
+    { value: 'inactive', label: 'Inactive' },
+    { value: 'outDate', label: 'OutDate' },
+];
+
 // Nhóm câu hỏi tự luận
 export const ESSAY_GROUPS = {
     KIEN_THUC_CO_SO: 'Kiến thức cơ sở',

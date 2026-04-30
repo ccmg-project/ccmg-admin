@@ -62,9 +62,9 @@ Bảng này đối chiếu trực tiếp từ `src/routes` và `src/index.js` đ
 | Route File | Mount Prefix | Số endpoint |
 |---|---|---:|
 | `authRoutes.js` | `/api/auth` | 5 |
-| `questionRoutes.js` | `/api` | 12 |
+| `questionRoutes.js` | `/api` | 16 |
 | `essayRoutes.js` | `/api` | 6 |
-| `examRoutes.js` | `/api` | 12 |
+| `examRoutes.js` | `/api` | 14 |
 | `topicRoutes.js` | `/api/categories/:category/topics` | 6 |
 | `lessonRoutes.js` | `/api/categories/:category/topics/:topicId/lessons` | 5 |
 | `dictionaryRoutes.js` | `/api` | 10 |
@@ -361,6 +361,7 @@ Access: `admin`, `law`
         { "key": "A", "text": "01/01/2024", "isCorrect": false },
         { "key": "B", "text": "01/08/2024", "isCorrect": true }
       ],
+      "status": "active",
       "isLawUpdating": false,
       "isPriority": true,
       "usedInExams": ["Đề Cơ Sở Số 56"]
@@ -385,6 +386,7 @@ Access: `admin`, `law`
       { "key": "A", "text": "01/01/2024", "isCorrect": false },
       { "key": "B", "text": "01/08/2024", "isCorrect": true }
     ],
+    "status": "active",
     "isLawUpdating": false,
     "isPriority": true,
     "explanation": "Theo điều khoản hiệu lực của luật.",
@@ -407,6 +409,7 @@ Access: `admin`, `law`
     { "label": "B", "text": "01/08/2024", "isCorrect": true }
   ],
   "topicNumber": 5,
+  "status": "active",
   "isLawUpdating": false,
   "isPriority": true,
   "annotations": [],
@@ -456,6 +459,12 @@ Access: `admin`, `law`
 
 Request Body: giống `POST /`.
 
+Ghi chú xử lý:
+
+- Backend chỉ cho phép lưu khi có thay đổi nghiệp vụ thực tế (`content`, `options`, `explanation`, `youtubeUrl`, `topicNumber`, `status`, `isLawUpdating`, `isPriority`, `annotations`, `category`).
+- Không tính thay đổi metadata hệ thống (`lastEditedBy`, `updatedAt`) là thay đổi nghiệp vụ.
+- Nếu không có thay đổi nghiệp vụ, API trả `409` và khi bật approval sẽ không tạo request duyệt rỗng.
+
 **Response `200`** (approval tắt):
 
 ```json
@@ -469,13 +478,34 @@ Request Body: giống `POST /`.
 
 **Response `202`** (approval bật): cùng shape với tạo mới.
 
+**Response `409`**:
+
+```json
+{
+  "message": "Không phát hiện thay đổi nội dung câu hỏi. Vui lòng chỉnh sửa trước khi lưu."
+}
+```
+
 ### 2.7 DELETE `/:questionId` — Xóa câu hỏi
 
 Access: `admin`, `law`
 
+Ghi chú xử lý:
+
+- Backend kiểm tra ràng buộc sử dụng trước khi xóa.
+- Nếu câu hỏi đang xuất hiện trong ít nhất một bộ đề, API trả `409`.
+
 **Response `204`** (approval tắt): không có body.
 
 **Response `202`** (approval bật): cùng shape approval request.
+
+**Response `409`**:
+
+```json
+{
+  "message": "Câu hỏi đang được sử dụng trong bộ đề, không thể xóa."
+}
+```
 
 ### 2.8 POST `/check-existence` — Kiểm tra tồn tại theo danh sách nội dung
 
@@ -671,6 +701,10 @@ Access: `admin`, `law`
 
 Access: `admin`, `law`
 
+Response:
+- `200` (xử lý trực tiếp / sync)
+- `202` (xử lý nền khi `async=true`)
+
 **Request Body**:
 
 ```json
@@ -679,7 +713,8 @@ Access: `admin`, `law`
     "68073f56d80b0a1f3d2cb5a2",
     "68073f56d80b0a1f3d2cb5a3"
   ],
-  "topicNumber": 6
+  "topicNumber": 6,
+  "async": true
 }
 ```
 
@@ -687,7 +722,11 @@ Ghi chú xử lý:
 
 - Chỉ áp dụng cho câu hỏi trắc nghiệm (`Question`).
 - Hệ thống tự loại trùng `questionIds`, giữ thứ tự theo danh sách gửi lên.
+- `questionIds` không giới hạn tối đa.
 - Nếu `topicNumber` mới trùng với chuyên đề hiện tại của câu hỏi thì trả `status=skipped`.
+- Nếu gửi `async=true`:
+  - API trả `202` kèm `jobId` để frontend polling.
+  - Theo dõi tiến trình qua `GET /api/questions/bulk-actions/jobs/:jobId` đến khi `status=completed|failed`.
 - Nếu bật approval:
   - Hệ thống tạo **một request duyệt nhóm** (`module=question`, `operation=UPDATE`).
   - Payload request chứa `action=bulk_update_topic_number`, `topicNumber`, `updates[]` và `totalTargets`.
@@ -734,7 +773,190 @@ Ghi chú xử lý:
 }
 ```
 
-### 2.13 GET `/:questionId/usage` — Kiểm tra câu hỏi đang dùng
+### 2.13 POST `/api/questions/status/bulk-update` — Cập nhật nhanh trạng thái
+
+Access: `admin`, `law`
+
+Response:
+- `200` (xử lý trực tiếp / sync)
+- `202` (xử lý nền khi `async=true`)
+
+**Request Body**:
+
+```json
+{
+  "questionIds": [
+    "68073f56d80b0a1f3d2cb5a2",
+    "68073f56d80b0a1f3d2cb5a3"
+  ],
+  "status": "inactive",
+  "async": true
+}
+```
+
+Ghi chú xử lý:
+
+- Chỉ áp dụng cho câu hỏi trắc nghiệm (`Question`).
+- Hệ thống tự loại trùng `questionIds`, giữ thứ tự theo danh sách gửi lên.
+- `questionIds` không giới hạn tối đa.
+- Giá trị `status` hợp lệ: `active`, `inactive`, `outDate`.
+- Nếu trạng thái mới trùng với trạng thái hiện tại của câu hỏi thì trả `status=skipped`.
+- Nếu gửi `async=true`:
+  - API trả `202` kèm `jobId` để frontend polling.
+  - Theo dõi tiến trình qua `GET /api/questions/bulk-actions/jobs/:jobId` đến khi `status=completed|failed`.
+- Nếu bật approval:
+  - Hệ thống tạo **một request duyệt nhóm** (`module=question`, `operation=UPDATE`).
+  - Payload request chứa `action=bulk_update_status`, `status`, `updates[]` và `totalTargets`.
+  - Request nhóm không bắt buộc `category` ở cấp root; `category` được lấy theo từng phần tử trong `updates[]`.
+  - Các câu hợp lệ trong phiên xử lý được gom chung vào một request để duyệt một lần.
+- Nếu tắt approval:
+  - Cập nhật trực tiếp bằng cùng luồng normalize như cập nhật thủ công.
+
+**Response `200`**:
+
+```json
+{
+  "message": "Đã gửi yêu cầu duyệt nhóm cập nhật trạng thái cho các câu hỏi hợp lệ.",
+  "data": {
+    "summary": {
+      "total": 2,
+      "updated": 0,
+      "queued": 1,
+      "skipped": 1,
+      "failed": 0,
+      "requestCount": 1,
+      "targetStatus": "inactive"
+    },
+    "approvalRequest": {
+      "requestId": "3b564f0a-ff7e-468f-8f62-9445f3d634bf",
+      "status": "PENDING",
+      "targetId": "BULK_STATUS_UPDATE"
+    },
+    "results": [
+      {
+        "questionId": "68073f56d80b0a1f3d2cb5a2",
+        "status": "queued",
+        "category": "CO_SO",
+        "requestId": "3b564f0a-ff7e-468f-8f62-9445f3d634bf",
+        "message": "Đã đưa vào request duyệt nhóm cập nhật trạng thái."
+      },
+      {
+        "questionId": "68073f56d80b0a1f3d2cb5a3",
+        "status": "skipped",
+        "message": "Câu hỏi đã ở đúng trạng thái, không cần cập nhật."
+      }
+    ]
+  }
+}
+```
+
+### 2.14 POST `/api/questions/bulk-delete` — Xóa nhanh theo danh sách câu hỏi
+
+Access: `admin`, `law`
+
+Response:
+- `200` (xử lý trực tiếp / sync)
+- `202` (xử lý nền khi `async=true`)
+
+**Request Body**:
+
+```json
+{
+  "topicNumber": 4,
+  "questionIds": [
+    "68073f56d80b0a1f3d2cb5a2",
+    "68073f56d80b0a1f3d2cb5a3"
+  ],
+  "async": true
+}
+```
+
+Ghi chú xử lý:
+
+- Chỉ áp dụng cho câu hỏi trắc nghiệm (`Question`).
+- Hệ thống tự loại trùng `questionIds`, giữ thứ tự theo danh sách gửi lên.
+- `questionIds` không giới hạn tối đa.
+- Nếu gửi `topicNumber` hợp lệ (`1..14`), backend lưu metadata này vào payload request để danh sách duyệt hiển thị rõ đang xóa nhanh theo chuyên đề nào.
+- Câu hỏi đang được sử dụng trong bộ đề sẽ bị chặn xóa (giống hành vi xóa thủ công).
+- Nếu gửi `async=true`:
+  - API trả `202` kèm `jobId` để frontend polling.
+  - Theo dõi tiến trình qua `GET /api/questions/bulk-actions/jobs/:jobId` đến khi `status=completed|failed`.
+- Khi bật approval:
+  - Hệ thống tạo **một request duyệt nhóm** (`module=question`, `operation=DELETE`).
+  - Payload request chứa `action=bulk_delete_question`, `topicNumber` (nếu có), `deletes[]`, `totalTargets`.
+  - Mỗi phần tử trong `deletes[]` lưu `questionId`, `category`, `contentFingerprint` để fallback map khi id test/prod lệch nhau.
+  - Khi duyệt áp dụng trên production, backend chỉ fallback map theo fingerprint nếu map ra **duy nhất 1 câu hỏi**.
+  - Nếu `topicNumber` có truyền lên, backend kiểm tra lại chuyên đề hiện tại của câu hỏi trên production trước khi xóa.
+- Khi tắt approval:
+  - Xóa trực tiếp các câu hợp lệ trên server hiện tại.
+
+**Response `200`**:
+
+```json
+{
+  "message": "Đã gửi yêu cầu duyệt nhóm xóa cho các câu hỏi hợp lệ.",
+  "data": {
+    "summary": {
+      "total": 2,
+      "deleted": 0,
+      "queued": 2,
+      "failed": 0,
+      "requestCount": 1
+    },
+    "approvalRequest": {
+      "requestId": "587ce0bc-52cf-4ffa-847c-4f4acd2538f9",
+      "status": "PENDING",
+      "targetId": "BULK_QUESTION_DELETE"
+    },
+    "results": [
+      {
+        "questionId": "68073f56d80b0a1f3d2cb5a2",
+        "status": "queued",
+        "category": "CO_SO",
+        "requestId": "587ce0bc-52cf-4ffa-847c-4f4acd2538f9",
+        "message": "Đã đưa vào request duyệt nhóm xóa câu hỏi."
+      },
+      {
+        "questionId": "68073f56d80b0a1f3d2cb5a3",
+        "status": "queued",
+        "category": "CO_SO",
+        "requestId": "587ce0bc-52cf-4ffa-847c-4f4acd2538f9",
+        "message": "Đã đưa vào request duyệt nhóm xóa câu hỏi."
+      }
+    ]
+  }
+}
+```
+
+### 2.14.1 GET `/api/questions/bulk-actions/jobs/:jobId` — Lấy trạng thái job bulk question
+
+Access: `admin`, `law`
+
+**Response `200`**:
+
+```json
+{
+  "message": "Lấy trạng thái job xử lý bulk câu hỏi thành công.",
+  "data": {
+    "jobId": "6f89bc89-e188-45fa-82f6-0f9d93ef3f43",
+    "module": "question",
+    "action": "bulk_update_status",
+    "status": "completed",
+    "result": {
+      "summary": {
+        "total": 1200,
+        "updated": 1180,
+        "queued": 0,
+        "skipped": 20,
+        "failed": 0
+      }
+    },
+    "error": null
+  }
+}
+```
+
+### 2.15 GET `/:questionId/usage` — Kiểm tra câu hỏi đang dùng
 
 Access: `admin`, `law`
 
@@ -899,6 +1121,7 @@ Access: `admin`, `law`
   "name": "Đề Cơ Sở Số 56",
   "time": 7200,
   "category": "CO_SO",
+  "status": "active",
   "questions": [
     { "order": 1, "questionId": "69b6dc7292280ad8885c3768" },
     { "order": 2, "questionId": "69b6e40d333ac7cb5a0b2a2a" }
@@ -912,6 +1135,7 @@ Ràng buộc nghiệp vụ:
 - Danh sách `questions` không được trùng `questionId`, tối đa `50` phần tử.
 - Đề trắc nghiệm `CO_SO` phải đúng `40` câu.
 - Đề trắc nghiệm `CHUYEN_MON` phải đúng `30` câu.
+- `status` nếu có nhập chỉ nhận `active | inactive | outDate` (mặc định `active` khi tạo mới).
 
 **Response `201`** (approval tắt):
 
@@ -923,7 +1147,8 @@ Ràng buộc nghiệp vụ:
     "name": "Đề Cơ Sở Số 56",
     "category": "CO_SO",
     "type": "multiple-choice",
-    "time": 7200
+    "time": 7200,
+    "status": "active"
   }
 }
 ```
@@ -946,6 +1171,10 @@ Ràng buộc nghiệp vụ:
 ### 4.6 PUT `/api/categories/:category/exams/:examId` — Cập nhật đề trắc nghiệm
 
 Access: `admin`, `law`
+
+Ghi chú:
+
+- Trường `status` nếu có nhập chỉ nhận `active | inactive | outDate`.
 
 Response:
 - `200` (approval tắt): `{"message":"Cập nhật bộ đề trắc nghiệm thành công.","data":{...}}`
@@ -977,7 +1206,7 @@ Response `200`: `{"data": {...}}`
 
 Access: `admin`, `law`
 
-Request Body: cùng schema exam (`name`, `time`, `category`, `questions[]`).
+Request Body: cùng schema exam (`name`, `time`, `category`, `questions[]`, `status`).
 
 Response:
 - `201` (approval tắt): `{"message":"Tạo bộ đề tự luận thành công.","data":{...}}`
@@ -998,6 +1227,118 @@ Access: `admin`, `law`
 Response:
 - `204` (approval tắt)
 - `202` (approval bật)
+
+### 4.13 POST `/api/exams/status/bulk-update` — Cập nhật nhanh trạng thái bộ đề
+
+Access: `admin`, `law`
+
+Response:
+- `200` (xử lý trực tiếp / sync)
+- `202` (xử lý nền khi `async=true`)
+
+**Request Body**:
+
+```json
+{
+  "examIds": [
+    "69e07f50086e0e722b333fab",
+    "69e0802a086e0e722b333fc1"
+  ],
+  "status": "inactive",
+  "async": true
+}
+```
+
+Ràng buộc nghiệp vụ:
+
+- `examIds` bắt buộc, tối thiểu `1`, không giới hạn tối đa.
+- `status` chỉ nhận: `active`, `inactive`, `outDate`.
+- Nếu trạng thái mới trùng trạng thái hiện tại thì trả kết quả `status=skipped`.
+- Nếu gửi `async=true`:
+  - API trả `202` kèm `jobId` để frontend polling.
+  - Theo dõi tiến trình qua `GET /api/exams/bulk-actions/jobs/:jobId` đến khi `status=completed|failed`.
+- Khi bật approval:
+  - Backend gom các bộ đề hợp lệ thành một request nhóm.
+  - Payload request duyệt dùng `action=bulk_update_exam_status`, `status`, `updates[]`, `totalTargets`.
+  - Dùng marker `targetId=BULK_EXAM_STATUS_UPDATE` để hiển thị và rollback nhất quán.
+
+**Response `200`** (approval tắt):
+
+```json
+{
+  "message": "Đã xử lý cập nhật trạng thái bộ đề hàng loạt.",
+  "data": {
+    "summary": {
+      "total": 2,
+      "updated": 2,
+      "queued": 0,
+      "skipped": 0,
+      "failed": 0,
+      "requestCount": 0,
+      "targetStatus": "inactive"
+    },
+    "results": [
+      {
+        "examId": "69e07f50086e0e722b333fab",
+        "status": "updated",
+        "message": "Đã cập nhật trạng thái bộ đề thành công."
+      }
+    ],
+    "approvalRequest": null
+  }
+}
+```
+
+**Response `200`** (approval bật):
+
+```json
+{
+  "message": "Đã gửi yêu cầu duyệt nhóm cập nhật trạng thái cho các bộ đề hợp lệ.",
+  "data": {
+    "summary": {
+      "total": 2,
+      "updated": 0,
+      "queued": 2,
+      "skipped": 0,
+      "failed": 0,
+      "requestCount": 1,
+      "targetStatus": "inactive"
+    },
+    "results": [
+      {
+        "examId": "69e07f50086e0e722b333fab",
+        "status": "queued",
+        "requestId": "8f9ab3a2-82a8-4ad8-b330-35f5b74fc1a0"
+      }
+    ],
+    "approvalRequest": {
+      "requestId": "8f9ab3a2-82a8-4ad8-b330-35f5b74fc1a0",
+      "status": "PENDING",
+      "targetId": "BULK_EXAM_STATUS_UPDATE"
+    }
+  }
+}
+```
+
+### 4.13.1 GET `/api/exams/bulk-actions/jobs/:jobId` — Lấy trạng thái job bulk exam
+
+Access: `admin`, `law`
+
+**Response `200`**:
+
+```json
+{
+  "message": "Lấy trạng thái job xử lý bulk bộ đề thành công.",
+  "data": {
+    "jobId": "2f7406c4-0864-4205-8d70-388f7e0dc5e6",
+    "module": "exam",
+    "action": "bulk_update_exam_status",
+    "status": "running",
+    "result": null,
+    "error": null
+  }
+}
+```
 
 ---
 
