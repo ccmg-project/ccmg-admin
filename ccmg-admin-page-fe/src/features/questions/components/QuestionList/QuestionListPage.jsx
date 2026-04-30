@@ -12,6 +12,8 @@ import {
     deleteQuestion,
     checkQuestionUsage,
     bulkUpdateQuestionTopicNumber,
+    bulkUpdateQuestionStatus,
+    bulkDeleteMultipleChoiceQuestions,
 } from '../../../../services/questionApi';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 
@@ -23,6 +25,12 @@ const QuestionListPage = () => {
     const [warningModal, setWarningModal] = useState({ isOpen: false, exams: [] });
     const [isDeleting, setIsDeleting] = useState(false);
     const [isCheckingUsage, setIsCheckingUsage] = useState(false);
+    const [bulkDeleteByTopicModal, setBulkDeleteByTopicModal] = useState({
+        isOpen: false,
+        topicNumber: null,
+        questionIds: [],
+    });
+    const [isBulkDeletingByTopic, setIsBulkDeletingByTopic] = useState(false);
 
     // Lấy câu hỏi trắc nghiệm Cơ sở
     const { data: coSoQuestions = [], isLoading: isLoadingCoSo } = useQuery({
@@ -152,6 +160,87 @@ const QuestionListPage = () => {
         return data;
     };
 
+    const handleBulkUpdateStatus = async ({ questionIds, status }) => {
+        const payload = await bulkUpdateQuestionStatus(questionIds, status);
+        const data = payload?.data || payload;
+        const summary = data?.summary || {};
+        const queuedCount = Number(summary.queued || 0);
+        const requestCount = Number(summary.requestCount || 0);
+        const updatedCount = Number(summary.updated || 0);
+        const skippedCount = Number(summary.skipped || 0);
+        const failedCount = Number(summary.failed || 0);
+
+        if (queuedCount > 0) {
+            toast.success(
+                `Đã gửi ${requestCount || 1} request duyệt nhóm cho ${queuedCount} câu. Bỏ qua ${skippedCount}, lỗi ${failedCount}.`
+            );
+            invalidate([QUERY_KEYS.APPROVAL_REQUESTS]);
+        } else {
+            toast.success(
+                `Đã cập nhật ${updatedCount} câu. Bỏ qua ${skippedCount}, lỗi ${failedCount}.`
+            );
+        }
+
+        invalidate([QUERY_KEYS.QUESTIONS]);
+        return data;
+    };
+
+    const handleOpenBulkDeleteByTopic = ({ topicNumber, questionIds = [] }) => {
+        const normalizedQuestionIds = Array.isArray(questionIds)
+            ? questionIds.map((item) => String(item || '').trim()).filter(Boolean)
+            : [];
+        if (!Number.isInteger(Number(topicNumber)) || normalizedQuestionIds.length === 0) {
+            return;
+        }
+
+        setBulkDeleteByTopicModal({
+            isOpen: true,
+            topicNumber: Number(topicNumber),
+            questionIds: normalizedQuestionIds,
+        });
+    };
+
+    const handleConfirmBulkDeleteByTopic = async () => {
+        const topicNumber = Number(bulkDeleteByTopicModal.topicNumber);
+        const questionIds = Array.isArray(bulkDeleteByTopicModal.questionIds)
+            ? bulkDeleteByTopicModal.questionIds
+            : [];
+        if (!Number.isInteger(topicNumber) || questionIds.length === 0) {
+            setBulkDeleteByTopicModal({ isOpen: false, topicNumber: null, questionIds: [] });
+            return;
+        }
+
+        setIsBulkDeletingByTopic(true);
+        try {
+            // API backend tự gom thành 1 request duyệt nhóm khi module question bật approval.
+            const payload = await bulkDeleteMultipleChoiceQuestions(questionIds, topicNumber);
+            const data = payload?.data || payload;
+            const summary = data?.summary || {};
+            const queuedCount = Number(summary.queued || 0);
+            const deletedCount = Number(summary.deleted || 0);
+            const failedCount = Number(summary.failed || 0);
+            const requestCount = Number(summary.requestCount || 0);
+
+            if (queuedCount > 0) {
+                toast.success(
+                    `Đã gửi ${requestCount || 1} request duyệt nhóm xóa chuyên đề ${topicNumber} (${queuedCount} câu). Lỗi ${failedCount}.`
+                );
+                invalidate([QUERY_KEYS.APPROVAL_REQUESTS]);
+            } else {
+                toast.success(
+                    `Đã xóa ${deletedCount} câu thuộc chuyên đề ${topicNumber}. Lỗi ${failedCount}.`
+                );
+            }
+
+            invalidate([QUERY_KEYS.QUESTIONS]);
+        } catch (error) {
+            toast.error(error.message || 'Không thể xóa nhanh câu hỏi theo chuyên đề.');
+        } finally {
+            setIsBulkDeletingByTopic(false);
+            setBulkDeleteByTopicModal({ isOpen: false, topicNumber: null, questionIds: [] });
+        }
+    };
+
     if (isLoading) {
         return (
             <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '400px' }}>
@@ -170,6 +259,8 @@ const QuestionListPage = () => {
                 onDelete={handleDelete}
                 onRefresh={handleRefresh}
                 onBulkUpdateTopic={handleBulkUpdateTopic}
+                onBulkUpdateStatus={handleBulkUpdateStatus}
+                onBulkDeleteByTopic={handleOpenBulkDeleteByTopic}
                 busyQuestionId={busyQuestionId}
                 isRefreshing={isLoading}
             />
@@ -211,6 +302,17 @@ const QuestionListPage = () => {
                 confirmLabel="Xác nhận"
                 isDanger
                 isLoading={isDeleting}
+            />
+
+            <ConfirmationModal
+                isOpen={bulkDeleteByTopicModal.isOpen}
+                onClose={() => setBulkDeleteByTopicModal({ isOpen: false, topicNumber: null, questionIds: [] })}
+                onConfirm={handleConfirmBulkDeleteByTopic}
+                title="Xóa nhanh theo chuyên đề"
+                message={`Xác nhận xóa ${bulkDeleteByTopicModal.questionIds.length} câu hỏi thuộc chuyên đề ${bulkDeleteByTopicModal.topicNumber}?`}
+                confirmLabel="Xác nhận xóa"
+                isDanger
+                isLoading={isBulkDeletingByTopic}
             />
         </>
     );

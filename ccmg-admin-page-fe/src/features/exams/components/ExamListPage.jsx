@@ -4,7 +4,7 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { FiPlus, FiSearch, FiRefreshCw, FiEdit2, FiTrash2, FiClock, FiFileText, FiCheckSquare, FiEdit3, FiBook, FiZap, FiEye } from 'react-icons/fi';
-import { getAllExams, deleteExam } from '../../../services/examApi';
+import { getAllExams, deleteExam, bulkUpdateExamStatus } from '../../../services/examApi';
 import ConfirmationModal from '../../../components/common/ConfirmationModal';
 import Pagination from '../../../components/common/Pagination';
 import SearchInput from '../../../components/common/SearchInput';
@@ -14,6 +14,8 @@ import { QUERY_KEYS } from '../../../constants/queryKeys';
 import { normalizeSpaces } from '../../../utils/stringUtils';
 import MobileDrawer from '../../../components/common/MobileDrawer';
 import MobileFab from '../../../components/common/MobileFab';
+import QuickStatusUpdateExamModal from './QuickStatusUpdateExamModal';
+import { EXAM_STATUS_LABEL_MAP, EXAM_STATUS_OPTIONS } from '../constants';
 import './ExamListPage.css';
 
 const ExamListPage = () => {
@@ -22,6 +24,7 @@ const ExamListPage = () => {
     const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
     const [filterType, setFilterType] = useState('all');
     const [filterCategory, setFilterCategory] = useState('all');
+    const [filterStatus, setFilterStatus] = useState('active');
     const [isRefreshing, setIsRefreshing] = useState(false);
 
     // Phân trang
@@ -30,6 +33,8 @@ const ExamListPage = () => {
 
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, exam: null });
     const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+    const [isQuickStatusModalOpen, setIsQuickStatusModalOpen] = useState(false);
+    const [isBulkUpdatingStatus, setIsBulkUpdatingStatus] = useState(false);
 
     // Lấy danh sách bộ đề
     const { data: exams = [], isLoading } = useQuery({
@@ -89,14 +94,23 @@ const ExamListPage = () => {
         });
     };
 
+    // Chuẩn hóa trạng thái để đồng nhất dữ liệu cũ/mới trước khi lọc và hiển thị.
+    const normalizeExamStatus = (value) => {
+        const normalizedValue = String(value || '').trim().toLowerCase();
+        if (normalizedValue === 'inactive') return 'inactive';
+        if (normalizedValue === 'outdate' || normalizedValue === 'out_date') return 'outDate';
+        return 'active';
+    };
+
     // Lọc dữ liệu
     const filteredExams = exams.filter(exam => {
         const term = normalizeSpaces(debouncedSearchTerm).toLowerCase();
         const matchesSearch = normalizeSpaces(exam.name || '').toLowerCase().includes(term) || normalizeSpaces(exam.category || '').toLowerCase().includes(term);
         const matchesType = filterType === 'all' || exam.type === filterType;
         const matchesCategory = filterCategory === 'all' || exam.category === filterCategory;
+        const matchesStatus = normalizeExamStatus(exam?.status) === filterStatus;
 
-        return matchesSearch && matchesType && matchesCategory;
+        return matchesSearch && matchesType && matchesCategory && matchesStatus;
     });
 
     // Phân trang
@@ -108,11 +122,45 @@ const ExamListPage = () => {
     // Reset trang khi filter thay đổi
     React.useEffect(() => {
         setCurrentPage(1);
-    }, [searchTerm, filterType, filterCategory]);
+    }, [searchTerm, filterType, filterCategory, filterStatus]);
 
     // Label hiển thị
     const categoryLabel = (cat) => cat === 'CO_SO' ? 'Kiến thức Cơ sở' : (cat === 'CHUYEN_MON' ? 'Kiến thức Chuyên môn' : cat);
     const typeLabel = (type) => type === 'multiple-choice' ? 'Trắc nghiệm' : 'Tự luận';
+    const statusLabel = (status) => EXAM_STATUS_LABEL_MAP[normalizeExamStatus(status)] || 'Active';
+    const quickStatusCandidateExams = filteredExams.map((exam) => ({
+        id: String(exam?.id || '').trim(),
+        name: exam?.name || '',
+        category: exam?.category || '',
+        status: normalizeExamStatus(exam?.status),
+    })).filter((exam) => exam.id);
+
+    const handleBulkStatusUpdate = async ({ examIds, status }) => {
+        setIsBulkUpdatingStatus(true);
+        try {
+            const payload = await bulkUpdateExamStatus(examIds, status);
+            const data = payload?.data || payload;
+            const summary = data?.summary || {};
+            const updated = Number(summary.updated || 0);
+            const queued = Number(summary.queued || 0);
+            const skipped = Number(summary.skipped || 0);
+            const failed = Number(summary.failed || 0);
+
+            if (queued > 0) {
+                toast.success(`Đã gửi duyệt: ${queued} bộ đề, ${skipped} bỏ qua, ${failed} lỗi.`);
+                invalidate([QUERY_KEYS.APPROVAL_REQUESTS]);
+            } else {
+                toast.success(`Đã cập nhật: ${updated} bộ đề, ${skipped} bỏ qua, ${failed} lỗi.`);
+            }
+
+            invalidate(QUERY_KEYS.EXAMS);
+            setIsQuickStatusModalOpen(false);
+        } catch (error) {
+            toast.error(error?.message || 'Không thể cập nhật trạng thái bộ đề.');
+        } finally {
+            setIsBulkUpdatingStatus(false);
+        }
+    };
 
     return (
         <div className="exam-list-page">
@@ -168,6 +216,18 @@ const ExamListPage = () => {
                                 <FiZap /> Chuyên môn
                             </button>
                         </div>
+
+                        <div className="toggle-group">
+                            {EXAM_STATUS_OPTIONS.map((option) => (
+                                <button
+                                    key={option.value}
+                                    className={`toggle-btn ${filterStatus === option.value ? 'active' : ''}`}
+                                    onClick={() => setFilterStatus(option.value)}
+                                >
+                                    {option.label}
+                                </button>
+                            ))}
+                        </div>
                     </div>
 
                     {/* Search Box - Desktop Only */}
@@ -187,6 +247,14 @@ const ExamListPage = () => {
                         title="Làm mới danh sách"
                     >
                         <FiRefreshCw />
+                    </button>
+                    <button
+                        className="refresh-btn desktop-only"
+                        onClick={() => setIsQuickStatusModalOpen(true)}
+                        disabled={quickStatusCandidateExams.length === 0 || isBulkUpdatingStatus}
+                        title="Cập nhật trạng thái nhanh"
+                    >
+                        <FiEdit2 />
                     </button>
                     <button className="add-btn" onClick={() => navigate('/exams/create')}>
                         <FiPlus /> Tạo Bộ Đề Mới
@@ -234,6 +302,21 @@ const ExamListPage = () => {
                     </div>
                 </div>
 
+                <div className="drawer-section">
+                    <label>Trạng thái</label>
+                    <div className="d-flex flex-wrap gap-2">
+                        {EXAM_STATUS_OPTIONS.map((option) => (
+                            <button
+                                key={option.value}
+                                className={`btn btn-sm ${filterStatus === option.value ? 'btn-primary' : 'btn-outline-secondary'}`}
+                                onClick={() => setFilterStatus(option.value)}
+                            >
+                                {option.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
                 <div className="drawer-actions">
                     <button
                         className="btn btn-primary w-100 mb-2"
@@ -243,6 +326,16 @@ const ExamListPage = () => {
                         }}
                     >
                         <FiPlus /> Tạo Bộ Đề Mới
+                    </button>
+                    <button
+                        className="btn btn-outline-primary w-100 mb-2"
+                        onClick={() => {
+                            setIsQuickStatusModalOpen(true);
+                            setIsMobileFilterOpen(false);
+                        }}
+                        disabled={quickStatusCandidateExams.length === 0 || isBulkUpdatingStatus}
+                    >
+                        <FiEdit2 /> Cập nhật trạng thái nhanh
                     </button>
 
                     <button className="drawer-btn refresh text-center justify-content-center" onClick={() => {
@@ -262,6 +355,7 @@ const ExamListPage = () => {
                             <th style={{ width: '30%' }}>Tên bộ đề</th>
                             <th style={{ width: '15%' }}>Phân loại</th>
                             <th style={{ width: '15%' }}>Hình thức</th>
+                            <th className="text-center" style={{ width: '120px' }}>Trạng thái</th>
                             <th className="text-center" style={{ width: '120px' }}>Thời gian</th>
                             <th className="text-center" style={{ width: '120px' }}>Số câu hỏi</th>
                             <th className="text-center" style={{ width: '180px' }}>Thao tác</th>
@@ -270,7 +364,7 @@ const ExamListPage = () => {
                     <tbody>
                         {isLoading ? (
                             <tr>
-                                <td colSpan="6" className="text-center py-5">
+                                <td colSpan="7" className="text-center py-5">
                                     <div className="spinner-border text-primary" role="status">
                                         <span className="visually-hidden">Loading...</span>
                                     </div>
@@ -278,7 +372,7 @@ const ExamListPage = () => {
                             </tr>
                         ) : paginatedExams.length === 0 ? (
                             <tr>
-                                <td colSpan="6" className="text-center empty-cell">
+                                <td colSpan="7" className="text-center empty-cell">
                                     <div className="empty-state">
                                         <FiFileText className="empty-icon" />
                                         <p>Chưa có bộ đề nào được tạo</p>
@@ -298,6 +392,9 @@ const ExamListPage = () => {
                                         <span className="badge-type">
                                             {typeLabel(exam.type)}
                                         </span>
+                                    </td>
+                                    <td className="text-center">
+                                        <span className="badge-type">{statusLabel(exam.status)}</span>
                                     </td>
                                     <td className="text-center">
                                         <div className="d-flex align-items-center justify-content-center gap-1">
@@ -358,6 +455,14 @@ const ExamListPage = () => {
                 confirmLabel="Xóa ngay"
                 isDanger={true}
                 isLoading={deleteMutation.isPending}
+            />
+
+            <QuickStatusUpdateExamModal
+                isOpen={isQuickStatusModalOpen}
+                exams={quickStatusCandidateExams}
+                isSubmitting={isBulkUpdatingStatus}
+                onClose={() => setIsQuickStatusModalOpen(false)}
+                onSubmit={handleBulkStatusUpdate}
             />
         </div>
     );

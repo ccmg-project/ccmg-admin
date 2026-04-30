@@ -4,6 +4,8 @@ import {
   createMultipleChoiceQuestion,
   updateMultipleChoiceQuestion,
   bulkUpdateMultipleChoiceTopicNumber,
+  bulkUpdateMultipleChoiceStatus,
+  bulkDeleteMultipleChoiceQuestions,
   deleteQuestion,
   listQuestions,
   getQuestionById,
@@ -14,11 +16,17 @@ import {
   importMultipleChoiceQuestions,
   confirmImportMultipleChoiceQuestions,
   getImportMultipleChoiceConfirmJobStatus,
+  getBulkQuestionActionJobStatus,
 } from '../controllers/questionController.js';
 import validateRequest from '../middlewares/validateRequest.js';
 import authorize from '../middlewares/authorize.js';
 import uploadExcel from '../middlewares/uploadExcelMiddleware.js';
-import { createQuestionSchema, bulkUpdateQuestionTopicSchema } from '../validators/questionValidator.js';
+import {
+  createQuestionSchema,
+  bulkUpdateQuestionTopicSchema,
+  bulkUpdateQuestionStatusSchema,
+  bulkDeleteQuestionSchema,
+} from '../validators/questionValidator.js';
 
 const router = Router();
 
@@ -34,6 +42,19 @@ router.post(
   validateRequest(bulkUpdateQuestionTopicSchema),
   bulkUpdateMultipleChoiceTopicNumber
 );
+router.post(
+  '/questions/status/bulk-update',
+  authLaw,
+  validateRequest(bulkUpdateQuestionStatusSchema),
+  bulkUpdateMultipleChoiceStatus
+);
+router.post(
+  '/questions/bulk-delete',
+  authLaw,
+  validateRequest(bulkDeleteQuestionSchema),
+  bulkDeleteMultipleChoiceQuestions
+);
+router.get('/questions/bulk-actions/jobs/:jobId', authLaw, getBulkQuestionActionJobStatus);
 
 router.get('/categories/:category/questions', authLaw, listQuestions);
 router.get('/categories/:category/questions/:questionId', authLaw, getQuestionById);

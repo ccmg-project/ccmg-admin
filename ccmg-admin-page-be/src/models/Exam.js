@@ -26,6 +26,12 @@ const examSchema = new mongoose.Schema(
             type: Number,
             default: 7200,
         },
+        status: {
+            type: String,
+            enum: ['active', 'inactive', 'outDate'],
+            default: 'active',
+            index: true,
+        },
         questions: [examQuestionSchema],
     },
     {

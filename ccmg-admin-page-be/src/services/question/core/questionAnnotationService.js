@@ -7,6 +7,8 @@ const ANNOTATION_FIELD = {
   EXPLANATION: 'explanation',
 };
 
+const QUESTION_STATUS_VALUES = new Set(['active', 'inactive', 'outDate']);
+
 const FIELD_ORDER = {
   [ANNOTATION_FIELD.CONTENT]: 0,
   [ANNOTATION_FIELD.OPTION]: 1,
@@ -418,6 +420,9 @@ export const mapFirestoreDoc = (doc) => {
 
   const mergedAnnotations = Array.from(mergedAnnotationsMap.values()).sort(compareAnnotationPosition);
 
+  const normalizedStatus = sanitizeScalarId(doc?.status);
+  const status = QUESTION_STATUS_VALUES.has(normalizedStatus) ? normalizedStatus : 'active';
+
   return {
     id: doc.id || doc._id,
     content: decodedContent.text,
@@ -426,6 +431,7 @@ export const mapFirestoreDoc = (doc) => {
     explanation: decodedExplanation.text,
     isLawUpdating: Boolean(doc.isLawUpdating),
     isPriority: Boolean(doc.isPriority),
+    status,
     youtubeUrl: doc.youtubeUrl || '',
     category: doc.category,
     topicNumber: doc.topicNumber ?? null,

@@ -2,6 +2,7 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
     const {
         CHANGE_OPERATION,
         getProductionQuestionModel,
+        getProductionExamModel,
         getQuestionCategory,
         normalizeQuestionPayloadForSave,
         sanitizePayloadObject,
@@ -12,23 +13,179 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
         toObjectIdIfValid,
         sanitizeId,
         resolveProductionTargetIdForApply,
+        QUESTION_BULK_UPDATE_TOPIC_ACTION,
+        QUESTION_BULK_UPDATE_STATUS_ACTION,
+        QUESTION_BULK_DELETE_ACTION,
         parseQuestionBulkUpdateTopicPayload,
+        parseQuestionBulkUpdateStatusPayload,
+        parseQuestionBulkDeletePayload,
         normalizeQuestionContent,
         decodeTextWithAnnotationMarkup,
     } = deps;
+    const QUESTION_BULK_UPDATE_TARGET_ID = 'BULK_TOPIC_UPDATE';
+    const QUESTION_BULK_STATUS_UPDATE_TARGET_ID = 'BULK_STATUS_UPDATE';
+    const QUESTION_BULK_DELETE_TARGET_ID = 'BULK_QUESTION_DELETE';
 
     const buildContentFingerprint = (value) => normalizeQuestionContent(value).toLowerCase();
+    const buildProductionFingerprintMap = (docs = []) => {
+        const candidateMap = new Map();
+        docs.forEach((item) => {
+            const categoryKey = sanitizeId(item?.category);
+            const fingerprint = buildContentFingerprint(
+                decodeTextWithAnnotationMarkup(item?.content || '').text
+            );
+            const id = sanitizeId(item?._id);
+            if (!categoryKey || !fingerprint || !id) return;
+
+            const mapKey = `${categoryKey}::${fingerprint}`;
+            if (!candidateMap.has(mapKey)) {
+                candidateMap.set(mapKey, []);
+            }
+            candidateMap.get(mapKey).push(id);
+        });
+        return candidateMap;
+    };
+    const resolveSingleIdByFingerprint = (candidateMap, category, contentFingerprint) => {
+        const mapKey = `${sanitizeId(category)}::${sanitizeId(contentFingerprint)}`;
+        const candidates = Array.isArray(candidateMap?.get(mapKey))
+            ? candidateMap.get(mapKey)
+            : [];
+        // Chỉ fallback khi fingerprint map ra đúng 1 bản ghi để tránh map nhầm dữ liệu.
+        if (candidates.length !== 1) return '';
+        return sanitizeId(candidates[0]);
+    };
+    const parseBulkPayloadFromPreview = (changeRequest, action) => {
+        const preview = sanitizePayloadObject(changeRequest?.preview);
+        const afterData = sanitizePayloadObject(preview?.after);
+        const beforeData = sanitizePayloadObject(preview?.before);
+        const payloadData = sanitizePayloadObject(changeRequest?.payload);
+        const resolvedAfterAction = sanitizeId(afterData?.action);
+        const resolvedBeforeAction = sanitizeId(beforeData?.action);
+        const hasActionOnPreview = resolvedAfterAction === action || resolvedBeforeAction === action;
+        if (!hasActionOnPreview) return null;
+
+        const previewItems = Array.isArray(afterData?.items)
+            ? afterData.items
+            : (Array.isArray(beforeData?.items) ? beforeData.items : []);
+        const previewSourceQuestionIds = Array.isArray(afterData?.sourceQuestionIds)
+            ? afterData.sourceQuestionIds
+            : (Array.isArray(beforeData?.sourceQuestionIds) ? beforeData.sourceQuestionIds : []);
+        const previewTopicNumber = (
+            afterData?.topicNumber
+            ?? beforeData?.topicNumber
+            ?? payloadData?.topicNumber
+            ?? null
+        );
+        const previewTotalTargets = (
+            afterData?.totalTargets
+            ?? beforeData?.totalTargets
+            ?? payloadData?.totalTargets
+            ?? null
+        );
+        const previewStatus = (
+            afterData?.status
+            ?? beforeData?.status
+            ?? payloadData?.status
+            ?? ''
+        );
+
+        if (action === QUESTION_BULK_UPDATE_TOPIC_ACTION) {
+            return parseQuestionBulkUpdateTopicPayload({
+                action,
+                topicNumber: previewTopicNumber,
+                totalTargets: previewTotalTargets,
+                items: previewItems,
+                sourceQuestionIds: previewSourceQuestionIds,
+            });
+        }
+
+        if (action === QUESTION_BULK_UPDATE_STATUS_ACTION) {
+            return parseQuestionBulkUpdateStatusPayload({
+                action,
+                status: previewStatus,
+                totalTargets: previewTotalTargets,
+                items: previewItems,
+                sourceQuestionIds: previewSourceQuestionIds,
+            });
+        }
+
+        if (action === QUESTION_BULK_DELETE_ACTION) {
+            return parseQuestionBulkDeletePayload({
+                action,
+                topicNumber: previewTopicNumber,
+                totalTargets: previewTotalTargets,
+                items: previewItems,
+                sourceQuestionIds: previewSourceQuestionIds,
+            });
+        }
+
+        return null;
+    };
+    const buildExamUsageMapByQuestionIds = async (questionIds = []) => {
+        const usageMap = new Map();
+        const normalizedIds = Array.from(
+            new Set((Array.isArray(questionIds) ? questionIds : []).map((item) => sanitizeId(item)).filter(Boolean))
+        );
+        if (normalizedIds.length === 0) return usageMap;
+
+        const ProductionExamModel = getProductionExamModel();
+        const questionIdSet = new Set(normalizedIds);
+        const exams = await ProductionExamModel.find(
+            { 'questions.questionId': { $in: normalizedIds } },
+            'name questions'
+        ).lean();
+
+        exams.forEach((exam) => {
+            const examName = sanitizeId(exam?.name) || 'Không tên';
+            const questions = Array.isArray(exam?.questions) ? exam.questions : [];
+            questions.forEach((questionItem) => {
+                const questionId = sanitizeId(questionItem?.questionId || questionItem?._id);
+                if (!questionId || !questionIdSet.has(questionId)) return;
+                if (!usageMap.has(questionId)) {
+                    usageMap.set(questionId, []);
+                }
+                usageMap.get(questionId).push(examName);
+            });
+        });
+
+        return usageMap;
+    };
 
     const applyQuestionChange = async (changeRequest) => {
         const ProductionQuestionModel = getProductionQuestionModel();
         const rawPayload = sanitizePayloadObject(changeRequest.payload);
         const bulkPayloadOnRequest = changeRequest.operation === CHANGE_OPERATION.UPDATE
-            ? parseQuestionBulkUpdateTopicPayload(rawPayload)
+            ? (
+                parseQuestionBulkUpdateTopicPayload(rawPayload)
+                || parseBulkPayloadFromPreview(changeRequest, QUESTION_BULK_UPDATE_TOPIC_ACTION)
+            )
             : null;
+        const bulkStatusPayloadOnRequest = changeRequest.operation === CHANGE_OPERATION.UPDATE
+            ? (
+                parseQuestionBulkUpdateStatusPayload(rawPayload)
+                || parseBulkPayloadFromPreview(changeRequest, QUESTION_BULK_UPDATE_STATUS_ACTION)
+            )
+            : null;
+        const bulkDeletePayloadOnRequest = changeRequest.operation === CHANGE_OPERATION.DELETE
+            ? (
+                parseQuestionBulkDeletePayload(rawPayload)
+                || parseBulkPayloadFromPreview(changeRequest, QUESTION_BULK_DELETE_ACTION)
+            )
+            : null;
+        const normalizedTargetId = sanitizeId(changeRequest?.targetId);
+        const isBulkTopicUpdateTarget = normalizedTargetId === QUESTION_BULK_UPDATE_TARGET_ID;
+        const isBulkStatusUpdateTarget = normalizedTargetId === QUESTION_BULK_STATUS_UPDATE_TARGET_ID;
+        const isBulkDeleteTarget = normalizedTargetId === QUESTION_BULK_DELETE_TARGET_ID;
         // Request cập nhật chuyên đề hàng loạt không bắt buộc category ở cấp request.
         const category = (
             changeRequest.operation === CHANGE_OPERATION.CREATE
-            || (changeRequest.operation === CHANGE_OPERATION.UPDATE && !bulkPayloadOnRequest)
+            || (
+                changeRequest.operation === CHANGE_OPERATION.UPDATE
+                && !bulkPayloadOnRequest
+                && !bulkStatusPayloadOnRequest
+                && !isBulkTopicUpdateTarget
+                && !isBulkStatusUpdateTarget
+            )
         )
             ? getQuestionCategory(changeRequest)
             : '';
@@ -97,6 +254,17 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
 
         if (changeRequest.operation === CHANGE_OPERATION.UPDATE) {
             const bulkPayload = bulkPayloadOnRequest;
+            const bulkStatusPayload = bulkStatusPayloadOnRequest;
+            if (isBulkTopicUpdateTarget && !bulkPayload) {
+                const error = new Error('Payload cập nhật chuyên đề hàng loạt không hợp lệ.');
+                error.status = 400;
+                throw error;
+            }
+            if (isBulkStatusUpdateTarget && !bulkStatusPayload) {
+                const error = new Error('Payload cập nhật trạng thái hàng loạt không hợp lệ.');
+                error.status = 400;
+                throw error;
+            }
             if (bulkPayload) {
                 if (!Number.isInteger(bulkPayload.topicNumber) || bulkPayload.topicNumber < 1 || bulkPayload.topicNumber > 14) {
                     const error = new Error('Chuyên đề cần cập nhật phải nằm trong khoảng 1-14.');
@@ -127,17 +295,9 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
                         { category: { $in: Array.from(categorySet) } },
                         '_id category content'
                     ).lean();
-                    docs.forEach((item) => {
-                        const categoryKey = sanitizeId(item?.category);
-                        const fingerprint = buildContentFingerprint(
-                            decodeTextWithAnnotationMarkup(item?.content || '').text
-                        );
-                        const id = sanitizeId(item?._id);
-                        if (!categoryKey || !fingerprint || !id) return;
-                        const mapKey = `${categoryKey}::${fingerprint}`;
-                        if (!productionByCategoryFingerprint.has(mapKey)) {
-                            productionByCategoryFingerprint.set(mapKey, id);
-                        }
+                    const fingerprintMap = buildProductionFingerprintMap(docs);
+                    fingerprintMap.forEach((ids, mapKey) => {
+                        productionByCategoryFingerprint.set(mapKey, ids);
                     });
                 }
 
@@ -171,8 +331,11 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
                     }
 
                     if (!resolvedProductionId) {
-                        const fallbackKey = `${sanitizeId(item?.category)}::${sanitizeId(item?.contentFingerprint)}`;
-                        resolvedProductionId = sanitizeId(productionByCategoryFingerprint.get(fallbackKey));
+                        resolvedProductionId = resolveSingleIdByFingerprint(
+                            productionByCategoryFingerprint,
+                            item?.category,
+                            item?.contentFingerprint
+                        );
                     }
 
                     if (!resolvedProductionId) {
@@ -214,6 +377,127 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
                     action: bulkPayload.action,
                     topicNumber: bulkPayload.topicNumber,
                     totalTargets: bulkPayload.totalTargets || bulkPayload.updates.length,
+                    resolvedTargets: resolvedProductionIds.length,
+                    changedCount: changedIds.length,
+                    skippedCount: Math.max(0, resolvedProductionIds.length - changedIds.length),
+                    unresolvedQuestionIds,
+                    changedQuestionIds: changedIds,
+                };
+            }
+
+            if (bulkStatusPayload) {
+                const allowedStatuses = new Set(['active', 'inactive', 'outDate']);
+                if (!allowedStatuses.has(sanitizeId(bulkStatusPayload.status))) {
+                    const error = new Error('Trạng thái cần cập nhật không hợp lệ.');
+                    error.status = 400;
+                    throw error;
+                }
+                if (!bulkStatusPayload.updates.length) {
+                    const error = new Error('Danh sách câu hỏi cần cập nhật trạng thái đang trống.');
+                    error.status = 400;
+                    throw error;
+                }
+
+                const sourceQuestionIds = bulkStatusPayload.updates.map((item) => sanitizeId(item?.questionId)).filter(Boolean);
+                const directMatchedDocs = await ProductionQuestionModel.find(
+                    { _id: { $in: sourceQuestionIds } },
+                    '_id'
+                ).lean();
+                const directMatchedIdSet = new Set(
+                    directMatchedDocs.map((item) => sanitizeId(item?._id)).filter(Boolean)
+                );
+
+                const categorySet = new Set(
+                    bulkStatusPayload.updates.map((item) => sanitizeId(item?.category)).filter(Boolean)
+                );
+                const productionByCategoryFingerprint = new Map();
+                if (categorySet.size > 0) {
+                    const docs = await ProductionQuestionModel.find(
+                        { category: { $in: Array.from(categorySet) } },
+                        '_id category content'
+                    ).lean();
+                    const fingerprintMap = buildProductionFingerprintMap(docs);
+                    fingerprintMap.forEach((ids, mapKey) => {
+                        productionByCategoryFingerprint.set(mapKey, ids);
+                    });
+                }
+
+                const resolvedProductionIdSet = new Set();
+                const unresolvedQuestionIds = [];
+                for (const item of bulkStatusPayload.updates) {
+                    const sourceQuestionId = sanitizeId(item?.questionId);
+                    if (!sourceQuestionId) continue;
+
+                    let resolvedProductionId = '';
+                    if (directMatchedIdSet.has(sourceQuestionId)) {
+                        resolvedProductionId = sourceQuestionId;
+                    } else {
+                        try {
+                            resolvedProductionId = sanitizeId(
+                                await resolveProductionTargetIdForApply({
+                                    ...changeRequest,
+                                    targetId: sourceQuestionId,
+                                    staging: {
+                                        ...(changeRequest?.staging || {}),
+                                        testTargetId: sourceQuestionId,
+                                    },
+                                    payload: {
+                                        category: sanitizeId(item?.category),
+                                    },
+                                })
+                            );
+                        } catch (error) {
+                            resolvedProductionId = '';
+                        }
+                    }
+
+                    if (!resolvedProductionId) {
+                        resolvedProductionId = resolveSingleIdByFingerprint(
+                            productionByCategoryFingerprint,
+                            item?.category,
+                            item?.contentFingerprint
+                        );
+                    }
+
+                    if (!resolvedProductionId) {
+                        unresolvedQuestionIds.push(sourceQuestionId);
+                        continue;
+                    }
+
+                    resolvedProductionIdSet.add(resolvedProductionId);
+                }
+
+                const resolvedProductionIds = Array.from(resolvedProductionIdSet);
+                if (!resolvedProductionIds.length) {
+                    const error = new Error('Không tìm thấy câu hỏi tương ứng trên production để cập nhật trạng thái hàng loạt.');
+                    error.status = 404;
+                    throw error;
+                }
+
+                const beforeDocs = await ProductionQuestionModel.find(
+                    { _id: { $in: resolvedProductionIds } },
+                    '_id status'
+                ).lean();
+                const changedIds = beforeDocs
+                    .filter((item) => sanitizeId(item?.status || 'active') !== bulkStatusPayload.status)
+                    .map((item) => sanitizeId(item?._id))
+                    .filter(Boolean);
+
+                if (changedIds.length > 0) {
+                    const updateSet = { status: bulkStatusPayload.status };
+                    if (requesterInfo) {
+                        updateSet.lastEditedBy = requesterInfo;
+                    }
+                    await ProductionQuestionModel.updateMany(
+                        { _id: { $in: changedIds } },
+                        { $set: updateSet }
+                    );
+                }
+
+                return {
+                    action: bulkStatusPayload.action,
+                    status: bulkStatusPayload.status,
+                    totalTargets: bulkStatusPayload.totalTargets || bulkStatusPayload.updates.length,
                     resolvedTargets: resolvedProductionIds.length,
                     changedCount: changedIds.length,
                     skippedCount: Math.max(0, resolvedProductionIds.length - changedIds.length),
@@ -264,11 +548,189 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
         }
 
         if (changeRequest.operation === CHANGE_OPERATION.DELETE) {
+            if (isBulkDeleteTarget && !bulkDeletePayloadOnRequest) {
+                const error = new Error('Payload xóa câu hỏi hàng loạt không hợp lệ.');
+                error.status = 400;
+                throw error;
+            }
+            if (bulkDeletePayloadOnRequest) {
+                if (!bulkDeletePayloadOnRequest.deletes.length) {
+                    const error = new Error('Danh sách câu hỏi cần xóa đang trống.');
+                    error.status = 400;
+                    throw error;
+                }
+
+                const sourceQuestionIds = bulkDeletePayloadOnRequest.deletes
+                    .map((item) => sanitizeId(item?.questionId))
+                    .filter(Boolean);
+                const directMatchedDocs = await ProductionQuestionModel.find(
+                    { _id: { $in: sourceQuestionIds } },
+                    '_id'
+                ).lean();
+                const directMatchedIdSet = new Set(
+                    directMatchedDocs.map((item) => sanitizeId(item?._id)).filter(Boolean)
+                );
+
+                const categorySet = new Set(
+                    bulkDeletePayloadOnRequest.deletes.map((item) => sanitizeId(item?.category)).filter(Boolean)
+                );
+                const productionByCategoryFingerprint = new Map();
+                if (categorySet.size > 0) {
+                    const docs = await ProductionQuestionModel.find(
+                        { category: { $in: Array.from(categorySet) } },
+                        '_id category content'
+                    ).lean();
+                    const fingerprintMap = buildProductionFingerprintMap(docs);
+                    fingerprintMap.forEach((ids, mapKey) => {
+                        productionByCategoryFingerprint.set(mapKey, ids);
+                    });
+                }
+
+                const resolvedProductionIdSet = new Set();
+                const unresolvedQuestionIds = [];
+                const resolvedPairs = [];
+                for (const item of bulkDeletePayloadOnRequest.deletes) {
+                    const sourceQuestionId = sanitizeId(item?.questionId);
+                    if (!sourceQuestionId) continue;
+
+                    let resolvedProductionId = '';
+                    if (directMatchedIdSet.has(sourceQuestionId)) {
+                        resolvedProductionId = sourceQuestionId;
+                    } else {
+                        try {
+                            resolvedProductionId = sanitizeId(
+                                await resolveProductionTargetIdForApply({
+                                    ...changeRequest,
+                                    targetId: sourceQuestionId,
+                                    staging: {
+                                        ...(changeRequest?.staging || {}),
+                                        testTargetId: sourceQuestionId,
+                                    },
+                                    payload: {
+                                        category: sanitizeId(item?.category),
+                                    },
+                                })
+                            );
+                        } catch (error) {
+                            resolvedProductionId = '';
+                        }
+                    }
+
+                    if (!resolvedProductionId) {
+                        resolvedProductionId = resolveSingleIdByFingerprint(
+                            productionByCategoryFingerprint,
+                            item?.category,
+                            item?.contentFingerprint
+                        );
+                    }
+
+                    if (!resolvedProductionId) {
+                        unresolvedQuestionIds.push(sourceQuestionId);
+                        continue;
+                    }
+
+                    resolvedPairs.push({
+                        sourceQuestionId,
+                        productionQuestionId: resolvedProductionId,
+                    });
+                    resolvedProductionIdSet.add(resolvedProductionId);
+                }
+
+                const resolvedProductionIds = Array.from(resolvedProductionIdSet);
+                if (!resolvedProductionIds.length) {
+                    const error = new Error('Không tìm thấy câu hỏi tương ứng trên production để xóa hàng loạt.');
+                    error.status = 404;
+                    throw error;
+                }
+
+                // Bảo toàn quy tắc xóa thủ công: câu hỏi đã nằm trong bộ đề thì không được xóa.
+                const examUsageMap = await buildExamUsageMapByQuestionIds(resolvedProductionIds);
+                const resolvedDocs = await ProductionQuestionModel.find(
+                    { _id: { $in: resolvedProductionIds } },
+                    '_id topicNumber'
+                ).lean();
+                const resolvedDocMap = new Map(
+                    resolvedDocs.map((item) => [sanitizeId(item?._id), item])
+                );
+                const topicMismatchProductionIdSet = new Set();
+                const usedProductionIdSet = new Set();
+                const deletableProductionIds = resolvedProductionIds.filter((id) => {
+                    const doc = resolvedDocMap.get(id);
+                    if (!doc) return false;
+
+                    if (Number.isInteger(bulkDeletePayloadOnRequest.topicNumber)) {
+                        const currentTopicNumber = Number.parseInt(doc?.topicNumber, 10);
+                        if (currentTopicNumber !== bulkDeletePayloadOnRequest.topicNumber) {
+                            topicMismatchProductionIdSet.add(id);
+                            return false;
+                        }
+                    }
+                    const usedInExams = examUsageMap.get(id) || [];
+                    if (usedInExams.length > 0) {
+                        usedProductionIdSet.add(id);
+                        return false;
+                    }
+                    return true;
+                });
+                if (!deletableProductionIds.length) {
+                    const error = new Error('Không thể xóa vì không có câu hỏi nào thỏa điều kiện xóa.');
+                    error.status = 409;
+                    throw error;
+                }
+
+                const beforeDeleteDocs = await ProductionQuestionModel.find(
+                    { _id: { $in: deletableProductionIds } },
+                    '_id'
+                ).lean();
+                const deletedIdSet = new Set(
+                    beforeDeleteDocs.map((item) => sanitizeId(item?._id)).filter(Boolean)
+                );
+
+                await ProductionQuestionModel.deleteMany({ _id: { $in: deletableProductionIds } });
+
+                const deletedQuestionIds = resolvedPairs
+                    .filter((item) => deletedIdSet.has(item.productionQuestionId))
+                    .map((item) => sanitizeId(item.sourceQuestionId))
+                    .filter(Boolean);
+                const usedQuestionIds = [];
+                const outOfScopeQuestionIds = [];
+                resolvedPairs.forEach((item) => {
+                    if (usedProductionIdSet.has(item.productionQuestionId)) {
+                        usedQuestionIds.push(sanitizeId(item.sourceQuestionId));
+                        return;
+                    }
+                    if (topicMismatchProductionIdSet.has(item.productionQuestionId)) {
+                        outOfScopeQuestionIds.push(sanitizeId(item.sourceQuestionId));
+                    }
+                });
+
+                return {
+                    action: QUESTION_BULK_DELETE_ACTION,
+                    topicNumber: bulkDeletePayloadOnRequest.topicNumber,
+                    totalTargets: bulkDeletePayloadOnRequest.totalTargets || bulkDeletePayloadOnRequest.deletes.length,
+                    resolvedTargets: resolvedProductionIds.length,
+                    deletedCount: deletedIdSet.size,
+                    skippedCount: Math.max(0, resolvedProductionIds.length - deletedIdSet.size),
+                    unresolvedQuestionIds,
+                    deletedQuestionIds,
+                    usedQuestionIds,
+                    outOfScopeQuestionIds,
+                };
+            }
+
             // Luồng xóa vẫn cần resolve target production trước khi thao tác.
             const productionTargetId = await resolveProductionTargetIdForApply(changeRequest);
             if (productionTargetId) {
                 changeRequest.targetId = productionTargetId;
             }
+
+            const usageMap = await buildExamUsageMapByQuestionIds([productionTargetId]);
+            if ((usageMap.get(productionTargetId) || []).length > 0) {
+                const error = new Error('Không thể xóa vì câu hỏi đang được sử dụng trong bộ đề.');
+                error.status = 409;
+                throw error;
+            }
+
             const deletedDoc = await ProductionQuestionModel.findByIdAndDelete(toObjectIdIfValid(productionTargetId));
             if (!deletedDoc) {
                 const error = new Error('Không tìm thấy câu hỏi trên production để xóa.');

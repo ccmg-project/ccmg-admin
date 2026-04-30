@@ -62,6 +62,12 @@ const questionSchema = new mongoose.Schema(
             max: 14,
             index: true
         },
+        status: {
+            type: String,
+            enum: ['active', 'inactive', 'outDate'],
+            default: 'active',
+            index: true,
+        },
         explanation: {
             type: String,
             default: '',

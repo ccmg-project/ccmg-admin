@@ -5,6 +5,9 @@ export const createApprovalRollbackExecutionService = (deps = {}) => {
         CHANGE_OPERATION,
         DICTIONARY_BULK_AUTO_ANNOTATE_ACTION,
         QUESTION_BULK_UPDATE_TOPIC_ACTION,
+        QUESTION_BULK_UPDATE_STATUS_ACTION,
+        QUESTION_BULK_DELETE_ACTION,
+        EXAM_BULK_UPDATE_STATUS_ACTION,
         getStagingQuestionModel,
         getStagingEssayModel,
         getStagingDictionaryModel,
@@ -33,6 +36,9 @@ export const createApprovalRollbackExecutionService = (deps = {}) => {
         isDictionaryBulkAutoAnnotatePayload,
         parseDictionaryBulkSnapshotItems,
         parseQuestionBulkUpdateTopicPayload,
+        parseQuestionBulkUpdateStatusPayload,
+        parseQuestionBulkDeletePayload,
+        parseExamBulkUpdateStatusPayload,
         syncBulkDictionaryAutoAnnotationForQuestions,
         syncDictionaryAutoAnnotationForQuestions,
         cleanupDictionaryReferencesByModels,
@@ -53,9 +59,51 @@ const parseQuestionBulkTopicSnapshotItems = (items = []) => (
         .filter(Boolean)
 );
 
+const parseQuestionBulkStatusSnapshotItems = (items = []) => (
+    (Array.isArray(items) ? items : [])
+        .map((item) => {
+            const id = sanitizeId(item?.id || item?._id);
+            const status = sanitizeId(item?.status);
+            if (!id || !status) return null;
+            return { id, status };
+        })
+        .filter(Boolean)
+);
+
+const parseQuestionBulkDeleteSnapshotItems = (items = [], fallbackCategory = '') => (
+    (Array.isArray(items) ? items : [])
+        .map((item) => {
+            const id = sanitizeId(item?.id || item?._id);
+            if (!id) return null;
+
+            try {
+                const rollbackData = buildRollbackQuestionUpdateData(item, fallbackCategory);
+                return {
+                    id,
+                    rollbackData,
+                };
+            } catch (error) {
+                return null;
+            }
+        })
+        .filter(Boolean)
+);
+
+const parseExamBulkStatusSnapshotItems = (items = []) => (
+    (Array.isArray(items) ? items : [])
+        .map((item) => {
+            const id = sanitizeId(item?.id || item?._id);
+            const status = sanitizeId(item?.status);
+            if (!id || !status) return null;
+            return { id, status };
+        })
+        .filter(Boolean)
+);
+
 const rollbackQuestionOnTest = async (requestDoc) => {
     const QuestionModel = getStagingQuestionModel();
     const payload = sanitizePayloadObject(requestDoc?.payload);
+    const fallbackCategory = requestDoc?.category || requestDoc?.payload?.category || '';
 
     if (requestDoc.operation === CHANGE_OPERATION.UPDATE) {
         const bulkPayload = parseQuestionBulkUpdateTopicPayload(payload);
@@ -89,6 +137,69 @@ const rollbackQuestionOnTest = async (requestDoc) => {
                 restoredCount: rollbackItems.length,
             };
         }
+
+        const bulkStatusPayload = parseQuestionBulkUpdateStatusPayload(payload);
+        if (bulkStatusPayload && bulkStatusPayload.action === QUESTION_BULK_UPDATE_STATUS_ACTION) {
+            const beforeSnapshot = ensureRollbackSnapshot(requestDoc);
+            const rollbackItems = parseQuestionBulkStatusSnapshotItems(beforeSnapshot?.items);
+            if (!rollbackItems.length) {
+                const error = new Error('Không thể rollback cập nhật trạng thái hàng loạt vì thiếu dữ liệu trước thay đổi.');
+                error.status = 409;
+                throw error;
+            }
+
+            await QuestionModel.bulkWrite(
+                rollbackItems.map((item) => ({
+                    updateOne: {
+                        filter: { _id: item.id },
+                        update: {
+                            $set: {
+                                status: item.status,
+                            },
+                        },
+                    },
+                })),
+                { ordered: false }
+            );
+
+            return {
+                module: CHANGE_MODULE.QUESTION,
+                operation: CHANGE_OPERATION.UPDATE,
+                action: QUESTION_BULK_UPDATE_STATUS_ACTION,
+                restoredCount: rollbackItems.length,
+            };
+        }
+    }
+
+    if (requestDoc.operation === CHANGE_OPERATION.DELETE) {
+        const bulkDeletePayload = parseQuestionBulkDeletePayload(payload);
+        if (bulkDeletePayload && bulkDeletePayload.action === QUESTION_BULK_DELETE_ACTION) {
+            const beforeSnapshot = ensureRollbackSnapshot(requestDoc);
+            const rollbackItems = parseQuestionBulkDeleteSnapshotItems(beforeSnapshot?.items, fallbackCategory);
+            if (!rollbackItems.length) {
+                const error = new Error('Không thể rollback xóa câu hỏi hàng loạt vì thiếu dữ liệu trước thay đổi.');
+                error.status = 409;
+                throw error;
+            }
+
+            await QuestionModel.bulkWrite(
+                rollbackItems.map((item) => ({
+                    updateOne: {
+                        filter: { _id: item.id },
+                        update: { $set: item.rollbackData },
+                        upsert: true,
+                    },
+                })),
+                { ordered: false }
+            );
+
+            return {
+                module: CHANGE_MODULE.QUESTION,
+                operation: CHANGE_OPERATION.DELETE,
+                action: QUESTION_BULK_DELETE_ACTION,
+                restoredCount: rollbackItems.length,
+            };
+        }
     }
 
     const testTargetId = getRequestTestTargetId(requestDoc);
@@ -112,7 +223,7 @@ const rollbackQuestionOnTest = async (requestDoc) => {
     const beforeSnapshot = ensureRollbackSnapshot(requestDoc);
     const rollbackData = buildRollbackQuestionUpdateData(
         beforeSnapshot,
-        requestDoc?.category || requestDoc?.payload?.category
+        fallbackCategory
     );
 
     if (requestDoc.operation === CHANGE_OPERATION.UPDATE) {
@@ -754,6 +865,42 @@ const rollbackVideoAdOnTest = async (requestDoc) => {
 
 const rollbackExamOnTest = async (requestDoc) => {
     const ExamModel = getStagingExamModel();
+    const payload = sanitizePayloadObject(requestDoc?.payload);
+
+    if (requestDoc.operation === CHANGE_OPERATION.UPDATE) {
+        const bulkStatusPayload = parseExamBulkUpdateStatusPayload(payload);
+        if (bulkStatusPayload && bulkStatusPayload.action === EXAM_BULK_UPDATE_STATUS_ACTION) {
+            const beforeSnapshot = ensureRollbackSnapshot(requestDoc);
+            const rollbackItems = parseExamBulkStatusSnapshotItems(beforeSnapshot?.items);
+            if (!rollbackItems.length) {
+                const error = new Error('Không thể rollback cập nhật trạng thái bộ đề hàng loạt vì thiếu dữ liệu trước thay đổi.');
+                error.status = 409;
+                throw error;
+            }
+
+            await ExamModel.bulkWrite(
+                rollbackItems.map((item) => ({
+                    updateOne: {
+                        filter: { _id: item.id },
+                        update: {
+                            $set: {
+                                status: item.status,
+                            },
+                        },
+                    },
+                })),
+                { ordered: false }
+            );
+
+            return {
+                module: CHANGE_MODULE.EXAM,
+                operation: CHANGE_OPERATION.UPDATE,
+                action: EXAM_BULK_UPDATE_STATUS_ACTION,
+                restoredCount: rollbackItems.length,
+            };
+        }
+    }
+
     const testTargetId = getRequestTestTargetId(requestDoc);
     const testTargetObjectId = toObjectIdIfValid(testTargetId);
     if (!testTargetObjectId) {

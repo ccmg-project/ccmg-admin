@@ -19,7 +19,7 @@ import {
   normalizeOptionText,
   normalizeQuestionContent
 } from '../../../../utils/stringUtils';
-import { QUESTION_TOPICS } from '../../constants';
+import { QUESTION_STATUS_OPTIONS, QUESTION_TOPICS } from '../../constants';
 import DictionaryModal from '../../../dictionaries/components/DictionaryList/DictionaryModal';
 import AnnotatedContentEditor, { getSelectionOffsetsInElement, normalizeEditorText } from './AnnotatedContentEditor';
 
@@ -37,6 +37,7 @@ const createDefaultValues = () => ({
   youtubeUrl: '',
   category: '',
   topicNumber: '',
+  status: 'active',
   keywords: [],
   isVerified: false,
   isLawUpdating: false,
@@ -391,11 +392,12 @@ const QuestionForm = ({
       isLawUpdating: Boolean(draft.isLawUpdating),
       isPriority: Boolean(draft.isPriority),
       topicNumber: draft.topicNumber ?? '',
+      status: String(draft.status || 'active').trim() || 'active',
       annotations: Array.isArray(draft.annotations) ? draft.annotations : [],
     };
   }, [draft]);
 
-  const { control, handleSubmit, watch, setValue, setError, clearErrors, reset, formState: { errors } } = useForm({
+  const { control, handleSubmit, watch, setValue, setError, clearErrors, reset, formState: { errors, isDirty } } = useForm({
     defaultValues: initialValues,
     mode: 'onSubmit',
     reValidateMode: 'onChange'
@@ -574,6 +576,44 @@ const QuestionForm = ({
     ),
     [optionAnnotatedTerms]
   );
+  const hasOptionAnnotationChanges = React.useMemo(() => {
+    const initialOptions = initialAnnotationsByField.options || {};
+    const currentOptions = optionAnnotatedTerms || {};
+    const allOptionKeys = new Set([
+      ...Object.keys(initialOptions),
+      ...Object.keys(currentOptions),
+    ]);
+
+    for (const key of allOptionKeys) {
+      const initialList = Array.isArray(initialOptions[key]) ? initialOptions[key] : [];
+      const currentList = Array.isArray(currentOptions[key]) ? currentOptions[key] : [];
+      if (!areAnnotationListsEqual(initialList, currentList)) {
+        return true;
+      }
+    }
+
+    return false;
+  }, [initialAnnotationsByField.options, optionAnnotatedTerms]);
+  // Dùng chung cho chế độ chỉnh sửa để tránh gửi yêu cầu lưu khi không có thay đổi nghiệp vụ.
+  const hasBusinessChanges = React.useMemo(() => {
+    const hasContentAnnotationChanges = !areAnnotationListsEqual(
+      initialAnnotationsByField.content,
+      contentAnnotatedTerms
+    );
+    const hasExplanationAnnotationChanges = !areAnnotationListsEqual(
+      initialAnnotationsByField.explanation,
+      explanationAnnotatedTerms
+    );
+
+    return isDirty || hasContentAnnotationChanges || hasExplanationAnnotationChanges || hasOptionAnnotationChanges;
+  }, [
+    isDirty,
+    initialAnnotationsByField.content,
+    contentAnnotatedTerms,
+    initialAnnotationsByField.explanation,
+    explanationAnnotatedTerms,
+    hasOptionAnnotationChanges,
+  ]);
   const questionType = watch('type');
   const content = watch('content');
   const watchedOptions = watch('options');
@@ -872,6 +912,10 @@ const QuestionForm = ({
 
   // Submit form
   const onSubmit = (data) => {
+    if (isEditing && !hasBusinessChanges) {
+      toast.info('Không phát hiện thay đổi để lưu.');
+      return;
+    }
     // Chuẩn hóa giống backend để dữ liệu hiển thị nhất quán ngay sau khi lưu.
     const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(data.content));
 
@@ -984,11 +1028,12 @@ const QuestionForm = ({
         reset({
           ...defaults,
           type: data.type,
-          category: data.category,
-          topicNumber: data.topicNumber,
-          isLawUpdating: data.isLawUpdating,
-          isPriority: data.isPriority
-        });
+            category: data.category,
+            topicNumber: data.topicNumber,
+            status: data.status,
+            isLawUpdating: data.isLawUpdating,
+            isPriority: data.isPriority
+          });
         setContentAnnotatedTerms([]);
         setExplanationAnnotatedTerms([]);
         setOptionAnnotatedTerms({});
@@ -1530,7 +1575,7 @@ const QuestionForm = ({
           <button type="button" className="btn-cancel" onClick={onCancel} disabled={isSaving}>
             Hủy
           </button>
-          <button type="submit" className="btn-save d-flex align-items-center gap-2" disabled={isSaving || !!contentError}>
+          <button type="submit" className="btn-save d-flex align-items-center gap-2" disabled={isSaving || !!contentError || (isEditing && !hasBusinessChanges)}>
             {isSaving ? 'Đang lưu...' : <><FiSave /> Lưu câu hỏi</>}
           </button>
         </div>
@@ -1559,7 +1604,7 @@ const QuestionForm = ({
         <button
           type="submit"
           className="mobile-action-btn primary"
-          disabled={isSaving || !!contentError}
+          disabled={isSaving || !!contentError || (isEditing && !hasBusinessChanges)}
         >
           {isSaving ? <span className="spinner-border spinner-border-sm" /> : <FiSave size={20} />}
           <span>{isSaving ? 'Lưu...' : 'Lưu'}</span>
@@ -1662,6 +1707,25 @@ const QuestionForm = ({
           </div>
 
           {/* Cờ đánh dấu câu hỏi */}
+          <div className="col-12">
+            <label className="form-label small fw-bold text-uppercase text-secondary">Trạng thái</label>
+            <Controller
+              name="status"
+              control={control}
+              render={({ field }) => (
+                <select
+                  className="topic-select"
+                  value={field.value || 'active'}
+                  onChange={(event) => field.onChange(String(event.target.value || 'active'))}
+                >
+                  {QUESTION_STATUS_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              )}
+            />
+          </div>
+
           <div className="col-12 mt-3 pt-3 border-top">
             <div className="question-flag-list">
               {questionFlags.map((flag) => (

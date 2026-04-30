@@ -22,12 +22,39 @@ export const sanitizeId = (value) => {
   return '';
 };
 
+export const QUESTION_STATUS = Object.freeze({
+  ACTIVE: 'active',
+  INACTIVE: 'inactive',
+  OUT_DATE: 'outDate',
+});
+
+export const QUESTION_STATUS_VALUES = Object.freeze([
+  QUESTION_STATUS.ACTIVE,
+  QUESTION_STATUS.INACTIVE,
+  QUESTION_STATUS.OUT_DATE,
+]);
+
 // Chuẩn hóa chuyên đề (1-14).
 export const parseTopicNumber = (value) => {
   if (value === null || value === undefined || value === '') return null;
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > 14) return null;
   return parsed;
+};
+
+// Chuẩn hóa trạng thái câu hỏi theo bộ giá trị nghiệp vụ dùng chung.
+export const parseQuestionStatus = (value, options = {}) => {
+  const defaultValue = Object.prototype.hasOwnProperty.call(options, 'defaultValue')
+    ? options.defaultValue
+    : QUESTION_STATUS.ACTIVE;
+  if (value === null || value === undefined || value === '') {
+    return sanitizeId(defaultValue);
+  }
+
+  const normalized = sanitizeId(value);
+  if (!normalized) return sanitizeId(defaultValue);
+  if (!QUESTION_STATUS_VALUES.includes(normalized)) return null;
+  return normalized;
 };
 
 export const getCellText = (value) => {
@@ -59,7 +86,10 @@ export const parseYesNoOptional = (value) => {
 
 export default {
   sanitizeId,
+  QUESTION_STATUS,
+  QUESTION_STATUS_VALUES,
   parseTopicNumber,
+  parseQuestionStatus,
   getCellText,
   parseYesNoValue,
   parseImportFlag,

@@ -227,6 +227,11 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
         if (type === 'essay') return 'Tự luận';
         return type;
     };
+    const getStatusLabel = (status) => {
+        if (status === 'inactive') return 'Inactive';
+        if (status === 'outDate') return 'OutDate';
+        return 'Active';
+    };
 
     // Lấy danh sách đáp án từ nhiều định dạng khác nhau
     const getOptionsFromData = (q) => {
@@ -286,6 +291,7 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
     const explanationText = typeof question.explanation === 'string' ? question.explanation.trim() : '';
     const lastEditedName = question.lastEditedBy?.displayName || question.lastEditedBy?.username || '';
     const topicNumber = question.topicNumber ? `Chuyên đề ${question.topicNumber}` : '';
+    const questionStatus = String(question?.status || 'active').trim() || 'active';
 
     return (
         <div className="question-list-item">
@@ -309,6 +315,9 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                                 {topicNumber}
                             </span>
                         )}
+                        <span className="badge badge-group">
+                            {getStatusLabel(questionStatus)}
+                        </span>
                         {question.isVerified && (
                             <span className="badge badge-verified text-success border-success" title="Đã kiểm duyệt">
                                 ✓ Đã duyệt

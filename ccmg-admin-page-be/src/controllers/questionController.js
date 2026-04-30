@@ -9,6 +9,10 @@ import { CHANGE_BATCH_TYPE, CHANGE_MODULE, CHANGE_OPERATION } from '../models/Ch
 
 const BULK_TOPIC_UPDATE_ACTION = 'bulk_update_topic_number';
 const BULK_TOPIC_UPDATE_TARGET_ID = 'BULK_TOPIC_UPDATE';
+const BULK_STATUS_UPDATE_ACTION = 'bulk_update_status';
+const BULK_STATUS_UPDATE_TARGET_ID = 'BULK_STATUS_UPDATE';
+const BULK_QUESTION_DELETE_ACTION = 'bulk_delete_question';
+const BULK_QUESTION_DELETE_TARGET_ID = 'BULK_QUESTION_DELETE';
 
 // Lấy thông tin người chỉnh sửa để lưu vào câu hỏi
 const buildEditorInfo = async (req) => {
@@ -94,17 +98,19 @@ export const updateMultipleChoiceQuestion = async (req, res, next) => {
     const payload = req.validatedBody;
 
     if (approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION)) {
-      // Chuẩn hóa dữ liệu giống luồng lưu trực tiếp để request duyệt luôn mang payload hợp lệ.
-      const normalizedPayload = await questionService.prepareMultipleChoicePayloadForChangeRequest(payload, {
+      // Chặn request duyệt rỗng: chỉ tạo request khi có thay đổi nghiệp vụ thực sự.
+      const preparedUpdate = await questionService.prepareMultipleChoiceUpdatePayloadForChangeRequest(
         category,
-      });
+        questionId,
+        payload
+      );
       const requester = await buildRequesterInfo(req);
       const request = await approvalService.createChangeRequest({
         module: CHANGE_MODULE.QUESTION,
         operation: CHANGE_OPERATION.UPDATE,
         category,
         targetId: questionId,
-        payload: normalizedPayload,
+        payload: preparedUpdate.payload,
         requester,
       });
 
@@ -128,44 +134,197 @@ export const updateMultipleChoiceQuestion = async (req, res, next) => {
 // Cập nhật nhanh chuyên đề cho nhiều câu hỏi trắc nghiệm.
 export const bulkUpdateMultipleChoiceTopicNumber = async (req, res, next) => {
   try {
-    const { questionIds, topicNumber } = req.validatedBody;
+    const { questionIds, topicNumber, async: asyncFlag } = req.validatedBody;
+    const shouldRunAsync = parseBooleanFlag(asyncFlag, false);
 
-    if (approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION)) {
-      const requester = await buildRequesterInfo(req);
-      const result = await questionService.bulkUpdateMultipleChoiceTopicNumber({
+    // Gom toàn bộ nhánh xử lý vào một hàm để có thể dùng chung cho cả sync và async job.
+    const executeBulkUpdate = async () => {
+      if (approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION)) {
+        const requester = await buildRequesterInfo(req);
+        return questionService.bulkUpdateMultipleChoiceTopicNumber({
+          questionIds,
+          topicNumber,
+          mode: 'approval_queue',
+          queueBulkUpdateRequest: ({ updates, topicNumber: normalizedTopicNumber }) => approvalService.createChangeRequest({
+            module: CHANGE_MODULE.QUESTION,
+            operation: CHANGE_OPERATION.UPDATE,
+            targetId: BULK_TOPIC_UPDATE_TARGET_ID,
+            payload: {
+              action: BULK_TOPIC_UPDATE_ACTION,
+              topicNumber: normalizedTopicNumber,
+              totalTargets: Array.isArray(updates) ? updates.length : 0,
+              updates: Array.isArray(updates) ? updates : [],
+            },
+            requester,
+          }),
+        });
+      }
+
+      const editorInfo = await buildEditorInfo(req);
+      return questionService.bulkUpdateMultipleChoiceTopicNumber({
         questionIds,
         topicNumber,
-        mode: 'approval_queue',
-        queueBulkUpdateRequest: ({ updates, topicNumber: normalizedTopicNumber }) => approvalService.createChangeRequest({
-          module: CHANGE_MODULE.QUESTION,
-          operation: CHANGE_OPERATION.UPDATE,
-          targetId: BULK_TOPIC_UPDATE_TARGET_ID,
-          payload: {
-            action: BULK_TOPIC_UPDATE_ACTION,
-            topicNumber: normalizedTopicNumber,
-            totalTargets: Array.isArray(updates) ? updates.length : 0,
-            updates: Array.isArray(updates) ? updates : [],
-          },
-          requester,
-        }),
+        mode: 'direct',
+        editorInfo,
+      });
+    };
+
+    if (shouldRunAsync) {
+      const job = await questionService.startBulkActionJob({
+        action: BULK_TOPIC_UPDATE_ACTION,
+        metadata: {
+          totalTargets: Array.isArray(questionIds) ? questionIds.length : 0,
+          topicNumber,
+        },
+        execute: executeBulkUpdate,
       });
 
-      return res.status(httpStatus.OK).json({
-        message: 'Đã gửi yêu cầu duyệt nhóm cập nhật chuyên đề cho các câu hỏi hợp lệ.',
-        data: result,
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã nhận yêu cầu cập nhật chuyên đề hàng loạt. Hệ thống đang xử lý nền.',
+        data: {
+          mode: 'async',
+          ...job,
+        },
       });
     }
 
-    const editorInfo = await buildEditorInfo(req);
-    const result = await questionService.bulkUpdateMultipleChoiceTopicNumber({
-      questionIds,
-      topicNumber,
-      mode: 'direct',
-      editorInfo,
-    });
-
+    const result = await executeBulkUpdate();
     return res.status(httpStatus.OK).json({
       message: 'Đã xử lý cập nhật chuyên đề hàng loạt.',
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Cập nhật nhanh trạng thái cho nhiều câu hỏi trắc nghiệm.
+export const bulkUpdateMultipleChoiceStatus = async (req, res, next) => {
+  try {
+    const { questionIds, status, async: asyncFlag } = req.validatedBody;
+    const shouldRunAsync = parseBooleanFlag(asyncFlag, false);
+
+    // Gom toàn bộ nhánh xử lý vào một hàm để có thể dùng chung cho cả sync và async job.
+    const executeBulkUpdate = async () => {
+      if (approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION)) {
+        const requester = await buildRequesterInfo(req);
+        return questionService.bulkUpdateMultipleChoiceStatus({
+          questionIds,
+          status,
+          mode: 'approval_queue',
+          queueBulkUpdateRequest: ({ updates, status: normalizedStatus }) => approvalService.createChangeRequest({
+            module: CHANGE_MODULE.QUESTION,
+            operation: CHANGE_OPERATION.UPDATE,
+            targetId: BULK_STATUS_UPDATE_TARGET_ID,
+            payload: {
+              action: BULK_STATUS_UPDATE_ACTION,
+              status: normalizedStatus,
+              totalTargets: Array.isArray(updates) ? updates.length : 0,
+              updates: Array.isArray(updates) ? updates : [],
+            },
+            requester,
+          }),
+        });
+      }
+
+      const editorInfo = await buildEditorInfo(req);
+      return questionService.bulkUpdateMultipleChoiceStatus({
+        questionIds,
+        status,
+        mode: 'direct',
+        editorInfo,
+      });
+    };
+
+    if (shouldRunAsync) {
+      const job = await questionService.startBulkActionJob({
+        action: BULK_STATUS_UPDATE_ACTION,
+        metadata: {
+          totalTargets: Array.isArray(questionIds) ? questionIds.length : 0,
+          status,
+        },
+        execute: executeBulkUpdate,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã nhận yêu cầu cập nhật trạng thái hàng loạt. Hệ thống đang xử lý nền.',
+        data: {
+          mode: 'async',
+          ...job,
+        },
+      });
+    }
+
+    const result = await executeBulkUpdate();
+    return res.status(httpStatus.OK).json({
+      message: 'Đã xử lý cập nhật trạng thái hàng loạt.',
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Xóa nhanh nhiều câu hỏi trắc nghiệm theo danh sách id đã chọn.
+export const bulkDeleteMultipleChoiceQuestions = async (req, res, next) => {
+  try {
+    const { questionIds, topicNumber = null, async: asyncFlag } = req.validatedBody;
+    const shouldRunAsync = parseBooleanFlag(asyncFlag, false);
+
+    // Gom toàn bộ nhánh xử lý vào một hàm để có thể dùng chung cho cả sync và async job.
+    const executeBulkDelete = async () => {
+      if (approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION)) {
+        const requester = await buildRequesterInfo(req);
+        return questionService.bulkDeleteMultipleChoiceQuestions({
+          questionIds,
+          topicNumber,
+          mode: 'approval_queue',
+          queueBulkDeleteRequest: ({ deletes, topicNumber: normalizedTopicNumber }) => approvalService.createChangeRequest({
+            module: CHANGE_MODULE.QUESTION,
+            operation: CHANGE_OPERATION.DELETE,
+            targetId: BULK_QUESTION_DELETE_TARGET_ID,
+            payload: {
+              action: BULK_QUESTION_DELETE_ACTION,
+              topicNumber: normalizedTopicNumber,
+              // Metadata hiển thị giúp danh sách duyệt thể hiện rõ phạm vi xóa.
+              topicLabel: Number.isInteger(normalizedTopicNumber) ? `Chuyên đề ${normalizedTopicNumber}` : '',
+              totalTargets: Array.isArray(deletes) ? deletes.length : 0,
+              deletes: Array.isArray(deletes) ? deletes : [],
+            },
+            requester,
+          }),
+        });
+      }
+
+      return questionService.bulkDeleteMultipleChoiceQuestions({
+        questionIds,
+        topicNumber,
+        mode: 'direct',
+      });
+    };
+
+    if (shouldRunAsync) {
+      const job = await questionService.startBulkActionJob({
+        action: BULK_QUESTION_DELETE_ACTION,
+        metadata: {
+          totalTargets: Array.isArray(questionIds) ? questionIds.length : 0,
+          topicNumber,
+        },
+        execute: executeBulkDelete,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã nhận yêu cầu xóa nhanh hàng loạt. Hệ thống đang xử lý nền.',
+        data: {
+          mode: 'async',
+          ...job,
+        },
+      });
+    }
+
+    const result = await executeBulkDelete();
+    return res.status(httpStatus.OK).json({
+      message: 'Đã xử lý xóa nhanh câu hỏi hàng loạt.',
       data: result,
     });
   } catch (error) {
@@ -432,10 +591,26 @@ export const getImportMultipleChoiceConfirmJobStatus = async (req, res, next) =>
   }
 };
 
+// Lấy trạng thái job xử lý bulk question để frontend polling khi chạy async.
+export const getBulkQuestionActionJobStatus = async (req, res, next) => {
+  try {
+    const { jobId } = req.params;
+    const data = questionService.getBulkActionJobStatus(jobId);
+    res.status(httpStatus.OK).json({
+      message: 'Lấy trạng thái job xử lý bulk câu hỏi thành công.',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export default {
   createMultipleChoiceQuestion,
   updateMultipleChoiceQuestion,
   bulkUpdateMultipleChoiceTopicNumber,
+  bulkUpdateMultipleChoiceStatus,
+  bulkDeleteMultipleChoiceQuestions,
   listQuestions,
   getQuestionById,
   deleteQuestion,
@@ -445,6 +620,7 @@ export default {
   importMultipleChoiceQuestions,
   confirmImportMultipleChoiceQuestions,
   getImportMultipleChoiceConfirmJobStatus,
+  getBulkQuestionActionJobStatus,
   checkUsage,
 };
 

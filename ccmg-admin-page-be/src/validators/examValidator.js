@@ -3,6 +3,7 @@ import Joi from 'joi';
 
 const CATEGORY_VALUES = ['CO_SO', 'CHUYEN_MON'];
 const MAX_QUESTIONS_PER_EXAM = 50;
+const EXAM_STATUS_VALUES = ['active', 'inactive', 'outDate'];
 
 // Loại bỏ câu hỏi trùng lặp
 const toUniqueQuestionList = (questions) => {
@@ -33,6 +34,10 @@ const baseExamSchema = Joi.object({
   category: Joi.string()
     .valid(...CATEGORY_VALUES)
     .required(),
+  status: Joi.string()
+    .trim()
+    .valid(...EXAM_STATUS_VALUES)
+    .optional(),
   questions: Joi.array()
     .items(Joi.object({
       order: Joi.number().integer().min(1).required(),
@@ -69,6 +74,7 @@ const baseExamSchema = Joi.object({
       name: value.name.trim(),
       time: parsedTime,
       category: value.category,
+      status: value.status,
       questions: unique,
     };
   }, 'Chuẩn hóa dữ liệu bộ đề')
@@ -101,7 +107,36 @@ export const createCourseExamSchema = baseExamSchema.custom((value, helpers) => 
 // Schema đề tự luận - không giới hạn số câu
 export const createEssayExamSchema = baseExamSchema;
 
+// Schema cập nhật nhanh trạng thái cho nhiều bộ đề.
+export const bulkUpdateExamStatusSchema = Joi.object({
+  examIds: Joi.array()
+    .items(
+      Joi.string().trim().min(1).required().messages({
+        'string.empty': 'ID bộ đề không được để trống.',
+        'string.min': 'ID bộ đề không hợp lệ.',
+      })
+    )
+    .min(1)
+    .required()
+    .messages({
+      'array.base': 'Danh sách bộ đề phải là mảng.',
+      'array.min': 'Vui lòng chọn ít nhất 1 bộ đề.',
+      'any.required': 'Danh sách bộ đề là bắt buộc.',
+    }),
+  status: Joi.string()
+    .trim()
+    .valid(...EXAM_STATUS_VALUES)
+    .required()
+    .messages({
+      'any.only': 'Trạng thái bộ đề chỉ nhận một trong các giá trị: active, inactive, outDate.',
+      'any.required': 'Vui lòng chọn trạng thái cần cập nhật.',
+    }),
+  // Cờ async cho phép chuyển xử lý sang job nền để tránh timeout khi danh sách lớn.
+  async: Joi.boolean().optional(),
+});
+
 export default {
   createCourseExamSchema,
   createEssayExamSchema,
+  bulkUpdateExamStatusSchema,
 };

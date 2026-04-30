@@ -21,6 +21,42 @@ const wait = (ms) => new Promise((resolve) => {
     setTimeout(resolve, ms);
 });
 
+// Polling trạng thái job bulk async cho module question để tránh timeout request lớn.
+const resolveQuestionBulkAsyncResponse = async (payload, fallbackSuccessMessage) => {
+    const data = payload?.data || payload;
+    const mode = typeof data?.mode === 'string' ? data.mode.trim().toLowerCase() : '';
+    const jobId = typeof data?.jobId === 'string' ? data.jobId.trim() : '';
+
+    // Tương thích ngược: backend cũ hoặc nhánh sync trả kết quả trực tiếp.
+    if (mode !== 'async' || !jobId) {
+        return payload;
+    }
+
+    const startedAt = Date.now();
+    while (Date.now() - startedAt <= IMPORT_CONFIRM_POLL_TIMEOUT_MS) {
+        const jobResponse = await apiFetch(`/api/questions/bulk-actions/jobs/${jobId}`);
+        const jobPayload = await handleResponse(jobResponse);
+        const jobData = jobPayload?.data || jobPayload;
+        const status = typeof jobData?.status === 'string' ? jobData.status.trim().toLowerCase() : '';
+
+        if (status === 'completed') {
+            return {
+                ...payload,
+                message: fallbackSuccessMessage || payload?.message || 'Xử lý bulk câu hỏi thành công.',
+                data: jobData?.result || null,
+            };
+        }
+
+        if (status === 'failed') {
+            throw new Error(jobData?.error?.message || 'Xử lý bulk câu hỏi thất bại.');
+        }
+
+        await wait(IMPORT_CONFIRM_POLL_INTERVAL_MS);
+    }
+
+    throw new Error('Hệ thống đang xử lý dữ liệu nhưng vượt thời gian chờ. Vui lòng kiểm tra lại sau ít phút.');
+};
+
 const normalizeAnnotationField = (value) => {
     if (value === ANNOTATION_FIELD.OPTION) return ANNOTATION_FIELD.OPTION;
     if (value === ANNOTATION_FIELD.EXPLANATION) return ANNOTATION_FIELD.EXPLANATION;
@@ -266,6 +302,7 @@ const mapQuestionFromApi = (apiQuestion, category) => {
         explanation: apiQuestion.explanation || '',
         youtubeUrl: apiQuestion.youtubeUrl || '',
         topicNumber: apiQuestion.topicNumber ? Number(apiQuestion.topicNumber) : null,
+        status: String(apiQuestion.status || 'active').trim() || 'active',
         usedInExams: Array.isArray(apiQuestion.usedInExams) ? apiQuestion.usedInExams : [],
         isLawUpdating: Boolean(apiQuestion.isLawUpdating),
         isPriority: Boolean(apiQuestion.isPriority),
@@ -313,6 +350,7 @@ const buildMultipleChoicePayload = (question) => {
         isVerified: Boolean(question.isVerified),
         isLawUpdating: Boolean(question.isLawUpdating),
         isPriority: Boolean(question.isPriority),
+        status: String(question.status || 'active').trim() || 'active',
         annotations: sanitizeAnnotationsBySource(question.annotations, {
             content: normalizedContent,
             explanation: question.explanation || '',
@@ -523,10 +561,68 @@ export const bulkUpdateQuestionTopicNumber = async (questionIds = [], topicNumbe
         body: JSON.stringify({
             questionIds: normalizedQuestionIds,
             topicNumber: parsedTopicNumber,
+            async: true,
         }),
     });
 
-    return handleResponse(response);
+    const payload = await handleResponse(response);
+    return resolveQuestionBulkAsyncResponse(payload, 'Đã xử lý cập nhật chuyên đề hàng loạt.');
+};
+
+// Cập nhật nhanh trạng thái cho nhiều câu hỏi trắc nghiệm.
+export const bulkUpdateQuestionStatus = async (questionIds = [], status = '') => {
+    const normalizedQuestionIds = Array.isArray(questionIds)
+        ? questionIds.map((item) => String(item || '').trim()).filter(Boolean)
+        : [];
+    if (normalizedQuestionIds.length === 0) {
+        throw new Error('Vui lòng chọn ít nhất 1 câu hỏi.');
+    }
+
+    const normalizedStatus = String(status || '').trim();
+    if (!['active', 'inactive', 'outDate'].includes(normalizedStatus)) {
+        throw new Error('Vui lòng chọn trạng thái hợp lệ.');
+    }
+
+    const response = await apiFetch('/api/questions/status/bulk-update', {
+        method: 'POST',
+        body: JSON.stringify({
+            questionIds: normalizedQuestionIds,
+            status: normalizedStatus,
+            async: true,
+        }),
+    });
+
+    const payload = await handleResponse(response);
+    return resolveQuestionBulkAsyncResponse(payload, 'Đã xử lý cập nhật trạng thái hàng loạt.');
+};
+
+// Xóa nhanh nhiều câu hỏi trắc nghiệm theo danh sách id.
+export const bulkDeleteMultipleChoiceQuestions = async (questionIds = [], topicNumber = null) => {
+    const normalizedQuestionIds = Array.isArray(questionIds)
+        ? questionIds.map((item) => String(item || '').trim()).filter(Boolean)
+        : [];
+    if (normalizedQuestionIds.length === 0) {
+        throw new Error('Vui lòng chọn ít nhất 1 câu hỏi để xóa.');
+    }
+
+    const parsedTopicNumber = Number(topicNumber);
+    const payload = {
+        questionIds: normalizedQuestionIds,
+    };
+    if (Number.isInteger(parsedTopicNumber) && parsedTopicNumber >= 1 && parsedTopicNumber <= 14) {
+        payload.topicNumber = parsedTopicNumber;
+    }
+
+    const response = await apiFetch('/api/questions/bulk-delete', {
+        method: 'POST',
+        body: JSON.stringify({
+            ...payload,
+            async: true,
+        }),
+    });
+
+    const responsePayload = await handleResponse(response);
+    return resolveQuestionBulkAsyncResponse(responsePayload, 'Đã xử lý xóa nhanh câu hỏi hàng loạt.');
 };
 
 // Kiểm tra danh sách câu hỏi import
@@ -633,6 +729,8 @@ export default {
     checkDuplicate,
     checkBatchExistence,
     bulkUpdateQuestionTopicNumber,
+    bulkUpdateQuestionStatus,
+    bulkDeleteMultipleChoiceQuestions,
     importQuestionsFromSpreadsheet,
     confirmQuestionsImport,
     checkQuestionUsage,

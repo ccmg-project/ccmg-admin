@@ -1,9 +1,9 @@
-﻿// Component danh sách câu hỏi - có lọc, tìm kiếm và phân trang
+// Component danh sách câu hỏi - có lọc, tìm kiếm và phân trang
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useNavigate } from 'react-router-dom';
 import 'bootstrap/dist/css/bootstrap.min.css';
-import { FiSearch, FiRefreshCw, FiUploadCloud, FiDownload, FiEdit2, FiChevronDown } from 'react-icons/fi';
+import { FiSearch, FiRefreshCw, FiUploadCloud, FiDownload, FiEdit2, FiChevronDown, FiTrash2 } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import SearchInput from '../../../../components/common/SearchInput';
 import useSearch from '../../../../hooks/useSearch';
@@ -17,9 +17,10 @@ import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
 import QuestionImportModal from '../QuestionImportModal/QuestionImportModal';
 import { confirmQuestionsImport, downloadAllQuestionsExport, importQuestionsFromSpreadsheet } from '../../../../services/questionApi';
-import { QUESTION_CATEGORY_OPTIONS } from '../../constants';
+import { QUESTION_CATEGORY_OPTIONS, QUESTION_STATUS_OPTIONS } from '../../constants';
 import { useAuth } from '../../../../context/AuthContext';
 import QuickTopicUpdateModal from './QuickTopicUpdateModal';
+import QuickStatusUpdateModal from './QuickStatusUpdateModal';
 
 // Bộ lọc loại câu hỏi
 const QUESTION_TYPE_FILTERS = [
@@ -32,6 +33,21 @@ const QUESTION_TYPE_FILTERS = [
 const CATEGORY_FILTERS = [
     { value: 'all', label: 'Tất cả khối' },
     ...QUESTION_CATEGORY_OPTIONS,
+];
+
+// Bộ lọc trạng thái: mặc định hiển thị câu hỏi đang hoạt động.
+const STATUS_FILTERS = QUESTION_STATUS_OPTIONS;
+
+// Bộ lọc chuyên đề (chỉ áp dụng cho câu hỏi trắc nghiệm).
+const TOPIC_NUMBER_FILTERS = [
+    { value: 'all', label: 'Tất cả chuyên đề' },
+    ...Array.from({ length: 14 }, (_, index) => {
+        const topicNumber = index + 1;
+        return {
+            value: String(topicNumber),
+            label: `Chuyên đề ${topicNumber}`,
+        };
+    }),
 ];
 
 // Bộ lọc sắp xếp
@@ -50,6 +66,8 @@ const QuestionList = ({
     onDelete,
     onRefresh,
     onBulkUpdateTopic,
+    onBulkUpdateStatus,
+    onBulkDeleteByTopic,
     busyQuestionId,
     isRefreshing,
 }) => {
@@ -57,6 +75,8 @@ const QuestionList = ({
     const { user } = useAuth();
     const [filterType, setFilterType] = useState('all');
     const [filterCategory, setFilterCategory] = useState('all');
+    const [filterTopicNumber, setFilterTopicNumber] = useState('all');
+    const [filterStatus, setFilterStatus] = useState('active');
     const [sortBy, setSortBy] = useState('newest');
     const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
     const [selectedQuestion, setSelectedQuestion] = useState(null);
@@ -67,7 +87,10 @@ const QuestionList = ({
     const [isImporting, setIsImporting] = useState(false);
     const [isExporting, setIsExporting] = useState(false);
     const [isQuickTopicModalOpen, setIsQuickTopicModalOpen] = useState(false);
+    const [isQuickStatusModalOpen, setIsQuickStatusModalOpen] = useState(false);
     const [isBulkUpdatingTopic, setIsBulkUpdatingTopic] = useState(false);
+    const [isBulkUpdatingStatus, setIsBulkUpdatingStatus] = useState(false);
+    const [isBulkDeletingTopic, setIsBulkDeletingTopic] = useState(false);
     const [isDataActionsMenuOpen, setIsDataActionsMenuOpen] = useState(false);
     const dataActionsMenuRef = useRef(null);
     const ITEMS_PER_PAGE = 15;
@@ -105,6 +128,23 @@ const QuestionList = ({
         return 'multiple-choice';
     };
 
+    // Chuẩn hóa trạng thái để luôn lọc đúng với dữ liệu cũ/mới.
+    const normalizeQuestionStatus = (value) => {
+        const normalizedValue = String(value || '').trim().toLowerCase();
+        if (normalizedValue === 'inactive') return 'inactive';
+        if (normalizedValue === 'outdate' || normalizedValue === 'out_date') return 'outDate';
+        return 'active';
+    };
+
+    // Chuẩn hóa giá trị chuyên đề từ UI để dùng chung cho mọi nhánh lọc.
+    const selectedTopicNumber = Number.isInteger(Number.parseInt(filterTopicNumber, 10))
+        ? Number.parseInt(filterTopicNumber, 10)
+        : null;
+    const parseTopicNumberFromQuestion = (question) => {
+        const parsedTopicNumber = Number.parseInt(question?.topicNumber, 10);
+        return Number.isInteger(parsedTopicNumber) ? parsedTopicNumber : null;
+    };
+
     // Tạo tập key trùng trong đúng phạm vi lọc loại/lĩnh vực hiện tại.
     const duplicateContentKeys = useMemo(() => {
         const keyToIdSetMap = new Map();
@@ -115,6 +155,11 @@ const QuestionList = ({
 
             if (filterType !== 'all' && questionType !== filterType) return;
             if (filterCategory !== 'all' && normalizedCategory !== filterCategory) return;
+            if (selectedTopicNumber !== null) {
+                if (questionType !== 'multiple-choice') return;
+                if (parseTopicNumberFromQuestion(question) !== selectedTopicNumber) return;
+            }
+            if (normalizeQuestionStatus(question?.status) !== filterStatus) return;
             if (normalizedSearch) {
                 const content = normalizeSpaces(question.content || '').toLowerCase();
                 if (!content.includes(normalizedSearch)) return;
@@ -139,7 +184,7 @@ const QuestionList = ({
         });
 
         return duplicatedKeys;
-    }, [questions, filterType, filterCategory, normalizedSearch]);
+    }, [questions, filterType, filterCategory, filterStatus, normalizedSearch, selectedTopicNumber]);
 
     // Lọc câu hỏi theo các điều kiện
     const filteredQuestions = useMemo(() => {
@@ -156,11 +201,20 @@ const QuestionList = ({
                 if (qCategory !== filterCategory) return false;
             }
 
+            // Lọc theo chuyên đề (chỉ áp dụng cho câu hỏi trắc nghiệm)
+            if (selectedTopicNumber !== null) {
+                if (sanitizeQuestionType(question.type) !== 'multiple-choice') return false;
+                if (parseTopicNumberFromQuestion(question) !== selectedTopicNumber) return false;
+            }
+
             // Lọc theo từ khóa tìm kiếm
             if (normalizedSearch) {
                 const content = normalizeSpaces(question.content || '').toLowerCase();
                 if (!content.includes(normalizedSearch)) return false;
             }
+
+            // Lọc theo trạng thái nghiệp vụ của câu hỏi.
+            if (normalizeQuestionStatus(question?.status) !== filterStatus) return false;
 
             // Lọc theo trạng thái đặc biệt
             if (sortBy === 'law_updating' && !question.isLawUpdating) return false;
@@ -190,16 +244,32 @@ const QuestionList = ({
             }
             return 0;
         });
-    }, [questions, filterType, filterCategory, sortBy, normalizedSearch, duplicateContentKeys]);
+    }, [questions, filterType, filterCategory, filterStatus, sortBy, normalizedSearch, duplicateContentKeys, selectedTopicNumber]);
 
     const quickTopicCandidateQuestions = useMemo(() => (
         filteredQuestions.filter((question) => sanitizeQuestionType(question?.type) === 'multiple-choice')
     ), [filteredQuestions]);
+    const quickStatusCandidateQuestions = useMemo(() => (
+        filteredQuestions
+            .filter((question) => sanitizeQuestionType(question?.type) === 'multiple-choice')
+            .map((question) => ({
+                ...question,
+                status: normalizeQuestionStatus(question?.status),
+            }))
+    ), [filteredQuestions]);
+    // Danh sách dùng cho thao tác xóa nhanh theo chuyên đề đang chọn.
+    const bulkDeleteTopicCandidates = useMemo(() => {
+        if (selectedTopicNumber === null) return [];
+        return filteredQuestions.filter((question) => (
+            sanitizeQuestionType(question?.type) === 'multiple-choice'
+            && parseTopicNumberFromQuestion(question) === selectedTopicNumber
+        ));
+    }, [filteredQuestions, selectedTopicNumber]);
 
     // Reset trang khi filter thay đổi
     useEffect(() => {
         setCurrentPage(1);
-    }, [filterType, filterCategory, sortBy, debouncedSearchTerm, questions]);
+    }, [filterType, filterCategory, filterTopicNumber, filterStatus, sortBy, debouncedSearchTerm, questions]);
 
     useEffect(() => {
         if (!isDataActionsMenuOpen) return undefined;
@@ -334,6 +404,33 @@ const QuestionList = ({
             setIsBulkUpdatingTopic(false);
         }
     };
+    const handleBulkStatusUpdate = async ({ questionIds, status }) => {
+        if (typeof onBulkUpdateStatus !== 'function') return;
+
+        setIsBulkUpdatingStatus(true);
+        try {
+            await onBulkUpdateStatus({ questionIds, status });
+            setIsQuickStatusModalOpen(false);
+        } finally {
+            setIsBulkUpdatingStatus(false);
+        }
+    };
+    const handleBulkDeleteByTopic = async () => {
+        if (typeof onBulkDeleteByTopic !== 'function') return;
+        if (selectedTopicNumber === null) return;
+        if (bulkDeleteTopicCandidates.length === 0) return;
+
+        // Luôn gửi danh sách id đã lọc theo chuyên đề để backend xử lý theo một request nhóm.
+        setIsBulkDeletingTopic(true);
+        try {
+            await onBulkDeleteByTopic({
+                topicNumber: selectedTopicNumber,
+                questionIds: bulkDeleteTopicCandidates.map((item) => String(item?.id || '').trim()).filter(Boolean),
+            });
+        } finally {
+            setIsBulkDeletingTopic(false);
+        }
+    };
 
     // State cho mobile drawer
     const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
@@ -360,6 +457,30 @@ const QuestionList = ({
             icon: <FiEdit2 />,
             disabled: quickTopicCandidateQuestions.length === 0 || isBulkUpdatingTopic,
             onClick: () => setIsQuickTopicModalOpen(true),
+        },
+        {
+            key: 'bulk-status',
+            label: 'Cập nhật trạng thái nhanh',
+            icon: <FiEdit2 />,
+            disabled: quickStatusCandidateQuestions.length === 0 || isBulkUpdatingStatus,
+            onClick: () => setIsQuickStatusModalOpen(true),
+        },
+        {
+            key: 'bulk-delete-topic',
+            label: selectedTopicNumber === null
+                ? 'Chọn chuyên đề để xóa nhanh'
+                : (
+                    isBulkDeletingTopic
+                        ? 'Đang gửi yêu cầu xóa...'
+                        : `Xóa theo chuyên đề ${selectedTopicNumber} (${bulkDeleteTopicCandidates.length})`
+                ),
+            icon: <FiTrash2 />,
+            disabled: (
+                selectedTopicNumber === null
+                || bulkDeleteTopicCandidates.length === 0
+                || isBulkDeletingTopic
+            ),
+            onClick: handleBulkDeleteByTopic,
         },
     ];
 
@@ -412,6 +533,34 @@ const QuestionList = ({
                                     </button>
                                 ))}
                             </div>
+
+                            <div className="question-type-filter" role="group" aria-label="Lọc trạng thái">
+                                {STATUS_FILTERS.map((option) => (
+                                    <button
+                                        key={option.value}
+                                        type="button"
+                                        className={`question-type-filter__btn ${filterStatus === option.value ? 'is-active' : ''}`}
+                                        onClick={() => setFilterStatus(option.value)}
+                                    >
+                                        {option.label}
+                                    </button>
+                                ))}
+                            </div>
+
+                            <label className="topic-number-filter">
+                                <span className="topic-number-filter__label">Chuyên đề</span>
+                                <select
+                                    className="topic-number-filter__select"
+                                    value={filterTopicNumber}
+                                    onChange={(event) => setFilterTopicNumber(event.target.value)}
+                                >
+                                    {TOPIC_NUMBER_FILTERS.map((option) => (
+                                        <option key={option.value} value={option.value}>
+                                            {option.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
 
                         </div>
 
@@ -556,6 +705,36 @@ const QuestionList = ({
                 </div>
 
                 <div className="drawer-section">
+                    <label>Trạng thái</label>
+                    <div className="d-flex flex-wrap gap-2">
+                        {STATUS_FILTERS.map((option) => (
+                            <button
+                                key={option.value}
+                                className={`btn btn-sm ${filterStatus === option.value ? 'btn-primary' : 'btn-outline-secondary'}`}
+                                onClick={() => setFilterStatus(option.value)}
+                            >
+                                {option.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="drawer-section">
+                    <label>Chuyên đề</label>
+                    <div className="d-flex flex-wrap gap-2">
+                        {TOPIC_NUMBER_FILTERS.map((option) => (
+                            <button
+                                key={option.value}
+                                className={`btn btn-sm ${filterTopicNumber === option.value ? 'btn-primary' : 'btn-outline-secondary'}`}
+                                onClick={() => setFilterTopicNumber(option.value)}
+                            >
+                                {option.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="drawer-section">
                     <label>Sắp xếp & Bộ lọc khác</label>
                     <div className="d-flex flex-wrap gap-2">
                         {SORT_OPTIONS.map((option) => (
@@ -662,6 +841,14 @@ const QuestionList = ({
                 onClose={() => setIsQuickTopicModalOpen(false)}
                 onSubmit={handleBulkTopicUpdate}
             />
+
+            <QuickStatusUpdateModal
+                isOpen={isQuickStatusModalOpen}
+                questions={quickStatusCandidateQuestions}
+                isSubmitting={isBulkUpdatingStatus}
+                onClose={() => setIsQuickStatusModalOpen(false)}
+                onSubmit={handleBulkStatusUpdate}
+            />
         </div>
     );
 };
@@ -672,6 +859,8 @@ QuestionList.propTypes = {
     onDelete: PropTypes.func.isRequired,
     onRefresh: PropTypes.func,
     onBulkUpdateTopic: PropTypes.func,
+    onBulkUpdateStatus: PropTypes.func,
+    onBulkDeleteByTopic: PropTypes.func,
     busyQuestionId: PropTypes.string,
     isRefreshing: PropTypes.bool,
 };
