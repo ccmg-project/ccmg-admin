@@ -27,6 +27,8 @@ import {
 import SearchInput from '../../../components/common/SearchInput';
 import MobileDrawer from '../../../components/common/MobileDrawer';
 import MobileFab from '../../../components/common/MobileFab';
+import { getTopicOptionsByCategory } from '../../questions/constants';
+import { getMultipleChoiceExamCompositionRule } from '../constants';
 import './ExamCreationPage.css';
 
 const DEFAULT_EXAM_DURATION_SECONDS = 7200;
@@ -133,6 +135,80 @@ const getNextAutoExamName = (exams, category) => {
     return buildAutoExamName(category, maxIndex + 1);
 };
 
+const ACTIVE_QUESTION_STATUS = 'active';
+
+// Trạng thái hợp lệ để dùng trong tạo bộ đề là active.
+const isActiveMultipleChoiceQuestion = (question) => (
+    String(question?.status || ACTIVE_QUESTION_STATUS).trim() === ACTIVE_QUESTION_STATUS
+);
+
+const parseTopicNumber = (value) => {
+    const parsed = Number.parseInt(value, 10);
+    return Number.isInteger(parsed) ? parsed : null;
+};
+
+const validateMultipleChoiceCompositionOnClient = (category, questions = []) => {
+    const rule = getMultipleChoiceExamCompositionRule(category);
+    if (!rule) {
+        return { valid: false, message: 'Danh mục bộ đề không hợp lệ để kiểm tra công thức.' };
+    }
+
+    const topicCountMap = new Map();
+    for (const question of questions) {
+        const topicNumber = parseTopicNumber(question?.topicNumber);
+        if (topicNumber === null) {
+            return { valid: false, message: 'Danh sách đã chọn có câu hỏi chưa gán chuyên đề.' };
+        }
+        topicCountMap.set(topicNumber, (topicCountMap.get(topicNumber) || 0) + 1);
+    }
+
+    for (const validationRule of rule.validationRules || []) {
+        if (validationRule.type === 'min_per_topic') {
+            const minPerTopic = Number(validationRule.min) || 0;
+            for (const topicNumber of validationRule.topics || []) {
+                const currentCount = topicCountMap.get(topicNumber) || 0;
+                if (currentCount < minPerTopic) {
+                    return {
+                        valid: false,
+                        message: `Chuyên đề ${topicNumber} cần tối thiểu ${minPerTopic} câu theo công thức bộ đề.`,
+                    };
+                }
+            }
+            continue;
+        }
+
+        if (validationRule.type === 'min_total_in_topics') {
+            const minTotal = Number(validationRule.min) || 0;
+            const currentTotal = (validationRule.topics || []).reduce((sum, topicNumber) => (
+                sum + (topicCountMap.get(topicNumber) || 0)
+            ), 0);
+            if (currentTotal < minTotal) {
+                return {
+                    valid: false,
+                    message: `Nhóm chuyên đề ${validationRule.topics.join(', ')} cần tối thiểu ${minTotal} câu theo công thức bộ đề (hiện có ${currentTotal}).`,
+                };
+            }
+            continue;
+        }
+
+        if (validationRule.type === 'exact_count_per_topic') {
+            for (const [topicKey, expectedCountValue] of Object.entries(validationRule.topicCounts || {})) {
+                const topicNumber = Number.parseInt(topicKey, 10);
+                const expectedCount = Number(expectedCountValue);
+                const currentCount = topicCountMap.get(topicNumber) || 0;
+                if (currentCount !== expectedCount) {
+                    return {
+                        valid: false,
+                        message: `Chuyên đề ${topicNumber} cần đúng ${expectedCount} câu theo công thức bộ đề (hiện có ${currentCount}).`,
+                    };
+                }
+            }
+        }
+    }
+
+    return { valid: true, message: '' };
+};
+
 const ExamCreationPage = () => {
     const { id: examId } = useParams();
     const navigate = useNavigate();
@@ -151,6 +227,7 @@ const ExamCreationPage = () => {
     const [duration, setDuration] = useState(DEFAULT_EXAM_DURATION_SECONDS);
     const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
     const [selectedQuestions, setSelectedQuestions] = useState([]);
+    const [poolTopicFilter, setPoolTopicFilter] = useState('all');
     const [nameError, setNameError] = useState('');
     const [isCheckingName, setIsCheckingName] = useState(false);
     const [isImporting, setIsImporting] = useState(false);
@@ -283,10 +360,48 @@ const ExamCreationPage = () => {
         debouncedSearchTerm: debouncedSelectedSearchTerm
     } = useSearch();
 
+    const availableTopicOptions = useMemo(
+        () => getTopicOptionsByCategory(category),
+        [category]
+    );
+    const availableTopicValues = useMemo(
+        () => new Set(availableTopicOptions.map((topic) => topic.value)),
+        [availableTopicOptions]
+    );
+    const selectedPoolTopicNumber = Number.isInteger(Number.parseInt(poolTopicFilter, 10))
+        ? Number.parseInt(poolTopicFilter, 10)
+        : null;
+
+    useEffect(() => {
+        setPoolTopicFilter('all');
+    }, [questionType, category]);
+
     // Lọc câu hỏi dựa trên tìm kiếm
     const filteredQuestions = useMemo(() => {
-        return filterQuestionsByTerm(questions, debouncedSearchTerm);
-    }, [questions, debouncedSearchTerm]);
+        const searchedQuestions = filterQuestionsByTerm(questions, debouncedSearchTerm);
+        if (questionType !== 'multiple-choice') {
+            return searchedQuestions;
+        }
+
+        // Chỉ giữ câu hỏi active để tránh chọn nhầm câu đang inactive/outDate.
+        const activeQuestions = searchedQuestions.filter((question) => isActiveMultipleChoiceQuestion(question));
+
+        // Chỉ giữ các câu hỏi đúng ràng buộc chuyên đề theo danh mục bộ đề hiện tại.
+        const categoryBoundedQuestions = activeQuestions.filter((question) => {
+            const topicNumber = Number.parseInt(question?.topicNumber, 10);
+            return Number.isInteger(topicNumber) && availableTopicValues.has(topicNumber);
+        });
+
+        if (selectedPoolTopicNumber === null) {
+            return categoryBoundedQuestions;
+        }
+
+        // Lọc theo chuyên đề cụ thể khi người dùng đã chọn.
+        return categoryBoundedQuestions.filter((question) => {
+            const topicNumber = Number.parseInt(question?.topicNumber, 10);
+            return Number.isInteger(topicNumber) && topicNumber === selectedPoolTopicNumber;
+        });
+    }, [questions, debouncedSearchTerm, questionType, selectedPoolTopicNumber, availableTopicValues]);
 
     // Lọc câu hỏi đã chọn dựa trên tìm kiếm
     const filteredSelectedQuestions = useMemo(() => {
@@ -311,6 +426,10 @@ const ExamCreationPage = () => {
         if (selectedIds.has(questionId)) {
             setSelectedQuestions(prev => prev.filter(q => buildQuestionIdKey(q) !== questionId));
         } else {
+            if (questionType === 'multiple-choice' && !isActiveMultipleChoiceQuestion(question)) {
+                toast.warning('Chỉ có thể thêm câu hỏi đang ở trạng thái Active vào bộ đề.');
+                return;
+            }
             if (contentKey && selectedContentKeys.has(contentKey)) {
                 toast.warning('Câu hỏi trùng nội dung đã có trong bộ đề.');
                 return;
@@ -342,10 +461,10 @@ const ExamCreationPage = () => {
         setSelectedQuestions(prev => prev.filter(q => buildQuestionIdKey(q) !== String(id).trim()));
     const clearSelection = () => setSelectedQuestions([]);
 
-    // Random trắc nghiệm theo tỷ lệ ưu tiên từ API
+    // Random trắc nghiệm theo công thức phân bổ chuyên đề từ API.
     const handleRandomSelect = async () => {
         if (questionType !== 'multiple-choice') {
-            toast.warning('Random theo tỷ lệ ưu tiên chỉ áp dụng cho bộ đề trắc nghiệm.');
+            toast.warning('Random theo công thức chỉ áp dụng cho bộ đề trắc nghiệm.');
             return;
         }
 
@@ -380,11 +499,13 @@ const ExamCreationPage = () => {
             setSelectedQuestions(uniqueQuestions);
 
             toast.success(
-                `Đã random ${randomData.total} câu (${randomData.priorityCount} ưu tiên, ${randomData.nonPriorityCount} không ưu tiên).`
+                randomData?.compositionFormula
+                    ? `Đã random ${randomData.total} câu theo công thức: ${randomData.compositionFormula}.`
+                    : `Đã random ${randomData.total} câu theo công thức bộ đề.`
             );
         } catch (error) {
             console.error(error);
-            toast.error(error.message || 'Không thể random câu hỏi theo tỷ lệ ưu tiên.');
+            toast.error(error.message || 'Không thể random câu hỏi theo công thức bộ đề.');
         } finally {
             setIsRandomizing(false);
         }
@@ -408,6 +529,7 @@ const ExamCreationPage = () => {
         setCategory(cat);
         setSelectedQuestions([]);
         setSearchTerm('');
+        setPoolTopicFilter('all');
     };
 
     // Xử lý Import DOCX
@@ -441,6 +563,14 @@ const ExamCreationPage = () => {
                 return;
             }
 
+            // Chỉ nhận câu hỏi active khi thêm vào bộ đề từ file.
+            const activeFound = found.filter((question) => isActiveMultipleChoiceQuestion(question));
+            const skippedInactiveCount = found.length - activeFound.length;
+            if (activeFound.length === 0) {
+                toast.warning('Các câu hỏi khớp trong file đang ở trạng thái inactive/outDate, không thể thêm vào bộ đề.');
+                return;
+            }
+
             // 4. Mọi thứ OK -> Thêm vào selectedQuestions
             // Chuyển đổi format found (từ DB) sang selectedItem format (cần check kỹ)
             // Code mapQuestionFromApi đã trả về đúng format chuẩn.
@@ -448,7 +578,7 @@ const ExamCreationPage = () => {
             // Tính toán số lượng thêm mới dựa trên state hiện tại (để hiển thị toast)
             const { uniqueQuestions, duplicateById, duplicateByContent } = dedupeQuestionsByIdAndContent([
                 ...selectedQuestions,
-                ...found,
+                ...activeFound,
             ]);
             const addedCount = uniqueQuestions.length - selectedQuestions.length;
             const removedDuplicateCount = duplicateById + duplicateByContent;
@@ -460,6 +590,9 @@ const ExamCreationPage = () => {
                 }
             } else {
                 toast.info('Tất cả câu hỏi trong file đã có trong danh sách chọn.');
+            }
+            if (skippedInactiveCount > 0) {
+                toast.info(`Đã bỏ qua ${skippedInactiveCount} câu hỏi đang ở trạng thái inactive/outDate.`);
             }
 
             setSelectedQuestions(uniqueQuestions);
@@ -548,9 +681,41 @@ const ExamCreationPage = () => {
         if (isCheckingName) return toast.warning('Đang kiểm tra tên bộ đề, vui lòng đợi...');
 
         // Validate số lượng câu hỏi
-        const targetLimit = category === 'CO_SO' ? 40 : 30;
+        const compositionRule = getMultipleChoiceExamCompositionRule(category);
+        const targetLimit = Number(compositionRule?.total) || (category === 'CO_SO' ? 40 : 30);
+        if (questionType === 'multiple-choice') {
+            // Không cho phép lưu nếu có câu hỏi không còn active trong danh sách đã chọn.
+            const invalidStatusCount = normalizedSelectedQuestions.filter((question) => (
+                !isActiveMultipleChoiceQuestion(question)
+            )).length;
+            if (invalidStatusCount > 0) {
+                return toast.warning(
+                    `Danh sách đã chọn có ${invalidStatusCount} câu hỏi đang inactive/outDate. Vui lòng thay thế bằng câu hỏi Active.`
+                );
+            }
+
+            // Chỉ cho phép lưu bộ đề khi tất cả câu hỏi nằm đúng dải chuyên đề theo danh mục.
+            const invalidTopicCount = normalizedSelectedQuestions.filter((question) => {
+                const topicNumber = Number.parseInt(question?.topicNumber, 10);
+                return !Number.isInteger(topicNumber) || !availableTopicValues.has(topicNumber);
+            }).length;
+
+            if (invalidTopicCount > 0) {
+                return toast.warning(
+                    `Danh sách đã chọn có ${invalidTopicCount} câu hỏi không đúng chuyên đề của khối ${category === 'CO_SO' ? 'Cơ sở (1-12)' : 'Chuyên môn (13-14)'}.`
+                );
+            }
+        }
+
         if (questionType === 'multiple-choice' && normalizedSelectedQuestions.length !== targetLimit) {
             return toast.warning(`Bộ đề trắc nghiệm ${category === 'CO_SO' ? 'Cơ sở' : 'Chuyên môn'} yêu cầu đúng ${targetLimit} câu hỏi (Hiện tại: ${normalizedSelectedQuestions.length})`);
+        }
+
+        if (questionType === 'multiple-choice') {
+            const compositionValidation = validateMultipleChoiceCompositionOnClient(category, normalizedSelectedQuestions);
+            if (!compositionValidation.valid) {
+                return toast.warning(compositionValidation.message || 'Bộ đề chưa đạt công thức phân bổ chuyên đề.');
+            }
         }
 
         // Kiểm tra trùng lặp lần cuối (ignore debounce)
@@ -589,9 +754,8 @@ const ExamCreationPage = () => {
     const currentCount = selectedQuestions.length;
     const categoryLabel = category === 'CO_SO' ? 'Cơ sở' : 'Chuyên môn';
     const typeLabel = questionType === 'multiple-choice' ? 'Trắc nghiệm' : 'Tự luận';
-    const randomButtonLabel = category === 'CO_SO'
-        ? 'Random 32 ưu tiên + 8 thường'
-        : 'Random 24 ưu tiên + 6 thường';
+    const randomButtonLabel = getMultipleChoiceExamCompositionRule(category)?.randomLabel
+        || 'Random theo công thức bộ đề';
 
     if (isLoadingExam) return (
         <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '80vh', flexDirection: 'column', gap: '1rem' }}>
@@ -790,7 +954,9 @@ const ExamCreationPage = () => {
                         <div className="column-header">
                             <div className="column-title">
                                 <FiList className="icon" />
-                                <span>Kho câu hỏi ({questions.length})</span>
+                                <span>
+                                    Kho câu hỏi ({filteredQuestions.length}{filteredQuestions.length !== questions.length ? `/${questions.length}` : ''})
+                                </span>
                             </div>
                             <div className="header-actions">
                                 {!isViewMode && (
@@ -826,6 +992,21 @@ const ExamCreationPage = () => {
                                     onChange={e => setSearchTerm(e.target.value)}
                                     placeholder="Tìm kiếm..."
                                 />
+                                {questionType === 'multiple-choice' && (
+                                    <select
+                                        className="pool-topic-filter-select"
+                                        value={poolTopicFilter}
+                                        onChange={(event) => setPoolTopicFilter(event.target.value)}
+                                        aria-label="Lọc chuyên đề kho câu hỏi"
+                                    >
+                                        <option value="all">Tất cả chuyên đề</option>
+                                        {availableTopicOptions.map((topic) => (
+                                            <option key={topic.value} value={topic.value}>
+                                                {topic.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
                             </div>
                         </div>
 

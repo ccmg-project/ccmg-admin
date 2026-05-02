@@ -211,7 +211,7 @@ export const createApprovalStagingVideoAdsService = (deps = {}) => {
             updateData.autoEndExecutedAt = null;
         }
 
-        const updatedDoc = await VideoAdModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
+        const updatedDoc = await VideoAdModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { returnDocument: 'after' });
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy video ads trên server test để cập nhật.');
             error.status = 404;

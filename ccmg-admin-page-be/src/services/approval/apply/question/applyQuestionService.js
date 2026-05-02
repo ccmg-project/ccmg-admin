@@ -205,7 +205,9 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
                 ProductionQuestionModel,
                 category,
                 payload.content,
-                payload.options
+                payload.options,
+                '',
+                { ignoreInactiveStatus: true }
             );
 
             if (duplicateDecision.action !== DUPLICATE_ACTION.CREATE) {
@@ -221,7 +223,7 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
                 const updatedDoc = await ProductionQuestionModel.findByIdAndUpdate(
                     toObjectIdIfValid(duplicateDecision.targetId),
                     updateData,
-                    { new: true }
+                    { returnDocument: 'after' }
                 );
                 if (!updatedDoc) {
                     const error = new Error('Không tìm thấy câu hỏi trên production để cập nhật.');
@@ -515,7 +517,8 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
                 category,
                 payload.content,
                 payload.options,
-                productionTargetId
+                productionTargetId,
+                { ignoreInactiveStatus: true }
             );
             if (duplicateDecision.action !== DUPLICATE_ACTION.CREATE) {
                 const error = new Error('Câu hỏi trắc nghiệm đã tồn tại theo nội dung và đáp án.');
@@ -535,7 +538,7 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
             const updatedDoc = await ProductionQuestionModel.findByIdAndUpdate(
                 toObjectIdIfValid(productionTargetId),
                 updateData,
-                { new: true }
+                { returnDocument: 'after' }
             );
 
             if (!updatedDoc) {

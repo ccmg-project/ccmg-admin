@@ -7,6 +7,7 @@ import {
     approveApprovalRequest,
     rejectApprovalRequest,
     retryApprovalRequest,
+    approveAllApprovalRequests,
     getApprovalBatches,
     getApprovalBatchDetail,
     approveAllApprovalBatchRequests,
@@ -14,9 +15,11 @@ import {
     approveSelectedApprovalBatchRequests,
     rejectSelectedApprovalBatchRequests,
     getApprovalBatchActionJobStatusController,
+    getApprovalRequestActionJobStatusController,
 } from '../controllers/approvalController.js';
 import {
     approvalActionSchema,
+    approvalRequestBulkApproveSchema,
     approvalBatchActionSchema,
     approvalBatchSelectedActionSchema,
 } from '../validators/approvalValidator.js';
@@ -29,6 +32,8 @@ router.get('/approval/change-requests/:requestId', authAdmin, getApprovalRequest
 router.post('/approval/change-requests/:requestId/approve', authAdmin, validateRequest(approvalActionSchema), approveApprovalRequest);
 router.post('/approval/change-requests/:requestId/reject', authAdmin, validateRequest(approvalActionSchema), rejectApprovalRequest);
 router.post('/approval/change-requests/:requestId/retry', authAdmin, validateRequest(approvalActionSchema), retryApprovalRequest);
+router.post('/approval/change-requests/approve-all', authAdmin, validateRequest(approvalRequestBulkApproveSchema), approveAllApprovalRequests);
+router.get('/approval/change-requests/action-jobs/:jobId', authAdmin, getApprovalRequestActionJobStatusController);
 router.get('/approval/import-batches', authAdmin, getApprovalBatches);
 router.get('/approval/import-batches/:batchId', authAdmin, getApprovalBatchDetail);
 router.post('/approval/import-batches/:batchId/approve-all', authAdmin, validateRequest(approvalBatchActionSchema), approveAllApprovalBatchRequests);

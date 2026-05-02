@@ -71,8 +71,9 @@ export const createApprovalStagingQuestionService = (deps = {}) => {
 
         const QuestionModel = getStagingQuestionModel();
         const candidates = await QuestionModel.find(
-            { category: normalizedCategory },
-            '_id content options updatedAt'
+            // Luồng so trùng trên server test bỏ qua bản ghi inactive để không chặn tạo/chỉnh sửa.
+            { category: normalizedCategory, status: { $ne: 'inactive' } },
+            '_id content options updatedAt status'
         )
             .sort({ updatedAt: -1 })
             .lean();
@@ -255,7 +256,7 @@ export const createApprovalStagingQuestionService = (deps = {}) => {
         }
 
         const beforeDoc = await QuestionModel.findById(resolvedTestTargetId).lean();
-        const updatedDoc = await QuestionModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
+        const updatedDoc = await QuestionModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { returnDocument: 'after' });
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy question trên server test để cập nhật.');
             error.status = 404;

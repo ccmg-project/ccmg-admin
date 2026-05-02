@@ -6,6 +6,16 @@ export const approvalActionSchema = Joi.object({
     reviewNote: Joi.string().trim().allow('').max(500).optional().default(''),
 });
 
+export const approvalRequestBulkApproveSchema = Joi.object({
+    reviewNote: Joi.string().trim().allow('').max(500).optional().default(''),
+    mode: Joi.string().trim().valid('strict', 'best_effort').optional().default('strict'),
+    async: Joi.boolean().optional().default(false),
+    status: Joi.string().trim().valid(CHANGE_STATUS.PENDING, CHANGE_STATUS.FAILED).optional(),
+    module: Joi.string().trim().valid(...Object.values(CHANGE_MODULE)).optional(),
+    operation: Joi.string().trim().valid(...Object.values(CHANGE_OPERATION)).optional(),
+    search: Joi.string().trim().allow('').max(100).optional(),
+}).unknown(false);
+
 export const approvalListQuerySchema = Joi.object({
     status: Joi.string().trim().valid(...Object.values(CHANGE_STATUS)).optional(),
     module: Joi.string().trim().valid(...Object.values(CHANGE_MODULE)).optional(),
@@ -41,6 +51,7 @@ export const approvalBatchSelectedActionSchema = Joi.object({
 
 export default {
     approvalActionSchema,
+    approvalRequestBulkApproveSchema,
     approvalListQuerySchema,
     approvalBatchListQuerySchema,
     approvalBatchActionSchema,

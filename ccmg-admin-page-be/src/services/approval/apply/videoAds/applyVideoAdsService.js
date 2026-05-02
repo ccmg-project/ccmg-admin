@@ -181,7 +181,7 @@ export const createApprovalApplyVideoAdsService = (deps = {}) => {
             const updatedDoc = await ProductionVideoAdModel.findByIdAndUpdate(
                 toObjectIdIfValid(productionTargetId),
                 updateData,
-                { new: true }
+                { returnDocument: 'after' }
             );
             if (!updatedDoc) {
                 const error = new Error('Không tìm thấy video ads trên production để cập nhật.');

@@ -175,7 +175,7 @@ export const createApprovalApplyLessonService = (deps = {}) => {
             const updatedDoc = await ProductionLessonModel.findByIdAndUpdate(
                 toObjectIdIfValid(productionTargetId),
                 updateData,
-                { new: true }
+                { returnDocument: 'after' }
             );
             if (!updatedDoc) {
                 const error = new Error('Không tìm thấy bài học trên production để cập nhật.');

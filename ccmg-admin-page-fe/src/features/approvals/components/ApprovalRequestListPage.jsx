@@ -14,6 +14,7 @@ import {
     listApprovalRequests,
     getApprovalRequestById,
     approveApprovalRequest,
+    approveAllApprovalRequests,
     rejectApprovalRequest,
     retryApprovalRequest,
     listApprovalBatches,
@@ -134,6 +135,7 @@ const ApprovalRequestListPage = () => {
     const [searchInput, setSearchInput] = React.useState('');
     const [page, setPage] = React.useState(1);
     const [busyRequestId, setBusyRequestId] = React.useState('');
+    const [isApprovingAll, setIsApprovingAll] = React.useState(false);
     const [confirmState, setConfirmState] = React.useState({
         isOpen: false,
         type: '',
@@ -264,7 +266,30 @@ const ApprovalRequestListPage = () => {
 
     const runRequestAction = async () => {
         const { type, item } = confirmState;
-        if (!type || !item?.requestId) return;
+        if (!type) return;
+
+        if (type === 'approve-all') {
+            setIsApprovingAll(true);
+            try {
+                const response = await approveAllApprovalRequests({
+                    mode: 'strict',
+                    status: requestStatus || undefined,
+                    module: moduleName || undefined,
+                    search: debouncedSearch || undefined,
+                });
+                toast.success(response?.message || 'Đã xử lý duyệt tất cả request.');
+                await invalidate([QUERY_KEYS.APPROVAL_REQUESTS]);
+                await invalidate([QUERY_KEYS.APPROVAL_BATCHES]);
+                closeConfirm();
+            } catch (error) {
+                toast.error(error.message || 'Không thể duyệt tất cả request.');
+            } finally {
+                setIsApprovingAll(false);
+            }
+            return;
+        }
+
+        if (!item?.requestId) return;
 
         setBusyRequestId(item.requestId);
         try {
@@ -330,13 +355,17 @@ const ApprovalRequestListPage = () => {
         ? 'Duyệt yêu cầu'
         : confirmState.type === 'reject'
             ? 'Từ chối yêu cầu'
-            : 'Thử lại yêu cầu';
+            : confirmState.type === 'retry'
+                ? 'Thử lại yêu cầu'
+                : 'Duyệt tất cả request';
 
     const actionMessage = confirmState.type === 'approve'
         ? `Bạn chắc chắn muốn duyệt request ${confirmState.item?.requestId}?`
         : confirmState.type === 'reject'
             ? `Bạn chắc chắn muốn từ chối request ${confirmState.item?.requestId}?`
-            : `Bạn chắc chắn muốn thử lại request ${confirmState.item?.requestId}?`;
+            : confirmState.type === 'retry'
+                ? `Bạn chắc chắn muốn thử lại request ${confirmState.item?.requestId}?`
+                : 'Bạn chắc chắn muốn duyệt tất cả request theo bộ lọc hiện tại? Hệ thống sẽ duyệt theo thứ tự cũ đến mới để giữ đúng phụ thuộc dữ liệu.';
 
     return (
         <div className="approval-page">
@@ -389,6 +418,17 @@ const ApprovalRequestListPage = () => {
                 </div>
 
                 <div className="approval-filter-right">
+                    {viewMode === 'request' && ['PENDING', 'FAILED'].includes(requestStatus) && (
+                        <button
+                            type="button"
+                            className="approval-bulk-approve-btn"
+                            disabled={isApprovingAll}
+                            onClick={() => setConfirmState({ isOpen: true, type: 'approve-all', item: null })}
+                        >
+                            Duyệt tất cả
+                        </button>
+                    )}
+
                     <select
                         className="approval-module-select"
                         value={moduleName}
@@ -422,13 +462,15 @@ const ApprovalRequestListPage = () => {
                                 <th>Người tạo</th>
                                 <th>Trạng thái</th>
                                 <th>Thời gian</th>
+                                <th>Người duyệt</th>
+                                <th>Thời gian duyệt</th>
                                 <th>Hành động</th>
                             </tr>
                         </thead>
                         <tbody>
                             {activeQuery.isLoading && (
                                 <tr>
-                                    <td colSpan={8} className="text-center py-4">Đang tải dữ liệu...</td>
+                                    <td colSpan={10} className="text-center py-4">Đang tải dữ liệu...</td>
                                 </tr>
                             )}
                             {!activeQuery.isLoading && items.length === 0 && (
@@ -506,17 +548,19 @@ const ApprovalRequestListPage = () => {
                             )}
                             {!activeQuery.isLoading && items.length === 0 && (
                                 <tr>
-                                    <td colSpan={8} className="text-center py-4">Không có request nào.</td>
+                                    <td colSpan={10} className="text-center py-4">Không có request nào.</td>
                                 </tr>
                             )}
                             {!activeQuery.isLoading && items.map((item) => {
                                 const actionState = getActionState(item);
-                                const isBusy = busyRequestId === item.requestId;
+                                const isBusy = isApprovingAll || busyRequestId === item.requestId;
                                 const targetLabel = buildTargetLabel(item);
                                 const summaryText = item.summary || `${getOperationLabel(item.operation)} ${item.module || 'dữ liệu'}: ${targetLabel}`;
                                 const blockReason = item?.dependency?.reason || '';
                                 const rollbackStatus = item?.rollback?.status || '';
                                 const rollbackError = item?.rollback?.lastError || '';
+                                const reviewedBy = item?.review?.reviewedBy?.displayName || item?.review?.reviewedBy?.username || '--';
+                                const reviewedAt = formatDateTime(item?.review?.reviewedAt);
 
                                 return (
                                     <tr key={item.requestId}>
@@ -554,6 +598,8 @@ const ApprovalRequestListPage = () => {
                                                 </div>
                                             )}
                                         </td>
+                                        <td>{reviewedBy}</td>
+                                        <td>{reviewedAt}</td>
                                         <td>
                                             <div className="action-group">
                                                 <button
@@ -633,7 +679,7 @@ const ApprovalRequestListPage = () => {
                 confirmLabel="Xác nhận"
                 cancelLabel="Hủy"
                 isDanger={confirmState.type === 'reject'}
-                isLoading={Boolean(busyRequestId)}
+                isLoading={Boolean(busyRequestId) || isApprovingAll}
             />
 
             <ApprovalRequestDetailModal

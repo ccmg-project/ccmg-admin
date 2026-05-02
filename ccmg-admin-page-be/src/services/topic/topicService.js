@@ -53,7 +53,7 @@ export const updateTopic = async (category, topicId, payload) => {
         payload.topicName = payload.topicName.trim().replace(/\s+/g, ' ');
     }
 
-    const topic = await Topic.findByIdAndUpdate(sanitizedTopicId, payload, { new: true });
+    const topic = await Topic.findByIdAndUpdate(sanitizedTopicId, payload, { returnDocument: 'after' });
 
     if (!topic) {
         const error = new Error('Không tìm thấy chủ đề.');

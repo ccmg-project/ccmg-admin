@@ -212,7 +212,10 @@ Luồng chuẩn của một API:
   - Nội dung được normalize trước khi kiểm tra.
   - Tối thiểu 2 đáp án.
   - Đúng 1 đáp án `isCorrect=true`.
-  - `topicNumber` trong `[1..14]` nếu có nhập.
+  - `topicNumber` bắt buộc trong `[1..14]`.
+  - Ràng buộc chuyên đề theo danh mục:
+    - `CO_SO` chỉ nhận `topicNumber` từ `1..12`.
+    - `CHUYEN_MON` chỉ nhận `topicNumber` từ `13..14`.
   - `status` nếu có nhập chỉ nhận `active | inactive | outDate`.
   - `annotations` tối đa 100.
   - `annotations[].term` không giới hạn độ dài; chỉ yêu cầu còn nội dung sau `trim`.
@@ -221,12 +224,14 @@ Luồng chuẩn của một API:
   - `questionIds[]` bắt buộc, tối thiểu 1, không giới hạn tối đa.
   - `topicNumber` bắt buộc trong `[1..14]`.
   - Khi bật approval, hệ thống gom các câu hợp lệ thành một request nhóm với `action=bulk_update_topic_number`.
+  - `targetId` của request nhóm được tạo theo tập `questionId` thực tế (kèm scope chuyên đề) để tránh va chạm giữa các đợt bulk khác nhau.
   - Ở luồng apply request nhóm, `category` không bắt buộc ở cấp request; backend lấy theo từng phần tử trong `updates[]`.
   - Hỗ trợ `async=true` để chuyển xử lý sang job nền và frontend polling theo `jobId`.
 - `questionValidator.bulkUpdateQuestionStatusSchema`
   - `questionIds[]` bắt buộc, tối thiểu 1, không giới hạn tối đa.
   - `status` bắt buộc, chỉ nhận `active | inactive | outDate`.
   - Khi bật approval, hệ thống gom các câu hợp lệ thành một request nhóm với `action=bulk_update_status`.
+  - `targetId` của request nhóm được tạo theo tập `questionId` thực tế (kèm scope trạng thái) để tránh va chạm giữa các đợt bulk khác nhau.
   - Ở luồng apply request nhóm, `category` không bắt buộc ở cấp request; backend lấy theo từng phần tử trong `updates[]`.
   - Với request cũ thiếu payload chuẩn, backend có cơ chế fallback đọc dữ liệu bulk từ `preview.before/preview.after`.
   - Hỗ trợ `async=true` để chuyển xử lý sang job nền và frontend polling theo `jobId`.
@@ -234,6 +239,8 @@ Luồng chuẩn của một API:
   - `questionIds[]` bắt buộc, tối thiểu 1, không giới hạn tối đa.
   - `topicNumber` là metadata tùy chọn, chỉ nhận `[1..14]` nếu có truyền.
   - Khi bật approval, hệ thống gom các câu hợp lệ thành một request nhóm với `action=bulk_delete_question`.
+  - `targetId` của request nhóm được tạo theo tập `questionId` thực tế (kèm scope chuyên đề) để tránh request xóa khác chuyên đề bị chặn chéo.
+  - Ở bước kiểm tra phụ thuộc, request bulk question chỉ chặn nhau khi thực sự giao nhau theo `questionId`.
   - Hỗ trợ `async=true` để chuyển xử lý sang job nền và frontend polling theo `jobId`.
 
 #### Essay
@@ -250,6 +257,16 @@ Luồng chuẩn của một API:
   - Danh sách câu hỏi không trùng `questionId`.
   - Trắc nghiệm `CO_SO` phải đúng 40 câu.
   - Trắc nghiệm `CHUYEN_MON` phải đúng 30 câu.
+  - Chỉ chấp nhận câu hỏi trắc nghiệm đang ở trạng thái `active`.
+  - Mỗi câu trong danh sách phải đúng chuyên đề theo danh mục bộ đề:
+    - Bộ đề `CO_SO` chỉ chấp nhận câu hỏi có `topicNumber` từ `1..12`.
+    - Bộ đề `CHUYEN_MON` chỉ chấp nhận câu hỏi có `topicNumber` từ `13..14`.
+  - Bắt buộc thỏa công thức phân bổ chuyên đề:
+    - `CO_SO`: mỗi chuyên đề `1..12` tối thiểu `1` câu và tổng nhóm chuyên đề `1..3` tối thiểu `17` câu.
+    - `CHUYEN_MON`: chuyên đề `13` đúng `15` câu, chuyên đề `14` đúng `15` câu.
+  - Luồng random trắc nghiệm trả lỗi chẩn đoán theo từng chuyên đề khi không đủ dữ liệu:
+    - `tổng`: số câu active của chuyên đề trong kho.
+    - `khả dụng không trùng`: số câu còn dùng được sau khi loại trùng nội dung trong cùng bộ đề.
   - `time` là số nguyên phút trong `[1..10080]`.
   - `status` nếu có nhập chỉ nhận `active | inactive | outDate`.
 - `examValidator.createEssayExamSchema`
@@ -296,6 +313,8 @@ Luồng chuẩn của một API:
 
 - `approvalValidator`
   - Query list request/batch có enum cố định.
+  - Request approve-all (`/approval/change-requests/approve-all`) nhận bộ lọc `status/module/operation/search`.
+  - `status` của request approve-all chỉ cho phép `PENDING | FAILED`.
   - Batch action hỗ trợ `mode: strict | best_effort`.
   - Batch selected yêu cầu `requestIds[]`.
 
@@ -329,6 +348,7 @@ Luồng chuẩn của một API:
 #### `services/question/core/questionDuplicateService.js`
 
 - Chuẩn hóa category về `CO_SO` / `CHUYEN_MON`.
+- Khi so trùng câu hỏi trắc nghiệm (thủ công/import/realtime), backend bỏ qua bản ghi có `status=inactive`.
 - Khi import ở mode approval:
   - so trùng trên cả test + production,
   - ưu tiên target tồn tại ở test để tạo request cập nhật.
@@ -386,6 +406,13 @@ Luồng chuẩn của một API:
   - `Câu Hỏi`, `Đáp án`, `Đáp án đúng`, `Chuyên đề`, `Import`.
 - Cột tùy chọn:
   - `Giải thích`, `Sửa đổi`, `Ưu tiên`.
+- Ràng buộc dữ liệu:
+  - `Chuyên đề` là cột bắt buộc, chỉ nhận số nguyên trong `1..14`.
+  - Danh mục `CO_SO` chỉ nhận chuyên đề `1..12`.
+  - Danh mục `CHUYEN_MON` chỉ nhận chuyên đề `13..14`.
+  - Cảnh báo trùng nội dung khác bộ đáp án được tách nguồn rõ ràng:
+    - Trùng với dữ liệu đang hiệu lực trong hệ thống.
+    - Trùng với dòng khác ngay trong file import.
 - Kết quả:
   - `results[]`,
   - `importQueue[]`,
@@ -426,10 +453,22 @@ Luồng chuẩn của một API:
 #### Batch action
 
 - `approve-all/reject-all/approve-selected/reject-selected`.
+- Request-level approve-all:
+  - Endpoint: `POST /approval/change-requests/approve-all`.
+  - Chạy theo thứ tự `createdAt ASC`, `batchOrder ASC` (cũ -> mới) để giữ đúng phụ thuộc create/update/delete.
+  - Tận dụng lại guard phụ thuộc `ensureNoBlockingPreviousRequests` của từng request đơn, không tách riêng một nhánh logic khác.
+  - Có khóa mềm để tránh chạy đồng thời nhiều tác vụ duyệt tất cả.
+  - Có endpoint polling trạng thái job nền: `GET /approval/change-requests/action-jobs/:jobId`.
 - `mode`:
   - `best_effort`: xử lý tối đa bản ghi hợp lệ.
   - `strict`: dừng theo quy tắc của action khi có lỗi.
 - `async=true`: trả `202` và chạy nền.
+- Khi frontend polling trạng thái job nền, chu kỳ khuyến nghị là `3000ms` để giảm tải request lặp.
+
+#### Quy ước update với Mongoose
+
+- Các lệnh `findOneAndUpdate/findByIdAndUpdate/findOneAndReplace` dùng `returnDocument: 'after'` thay cho `new: true`.
+- Mục tiêu là giữ nguyên hành vi trả bản ghi sau cập nhật, đồng thời loại bỏ cảnh báo deprecation ở runtime.
 
 ### 8. Marketing Schedule Rules (`startDate/endDate/isActive`)
 

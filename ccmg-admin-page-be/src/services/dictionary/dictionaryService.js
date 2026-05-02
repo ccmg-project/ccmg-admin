@@ -504,7 +504,7 @@ export const updateDictionary = async (dictionaryId, payload) => {
     updateData.autoAnnotateEnabled = Boolean(payload.autoAnnotateEnabled);
   }
   const updated = await Dictionary.findByIdAndUpdate(sanitizedId, updateData, {
-    new: true,
+    returnDocument: 'after',
     runValidators: true,
   });
   const beforeTerm = normalizeDictionaryTerm(dictionary?.term);

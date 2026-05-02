@@ -38,6 +38,48 @@ export const createApprovalRequestTargetResolverService = (deps = {}) => {
         return null;
     };
 
+    const QUESTION_BULK_ACTION_SET = new Set([
+        'bulk_update_topic_number',
+        'bulk_update_status',
+        'bulk_delete_question',
+    ]);
+
+    const extractBulkQuestionIds = (requestDoc) => {
+        const module = sanitizeId(requestDoc?.module);
+        if (module !== CHANGE_MODULE.QUESTION) return [];
+
+        const payload = sanitizePayloadObject(requestDoc?.payload);
+        const action = sanitizeId(payload?.action);
+        if (!QUESTION_BULK_ACTION_SET.has(action)) return [];
+
+        const sourceQuestionIds = Array.isArray(payload?.sourceQuestionIds)
+            ? payload.sourceQuestionIds
+            : [];
+        const snapshotItems = Array.isArray(payload?.items)
+            ? payload.items
+            : [];
+        const actionItems = action === 'bulk_delete_question'
+            ? (Array.isArray(payload?.deletes) ? payload.deletes : [])
+            : (Array.isArray(payload?.updates) ? payload.updates : []);
+
+        return Array.from(new Set([
+            ...sourceQuestionIds.map((item) => sanitizeId(item)),
+            ...snapshotItems.map((item) => sanitizeId(item?.questionId || item?.id)),
+            ...actionItems.map((item) => sanitizeId(item?.questionId || item?.id)),
+        ].filter(Boolean)));
+    };
+
+    const isQuestionBulkRequest = (requestDoc) => extractBulkQuestionIds(requestDoc).length > 0;
+
+    const hasQuestionBulkOverlap = (requestDoc, comparedRequestDoc) => {
+        const currentIds = extractBulkQuestionIds(requestDoc);
+        const comparedIds = extractBulkQuestionIds(comparedRequestDoc);
+        if (!currentIds.length || !comparedIds.length) return false;
+
+        const comparedSet = new Set(comparedIds);
+        return currentIds.some((questionId) => comparedSet.has(questionId));
+    };
+
     const existsById = async (model, id) => {
         const objectId = toObjectIdIfValid(id);
         if (!model || !objectId) return false;
@@ -102,10 +144,26 @@ export const createApprovalRequestTargetResolverService = (deps = {}) => {
             ],
         };
 
-        const blockingRequest = await ChangeRequest.findOne({
+        const blockingRequestCandidates = await ChangeRequest.find({
             ...sameTargetFilter,
             status: { $in: [CHANGE_STATUS.PENDING, CHANGE_STATUS.APPROVED, CHANGE_STATUS.FAILED] },
         }).sort({ createdAt: 1 });
+
+        const blockingRequest = (() => {
+            if (!blockingRequestCandidates?.length) return null;
+            if (!isQuestionBulkRequest(requestDoc)) return blockingRequestCandidates[0];
+
+            for (const candidate of blockingRequestCandidates) {
+                if (!isQuestionBulkRequest(candidate)) {
+                    return candidate;
+                }
+                if (hasQuestionBulkOverlap(requestDoc, candidate)) {
+                    return candidate;
+                }
+            }
+
+            return null;
+        })();
 
         if (blockingRequest) {
             return {
@@ -116,11 +174,27 @@ export const createApprovalRequestTargetResolverService = (deps = {}) => {
         }
 
         // Chặn duyệt UPDATE/DELETE sau khi dữ liệu đã bị xóa ở request trước.
-        const appliedDeleteRequest = await ChangeRequest.findOne({
+        const appliedDeleteRequestCandidates = await ChangeRequest.find({
             ...sameTargetFilter,
             operation: CHANGE_OPERATION.DELETE,
             status: CHANGE_STATUS.APPLIED,
         }).sort({ createdAt: -1 });
+
+        const appliedDeleteRequest = (() => {
+            if (!appliedDeleteRequestCandidates?.length) return null;
+            if (!isQuestionBulkRequest(requestDoc)) return appliedDeleteRequestCandidates[0];
+
+            for (const candidate of appliedDeleteRequestCandidates) {
+                if (!isQuestionBulkRequest(candidate)) {
+                    return candidate;
+                }
+                if (hasQuestionBulkOverlap(requestDoc, candidate)) {
+                    return candidate;
+                }
+            }
+
+            return null;
+        })();
 
         if (appliedDeleteRequest) {
             return {

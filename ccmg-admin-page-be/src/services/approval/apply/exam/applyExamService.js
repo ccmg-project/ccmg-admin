@@ -330,7 +330,7 @@ export const createApprovalApplyExamService = (deps = {}) => {
                         questions: mappedQuestions,
                     },
                 },
-                { new: true }
+                { returnDocument: 'after' }
             );
             if (!updatedDoc) {
                 const error = new Error('Không tìm thấy bộ đề trên production để cập nhật.');

@@ -65,7 +65,7 @@ export const createApprovalApplyEssayService = (deps = {}) => {
             const updatedDoc = await ProductionEssayModel.findByIdAndUpdate(
                 toObjectIdIfValid(productionTargetId),
                 updateData,
-                { new: true }
+                { returnDocument: 'after' }
             );
             if (!updatedDoc) {
                 const error = new Error('Không tìm thấy tự luận trên production để cập nhật.');

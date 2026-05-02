@@ -70,7 +70,7 @@ export const updateUser = async (id, data) => {
     updateData.phoneNumber = updateData.phone;
   }
 
-  const user = await User.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
+  const user = await User.findByIdAndUpdate(id, updateData, { returnDocument: 'after', runValidators: true });
   if (!user) {
     throw new Error('Không tìm thấy người dùng.');
   }

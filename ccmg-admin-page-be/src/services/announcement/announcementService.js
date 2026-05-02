@@ -181,7 +181,7 @@ export const updateAnnouncement = async (id, payload) => {
         }
     }
 
-    const announcement = await Announcement.findByIdAndUpdate(id, updateData, { new: true });
+    const announcement = await Announcement.findByIdAndUpdate(id, updateData, { returnDocument: 'after' });
     await normalizeAnnouncementPriorities(Announcement);
     const refreshedAnnouncement = await Announcement.findById(id);
     return mapAnnouncementDoc(refreshedAnnouncement || announcement);

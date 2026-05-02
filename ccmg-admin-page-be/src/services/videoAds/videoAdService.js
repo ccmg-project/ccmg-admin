@@ -230,7 +230,7 @@ export const updateVideoAd = async (id, data, file) => {
     Object.keys(updates).forEach((key) => updates[key] === undefined && delete updates[key]);
     delete updates.statusChangedAt;
 
-    const videoAd = await VideoAd.findByIdAndUpdate(id, updates, { new: true });
+    const videoAd = await VideoAd.findByIdAndUpdate(id, updates, { returnDocument: 'after' });
     return mapVideoAdDoc(videoAd);
 };
 

@@ -1,6 +1,7 @@
 import { apiFetch, handleResponse } from './apiClient';
 
-const BATCH_ACTION_POLL_INTERVAL_MS = 1500;
+// Giãn chu kỳ polling để giảm tải request lặp lại khi xử lý job nền kéo dài.
+const BATCH_ACTION_POLL_INTERVAL_MS = 3000;
 const BATCH_ACTION_POLL_TIMEOUT_MS = 10 * 60 * 1000;
 
 const wait = (ms) => new Promise((resolve) => {
@@ -87,6 +88,8 @@ const getBatchActionSuccessMessage = (action) => {
     return 'Đã xử lý lô duyệt thành công.';
 };
 
+const getRequestApproveAllSuccessMessage = () => 'Đã xử lý duyệt tất cả request theo bộ lọc hiện tại.';
+
 const pollBatchActionJobResult = async ({ batchId, jobId, action, initialPayload }) => {
     const startedAt = Date.now();
 
@@ -132,7 +135,6 @@ const batchActionPost = async (batchId, action, body = {}) => {
     const jobStatus = typeof data?.status === 'string' ? data.status.trim().toLowerCase() : '';
     const hasAsyncJob = Boolean(jobId) && ['pending', 'running', 'completed', 'failed'].includes(jobStatus);
 
-
     if (mode !== 'async' && !hasAsyncJob) {
         return payload;
     }
@@ -142,6 +144,60 @@ const batchActionPost = async (batchId, action, body = {}) => {
         jobId,
         action,
         initialPayload: payload,
+    });
+};
+
+const pollRequestApproveAllJobResult = async ({ jobId, initialPayload }) => {
+    const startedAt = Date.now();
+
+    while (Date.now() - startedAt <= BATCH_ACTION_POLL_TIMEOUT_MS) {
+        const jobResponse = await apiFetch(`/api/approval/change-requests/action-jobs/${jobId}`);
+        const jobPayload = await handleResponse(jobResponse);
+        const jobData = jobPayload?.data || jobPayload;
+        const status = typeof jobData?.status === 'string' ? jobData.status.trim().toLowerCase() : '';
+
+        if (status === 'completed') {
+            return {
+                ...initialPayload,
+                message: getRequestApproveAllSuccessMessage(),
+                data: jobData?.result || null,
+            };
+        }
+
+        if (status === 'failed') {
+            throw new Error(jobData?.error?.message || 'Xử lý duyệt tất cả request thất bại.');
+        }
+
+        await wait(BATCH_ACTION_POLL_INTERVAL_MS);
+    }
+
+    throw new Error('Hệ thống đang xử lý duyệt tất cả request nhưng vượt thời gian chờ. Vui lòng kiểm tra lại sau ít phút.');
+};
+
+export const approveAllApprovalRequests = async (payload = {}) => {
+    const requestBody = {
+        ...payload,
+        async: typeof payload?.async === 'boolean' ? payload.async : true,
+    };
+
+    const response = await apiFetch('/api/approval/change-requests/approve-all', {
+        method: 'POST',
+        body: JSON.stringify(requestBody),
+    });
+    const resultPayload = await handleResponse(response);
+    const resultData = resultPayload?.data || resultPayload;
+    const mode = typeof resultData?.mode === 'string' ? resultData.mode.trim().toLowerCase() : '';
+    const jobId = typeof resultData?.jobId === 'string' ? resultData.jobId.trim() : '';
+    const jobStatus = typeof resultData?.status === 'string' ? resultData.status.trim().toLowerCase() : '';
+    const hasAsyncJob = Boolean(jobId) && ['pending', 'running', 'completed', 'failed'].includes(jobStatus);
+
+    if (mode !== 'async' && !hasAsyncJob) {
+        return resultPayload;
+    }
+
+    return pollRequestApproveAllJobResult({
+        jobId,
+        initialPayload: resultPayload,
     });
 };
 
@@ -165,6 +221,7 @@ export default {
     listApprovalRequests,
     getApprovalRequestById,
     approveApprovalRequest,
+    approveAllApprovalRequests,
     rejectApprovalRequest,
     retryApprovalRequest,
     listApprovalBatches,

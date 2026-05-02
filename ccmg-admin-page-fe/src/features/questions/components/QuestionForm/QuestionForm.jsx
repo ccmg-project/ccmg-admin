@@ -19,7 +19,7 @@ import {
   normalizeOptionText,
   normalizeQuestionContent
 } from '../../../../utils/stringUtils';
-import { QUESTION_STATUS_OPTIONS, QUESTION_TOPICS } from '../../constants';
+import { QUESTION_STATUS_OPTIONS, getTopicOptionsByCategory } from '../../constants';
 import DictionaryModal from '../../../dictionaries/components/DictionaryList/DictionaryModal';
 import AnnotatedContentEditor, { getSelectionOffsetsInElement, normalizeEditorText } from './AnnotatedContentEditor';
 
@@ -709,6 +709,35 @@ const QuestionForm = ({
 
   // Debounce nội dung để kiểm tra trùng lặp
   const category = watch('category');
+  const topicNumber = watch('topicNumber');
+  const allowedTopicOptions = React.useMemo(
+    () => getTopicOptionsByCategory(category),
+    [category]
+  );
+  const allowedTopicValues = React.useMemo(
+    () => new Set(allowedTopicOptions.map((topic) => topic.value)),
+    [allowedTopicOptions]
+  );
+
+  React.useEffect(() => {
+    const parsedTopicNumber = Number.parseInt(topicNumber, 10);
+    if (!Number.isInteger(parsedTopicNumber)) {
+      clearErrors('topicNumber');
+      return;
+    }
+
+    // Chuyên đề phải nằm trong phạm vi hợp lệ theo lĩnh vực kiến thức đã chọn.
+    if (!allowedTopicValues.has(parsedTopicNumber)) {
+      setValue('topicNumber', '', { shouldDirty: false, shouldValidate: true });
+      setError('topicNumber', {
+        type: 'manual',
+        message: 'Chuyên đề không phù hợp với lĩnh vực đã chọn.',
+      });
+      return;
+    }
+
+    clearErrors('topicNumber');
+  }, [topicNumber, allowedTopicValues, setValue, setError, clearErrors]);
   const debouncedContent = useDebounce(content, 500);
   const debouncedDictionarySearchTerm = useDebounce(dictionarySearchTerm, 300);
 
@@ -933,6 +962,15 @@ const QuestionForm = ({
         });
         const optionsSection = document.getElementById('options-section');
         if (optionsSection) optionsSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+
+      const parsedTopicNumber = Number.parseInt(data.topicNumber, 10);
+      if (!Number.isInteger(parsedTopicNumber) || !allowedTopicValues.has(parsedTopicNumber)) {
+        setError('topicNumber', {
+          type: 'manual',
+          message: 'Chuyên đề không phù hợp với lĩnh vực đã chọn.',
+        });
         return;
       }
     }
@@ -1686,14 +1724,15 @@ const QuestionForm = ({
             <Controller
               name="topicNumber"
               control={control}
+              rules={{ required: 'Vui lòng chọn chuyên đề cho câu hỏi.' }}
               render={({ field }) => (
                 <select
                   className={`topic-select ${errors.topicNumber ? 'is-invalid' : ''}`}
                   value={field.value ?? ''}
                   onChange={(event) => field.onChange(event.target.value ? Number(event.target.value) : '')}
                 >
-                  <option value="">Không chọn chuyên đề</option>
-                  {QUESTION_TOPICS.map((topic) => (
+                  <option value="" disabled>Chọn chuyên đề</option>
+                  {allowedTopicOptions.map((topic) => (
                     <option key={topic.value} value={topic.value}>{topic.label}</option>
                   ))}
                 </select>

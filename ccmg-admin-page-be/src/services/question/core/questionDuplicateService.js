@@ -18,7 +18,7 @@ import {
   pickBestCompatibleOptionCandidate,
 } from '../../../utils/multipleChoiceDuplicate.js';
 import { decodeTextWithAnnotationMarkup } from '../../../utils/annotationMarkup.js';
-import { sanitizeId } from './questionSharedService.js';
+import { sanitizeId, QUESTION_STATUS } from './questionSharedService.js';
 
 export const DUPLICATE_ACTION = Object.freeze({
   CREATE: 'create',
@@ -185,7 +185,11 @@ const buildExistingQuestionMapByDuplicateKey = async (category, options = {}) =>
   const questionModel =
     options?.model
     || (useApprovalData ? getApprovalImportQuestionModel() || Question : Question);
-  const candidates = await questionModel.find({}, '_id category content options explanation isLawUpdating isPriority updatedAt')
+  // Nguồn so trùng import bỏ qua câu hỏi inactive để không ép gộp vào bản ghi đã ngưng sử dụng.
+  const candidates = await questionModel.find(
+    { status: { $ne: QUESTION_STATUS.INACTIVE } },
+    '_id category content options explanation isLawUpdating isPriority updatedAt status'
+  )
     .sort({ updatedAt: -1 })
     .lean();
 

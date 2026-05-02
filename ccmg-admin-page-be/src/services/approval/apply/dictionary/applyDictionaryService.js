@@ -313,7 +313,7 @@ const applyDictionaryChange = async (changeRequest) => {
         const updatedDoc = await ProductionDictionaryModel.findByIdAndUpdate(
             toObjectIdIfValid(productionTargetId),
             updateData,
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy dictionary trên production để cập nhật.');

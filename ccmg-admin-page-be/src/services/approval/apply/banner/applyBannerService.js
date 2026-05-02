@@ -181,7 +181,7 @@ export const createApprovalApplyBannerService = (deps = {}) => {
             const updatedDoc = await ProductionBannerModel.findByIdAndUpdate(
                 toObjectIdIfValid(productionTargetId),
                 updateData,
-                { new: true }
+                { returnDocument: 'after' }
             );
             if (!updatedDoc) {
                 const error = new Error('Không tìm thấy banner trên production để cập nhật.');

@@ -110,7 +110,7 @@ export const updateLesson = async (category, topicId, lessonId, payload) => {
         payload.content = normalizeHtmlContent(payload?.content || '');
     }
 
-    const lesson = await Lesson.findByIdAndUpdate(sanitizedLessonId, payload, { new: true });
+    const lesson = await Lesson.findByIdAndUpdate(sanitizedLessonId, payload, { returnDocument: 'after' });
 
     if (!lesson) {
         const error = new Error('Không tìm thấy bài học.');

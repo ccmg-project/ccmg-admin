@@ -74,7 +74,7 @@ Bảng này đối chiếu trực tiếp từ `src/routes` và `src/index.js` đ
 | `userRoutes.js` | `/api` | 4 |
 | `uploadRoutes.js` | `/api/upload` | 1 |
 | `validationRoutes.js` | `/api` | 1 |
-| `approvalRoutes.js` | `/api` | 12 |
+| `approvalRoutes.js` | `/api` | 14 |
 
 Ghi chú:
 - Endpoint `GET /healthz` được khai báo trực tiếp trong `src/index.js` (không đi qua route file).
@@ -421,6 +421,11 @@ Access: `admin`, `law`
 Ghi chú xử lý:
 
 - Backend luôn chuẩn hóa payload trước khi lưu hoặc stage duyệt (`content`, `options`, `explanation`, `topicNumber`).
+- Khi kiểm tra trùng theo `nội dung + tập đáp án`, backend bỏ qua câu hỏi có `status=inactive`.
+- `topicNumber` là bắt buộc, chỉ nhận số nguyên trong `1..14`.
+- Ràng buộc chuyên đề theo danh mục:
+  - `CO_SO` chỉ nhận `topicNumber` từ `1..12`.
+  - `CHUYEN_MON` chỉ nhận `topicNumber` từ `13..14`.
 - Backend tự quét thuật ngữ từ `Dictionary(autoAnnotateEnabled=true)` trên `content`, `options[].text`, `explanation`.
 - Annotation thủ công trong `annotations[]` được ưu tiên giữ nguyên; annotation tự động sẽ bỏ qua vùng đã có annotation bị chồng lấp.
 - `annotations[].term` không giới hạn độ dài; backend chỉ yêu cầu giá trị còn nội dung sau `trim`.
@@ -462,6 +467,10 @@ Request Body: giống `POST /`.
 Ghi chú xử lý:
 
 - Backend chỉ cho phép lưu khi có thay đổi nghiệp vụ thực tế (`content`, `options`, `explanation`, `youtubeUrl`, `topicNumber`, `status`, `isLawUpdating`, `isPriority`, `annotations`, `category`).
+- Khi kiểm tra trùng theo `nội dung + tập đáp án`, backend bỏ qua câu hỏi có `status=inactive`.
+- `topicNumber` vẫn bắt buộc khi cập nhật và phải đúng ràng buộc chuyên đề theo danh mục:
+  - `CO_SO` chỉ nhận `1..12`.
+  - `CHUYEN_MON` chỉ nhận `13..14`.
 - Không tính thay đổi metadata hệ thống (`lastEditedBy`, `updatedAt`) là thay đổi nghiệp vụ.
 - Nếu không có thay đổi nghiệp vụ, API trả `409` và khi bật approval sẽ không tạo request duyệt rỗng.
 
@@ -555,7 +564,13 @@ Content-Type: `multipart/form-data`
   - Dòng ẩn trong Excel được bỏ qua.
   - `Import = No` sẽ bỏ qua.
   - `Đáp án` phải theo định dạng `A. ...`, `B. ...` (tối thiểu 2 phương án).
+  - `Chuyên đề` là cột bắt buộc, phải là số nguyên trong `1..14`.
+  - Import theo danh mục `CO_SO` chỉ nhận chuyên đề `1..12`.
+  - Import theo danh mục `CHUYEN_MON` chỉ nhận chuyên đề `13..14`.
 - Preview lưu thêm snapshot từ điển auto-annotate trong phiên import để bước confirm dùng lại cùng dữ liệu quét.
+- Cảnh báo trùng nội dung (khác bộ đáp án) ở preview được tách theo nguồn:
+  - Trùng với dữ liệu đang hiệu lực trong hệ thống.
+  - Trùng với dòng khác ngay trong file import.
 
 **Response `200`**:
 
@@ -663,6 +678,7 @@ Access: `admin`, `law`
 Ghi chú xử lý confirm:
 
 - Nếu trùng theo `nội dung + tập đáp án`, hệ thống đi nhánh `update` thay vì `create`.
+- Bản ghi trùng có `status=inactive` sẽ bị bỏ qua khi phân loại `create/update`.
 - Cột `Giải thích`:
   - Để trống: không ghi đè dữ liệu hiện có khi cập nhật.
   - Có giá trị: cập nhật trường `explanation`.
@@ -723,6 +739,9 @@ Ghi chú xử lý:
 - Chỉ áp dụng cho câu hỏi trắc nghiệm (`Question`).
 - Hệ thống tự loại trùng `questionIds`, giữ thứ tự theo danh sách gửi lên.
 - `questionIds` không giới hạn tối đa.
+- Khi cập nhật, từng câu hỏi vẫn bị kiểm tra ràng buộc chuyên đề theo danh mục:
+  - Câu thuộc `CO_SO` chỉ được gán `topicNumber` từ `1..12`.
+  - Câu thuộc `CHUYEN_MON` chỉ được gán `topicNumber` từ `13..14`.
 - Nếu `topicNumber` mới trùng với chuyên đề hiện tại của câu hỏi thì trả `status=skipped`.
 - Nếu gửi `async=true`:
   - API trả `202` kèm `jobId` để frontend polling.
@@ -730,6 +749,7 @@ Ghi chú xử lý:
 - Nếu bật approval:
   - Hệ thống tạo **một request duyệt nhóm** (`module=question`, `operation=UPDATE`).
   - Payload request chứa `action=bulk_update_topic_number`, `topicNumber`, `updates[]` và `totalTargets`.
+  - `targetId` của request nhóm được tạo theo tập `questionId` thực tế (không dùng marker tĩnh) để tránh bị chặn chéo giữa các đợt bulk khác nhau.
   - Request nhóm không bắt buộc `category` ở cấp root; `category` được lấy theo từng phần tử trong `updates[]`.
   - Các câu hợp lệ trong phiên xử lý được gom chung vào một request để duyệt một lần.
 - Nếu tắt approval:
@@ -753,7 +773,7 @@ Ghi chú xử lý:
     "approvalRequest": {
       "requestId": "9f585b7d-4132-49d8-a3f9-c31e36570d4a",
       "status": "PENDING",
-      "targetId": "BULK_TOPIC_UPDATE"
+      "targetId": "BULK_TOPIC_UPDATE:topic_6:120:68073f56d80b0a1f3d2cb5a2:68073f56d80b0a1f3d2cb8ff"
     },
     "results": [
       {
@@ -807,6 +827,7 @@ Ghi chú xử lý:
 - Nếu bật approval:
   - Hệ thống tạo **một request duyệt nhóm** (`module=question`, `operation=UPDATE`).
   - Payload request chứa `action=bulk_update_status`, `status`, `updates[]` và `totalTargets`.
+  - `targetId` của request nhóm được tạo theo tập `questionId` thực tế (kèm scope trạng thái) để tránh bị chặn chéo giữa các đợt bulk khác nhau.
   - Request nhóm không bắt buộc `category` ở cấp root; `category` được lấy theo từng phần tử trong `updates[]`.
   - Các câu hợp lệ trong phiên xử lý được gom chung vào một request để duyệt một lần.
 - Nếu tắt approval:
@@ -830,7 +851,7 @@ Ghi chú xử lý:
     "approvalRequest": {
       "requestId": "3b564f0a-ff7e-468f-8f62-9445f3d634bf",
       "status": "PENDING",
-      "targetId": "BULK_STATUS_UPDATE"
+      "targetId": "BULK_STATUS_UPDATE:inactive:85:68073f56d80b0a1f3d2cb5a2:68073f56d80b0a1f3d2cb9a0"
     },
     "results": [
       {
@@ -884,9 +905,11 @@ Ghi chú xử lý:
 - Khi bật approval:
   - Hệ thống tạo **một request duyệt nhóm** (`module=question`, `operation=DELETE`).
   - Payload request chứa `action=bulk_delete_question`, `topicNumber` (nếu có), `deletes[]`, `totalTargets`.
+  - `targetId` của request nhóm được tạo theo tập `questionId` thực tế (kèm scope chuyên đề) để tránh request xóa khác chuyên đề bị chặn chéo.
   - Mỗi phần tử trong `deletes[]` lưu `questionId`, `category`, `contentFingerprint` để fallback map khi id test/prod lệch nhau.
   - Khi duyệt áp dụng trên production, backend chỉ fallback map theo fingerprint nếu map ra **duy nhất 1 câu hỏi**.
   - Nếu `topicNumber` có truyền lên, backend kiểm tra lại chuyên đề hiện tại của câu hỏi trên production trước khi xóa.
+  - Khi kiểm tra phụ thuộc, request bulk question chỉ chặn nhau nếu giao nhau theo `questionId`.
 - Khi tắt approval:
   - Xóa trực tiếp các câu hợp lệ trên server hiện tại.
 
@@ -906,7 +929,7 @@ Ghi chú xử lý:
     "approvalRequest": {
       "requestId": "587ce0bc-52cf-4ffa-847c-4f4acd2538f9",
       "status": "PENDING",
-      "targetId": "BULK_QUESTION_DELETE"
+      "targetId": "BULK_QUESTION_DELETE:topic_4:23:68073f56d80b0a1f3d2cb5a2:68073f56d80b0a1f3d2cbc10"
     },
     "results": [
       {
@@ -1098,9 +1121,18 @@ Access: `admin`, `law`
 
 Response `200`: `{"data":[...]}`
 
-### 4.3 GET `/api/categories/:category/exams/random-questions` — Random câu hỏi theo ưu tiên
+### 4.3 GET `/api/categories/:category/exams/random-questions` — Random câu hỏi theo công thức chuyên đề
 
 Access: `admin`, `law`
+
+Ghi chú:
+
+- Chỉ random từ tập câu hỏi trắc nghiệm đang `active` trong đúng danh mục.
+- Áp dụng công thức theo danh mục:
+  - `CO_SO`: `40` câu = `12` câu bắt buộc (chuyên đề `1..12`) + `14` câu từ chuyên đề `1..3` + `14` câu từ chuyên đề `1..12`.
+  - `CHUYEN_MON`: `30` câu = `15` câu chuyên đề `13` + `15` câu chuyên đề `14`.
+- Nếu không đủ dữ liệu active hoặc dữ liệu trùng nội dung làm thiếu chỉ tiêu chuyên đề, API trả `400`.
+- Khi lỗi `400`, message có thêm phần `Chi tiết` theo từng chuyên đề: tổng câu active và số câu khả dụng không trùng nội dung để hỗ trợ kiểm tra dữ liệu.
 
 Response `200`: `{"data": {...}}`
 
@@ -1135,6 +1167,13 @@ Ràng buộc nghiệp vụ:
 - Danh sách `questions` không được trùng `questionId`, tối đa `50` phần tử.
 - Đề trắc nghiệm `CO_SO` phải đúng `40` câu.
 - Đề trắc nghiệm `CHUYEN_MON` phải đúng `30` câu.
+- Chỉ cho phép câu hỏi trắc nghiệm có `status=active`; câu `inactive/outDate` sẽ bị từ chối.
+- Từng câu hỏi trong bộ đề phải đúng ràng buộc chuyên đề theo danh mục:
+  - Đề `CO_SO` chỉ chấp nhận câu có `topicNumber` từ `1..12`.
+  - Đề `CHUYEN_MON` chỉ chấp nhận câu có `topicNumber` từ `13..14`.
+- Bộ đề trắc nghiệm còn phải thỏa công thức phân bổ chuyên đề:
+  - `CO_SO`: mỗi chuyên đề `1..12` có tối thiểu `1` câu và tổng số câu thuộc nhóm chuyên đề `1..3` phải đạt tối thiểu `17` câu.
+  - `CHUYEN_MON`: chuyên đề `13` phải đúng `15` câu và chuyên đề `14` phải đúng `15` câu.
 - `status` nếu có nhập chỉ nhận `active | inactive | outDate` (mặc định `active` khi tạo mới).
 
 **Response `201`** (approval tắt):
@@ -1175,11 +1214,17 @@ Access: `admin`, `law`
 Ghi chú:
 
 - Trường `status` nếu có nhập chỉ nhận `active | inactive | outDate`.
+- Chỉ cho phép câu hỏi trắc nghiệm có `status=active`; câu `inactive/outDate` sẽ bị từ chối.
+- Khi cập nhật danh sách câu hỏi, backend kiểm tra lại ràng buộc chuyên đề theo danh mục bộ đề:
+  - Bộ đề `CO_SO` chỉ nhận câu có `topicNumber` từ `1..12`.
+  - Bộ đề `CHUYEN_MON` chỉ nhận câu có `topicNumber` từ `13..14`.
+- Đồng thời áp dụng công thức phân bổ chuyên đề giống luồng tạo mới:
+  - `CO_SO`: mỗi chuyên đề `1..12` tối thiểu `1` câu và tổng nhóm chuyên đề `1..3` tối thiểu `17` câu.
+  - `CHUYEN_MON`: chuyên đề `13` đúng `15` câu, chuyên đề `14` đúng `15` câu.
 
 Response:
 - `200` (approval tắt): `{"message":"Cập nhật bộ đề trắc nghiệm thành công.","data":{...}}`
 - `202` (approval bật): `{message,data,approvalRequest}`
-
 ### 4.7 DELETE `/api/categories/:category/exams/:examId` — Xóa đề trắc nghiệm
 
 Access: `admin`, `law`
@@ -2007,6 +2052,10 @@ Base Path: `/api`
 
 Access: `admin`, `law`
 
+Ghi chú:
+
+- Luồng kiểm tra realtime bỏ qua câu hỏi có `status=inactive`.
+
 **Request Body**:
 
 ```json
@@ -2057,6 +2106,10 @@ Query:
 - `operation`: `CREATE | UPDATE | DELETE`
 - `search`, `page`, `limit`
 
+Ghi chú:
+
+- Mỗi item có metadata duyệt tại `review.reviewedBy` và `review.reviewedAt` để hiển thị người duyệt, thời gian duyệt.
+
 **Response `200`**:
 
 ```json
@@ -2068,7 +2121,15 @@ Query:
         "module": "dictionary",
         "operation": "UPDATE",
         "status": "FAILED",
-        "targetLabel": "Thuật ngữ: Bật tự động chú thích hàng loạt (645 thuật ngữ)"
+        "targetLabel": "Thuật ngữ: Bật tự động chú thích hàng loạt (645 thuật ngữ)",
+        "review": {
+          "reviewedBy": {
+            "id": "6806f9e2d80b0a1f3d2cb4c1",
+            "username": "admin001",
+            "displayName": "Admin Boss"
+          },
+          "reviewedAt": "2026-04-30T09:21:18.120Z"
+        }
       }
     ],
     "page": 1,
@@ -2117,6 +2178,110 @@ Request Body: `{"reviewNote":"..."}`
 
 Response `200`: `{message,data}`
 
+### 14.5.1 POST `/change-requests/approve-all` - Duyet tat ca request theo bo loc
+
+**Request Body**:
+
+```json
+{
+  "reviewNote": "Duyet theo bo loc dang hien thi.",
+  "mode": "strict",
+  "async": true,
+  "status": "PENDING",
+  "module": "question",
+  "search": "bulk_update_status"
+}
+```
+
+Ghi chu:
+
+- Request duoc xu ly theo thu tu cu -> moi (`createdAt ASC`, `batchOrder ASC`) de giu dung phu thuoc create/update/delete.
+- `status` chi nhan `PENDING` hoac `FAILED` (khi `FAILED` he thong chay luong retry).
+- `mode` ho tro `strict | best_effort`.
+- `async=true` tra `202` va chay nen.
+
+**Response `200`** (sync):
+
+```json
+{
+  "message": "Da xu ly duyet tat ca request theo bo loc hien tai.",
+  "data": {
+    "operation": {
+      "mode": "strict",
+      "order": "oldest_first",
+      "halted": false,
+      "success": 12,
+      "failed": 0,
+      "skipped": 0,
+      "totalCandidates": 12,
+      "totalProcessed": 12,
+      "results": []
+    },
+    "filter": {
+      "status": "PENDING",
+      "module": "question",
+      "operation": "",
+      "search": "bulk_update_status"
+    }
+  }
+}
+```
+
+**Response `202`** (async):
+
+```json
+{
+  "message": "Da nhan yeu cau duyet tat ca request. He thong dang xu ly nen.",
+  "data": {
+    "jobId": "89f7b28a-5e1f-4f6d-86f8-8e8f0b34b8a2",
+    "action": "approve-all",
+    "status": "pending",
+    "mode": "async",
+    "actionMode": "strict",
+    "filter": {
+      "status": "PENDING",
+      "module": "question",
+      "operation": "",
+      "search": "bulk_update_status"
+    }
+  }
+}
+```
+
+### 14.5.2 GET `/change-requests/action-jobs/:jobId` - Trang thai job duyet tat ca request
+
+**Response `200`**:
+
+```json
+{
+  "message": "Da lay trang thai job duyet tat ca request.",
+  "data": {
+    "jobId": "89f7b28a-5e1f-4f6d-86f8-8e8f0b34b8a2",
+    "action": "approve-all",
+    "mode": "strict",
+    "status": "completed",
+    "createdAt": 1760000000000,
+    "startedAt": 1760000000123,
+    "finishedAt": 1760000002456,
+    "expiresAt": 1760003602456,
+    "result": {
+      "operation": {
+        "mode": "strict",
+        "order": "oldest_first",
+        "halted": false,
+        "success": 12,
+        "failed": 0,
+        "skipped": 0,
+        "totalCandidates": 12,
+        "totalProcessed": 12,
+        "results": []
+      }
+    },
+    "error": null
+  }
+}
+```
+
 ### 14.6 GET `/import-batches` — Danh sách lô import
 
 Query:
@@ -2157,6 +2322,7 @@ Ghi chú:
 - `requestIds` chỉ bắt buộc cho endpoint `approve-selected` và `reject-selected`.
 - `mode`: `strict | best_effort`.
 - `async=true`: trả `202` và chạy nền.
+- Frontend nên polling trạng thái job với chu kỳ khoảng `3000ms` để giảm tải request lặp.
 
 **Response `200`** (sync):
 
