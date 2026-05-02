@@ -185,7 +185,7 @@ export const createApprovalStagingAnnouncementService = (deps = {}) => {
             }
         }
 
-        const updatedDoc = await AnnouncementModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
+        const updatedDoc = await AnnouncementModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { returnDocument: 'after' });
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy thông báo trên server test để cập nhật.');
             error.status = 404;

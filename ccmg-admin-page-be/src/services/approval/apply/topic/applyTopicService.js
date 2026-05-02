@@ -109,7 +109,7 @@ export const createApprovalApplyTopicService = (deps = {}) => {
             const updatedDoc = await ProductionTopicModel.findByIdAndUpdate(
                 toObjectIdIfValid(productionTargetId),
                 updateData,
-                { new: true }
+                { returnDocument: 'after' }
             );
             if (!updatedDoc) {
                 const error = new Error('Không tìm thấy chủ đề trên production để cập nhật.');

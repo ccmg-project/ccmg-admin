@@ -1,3 +1,12 @@
+import {
+    parseTopicNumber,
+    normalizeQuestionCategory,
+    assertTopicNumberAllowedForCategory,
+    parseQuestionStatus,
+    QUESTION_STATUS,
+} from '../../../question/core/questionSharedService.js';
+import { validateMultipleChoiceExamComposition } from '../../../exam/core/examCompositionRuleService.js';
+
 export const createApprovalStagingExamService = (deps = {}) => {
     const {
         CHANGE_MODULE,
@@ -19,6 +28,9 @@ export const createApprovalStagingExamService = (deps = {}) => {
         normalizeComparableContent,
     } = deps;
     const EXAM_STATUS_VALUES = new Set(['active', 'inactive', 'outDate']);
+    const isQuestionStatusActive = (value) => (
+        parseQuestionStatus(value, { defaultValue: QUESTION_STATUS.ACTIVE }) === QUESTION_STATUS.ACTIVE
+    );
     const parseExamStatus = (value, fallback = 'active') => {
         const normalized = sanitizeId(value);
         if (!normalized) return sanitizeId(fallback);
@@ -70,7 +82,7 @@ export const createApprovalStagingExamService = (deps = {}) => {
 
         const matchedQuestions = await questionModel.find(
             { _id: { $in: questionIds }, category: normalizedCategory },
-            '_id content'
+            '_id content topicNumber status'
         ).lean();
         if (matchedQuestions.length !== questionIds.length) {
             const error = new Error('Danh sách câu hỏi của bộ đề có phần tử không tồn tại hoặc sai danh mục.');
@@ -80,9 +92,32 @@ export const createApprovalStagingExamService = (deps = {}) => {
 
         const questionMap = new Map(matchedQuestions.map((item) => [sanitizeId(item?._id), item]));
         const usedContent = new Set();
+        const selectedTopicNumbers = [];
+        const normalizedQuestionCategory = normalizeQuestionCategory(normalizedCategory);
         for (const item of normalizedQuestions) {
             const currentQuestion = questionMap.get(item.questionId);
             if (!currentQuestion) continue;
+
+            if (normalizedType === 'multiple-choice') {
+                // Chỉ cho phép câu hỏi active để đảm bảo bộ đề phát hành không chứa dữ liệu đã ngừng sử dụng.
+                if (!isQuestionStatusActive(currentQuestion?.status)) {
+                    const error = new Error('Danh sách câu hỏi của bộ đề có phần tử đang inactive/outDate.');
+                    error.status = 400;
+                    throw error;
+                }
+
+                const topicNumber = parseTopicNumber(currentQuestion?.topicNumber);
+                if (topicNumber === null) {
+                    const error = new Error('Danh sách câu hỏi của bộ đề có phần tử chưa gán chuyên đề.');
+                    error.status = 400;
+                    throw error;
+                }
+
+                assertTopicNumberAllowedForCategory(normalizedQuestionCategory, topicNumber, {
+                    prefixMessage: 'Danh sách câu hỏi của bộ đề không phù hợp ràng buộc chuyên đề theo danh mục.',
+                });
+                selectedTopicNumbers.push(topicNumber);
+            }
 
             const decodedContent = decodeTextWithAnnotationMarkup(currentQuestion.content || '').text;
             const contentKey = normalizeComparableContent(decodedContent);
@@ -94,6 +129,11 @@ export const createApprovalStagingExamService = (deps = {}) => {
                 throw error;
             }
             usedContent.add(contentKey);
+        }
+
+        if (normalizedType === 'multiple-choice') {
+            // Bắt buộc đồng bộ công thức phân bổ chuyên đề ở cả luồng staging và luồng chính.
+            validateMultipleChoiceExamComposition(normalizedQuestionCategory, selectedTopicNumbers);
         }
 
         return normalizedQuestions;
@@ -275,7 +315,7 @@ export const createApprovalStagingExamService = (deps = {}) => {
                     })),
                 },
             },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy bộ đề trên server test để cập nhật.');

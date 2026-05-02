@@ -133,7 +133,7 @@ export const createApprovalStagingEssayService = (deps = {}) => {
         };
 
         const beforeDoc = await EssayModel.findById(resolvedTestTargetId).lean();
-        const updatedDoc = await EssayModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
+        const updatedDoc = await EssayModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { returnDocument: 'after' });
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy essay trên server test để cập nhật.');
             error.status = 404;

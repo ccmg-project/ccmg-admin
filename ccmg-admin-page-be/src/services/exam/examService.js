@@ -4,6 +4,15 @@ import Question from '../../models/Question.js';
 import mongoose from 'mongoose';
 import { normalizeQuestionContent } from '../../utils/textSanitizer.js';
 import {
+  parseTopicNumber,
+  assertTopicNumberAllowedForCategory,
+  normalizeQuestionCategory,
+  parseQuestionStatus,
+  QUESTION_STATUS,
+} from '../question/core/questionSharedService.js';
+import { getMultipleChoiceExamCompositionRule } from '../../constants/examCompositionRules.js';
+import { validateMultipleChoiceExamComposition } from './core/examCompositionRuleService.js';
+import {
   createBulkActionJob,
   findBulkActionJob,
   markBulkActionJobRunning,
@@ -12,7 +21,29 @@ import {
   buildBulkActionJobResponse,
 } from '../common/bulkActionJobStoreService.js';
 
-const sanitizeId = (value) => (typeof value === 'string' || typeof value === 'number' ? value.toString().trim() : '');
+const sanitizeId = (value) => {
+  if (value === null || value === undefined) return '';
+
+  if (typeof value === 'string' || typeof value === 'number') {
+    return value.toString().trim();
+  }
+
+  if (typeof value === 'object') {
+    // Hỗ trợ ObjectId để các luồng random/validate không bị hụt dữ liệu do mất khóa định danh.
+    if (typeof value.toHexString === 'function') {
+      return value.toHexString().trim();
+    }
+
+    if (typeof value.toString === 'function') {
+      const normalized = value.toString().trim();
+      if (normalized && normalized !== '[object Object]') {
+        return normalized;
+      }
+    }
+  }
+
+  return '';
+};
 const BULK_EXAM_JOB_MODULE = 'exam';
 const EXAM_STATUS = Object.freeze({
   ACTIVE: 'active',
@@ -39,11 +70,6 @@ const parseExamStatus = (value, options = {}) => {
   return normalized;
 };
 
-const RANDOM_MULTIPLE_CHOICE_RULES = Object.freeze({
-  CO_SO: Object.freeze({ total: 40, priorityRatio: 0.8 }),
-  CHUYEN_MON: Object.freeze({ total: 30, priorityRatio: 0.8 }),
-});
-
 const shuffleList = (items) => {
   const cloned = Array.isArray(items) ? [...items] : [];
   for (let i = cloned.length - 1; i > 0; i -= 1) {
@@ -51,12 +77,6 @@ const shuffleList = (items) => {
     [cloned[i], cloned[j]] = [cloned[j], cloned[i]];
   }
   return cloned;
-};
-
-const splitByPriorityRatio = (total, priorityRatio) => {
-  const priorityCount = Math.round(total * priorityRatio);
-  const nonPriorityCount = total - priorityCount;
-  return { priorityCount, nonPriorityCount };
 };
 
 const buildQuestionContentKey = (value) => {
@@ -87,22 +107,189 @@ const chooseRandomUniqueByContent = (pool, count, existingContentKeys = new Set(
   return selected;
 };
 
-const buildQuestionPriorityFilter = (category, isPriority) => {
-  if (isPriority) {
-    return { category, isPriority: true };
-  }
+// Câu hỏi hợp lệ để đưa vào bộ đề phải ở trạng thái active.
+const isQuestionStatusActive = (value) => (
+  parseQuestionStatus(value, { defaultValue: QUESTION_STATUS.ACTIVE }) === QUESTION_STATUS.ACTIVE
+);
 
-  // Không ưu tiên bao gồm: false, null, thiếu field (dữ liệu cũ)
-  return {
-    category,
-    $or: [
-      { isPriority: false },
-      { isPriority: null },
-      { isPriority: { $exists: false } },
-    ],
-  };
+// Bộ lọc trạng thái active, vẫn tương thích dữ liệu cũ chưa có field status.
+const buildActiveQuestionStatusFilter = () => ({
+  status: {
+    $nin: [QUESTION_STATUS.INACTIVE, QUESTION_STATUS.OUT_DATE],
+  },
+});
+
+const buildQuestionTopicMap = (questions = [], allowedTopicSet = new Set()) => {
+  const topicMap = new Map();
+  for (const question of questions) {
+    const topicNumber = parseTopicNumber(question?.topicNumber);
+    if (topicNumber === null || !allowedTopicSet.has(topicNumber)) continue;
+
+    const currentList = topicMap.get(topicNumber) || [];
+    currentList.push(question);
+    topicMap.set(topicNumber, currentList);
+  }
+  return topicMap;
 };
 
+const buildTopicAvailabilityStats = ({
+  topics = [],
+  topicMap = new Map(),
+  selectedIdSet = new Set(),
+  selectedContentSet = new Set(),
+}) => {
+  const normalizedTopics = Array.isArray(topics) ? topics : [];
+
+  return normalizedTopics.map((topicNumber) => {
+    const candidates = topicMap.get(topicNumber) || [];
+    let availableUniqueCount = 0;
+    const localSeenContents = new Set();
+
+    for (const candidate of candidates) {
+      const questionId = buildQuestionIdKey(candidate?._id || candidate?.id);
+      if (!questionId || selectedIdSet.has(questionId)) {
+        continue;
+      }
+
+      const contentKey = buildQuestionContentKey(candidate?.content || '');
+      if (contentKey && (selectedContentSet.has(contentKey) || localSeenContents.has(contentKey))) {
+        continue;
+      }
+
+      availableUniqueCount += 1;
+      if (contentKey) {
+        localSeenContents.add(contentKey);
+      }
+    }
+
+    return {
+      topicNumber,
+      totalCount: candidates.length,
+      availableUniqueCount,
+    };
+  });
+};
+
+const formatTopicAvailabilityDiagnostics = (stats = []) => {
+  const normalizedStats = Array.isArray(stats) ? stats : [];
+  if (normalizedStats.length === 0) return '';
+
+  // Hiển thị số liệu khả dụng theo từng chuyên đề để dễ xác định nguyên nhân thiếu.
+  return normalizedStats
+    .map((item) => `CD${item.topicNumber}: tổng ${item.totalCount}, khả dụng không trùng ${item.availableUniqueCount}`)
+    .join(' | ');
+};
+
+// Backtracking giúp chọn đủ câu tối thiểu theo từng chuyên đề khi dữ liệu có trùng nội dung.
+const pickMinimumByTopicWithBacktracking = ({
+  topics = [],
+  minPerTopic = 1,
+  topicMap = new Map(),
+  selectedIdSet = new Set(),
+  selectedContentSet = new Set(),
+}) => {
+  const normalizedMin = Number(minPerTopic);
+  if (!Number.isInteger(normalizedMin) || normalizedMin < 1) {
+    return [];
+  }
+
+  const selected = [];
+  const orderedTopics = [...topics].sort((a, b) => {
+    const countA = (topicMap.get(a) || []).length;
+    const countB = (topicMap.get(b) || []).length;
+    return countA - countB;
+  });
+
+  const tryPick = (topicCursor = 0, pickedForTopic = 0) => {
+    if (topicCursor >= orderedTopics.length) {
+      return true;
+    }
+
+    const topicNumber = orderedTopics[topicCursor];
+    const candidates = shuffleList(topicMap.get(topicNumber) || []);
+
+    for (const candidate of candidates) {
+      const questionId = buildQuestionIdKey(candidate?._id || candidate?.id);
+      if (!questionId || selectedIdSet.has(questionId)) {
+        continue;
+      }
+
+      const contentKey = buildQuestionContentKey(candidate?.content || '');
+      if (contentKey && selectedContentSet.has(contentKey)) {
+        continue;
+      }
+
+      selected.push(candidate);
+      selectedIdSet.add(questionId);
+      if (contentKey) {
+        selectedContentSet.add(contentKey);
+      }
+
+      const nextPickedForTopic = pickedForTopic + 1;
+      const shouldMoveNextTopic = nextPickedForTopic >= normalizedMin;
+      const isSuccess = shouldMoveNextTopic
+        ? tryPick(topicCursor + 1, 0)
+        : tryPick(topicCursor, nextPickedForTopic);
+      if (isSuccess) {
+        return true;
+      }
+
+      selected.pop();
+      selectedIdSet.delete(questionId);
+      if (contentKey) {
+        selectedContentSet.delete(contentKey);
+      }
+    }
+
+    return false;
+  };
+
+  return tryPick(0, 0) ? selected : null;
+};
+
+const pickRandomByTopicGroup = ({
+  topics = [],
+  count = 0,
+  topicMap = new Map(),
+  selectedIdSet = new Set(),
+  selectedContentSet = new Set(),
+}) => {
+  const normalizedCount = Number(count);
+  if (!Number.isInteger(normalizedCount) || normalizedCount < 1) {
+    return [];
+  }
+
+  const topicSet = new Set(topics);
+  const candidatePool = [];
+  for (const [topicNumber, questions] of topicMap.entries()) {
+    if (!topicSet.has(topicNumber)) continue;
+    candidatePool.push(...questions);
+  }
+
+  const selected = chooseRandomUniqueByContent(
+    candidatePool.filter((question) => {
+      const questionId = buildQuestionIdKey(question?._id || question?.id);
+      if (!questionId || selectedIdSet.has(questionId)) {
+        return false;
+      }
+      const contentKey = buildQuestionContentKey(question?.content || '');
+      return !contentKey || !selectedContentSet.has(contentKey);
+    }),
+    normalizedCount,
+    new Set(selectedContentSet)
+  );
+
+  for (const question of selected) {
+    const questionId = buildQuestionIdKey(question?._id || question?.id);
+    const contentKey = buildQuestionContentKey(question?.content || '');
+    selectedIdSet.add(questionId);
+    if (contentKey) {
+      selectedContentSet.add(contentKey);
+    }
+  }
+
+  return selected;
+};
 // Hàm escape regex
 const escapeRegex = (str) => {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -173,6 +360,7 @@ export const checkDuplicateExamName = async (name, category, type = 'multiple-ch
 
 export const assertUniqueExamQuestions = async (category, questions, type = 'multiple-choice') => {
   const sanitizedCategory = sanitizeId(category);
+  const normalizedCategory = normalizeQuestionCategory(sanitizedCategory);
   const sourceQuestions = Array.isArray(questions) ? questions : [];
 
   const seenIds = new Set();
@@ -199,18 +387,44 @@ export const assertUniqueExamQuestions = async (category, questions, type = 'mul
   }
 
   const model = type === 'essay' ? Essay : Question;
-  const docs = await model.find({ _id: { $in: questionIds }, category: sanitizedCategory }, '_id content');
+  const docs = await model.find(
+    { _id: { $in: questionIds }, category: sanitizedCategory },
+    '_id content topicNumber status'
+  );
   if (docs.length !== questionIds.length) {
     throw Object.assign(new Error('Danh sách câu hỏi có phần tử không tồn tại hoặc sai danh mục.'), { status: 400 });
   }
 
   const docMap = new Map(docs.map((doc) => [doc._id.toString(), doc]));
   const seenContents = new Set();
+  const selectedTopicNumbers = [];
 
   for (const item of sourceQuestions) {
     const idKey = buildQuestionIdKey(item?.questionId);
     const current = docMap.get(idKey);
     if (!current) continue;
+
+    if (type === 'multiple-choice') {
+      // Chỉ cho phép thêm câu hỏi đang active vào bộ đề để đảm bảo đầu ra phát hành.
+      if (!isQuestionStatusActive(current?.status)) {
+        throw Object.assign(new Error('Danh sách câu hỏi có phần tử đang inactive/outDate, không thể tạo/cập nhật bộ đề.'), { status: 400 });
+      }
+
+      const topicNumber = parseTopicNumber(current?.topicNumber);
+      if (topicNumber === null) {
+        throw Object.assign(new Error('Danh sách câu hỏi có phần tử chưa gán chuyên đề, không thể tạo/cập nhật bộ đề.'), { status: 400 });
+      }
+
+      try {
+        assertTopicNumberAllowedForCategory(normalizedCategory, topicNumber, {
+          prefixMessage: 'Danh sách câu hỏi không phù hợp theo ràng buộc chuyên đề của bộ đề.',
+        });
+      } catch (error) {
+        throw Object.assign(new Error(error?.message || 'Danh sách câu hỏi có chuyên đề không phù hợp với danh mục bộ đề.'), { status: 400 });
+      }
+
+      selectedTopicNumbers.push(topicNumber);
+    }
 
     const contentKey = buildQuestionContentKey(current.content || '');
     if (!contentKey) continue;
@@ -221,71 +435,123 @@ export const assertUniqueExamQuestions = async (category, questions, type = 'mul
 
     seenContents.add(contentKey);
   }
-};
 
+  if (type === 'multiple-choice') {
+    // Kiểm tra công thức phân bổ chuyên đề để đảm bảo đề thi đúng cấu trúc nghiệp vụ.
+    validateMultipleChoiceExamComposition(normalizedCategory, selectedTopicNumbers);
+  }
+};
 export const randomMultipleChoiceQuestionsByPriority = async (category) => {
   const sanitizedCategory = sanitizeId(category);
-  const rule = RANDOM_MULTIPLE_CHOICE_RULES[sanitizedCategory];
+  const normalizedCategory = normalizeQuestionCategory(sanitizedCategory);
+  const rule = getMultipleChoiceExamCompositionRule(normalizedCategory);
 
   if (!rule) {
     throw Object.assign(new Error('Danh mục không hợp lệ để random đề trắc nghiệm.'), { status: 400 });
   }
 
-  const { priorityCount, nonPriorityCount } = splitByPriorityRatio(rule.total, rule.priorityRatio);
-
-  const [priorityPool, nonPriorityPool] = await Promise.all([
-    Question.find(buildQuestionPriorityFilter(sanitizedCategory, true), '_id content'),
-    Question.find(buildQuestionPriorityFilter(sanitizedCategory, false), '_id content'),
-  ]);
-
-  if (priorityPool.length < priorityCount) {
-    throw Object.assign(
-      new Error(`Không đủ câu hỏi ưu tiên cho danh mục ${sanitizedCategory}. Cần ${priorityCount}, hiện có ${priorityPool.length}.`),
-      { status: 400 }
-    );
-  }
-
-  if (nonPriorityPool.length < nonPriorityCount) {
-    throw Object.assign(
-      new Error(`Không đủ câu hỏi không ưu tiên cho danh mục ${sanitizedCategory}. Cần ${nonPriorityCount}, hiện có ${nonPriorityPool.length}.`),
-      { status: 400 }
-    );
-  }
-
-  const selectedPriority = chooseRandomUniqueByContent(priorityPool, priorityCount);
-  if (selectedPriority.length < priorityCount) {
-    throw Object.assign(
-      new Error(`Không đủ câu hỏi ưu tiên khác nội dung cho danh mục ${sanitizedCategory}. Cần ${priorityCount}, hiện có ${selectedPriority.length}.`),
-      { status: 400 }
-    );
-  }
-
-  const selectedContentKeys = new Set(
-    selectedPriority
-      .map((item) => buildQuestionContentKey(item.content || ''))
-      .filter(Boolean)
+  const activeQuestions = await Question.find(
+    {
+      category: sanitizedCategory,
+      ...buildActiveQuestionStatusFilter(),
+    },
+    '_id content topicNumber'
   );
 
-  const selectedNonPriority = chooseRandomUniqueByContent(nonPriorityPool, nonPriorityCount, selectedContentKeys);
-  if (selectedNonPriority.length < nonPriorityCount) {
+  const allowedTopicSet = new Set(rule.allowedTopics || []);
+  const topicMap = buildQuestionTopicMap(activeQuestions, allowedTopicSet);
+  const selectedIdSet = new Set();
+  const selectedContentSet = new Set();
+  const selectedQuestions = [];
+
+  for (const step of rule.randomPlan || []) {
+    if (step.type === 'min_per_topic') {
+      const picked = pickMinimumByTopicWithBacktracking({
+        topics: step.topics || [],
+        minPerTopic: step.min,
+        topicMap,
+        selectedIdSet,
+        selectedContentSet,
+      });
+
+      if (!picked) {
+        const topicStats = buildTopicAvailabilityStats({
+          topics: step.topics || [],
+          topicMap,
+          selectedIdSet,
+          selectedContentSet,
+        });
+        const diagnostics = formatTopicAvailabilityDiagnostics(topicStats);
+
+        throw Object.assign(
+          new Error(
+            `Không đủ dữ liệu để random theo công thức: ${step.label}. `
+            + `Vui lòng bổ sung câu hỏi active và không trùng nội dung. `
+            + (diagnostics ? `Chi tiết: ${diagnostics}.` : '')
+          ),
+          { status: 400 }
+        );
+      }
+
+      selectedQuestions.push(...picked);
+      continue;
+    }
+
+    if (step.type === 'pick_count_from_topics') {
+      const picked = pickRandomByTopicGroup({
+        topics: step.topics || [],
+        count: step.count,
+        topicMap,
+        selectedIdSet,
+        selectedContentSet,
+      });
+
+      if (picked.length !== step.count) {
+        const topicStats = buildTopicAvailabilityStats({
+          topics: step.topics || [],
+          topicMap,
+          selectedIdSet,
+          selectedContentSet,
+        });
+        const diagnostics = formatTopicAvailabilityDiagnostics(topicStats);
+
+        throw Object.assign(
+          new Error(
+            `Không đủ dữ liệu để random theo công thức: ${step.label}. `
+            + `Cần ${step.count}, hiện chọn được ${picked.length}. `
+            + (diagnostics ? `Chi tiết: ${diagnostics}.` : '')
+          ),
+          { status: 400 }
+        );
+      }
+
+      selectedQuestions.push(...picked);
+    }
+  }
+
+  if (selectedQuestions.length !== rule.total) {
     throw Object.assign(
-      new Error(`Không đủ câu hỏi không ưu tiên khác nội dung cho danh mục ${sanitizedCategory}. Cần ${nonPriorityCount}, hiện có ${selectedNonPriority.length}.`),
+      new Error(`Không thể random đủ ${rule.total} câu hỏi theo công thức chuyên đề của danh mục ${normalizedCategory}.`),
       { status: 400 }
     );
   }
 
-  const questionIds = shuffleList([...selectedPriority, ...selectedNonPriority]).map((q) => q._id.toString());
+  const selectedTopicNumbers = selectedQuestions.map((question) => parseTopicNumber(question?.topicNumber));
+  validateMultipleChoiceExamComposition(normalizedCategory, selectedTopicNumbers);
+  const questionIds = shuffleList(selectedQuestions).map((question) => question._id.toString());
 
   return {
-    category: sanitizedCategory,
+    category: normalizedCategory,
     total: rule.total,
-    priorityCount,
-    nonPriorityCount,
+    randomMode: 'composition_rule',
+    compositionFormula: normalizedCategory === 'CO_SO'
+      ? '12 câu bắt buộc (chuyên đề 1-12) + 14 câu (chuyên đề 1-3) + 14 câu (chuyên đề 1-12)'
+      : '30 câu = 15 câu chuyên đề 13 + 15 câu chuyên đề 14',
     questionIds,
   };
 };
 
-// ========== ĐỀ THI TRẮC NGHIỆM TỰ LUẬN ==========
+// ========== ĐỀ THI TRẮC NGHIỆM TỰ LUẬN ===========
 
 const buildExamPayload = (name, time, category, questions, type, options = {}) => {
   const normalizedName = name ? name.trim().replace(/\s+/g, ' ') : name;
@@ -386,7 +652,7 @@ export const updateMultipleChoiceExam = async (category, examId, payload) => {
   const exam = await Exam.findOneAndUpdate(
     { _id: sanitizedExamId, category: sanitizedCourseId, type: 'multiple-choice' },
     { $set: updatePayload },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!exam) throw Object.assign(new Error('Không tìm thấy bộ đề.'), { status: 404 });
@@ -462,7 +728,7 @@ export const updateEssayExam = async (category, examId, payload) => {
   const result = await Exam.findOneAndUpdate(
     { _id: sanitizeId(examId), category: categoryId, type: 'essay' },
     { $set: updatePayload },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!result) throw Object.assign(new Error('Không có bộ đề này.'), { status: 404 });
   return mapExamDoc(result, { type: 'essay' });
@@ -696,4 +962,5 @@ export default {
   randomMultipleChoiceQuestionsByPriority,
   assertUniqueExamQuestions,
 };
+
 

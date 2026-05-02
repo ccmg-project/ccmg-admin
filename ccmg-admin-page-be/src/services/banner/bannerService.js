@@ -234,7 +234,7 @@ export const updateBanner = async (id, data, file) => {
     Object.keys(updates).forEach(key => updates[key] === undefined && delete updates[key]);
     delete updates.statusChangedAt;
 
-    const banner = await Banner.findByIdAndUpdate(id, updates, { new: true });
+    const banner = await Banner.findByIdAndUpdate(id, updates, { returnDocument: 'after' });
     return mapBannerDoc(banner);
 };
 

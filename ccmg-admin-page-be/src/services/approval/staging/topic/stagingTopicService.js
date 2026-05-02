@@ -166,7 +166,7 @@ export const createApprovalStagingTopicService = (deps = {}) => {
             updateData.category = normalizedCategory;
         }
 
-        const updatedDoc = await TopicModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
+        const updatedDoc = await TopicModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { returnDocument: 'after' });
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy chủ đề trên server test để cập nhật.');
             error.status = 404;

@@ -1,5 +1,6 @@
 // Validator cho bộ đề thi (trắc nghiệm và tự luận)
 import Joi from 'joi';
+import { getMultipleChoiceExamCompositionRule } from '../constants/examCompositionRules.js';
 
 const CATEGORY_VALUES = ['CO_SO', 'CHUYEN_MON'];
 const MAX_QUESTIONS_PER_EXAM = 50;
@@ -92,7 +93,8 @@ const baseExamSchema = Joi.object({
 // Schema đề trắc nghiệm - yêu cầu đúng số câu theo lĩnh vực (40 hoặc 30)
 export const createCourseExamSchema = baseExamSchema.custom((value, helpers) => {
   const isBasis = value.category === 'CO_SO';
-  const targetCount = isBasis ? 40 : 30;
+  const compositionRule = getMultipleChoiceExamCompositionRule(value.category);
+  const targetCount = Number(compositionRule?.total) || (isBasis ? 40 : 30);
   const currentCount = (value.questions ?? []).length;
 
   if (currentCount !== targetCount) {

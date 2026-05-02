@@ -230,7 +230,7 @@ const rollbackQuestionOnTest = async (requestDoc) => {
         const updatedDoc = await QuestionModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, timestamps: false }
+            { returnDocument: 'after', timestamps: false }
         );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy question trên server test để rollback cập nhật.');
@@ -249,7 +249,7 @@ const rollbackQuestionOnTest = async (requestDoc) => {
         const restoredDoc = await QuestionModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
+            { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, timestamps: false }
         );
         return {
             module: CHANGE_MODULE.QUESTION,
@@ -294,7 +294,7 @@ const rollbackEssayOnTest = async (requestDoc) => {
         const updatedDoc = await EssayModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, timestamps: false }
+            { returnDocument: 'after', timestamps: false }
         );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy bài tự luận trên server test để rollback cập nhật.');
@@ -313,7 +313,7 @@ const rollbackEssayOnTest = async (requestDoc) => {
         const restoredDoc = await EssayModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
+            { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, timestamps: false }
         );
         return {
             module: CHANGE_MODULE.ESSAY,
@@ -411,7 +411,7 @@ const rollbackDictionaryOnTest = async (requestDoc) => {
         const updatedDoc = await DictionaryModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, timestamps: false }
+            { returnDocument: 'after', timestamps: false }
         );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy thuật ngữ trên server test để rollback cập nhật.');
@@ -439,7 +439,7 @@ const rollbackDictionaryOnTest = async (requestDoc) => {
         const restoredDoc = await DictionaryModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
+            { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, timestamps: false }
         );
         const autoAnnotationSync = await syncDictionaryAutoAnnotationForQuestions({
             questionModel: QuestionModel,
@@ -496,7 +496,7 @@ const rollbackTopicOnTest = async (requestDoc) => {
         const updatedDoc = await TopicModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, timestamps: false }
+            { returnDocument: 'after', timestamps: false }
         );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy chủ đề trên server test để rollback cập nhật.');
@@ -515,7 +515,7 @@ const rollbackTopicOnTest = async (requestDoc) => {
         const restoredDoc = await TopicModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
+            { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, timestamps: false }
         );
 
         // Khôi phục lại các bài học đã bị xóa theo chủ đề khi request DELETE bị reject.
@@ -542,7 +542,7 @@ const rollbackTopicOnTest = async (requestDoc) => {
             await LessonModel.findByIdAndUpdate(
                 lessonObjectId,
                 lessonRollbackData,
-                { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
+                { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, timestamps: false }
             );
             restoredLessonCount += 1;
         }
@@ -592,7 +592,7 @@ const rollbackLessonOnTest = async (requestDoc) => {
         const updatedDoc = await LessonModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, timestamps: false }
+            { returnDocument: 'after', timestamps: false }
         );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy bài học trên server test để rollback cập nhật.');
@@ -611,7 +611,7 @@ const rollbackLessonOnTest = async (requestDoc) => {
         const restoredDoc = await LessonModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
+            { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, timestamps: false }
         );
         return {
             module: CHANGE_MODULE.LESSON,
@@ -705,7 +705,7 @@ const rollbackAnnouncementOnTest = async (requestDoc) => {
         const updatedDoc = await AnnouncementModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, timestamps: false }
+            { returnDocument: 'after', timestamps: false }
         );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy announcement trên server test để rollback cập nhật.');
@@ -724,7 +724,7 @@ const rollbackAnnouncementOnTest = async (requestDoc) => {
         const restoredDoc = await AnnouncementModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
+            { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, timestamps: false }
         );
         return {
             module: CHANGE_MODULE.ANNOUNCEMENT,
@@ -766,7 +766,7 @@ const rollbackBannerOnTest = async (requestDoc) => {
         const updatedDoc = await BannerModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, timestamps: false }
+            { returnDocument: 'after', timestamps: false }
         );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy banner trên server test để rollback cập nhật.');
@@ -786,7 +786,7 @@ const rollbackBannerOnTest = async (requestDoc) => {
         const restoredDoc = await BannerModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
+            { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, timestamps: false }
         );
         return {
             module: CHANGE_MODULE.BANNER,
@@ -828,7 +828,7 @@ const rollbackVideoAdOnTest = async (requestDoc) => {
         const updatedDoc = await VideoAdModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, timestamps: false }
+            { returnDocument: 'after', timestamps: false }
         );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy video ads trên server test để rollback cập nhật.');
@@ -848,7 +848,7 @@ const rollbackVideoAdOnTest = async (requestDoc) => {
         const restoredDoc = await VideoAdModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
+            { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, timestamps: false }
         );
         return {
             module: CHANGE_MODULE.VIDEO_AD,
@@ -929,7 +929,7 @@ const rollbackExamOnTest = async (requestDoc) => {
         const updatedDoc = await ExamModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, timestamps: false }
+            { returnDocument: 'after', timestamps: false }
         );
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy bộ đề trên server test để rollback cập nhật.');
@@ -948,7 +948,7 @@ const rollbackExamOnTest = async (requestDoc) => {
         const restoredDoc = await ExamModel.findByIdAndUpdate(
             testTargetObjectId,
             rollbackData,
-            { new: true, upsert: true, setDefaultsOnInsert: true, timestamps: false }
+            { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, timestamps: false }
         );
         return {
             module: CHANGE_MODULE.EXAM,

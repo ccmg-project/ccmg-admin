@@ -53,10 +53,11 @@ const baseSchema = Joi.object({
     'array.max': 'Câu hỏi trắc nghiệm không được quá 10 lựa chọn.',
     'any.required': 'Danh sách lựa chọn là bắt buộc.',
   }),
-  topicNumber: Joi.number().integer().min(1).max(14).allow(null).empty('').optional().messages({
-    'number.base': 'Chuyên đề phải là số từ 1 đến 14 nếu có nhập.',
+  topicNumber: Joi.number().integer().min(1).max(14).required().messages({
+    'number.base': 'Chuyên đề phải là số từ 1 đến 14.',
     'number.min': 'Chuyên đề phải từ 1 đến 14.',
     'number.max': 'Chuyên đề phải từ 1 đến 14.',
+    'any.required': 'Vui lòng chọn chuyên đề cho câu hỏi.',
   }),
   status: Joi.string().trim().valid('active', 'inactive', 'outDate').optional().messages({
     'any.only': 'Trạng thái câu hỏi chỉ nhận một trong các giá trị: active, inactive, outDate.',

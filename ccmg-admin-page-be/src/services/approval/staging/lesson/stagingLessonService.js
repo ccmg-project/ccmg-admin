@@ -288,7 +288,7 @@ export const createApprovalStagingLessonService = (deps = {}) => {
             updateData.category = normalizedCategory;
         }
 
-        const updatedDoc = await LessonModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
+        const updatedDoc = await LessonModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { returnDocument: 'after' });
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy bài học trên server test để cập nhật.');
             error.status = 404;

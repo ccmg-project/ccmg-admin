@@ -14,6 +14,8 @@ import {
 import {
   sanitizeId,
   parseTopicNumber,
+  normalizeQuestionCategory,
+  assertTopicNumberAllowedForCategory,
   parseQuestionStatus,
   QUESTION_STATUS,
   QUESTION_STATUS_VALUES,
@@ -271,6 +273,7 @@ const prepareMultipleChoiceUpdatePayloadWithChangeGuard = async ({
   const preparedPayload = await prepareMultipleChoiceQuestionPayload(payload, {
     dictionarySnapshot,
     fallbackStatus,
+    category: sanitizedCategory,
   });
   const normalizedPayload = buildNormalizedMultipleChoicePayload({
     preparedPayload,
@@ -318,9 +321,17 @@ const prepareMultipleChoiceQuestionPayload = async (payload, options = {}) => {
     throwBadRequestError('Danh sách đáp án không hợp lệ sau chuẩn hóa.');
   }
 
-  if (hasTopicNumberInput && topicNumber === null) {
-    throwBadRequestError('Vui lòng chọn chuyên đề (1-14).');
+  if (topicNumber === null) {
+    if (hasTopicNumberInput) {
+      throwBadRequestError('Vui lòng chọn chuyên đề hợp lệ (1-14).');
+    }
+    throwBadRequestError('Vui lòng chọn chuyên đề cho câu hỏi.');
   }
+
+  // Chuyên đề phải phù hợp với danh mục: Cơ sở (1-12), Chuyên môn (13-14).
+  assertTopicNumberAllowedForCategory(options?.category, topicNumber, {
+    prefixMessage: 'Chuyên đề không đúng theo danh mục câu hỏi.',
+  });
 
   if (hasStatusInput && !status) {
     throwBadRequestError(`Trạng thái câu hỏi phải là một trong các giá trị: ${QUESTION_STATUS_VALUES.join(', ')}.`);
@@ -574,10 +585,11 @@ const questionService = {
 
   // Chuẩn hóa payload trước khi lưu request duyệt để dữ liệu staging/apply giữ cùng quy tắc với luồng lưu trực tiếp.
   async prepareMultipleChoicePayloadForChangeRequest(payload, options = {}) {
+    const sanitizedCategory = sanitizeId(options?.category || payload?.category);
     const preparedPayload = await prepareMultipleChoiceQuestionPayload(payload, {
       dictionarySnapshot: options?.dictionarySnapshot,
+      category: sanitizedCategory,
     });
-    const sanitizedCategory = sanitizeId(options?.category || payload?.category);
 
     return buildNormalizedMultipleChoicePayload({
       preparedPayload,
@@ -607,6 +619,7 @@ const questionService = {
     const sanitizedCategory = sanitizeId(category);
     const preparedPayload = await prepareMultipleChoiceQuestionPayload(payload, {
       dictionarySnapshot: options?.dictionarySnapshot,
+      category: sanitizedCategory,
     });
 
     const duplicateDecision = await this.classifyDuplicateByContentAndOptions(
@@ -687,7 +700,7 @@ const questionService = {
     const question = await Question.findOneAndUpdate(
       { _id: sanitizedQuestionId },
       mutationPayload,
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!question) {
@@ -775,6 +788,31 @@ const questionService = {
         continue;
       }
 
+      const normalizedCategory = normalizeQuestionCategory(category);
+      if (!normalizedCategory) {
+        results.push({
+          questionId,
+          status: 'failed',
+          category,
+          message: 'Danh mục câu hỏi không hợp lệ để cập nhật chuyên đề.',
+        });
+        continue;
+      }
+
+      try {
+        assertTopicNumberAllowedForCategory(normalizedCategory, parsedTopicNumber, {
+          prefixMessage: 'Không thể cập nhật chuyên đề cho câu hỏi này.',
+        });
+      } catch (error) {
+        results.push({
+          questionId,
+          status: 'failed',
+          category: normalizedCategory,
+          message: error?.message || 'Chuyên đề không phù hợp với danh mục câu hỏi.',
+        });
+        continue;
+      }
+
       const currentTopicNumber = parseTopicNumber(mappedQuestion?.topicNumber);
       if (currentTopicNumber === parsedTopicNumber) {
         results.push({
@@ -810,7 +848,7 @@ const questionService = {
         if (mode === 'approval_queue') {
           queuedCandidates.push({
             questionId,
-            category,
+            category: normalizedCategory,
             currentTopicNumber,
             // Dùng fingerprint nhẹ để fallback map id nếu test/prod lệch id.
             contentFingerprint: normalizeQuestionContent(mappedQuestion?.content || '').toLowerCase(),
@@ -818,14 +856,14 @@ const questionService = {
           results.push({
             questionId,
             status: 'ready',
-            category,
+            category: normalizedCategory,
             message: 'Đã sẵn sàng đưa vào request duyệt nhóm.',
           });
           continue;
         }
 
         await this.updateMultipleChoiceQuestion(
-          category,
+          normalizedCategory,
           questionId,
           updatePayload,
           editorInfo,
@@ -837,14 +875,14 @@ const questionService = {
         results.push({
           questionId,
           status: 'updated',
-          category,
+          category: normalizedCategory,
           message: 'Đã cập nhật chuyên đề thành công.',
         });
       } catch (error) {
         results.push({
           questionId,
           status: 'failed',
-          category,
+          category: normalizedCategory,
           message: error?.message || 'Không thể cập nhật chuyên đề cho câu hỏi.',
         });
       }
@@ -1329,7 +1367,11 @@ const questionService = {
     const normalizedContent = normalizeQuestionContent(content);
     if (!sanitizedCategory || !normalizedContent) return false;
 
-    const query = { category: sanitizedCategory };
+    // Luồng kiểm tra trùng bỏ qua câu hỏi đang inactive để không chặn tạo/chỉnh sửa bản ghi mới.
+    const query = {
+      category: sanitizedCategory,
+      status: { $ne: QUESTION_STATUS.INACTIVE },
+    };
     if (excludeId) query._id = { $ne: excludeId };
 
     const candidates = await Question.find(query, 'content');
@@ -1357,7 +1399,11 @@ const questionService = {
       };
     }
 
-    const query = { category: sanitizedCategory };
+    // Chỉ lấy tập ứng viên đang có hiệu lực kiểm tra trùng; không xét câu hỏi inactive.
+    const query = {
+      category: sanitizedCategory,
+      status: { $ne: QUESTION_STATUS.INACTIVE },
+    };
     if (sanitizedExcludeId) {
       query._id = { $ne: sanitizedExcludeId };
     }

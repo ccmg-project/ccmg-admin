@@ -4,6 +4,8 @@ import {
   parseImportFlag,
   parseYesNoOptional,
   parseTopicNumber,
+  assertTopicNumberAllowedForCategory,
+  normalizeQuestionCategory,
 } from '../core/questionSharedService.js';
 import { normalizeExplanationText, normalizeQuestionContent } from '../../../utils/textSanitizer.js';
 import { parseCorrectKey, parseOptionsCell } from './questionImportSpreadsheetService.js';
@@ -130,11 +132,30 @@ export const buildMultipleChoiceImportPreviewData = ({
     const topicRawText = getCellText(topicRawValue);
     const topicNumber = parseTopicNumber(topicRawValue);
     if (!topicRawText && topicNumber === null) {
-      warnings.push('Cột "Chuyên đề" trống, mặc định lưu null.');
+      results.push({ rowIndex, stt, status: 'error', message: 'Cột "Chuyên đề" là bắt buộc.' });
+      continue;
     }
     if (topicRawText && topicNumber === null) {
       results.push({ rowIndex, stt, status: 'error', message: 'Chuyên đề phải là số từ 1 đến 14.' });
       continue;
+    }
+
+    if (topicNumber !== null) {
+      try {
+        assertTopicNumberAllowedForCategory(sanitizedCategory, topicNumber, {
+          prefixMessage: 'Chuyên đề không đúng theo danh mục import.',
+        });
+      } catch (error) {
+        const normalizedCategory = normalizeQuestionCategory(sanitizedCategory);
+        const categoryLabel = normalizedCategory === 'CO_SO' ? 'Cơ sở' : 'Chuyên môn';
+        results.push({
+          rowIndex,
+          stt,
+          status: 'error',
+          message: error?.message || `Danh mục ${categoryLabel} có chuyên đề không hợp lệ.`,
+        });
+        continue;
+      }
     }
 
     const lawRawValue = columnIndex.isLawUpdating !== undefined ? row[columnIndex.isLawUpdating] : '';
@@ -174,6 +195,13 @@ export const buildMultipleChoiceImportPreviewData = ({
       ...(editorInfo ? { lastEditedBy: editorInfo } : {}),
     };
     const sameContentCandidates = getCandidateListByContentKey(existingQuestionMap, duplicateKey);
+    // Tách nguồn so trùng để trả cảnh báo đúng ngữ cảnh, tránh hiểu nhầm khi chỉ còn dữ liệu inactive.
+    const persistedSameContentCandidates = sameContentCandidates.filter(
+      (candidate) => !candidate?.virtualCandidate
+    );
+    const importQueuedSameContentCandidates = sameContentCandidates.filter(
+      (candidate) => Boolean(candidate?.virtualCandidate)
+    );
     const duplicateDecision = resolveMultipleChoiceDuplicateDecisionByMap({
       content,
       options: normalizedOptions,
@@ -334,8 +362,10 @@ export const buildMultipleChoiceImportPreviewData = ({
       continue;
     }
 
-    if (sameContentCandidates.length > 0) {
-      warnings.push('Nội dung câu hỏi trùng nhưng bộ đáp án khác nhau nên sẽ tạo câu hỏi mới.');
+    if (persistedSameContentCandidates.length > 0) {
+      warnings.push('Nội dung câu hỏi trùng với dữ liệu đang hiệu lực nhưng bộ đáp án khác nhau nên sẽ tạo câu hỏi mới.');
+    } else if (importQueuedSameContentCandidates.length > 0) {
+      warnings.push('Nội dung câu hỏi trùng với dòng khác trong file import nhưng bộ đáp án khác nhau nên sẽ tạo câu hỏi mới.');
     }
 
     importQueue.push({
@@ -374,4 +404,3 @@ export const buildMultipleChoiceImportPreviewData = ({
 
   return { results, importQueue };
 };
-

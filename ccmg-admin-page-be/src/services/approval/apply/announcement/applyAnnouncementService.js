@@ -189,7 +189,7 @@ export const createApprovalApplyAnnouncementService = (deps = {}) => {
             const updatedDoc = await ProductionAnnouncementModel.findByIdAndUpdate(
                 toObjectIdIfValid(productionTargetId),
                 updateData,
-                { new: true }
+                { returnDocument: 'after' }
             );
             if (!updatedDoc) {
                 const error = new Error('Không tìm thấy thông báo trên production để cập nhật.');

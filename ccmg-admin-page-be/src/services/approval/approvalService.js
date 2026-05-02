@@ -241,7 +241,14 @@ const DUPLICATE_ACTION = Object.freeze({
     EXACT: 'exact',
 });
 
-const checkDuplicateQuestionOnProduction = async (model, category, content, options, excludeId = '') => {
+const checkDuplicateQuestionOnProduction = async (
+    model,
+    category,
+    content,
+    options,
+    excludeId = '',
+    runtimeOptions = {}
+) => {
     // Phân loại theo 3 trạng thái:
     // - create: chưa có bản ghi tương thích
     // - update/exact: đã có bản ghi cần gộp cập nhật hoặc trùng hoàn toàn
@@ -258,6 +265,10 @@ const checkDuplicateQuestionOnProduction = async (model, category, content, opti
     }
 
     const query = { category: normalizedCategory };
+    // Tùy chọn bỏ qua câu hỏi inactive khi so trùng cho luồng tạo/chỉnh sửa/import câu hỏi.
+    if (runtimeOptions?.ignoreInactiveStatus) {
+        query.status = { $ne: 'inactive' };
+    }
     if (normalizedExcludeId) {
         query._id = { $ne: normalizedExcludeId };
     }
@@ -641,11 +652,311 @@ export const shouldQueueOperation = (moduleName) => {
     return isModuleApprovalEnabled(moduleName);
 };
 
+const REQUEST_APPROVE_ALL_ACTION_MODE = {
+    STRICT: 'strict',
+    BEST_EFFORT: 'best_effort',
+};
+
+const REQUEST_APPROVE_ALL_JOB_STATUS = {
+    PENDING: 'pending',
+    RUNNING: 'running',
+    COMPLETED: 'completed',
+    FAILED: 'failed',
+};
+
+const REQUEST_APPROVE_ALL_JOB_TTL_MS = 60 * 60 * 1000;
+const requestApproveAllJobStore = new Map();
+let isRequestApproveAllSyncRunning = false;
+
+const normalizeRequestApproveAllMode = (value) => (
+    value === REQUEST_APPROVE_ALL_ACTION_MODE.BEST_EFFORT
+        ? REQUEST_APPROVE_ALL_ACTION_MODE.BEST_EFFORT
+        : REQUEST_APPROVE_ALL_ACTION_MODE.STRICT
+);
+
+const cleanupExpiredRequestApproveAllJobs = () => {
+    const now = Date.now();
+    for (const [jobId, job] of requestApproveAllJobStore.entries()) {
+        if (!job) {
+            requestApproveAllJobStore.delete(jobId);
+            continue;
+        }
+
+        // Giữ lại job đang chạy để frontend tiếp tục polling trạng thái.
+        if (job.status === REQUEST_APPROVE_ALL_JOB_STATUS.RUNNING) continue;
+        if (!job.expiresAt || job.expiresAt > now) continue;
+
+        requestApproveAllJobStore.delete(jobId);
+    }
+};
+
+const getRunningRequestApproveAllJob = (excludeJobId = '') => {
+    cleanupExpiredRequestApproveAllJobs();
+    const normalizedExcludeJobId = sanitizeId(excludeJobId);
+    for (const job of requestApproveAllJobStore.values()) {
+        if (!job) continue;
+        const currentJobId = sanitizeId(job.jobId);
+        // Loại trừ job hiện tại để tránh tự chặn trong luồng xử lý nền.
+        if (normalizedExcludeJobId && currentJobId === normalizedExcludeJobId) continue;
+        if (
+            job.status === REQUEST_APPROVE_ALL_JOB_STATUS.PENDING
+            || job.status === REQUEST_APPROVE_ALL_JOB_STATUS.RUNNING
+        ) {
+            return job;
+        }
+    }
+    return null;
+};
+
+const ensureNoRunningRequestApproveAllJob = ({ excludeJobId = '' } = {}) => {
+    if (isRequestApproveAllSyncRunning) {
+        const error = new Error('Đang có một tác vụ duyệt tất cả request chạy đồng bộ. Vui lòng thử lại sau.');
+        error.status = 409;
+        throw error;
+    }
+
+    const runningJob = getRunningRequestApproveAllJob(excludeJobId);
+    if (!runningJob) return;
+
+    const error = new Error(
+        `Đang có một tác vụ duyệt tất cả chạy nền (job ${runningJob.jobId}). Vui lòng đợi tác vụ hiện tại hoàn tất.`
+    );
+    error.status = 409;
+    throw error;
+};
+
+const mapRequestApproveAllJob = (job) => ({
+    jobId: sanitizeId(job?.jobId),
+    action: 'approve-all',
+    mode: sanitizeId(job?.mode),
+    status: sanitizeId(job?.status),
+    filter: job?.filter || {},
+    createdAt: job?.createdAt || null,
+    startedAt: job?.startedAt || null,
+    finishedAt: job?.finishedAt || null,
+    expiresAt: job?.expiresAt || null,
+    result: job?.status === REQUEST_APPROVE_ALL_JOB_STATUS.COMPLETED ? (job?.result || null) : null,
+    error: job?.status === REQUEST_APPROVE_ALL_JOB_STATUS.FAILED ? (job?.error || null) : null,
+});
+
+const getRequestApproveAllJobStatus = (jobId) => {
+    cleanupExpiredRequestApproveAllJobs();
+    const normalizedJobId = sanitizeId(jobId);
+    if (!normalizedJobId) {
+        const error = new Error('Thiếu mã job duyệt tất cả request.');
+        error.status = 400;
+        throw error;
+    }
+
+    const job = requestApproveAllJobStore.get(normalizedJobId);
+    if (!job) {
+        const error = new Error('Không tìm thấy job duyệt tất cả request hoặc job đã hết hạn.');
+        error.status = 404;
+        throw error;
+    }
+    return mapRequestApproveAllJob(job);
+};
+
+const normalizeApproveAllFilter = (query = {}) => {
+    const parsedQuery = parseListQuery(query);
+    const normalizedStatus = sanitizeId(parsedQuery.status) || CHANGE_STATUS.PENDING;
+
+    if (![CHANGE_STATUS.PENDING, CHANGE_STATUS.FAILED].includes(normalizedStatus)) {
+        const error = new Error('Bộ lọc trạng thái duyệt tất cả chỉ hỗ trợ PENDING hoặc FAILED.');
+        error.status = 400;
+        throw error;
+    }
+
+    return {
+        status: normalizedStatus,
+        module: sanitizeId(parsedQuery.module),
+        operation: sanitizeId(parsedQuery.operation),
+        search: sanitizeId(parsedQuery.search),
+    };
+};
+
+const buildApproveAllMongoFilter = (filter = {}) => {
+    const normalizedFilter = normalizeApproveAllFilter(filter);
+    const baseFilter = buildListFilter(normalizedFilter);
+    baseFilter.status = normalizedFilter.status;
+    return {
+        mongoFilter: baseFilter,
+        normalizedFilter,
+    };
+};
+
+const runApproveAllRequestsOperation = async ({
+    reviewer,
+    reviewNote = '',
+    mode = REQUEST_APPROVE_ALL_ACTION_MODE.STRICT,
+    filter = {},
+    excludeJobId = '',
+}) => {
+    ensureNoRunningRequestApproveAllJob({ excludeJobId });
+    isRequestApproveAllSyncRunning = true;
+
+    try {
+        const normalizedMode = normalizeRequestApproveAllMode(mode);
+        const { mongoFilter, normalizedFilter } = buildApproveAllMongoFilter(filter);
+        const ChangeRequest = getChangeRequestModel();
+        const requestDocs = await ChangeRequest.find(mongoFilter).sort({ createdAt: 1, batchOrder: 1, _id: 1 });
+        const shouldHaltOnError = normalizedMode === REQUEST_APPROVE_ALL_ACTION_MODE.STRICT;
+
+        const results = [];
+        for (const requestDoc of requestDocs) {
+            const requestId = sanitizeId(requestDoc?.requestId);
+            try {
+                let response = null;
+                if (requestDoc.status === CHANGE_STATUS.FAILED) {
+                    response = await retryChangeRequest(requestId, reviewer, reviewNote);
+                } else if (requestDoc.status === CHANGE_STATUS.PENDING) {
+                    response = await approveChangeRequest(requestId, reviewer, reviewNote);
+                } else {
+                    results.push({
+                        requestId,
+                        status: 'skipped',
+                        message: 'Request không còn ở trạng thái có thể duyệt.',
+                    });
+                    continue;
+                }
+
+                if (response?.status === CHANGE_STATUS.APPLIED) {
+                    results.push({
+                        requestId,
+                        status: 'success',
+                        nextStatus: CHANGE_STATUS.APPLIED,
+                        message: 'Đã áp dụng thay đổi thành công.',
+                    });
+                    continue;
+                }
+
+                results.push({
+                    requestId,
+                    status: 'failed',
+                    nextStatus: response?.status || '',
+                    message: response?.apply?.lastError || 'Duyệt thành công nhưng áp dụng thay đổi thất bại.',
+                });
+                if (shouldHaltOnError) break;
+            } catch (error) {
+                results.push({
+                    requestId,
+                    status: 'failed',
+                    message: error?.message || 'Không thể duyệt request.',
+                });
+                if (shouldHaltOnError) break;
+            }
+        }
+
+        const processedRequestIds = new Set(results.map((item) => sanitizeId(item.requestId)).filter(Boolean));
+        if (shouldHaltOnError) {
+            requestDocs
+                .map((item) => sanitizeId(item?.requestId))
+                .filter((requestId) => requestId && !processedRequestIds.has(requestId))
+                .forEach((requestId) => {
+                    results.push({
+                        requestId,
+                        status: 'skipped',
+                        message: 'Bị bỏ qua do dừng theo chế độ strict.',
+                    });
+                });
+        }
+
+        const successCount = results.filter((item) => item.status === 'success').length;
+        const failedCount = results.filter((item) => item.status === 'failed').length;
+        const skippedCount = results.filter((item) => item.status === 'skipped').length;
+
+        return {
+            operation: {
+                mode: normalizedMode,
+                order: 'oldest_first',
+                halted: shouldHaltOnError && failedCount > 0,
+                success: successCount,
+                failed: failedCount,
+                skipped: skippedCount,
+                totalCandidates: requestDocs.length,
+                totalProcessed: results.length,
+                results,
+            },
+            filter: normalizedFilter,
+        };
+    } finally {
+        isRequestApproveAllSyncRunning = false;
+    }
+};
+
+const startApproveAllRequestsJob = async ({
+    reviewer,
+    reviewNote = '',
+    mode = REQUEST_APPROVE_ALL_ACTION_MODE.STRICT,
+    filter = {},
+}) => {
+    ensureNoRunningRequestApproveAllJob();
+
+    const normalizedMode = normalizeRequestApproveAllMode(mode);
+    const normalizedFilter = normalizeApproveAllFilter(filter);
+    const jobId = randomUUID();
+    const now = Date.now();
+    const job = {
+        jobId,
+        action: 'approve-all',
+        mode: normalizedMode,
+        status: REQUEST_APPROVE_ALL_JOB_STATUS.PENDING,
+        filter: normalizedFilter,
+        createdAt: now,
+        startedAt: null,
+        finishedAt: null,
+        expiresAt: now + REQUEST_APPROVE_ALL_JOB_TTL_MS,
+        result: null,
+        error: null,
+    };
+
+    requestApproveAllJobStore.set(jobId, job);
+
+    setImmediate(async () => {
+        const runningJob = requestApproveAllJobStore.get(jobId);
+        if (!runningJob) return;
+
+        runningJob.status = REQUEST_APPROVE_ALL_JOB_STATUS.RUNNING;
+        runningJob.startedAt = Date.now();
+        runningJob.expiresAt = runningJob.startedAt + REQUEST_APPROVE_ALL_JOB_TTL_MS;
+        requestApproveAllJobStore.set(jobId, runningJob);
+
+        try {
+            const result = await runApproveAllRequestsOperation({
+                reviewer,
+                reviewNote,
+                mode: normalizedMode,
+                filter: normalizedFilter,
+                excludeJobId: jobId,
+            });
+
+            runningJob.status = REQUEST_APPROVE_ALL_JOB_STATUS.COMPLETED;
+            runningJob.result = result;
+            runningJob.error = null;
+        } catch (error) {
+            runningJob.status = REQUEST_APPROVE_ALL_JOB_STATUS.FAILED;
+            runningJob.result = null;
+            runningJob.error = {
+                message: error?.message || 'Xử lý duyệt tất cả request thất bại.',
+            };
+        } finally {
+            runningJob.finishedAt = Date.now();
+            runningJob.expiresAt = runningJob.finishedAt + REQUEST_APPROVE_ALL_JOB_TTL_MS;
+            requestApproveAllJobStore.set(jobId, runningJob);
+        }
+    });
+
+    return mapRequestApproveAllJob(job);
+};
+
 export {
     createChangeRequest,
     listChangeRequests,
     getChangeRequestByRequestId,
     getChangeRequestDetailByRequestId,
+    runApproveAllRequestsOperation,
+    startApproveAllRequestsJob,
+    getRequestApproveAllJobStatus,
 };
 const {
     approveChangeRequest: approveChangeRequestHandler,
@@ -685,6 +996,9 @@ export default {
     approveChangeRequest,
     rejectChangeRequest,
     retryChangeRequest,
+    runApproveAllRequestsOperation,
+    startApproveAllRequestsJob,
+    getRequestApproveAllJobStatus,
     CHANGE_MODULE,
     CHANGE_OPERATION,
     CHANGE_STATUS,

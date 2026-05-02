@@ -186,7 +186,7 @@ export const createApprovalStagingDictionaryService = (deps = {}) => {
             updateData.autoAnnotateEnabled = Boolean(payload?.autoAnnotateEnabled);
         }
 
-        const updatedDoc = await DictionaryModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
+        const updatedDoc = await DictionaryModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { returnDocument: 'after' });
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy mục từ trên server test để cập nhật.');
             error.status = 404;

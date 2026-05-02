@@ -5,6 +5,9 @@ import {
     approveChangeRequest,
     rejectChangeRequest,
     retryChangeRequest,
+    runApproveAllRequestsOperation,
+    startApproveAllRequestsJob,
+    getRequestApproveAllJobStatus,
 } from '../services/approval/approvalService.js';
 import {
     listImportBatches,
@@ -72,6 +75,18 @@ const buildBatchActionPayload = ({ req, reviewer }) => ({
     reviewNote: req.validatedBody?.reviewNote || '',
     mode: req.validatedBody?.mode || 'best_effort',
     requestIds: req.validatedBody?.requestIds || [],
+});
+
+const buildRequestApproveAllPayload = ({ req, reviewer }) => ({
+    reviewer,
+    reviewNote: req.validatedBody?.reviewNote || '',
+    mode: req.validatedBody?.mode || 'strict',
+    filter: {
+        status: req.validatedBody?.status,
+        module: req.validatedBody?.module,
+        operation: req.validatedBody?.operation,
+        search: req.validatedBody?.search,
+    },
 });
 
 const executeBatchActionSync = async (action, payload) => {
@@ -228,6 +243,39 @@ export const retryApprovalRequest = async (req, res, next) => {
     }
 };
 
+export const approveAllApprovalRequests = async (req, res, next) => {
+    try {
+        const reviewer = await buildReviewerInfo(req);
+        const payload = buildRequestApproveAllPayload({ req, reviewer });
+        const shouldRunAsync = parseBooleanFlag(req.validatedBody?.async, false);
+
+        if (shouldRunAsync) {
+            const job = await startApproveAllRequestsJob(payload);
+            const {
+                mode: actionMode,
+                ...jobWithoutMode
+            } = job;
+
+            return res.status(httpStatus.ACCEPTED).json({
+                message: 'Đã nhận yêu cầu duyệt tất cả request. Hệ thống đang xử lý nền.',
+                data: {
+                    ...jobWithoutMode,
+                    mode: 'async',
+                    actionMode: actionMode || '',
+                },
+            });
+        }
+
+        const result = await runApproveAllRequestsOperation(payload);
+        return res.status(httpStatus.OK).json({
+            message: 'Đã xử lý duyệt tất cả request theo bộ lọc hiện tại.',
+            data: result,
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
 export const getApprovalBatches = async (req, res, next) => {
     try {
         const query = await approvalBatchListQuerySchema.validateAsync(req.query, {
@@ -286,12 +334,26 @@ export const getApprovalBatchActionJobStatusController = async (req, res, next) 
         return next(error);
     }
 };
+
+// Trả về trạng thái job duyệt tất cả request để frontend polling.
+export const getApprovalRequestActionJobStatusController = async (req, res, next) => {
+    try {
+        const data = await getRequestApproveAllJobStatus(req.params.jobId);
+        return res.status(httpStatus.OK).json({
+            message: 'Đã lấy trạng thái job duyệt tất cả request.',
+            data,
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
 export default {
     getApprovalRequests,
     getApprovalRequestDetail,
     approveApprovalRequest,
     rejectApprovalRequest,
     retryApprovalRequest,
+    approveAllApprovalRequests,
     getApprovalBatches,
     getApprovalBatchDetail,
     approveAllApprovalBatchRequests,
@@ -299,5 +361,6 @@ export default {
     approveSelectedApprovalBatchRequests,
     rejectSelectedApprovalBatchRequests,
     getApprovalBatchActionJobStatusController,
+    getApprovalRequestActionJobStatusController,
 };
 

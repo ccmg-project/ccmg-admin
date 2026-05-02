@@ -54,6 +54,26 @@ const parseBooleanFlag = (value, defaultValue = false) => {
   return defaultValue;
 };
 
+const normalizeBulkQuestionIds = (items = [], idField = 'questionId') => (
+  Array.from(new Set(
+    (Array.isArray(items) ? items : [])
+      .map((item) => String(item?.[idField] || '').trim())
+      .filter(Boolean)
+  )).sort()
+);
+
+const buildBulkQuestionTargetId = (baseTargetId, items = [], options = {}) => {
+  const normalizedBase = String(baseTargetId || '').trim();
+  const normalizedIds = normalizeBulkQuestionIds(items, options.idField || 'questionId');
+  const firstId = normalizedIds[0] || 'none';
+  const lastId = normalizedIds[normalizedIds.length - 1] || 'none';
+  const size = normalizedIds.length;
+  const scope = String(options.scope || 'all').trim() || 'all';
+
+  // Tạo targetId theo phạm vi dữ liệu thực tế để tránh va chạm giữa các request bulk khác tập câu hỏi.
+  return `${normalizedBase}:${scope}:${size}:${firstId}:${lastId}`;
+};
+
 // Tạo câu hỏi trắc nghiệm mới
 export const createMultipleChoiceQuestion = async (req, res, next) => {
   try {
@@ -148,7 +168,11 @@ export const bulkUpdateMultipleChoiceTopicNumber = async (req, res, next) => {
           queueBulkUpdateRequest: ({ updates, topicNumber: normalizedTopicNumber }) => approvalService.createChangeRequest({
             module: CHANGE_MODULE.QUESTION,
             operation: CHANGE_OPERATION.UPDATE,
-            targetId: BULK_TOPIC_UPDATE_TARGET_ID,
+            targetId: buildBulkQuestionTargetId(
+              BULK_TOPIC_UPDATE_TARGET_ID,
+              updates,
+              { scope: Number.isInteger(normalizedTopicNumber) ? `topic_${normalizedTopicNumber}` : 'topic_all' }
+            ),
             payload: {
               action: BULK_TOPIC_UPDATE_ACTION,
               topicNumber: normalizedTopicNumber,
@@ -215,7 +239,11 @@ export const bulkUpdateMultipleChoiceStatus = async (req, res, next) => {
           queueBulkUpdateRequest: ({ updates, status: normalizedStatus }) => approvalService.createChangeRequest({
             module: CHANGE_MODULE.QUESTION,
             operation: CHANGE_OPERATION.UPDATE,
-            targetId: BULK_STATUS_UPDATE_TARGET_ID,
+            targetId: buildBulkQuestionTargetId(
+              BULK_STATUS_UPDATE_TARGET_ID,
+              updates,
+              { scope: normalizedStatus || 'status_all' }
+            ),
             payload: {
               action: BULK_STATUS_UPDATE_ACTION,
               status: normalizedStatus,
@@ -282,7 +310,11 @@ export const bulkDeleteMultipleChoiceQuestions = async (req, res, next) => {
           queueBulkDeleteRequest: ({ deletes, topicNumber: normalizedTopicNumber }) => approvalService.createChangeRequest({
             module: CHANGE_MODULE.QUESTION,
             operation: CHANGE_OPERATION.DELETE,
-            targetId: BULK_QUESTION_DELETE_TARGET_ID,
+            targetId: buildBulkQuestionTargetId(
+              BULK_QUESTION_DELETE_TARGET_ID,
+              deletes,
+              { scope: Number.isInteger(normalizedTopicNumber) ? `topic_${normalizedTopicNumber}` : 'topic_all' }
+            ),
             payload: {
               action: BULK_QUESTION_DELETE_ACTION,
               topicNumber: normalizedTopicNumber,

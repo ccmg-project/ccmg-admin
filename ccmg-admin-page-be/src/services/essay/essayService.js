@@ -278,7 +278,7 @@ export const updateEssayQuestion = async (id, payload, editorInfo = null) => {
     updateData.lastEditedBy = editorInfo;
   }
 
-  const essay = await Essay.findByIdAndUpdate(id, updateData, { new: true });
+  const essay = await Essay.findByIdAndUpdate(id, updateData, { returnDocument: 'after' });
   if (!essay) {
     const error = new Error('Không tìm thấy câu hỏi tự luận.');
     error.status = 404;

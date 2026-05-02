@@ -211,7 +211,7 @@ export const createApprovalStagingBannerService = (deps = {}) => {
             updateData.autoEndExecutedAt = null;
         }
 
-        const updatedDoc = await BannerModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { new: true });
+        const updatedDoc = await BannerModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { returnDocument: 'after' });
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy banner trên server test để cập nhật.');
             error.status = 404;

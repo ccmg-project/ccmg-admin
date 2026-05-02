@@ -96,7 +96,7 @@ export const createApprovalRequestReviewService = (deps = {}) => {
                     'review.reviewNote': sanitizeId(reviewNote),
                 },
             },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!requestDoc) {
@@ -128,7 +128,7 @@ export const createApprovalRequestReviewService = (deps = {}) => {
                     'review.reviewNote': sanitizeId(reviewNote),
                 },
             },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!requestDoc) {
@@ -187,7 +187,7 @@ export const createApprovalRequestReviewService = (deps = {}) => {
                     'review.reviewNote': sanitizeId(reviewNote),
                 },
             },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!requestDoc) {

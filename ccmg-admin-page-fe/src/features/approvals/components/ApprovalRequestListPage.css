@@ -96,6 +96,28 @@
     min-width: 420px;
 }
 
+.approval-bulk-approve-btn {
+    border: 1px solid #22c55e;
+    background: #22c55e;
+    color: #fff;
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+}
+
+.approval-bulk-approve-btn:hover:not(:disabled) {
+    background: #16a34a;
+    border-color: #16a34a;
+}
+
+.approval-bulk-approve-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
 .approval-module-select {
     border: 1px solid #cbd5e1;
     border-radius: 10px;
