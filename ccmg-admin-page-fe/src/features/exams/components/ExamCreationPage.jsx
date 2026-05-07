@@ -682,7 +682,7 @@ const ExamCreationPage = () => {
 
         // Validate số lượng câu hỏi
         const compositionRule = getMultipleChoiceExamCompositionRule(category);
-        const targetLimit = Number(compositionRule?.total) || (category === 'CO_SO' ? 40 : 30);
+        const targetLimit = Number(compositionRule?.total) || 40;
         if (questionType === 'multiple-choice') {
             // Không cho phép lưu nếu có câu hỏi không còn active trong danh sách đã chọn.
             const invalidStatusCount = normalizedSelectedQuestions.filter((question) => (

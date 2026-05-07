@@ -288,7 +288,7 @@ export const buildMultipleChoiceImportPreviewData = ({
           rowIndex,
           stt,
           status: 'skip',
-          message: 'Đã tồn tại (trùng theo nội dung và đáp án), không có dữ liệu cần cập nhật nên bỏ qua.',
+          message: 'Đã tồn tại trong dữ liệu hệ thống đang hiệu lực (trùng theo nội dung và đáp án), không có dữ liệu cần cập nhật nên bỏ qua.',
         });
         continue;
       }
@@ -299,7 +299,7 @@ export const buildMultipleChoiceImportPreviewData = ({
           rowIndex,
           stt,
           status: 'error',
-          message: 'Nhiều dòng import đang hội tụ về cùng một câu hỏi sau khi chuẩn hóa. Vui lòng giữ lại một dòng đại diện.',
+          message: 'Có nhiều dòng trong file import được nhận diện là cùng một câu hỏi sau chuẩn hóa. Vui lòng chỉ giữ 1 dòng, các dòng còn lại chuyển Import = No hoặc xóa.',
         });
         continue;
       }
@@ -316,7 +316,7 @@ export const buildMultipleChoiceImportPreviewData = ({
 
       const updateWarnings = [
         ...warnings,
-        `Đã tồn tại (trùng theo nội dung và đáp án), sẽ cập nhật ${changedFields.join(' và ')} khi xác nhận.`,
+        `Đã tồn tại trong dữ liệu hệ thống đang hiệu lực (trùng theo nội dung và đáp án), sẽ cập nhật ${changedFields.join(' và ')} khi xác nhận.`,
       ];
       importQueue.push({
         rowIndex,

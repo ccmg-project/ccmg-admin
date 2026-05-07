@@ -256,14 +256,14 @@ Luồng chuẩn của một API:
 - `examValidator.createCourseExamSchema`
   - Danh sách câu hỏi không trùng `questionId`.
   - Trắc nghiệm `CO_SO` phải đúng 40 câu.
-  - Trắc nghiệm `CHUYEN_MON` phải đúng 30 câu.
+  - Trắc nghiệm `CHUYEN_MON` phải đúng 40 câu.
   - Chỉ chấp nhận câu hỏi trắc nghiệm đang ở trạng thái `active`.
   - Mỗi câu trong danh sách phải đúng chuyên đề theo danh mục bộ đề:
     - Bộ đề `CO_SO` chỉ chấp nhận câu hỏi có `topicNumber` từ `1..12`.
     - Bộ đề `CHUYEN_MON` chỉ chấp nhận câu hỏi có `topicNumber` từ `13..14`.
   - Bắt buộc thỏa công thức phân bổ chuyên đề:
     - `CO_SO`: mỗi chuyên đề `1..12` tối thiểu `1` câu và tổng nhóm chuyên đề `1..3` tối thiểu `17` câu.
-    - `CHUYEN_MON`: chuyên đề `13` đúng `15` câu, chuyên đề `14` đúng `15` câu.
+    - `CHUYEN_MON`: chuyên đề `13` đúng `20` câu, chuyên đề `14` đúng `20` câu.
   - Luồng random trắc nghiệm trả lỗi chẩn đoán theo từng chuyên đề khi không đủ dữ liệu:
     - `tổng`: số câu active của chuyên đề trong kho.
     - `khả dụng không trùng`: số câu còn dùng được sau khi loại trùng nội dung trong cùng bộ đề.

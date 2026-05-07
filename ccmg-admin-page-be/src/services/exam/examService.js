@@ -546,7 +546,7 @@ export const randomMultipleChoiceQuestionsByPriority = async (category) => {
     randomMode: 'composition_rule',
     compositionFormula: normalizedCategory === 'CO_SO'
       ? '12 câu bắt buộc (chuyên đề 1-12) + 14 câu (chuyên đề 1-3) + 14 câu (chuyên đề 1-12)'
-      : '30 câu = 15 câu chuyên đề 13 + 15 câu chuyên đề 14',
+      : '40 câu = 20 câu chuyên đề 13 + 20 câu chuyên đề 14',
     questionIds,
   };
 };
