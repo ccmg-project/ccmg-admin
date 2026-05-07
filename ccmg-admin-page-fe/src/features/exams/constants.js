@@ -28,13 +28,14 @@ export const MULTIPLE_CHOICE_EXAM_COMPOSITION_RULES = Object.freeze({
         ]),
         randomLabel: 'Random theo công thức Cơ sở (12 + 14 + 14)',
     }),
+    // Chuyên môn giữ cấu trúc cân bằng giữa hai chuyên đề 13 và 14.
     CHUYEN_MON: Object.freeze({
-        total: 30,
+        total: 40,
         allowedTopics: Object.freeze([13, 14]),
         validationRules: Object.freeze([
-            Object.freeze({ type: 'exact_count_per_topic', topicCounts: Object.freeze({ 13: 15, 14: 15 }) }),
+            Object.freeze({ type: 'exact_count_per_topic', topicCounts: Object.freeze({ 13: 20, 14: 20 }) }),
         ]),
-        randomLabel: 'Random theo công thức Chuyên môn (15 + 15)',
+        randomLabel: 'Random theo công thức Chuyên môn (20 + 20)',
     }),
 });
 

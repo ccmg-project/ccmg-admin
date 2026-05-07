@@ -46,27 +46,28 @@ export const MULTIPLE_CHOICE_EXAM_COMPOSITION_RULES = Object.freeze({
       }),
     ]),
   }),
+  // Chuyên môn giữ cấu trúc cân bằng giữa hai chuyên đề 13 và 14.
   CHUYEN_MON: Object.freeze({
-    total: 30,
+    total: 40,
     allowedTopics: Object.freeze([13, 14]),
     validationRules: Object.freeze([
       Object.freeze({
         type: 'exact_count_per_topic',
-        topicCounts: Object.freeze({ 13: 15, 14: 15 }),
+        topicCounts: Object.freeze({ 13: 20, 14: 20 }),
       }),
     ]),
     randomPlan: Object.freeze([
       Object.freeze({
         type: 'pick_count_from_topics',
         topics: Object.freeze([13]),
-        count: 15,
-        label: 'chọn 15 câu từ chuyên đề 13',
+        count: 20,
+        label: 'chọn 20 câu từ chuyên đề 13',
       }),
       Object.freeze({
         type: 'pick_count_from_topics',
         topics: Object.freeze([14]),
-        count: 15,
-        label: 'chọn 15 câu từ chuyên đề 14',
+        count: 20,
+        label: 'chọn 20 câu từ chuyên đề 14',
       }),
     ]),
   }),

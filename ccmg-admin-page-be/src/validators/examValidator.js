@@ -90,11 +90,11 @@ const baseExamSchema = Joi.object({
     'array.max': '{{#label}} không được vượt quá {{#limit}} phần tử.',
   });
 
-// Schema đề trắc nghiệm - yêu cầu đúng số câu theo lĩnh vực (40 hoặc 30)
+// Schema đề trắc nghiệm - yêu cầu đúng số câu theo công thức cấu hình.
 export const createCourseExamSchema = baseExamSchema.custom((value, helpers) => {
   const isBasis = value.category === 'CO_SO';
   const compositionRule = getMultipleChoiceExamCompositionRule(value.category);
-  const targetCount = Number(compositionRule?.total) || (isBasis ? 40 : 30);
+  const targetCount = Number(compositionRule?.total) || 40;
   const currentCount = (value.questions ?? []).length;
 
   if (currentCount !== targetCount) {

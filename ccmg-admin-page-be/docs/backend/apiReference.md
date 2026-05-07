@@ -1130,7 +1130,7 @@ Ghi chú:
 - Chỉ random từ tập câu hỏi trắc nghiệm đang `active` trong đúng danh mục.
 - Áp dụng công thức theo danh mục:
   - `CO_SO`: `40` câu = `12` câu bắt buộc (chuyên đề `1..12`) + `14` câu từ chuyên đề `1..3` + `14` câu từ chuyên đề `1..12`.
-  - `CHUYEN_MON`: `30` câu = `15` câu chuyên đề `13` + `15` câu chuyên đề `14`.
+  - `CHUYEN_MON`: `40` câu = `20` câu chuyên đề `13` + `20` câu chuyên đề `14`.
 - Nếu không đủ dữ liệu active hoặc dữ liệu trùng nội dung làm thiếu chỉ tiêu chuyên đề, API trả `400`.
 - Khi lỗi `400`, message có thêm phần `Chi tiết` theo từng chuyên đề: tổng câu active và số câu khả dụng không trùng nội dung để hỗ trợ kiểm tra dữ liệu.
 
@@ -1166,14 +1166,14 @@ Ràng buộc nghiệp vụ:
 - `time` là số phút hợp lệ trong khoảng `1..10080`.
 - Danh sách `questions` không được trùng `questionId`, tối đa `50` phần tử.
 - Đề trắc nghiệm `CO_SO` phải đúng `40` câu.
-- Đề trắc nghiệm `CHUYEN_MON` phải đúng `30` câu.
+- Đề trắc nghiệm `CHUYEN_MON` phải đúng `40` câu.
 - Chỉ cho phép câu hỏi trắc nghiệm có `status=active`; câu `inactive/outDate` sẽ bị từ chối.
 - Từng câu hỏi trong bộ đề phải đúng ràng buộc chuyên đề theo danh mục:
   - Đề `CO_SO` chỉ chấp nhận câu có `topicNumber` từ `1..12`.
   - Đề `CHUYEN_MON` chỉ chấp nhận câu có `topicNumber` từ `13..14`.
 - Bộ đề trắc nghiệm còn phải thỏa công thức phân bổ chuyên đề:
   - `CO_SO`: mỗi chuyên đề `1..12` có tối thiểu `1` câu và tổng số câu thuộc nhóm chuyên đề `1..3` phải đạt tối thiểu `17` câu.
-  - `CHUYEN_MON`: chuyên đề `13` phải đúng `15` câu và chuyên đề `14` phải đúng `15` câu.
+  - `CHUYEN_MON`: chuyên đề `13` phải đúng `20` câu và chuyên đề `14` phải đúng `20` câu.
 - `status` nếu có nhập chỉ nhận `active | inactive | outDate` (mặc định `active` khi tạo mới).
 
 **Response `201`** (approval tắt):
@@ -1220,7 +1220,7 @@ Ghi chú:
   - Bộ đề `CHUYEN_MON` chỉ nhận câu có `topicNumber` từ `13..14`.
 - Đồng thời áp dụng công thức phân bổ chuyên đề giống luồng tạo mới:
   - `CO_SO`: mỗi chuyên đề `1..12` tối thiểu `1` câu và tổng nhóm chuyên đề `1..3` tối thiểu `17` câu.
-  - `CHUYEN_MON`: chuyên đề `13` đúng `15` câu, chuyên đề `14` đúng `15` câu.
+  - `CHUYEN_MON`: chuyên đề `13` đúng `20` câu, chuyên đề `14` đúng `20` câu.
 
 Response:
 - `200` (approval tắt): `{"message":"Cập nhật bộ đề trắc nghiệm thành công.","data":{...}}`
