@@ -365,6 +365,7 @@ Luồng chuẩn của một API:
 - API đồng bộ:
   - `POST /categories/:category/questions/:questionId/exam-histories/sync`
   - Khi bật approval cho module question, API đồng bộ tạo request duyệt với `payload.action=sync_exam_history_snapshot` và `targetId=questionId` để dùng lại cơ chế chặn phụ thuộc theo từng câu hỏi.
+  - Ở chế độ approval, cờ `async` của API sync không tham gia điều phối xử lý nền vì luồng duyệt đã quản lý trạng thái bất đồng bộ.
   - Chạy theo job nền của module question (`action=sync_exam_history_snapshot`).
 - Quy tắc cập nhật:
   - Chỉ cập nhật phần hiển thị snapshot trong `answers[]`:

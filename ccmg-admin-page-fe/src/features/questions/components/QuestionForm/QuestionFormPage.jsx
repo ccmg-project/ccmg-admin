@@ -165,6 +165,11 @@ const QuestionFormPage = () => {
         setIsSyncingExamHistories(true);
         try {
             const payload = await syncQuestionExamHistories(resolvedQuestionCategory, questionId);
+            if (payload?.queued) {
+                toast.success(payload.message || 'Đã gửi yêu cầu đồng bộ lịch sử thi, chờ duyệt.');
+                return;
+            }
+
             const result = payload?.data || payload || {};
             const updatedAnswers = Number(result?.updatedAnswers || 0);
             const matchedAnswers = Number(result?.matchedAnswers || 0);

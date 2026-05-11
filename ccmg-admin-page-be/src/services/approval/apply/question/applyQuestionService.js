@@ -230,13 +230,6 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
         )
             ? getQuestionCategory(changeRequest)
             : '';
-        const payload = normalizeQuestionPayloadForSave(rawPayload);
-        const storedPayload = buildStoredQuestionPayloadWithMarkup({
-            content: payload.content,
-            explanation: payload.explanation,
-            options: payload.options,
-            annotations: payload.annotations,
-        });
         const requesterInfo = changeRequest.requestedBy || null;
         const testTargetId = getRequestTestTargetId(changeRequest);
 
@@ -333,6 +326,14 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
                 skippedAnswers: Math.max(matchedAnswers - outdatedAnswers, 0),
             };
         }
+
+        const payload = normalizeQuestionPayloadForSave(rawPayload);
+        const storedPayload = buildStoredQuestionPayloadWithMarkup({
+            content: payload.content,
+            explanation: payload.explanation,
+            options: payload.options,
+            annotations: payload.annotations,
+        });
 
         if (changeRequest.operation === CHANGE_OPERATION.CREATE) {
 

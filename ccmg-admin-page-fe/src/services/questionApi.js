@@ -556,6 +556,14 @@ export const syncQuestionExamHistories = async (category, questionId) => {
     });
 
     const payload = await handleResponse(response);
+    if (isApprovalQueuePayload(payload)) {
+        return {
+            queued: true,
+            message: payload.message || 'Đã gửi yêu cầu đồng bộ lịch sử thi, chờ duyệt.',
+            request: payload.data,
+        };
+    }
+
     return resolveQuestionBulkAsyncResponse(payload, 'Đã đồng bộ snapshot câu hỏi vào lịch sử thi.');
 };
 

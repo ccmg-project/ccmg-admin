@@ -618,6 +618,10 @@ const QuestionForm = ({
     explanationAnnotatedTerms,
     hasOptionAnnotationChanges,
   ]);
+  // State validation
+  const [isCheckingContent, setIsCheckingContent] = useState(false);
+  const [contentError, setContentError] = useState('');
+
   const hasExamHistoryUsage = Boolean(examHistoryUsage?.hasExamHistories);
   const canSyncExamHistories = (
     isEditing
@@ -724,10 +728,6 @@ const QuestionForm = ({
     () => document.querySelector('.annotation-content-editable'),
     []
   );
-
-  // State validation
-  const [isCheckingContent, setIsCheckingContent] = useState(false);
-  const [contentError, setContentError] = useState('');
 
   // Debounce nội dung để kiểm tra trùng lặp
   const category = watch('category');

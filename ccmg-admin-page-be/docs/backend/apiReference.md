@@ -585,6 +585,7 @@ Khi bật approval cho module question:
 - API trả `202` ngay sau khi tạo request duyệt (không chạy job sync trực tiếp).
 - Dữ liệu request có `payload.action=sync_exam_history_snapshot`.
 - Đồng bộ thực tế chỉ chạy khi request được duyệt và áp dụng lên production.
+- Cờ `async` trong body không còn tác dụng ở chế độ này (luồng xử lý nền do approval quản lý).
 
 **Response `202`** (approval):
 
