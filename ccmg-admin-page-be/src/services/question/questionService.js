@@ -1,5 +1,6 @@
 import Question from '../../models/Question.js';
 import Exam from '../../models/Exam.js';
+import ExamHistory from '../../models/ExamHistory.js';
 import Dictionary from '../../models/Dictionary.js';
 import mongoose from 'mongoose';
 import {
@@ -435,6 +436,118 @@ const buildExamUsageMap = async ({
   }
 
   return examsMap;
+};
+
+const resolveQuestionDocByCategoryAndId = async (category, questionId) => {
+  const sanitizedCategory = sanitizeId(category);
+  const sanitizedQuestionId = sanitizeId(questionId);
+  if (!sanitizedQuestionId) {
+    throwBadRequestError('Thiếu ID câu hỏi.');
+  }
+
+  let questionDoc = null;
+  if (sanitizedCategory) {
+    questionDoc = await Question.findOne({ _id: sanitizedQuestionId, category: sanitizedCategory });
+  }
+  if (!questionDoc) {
+    questionDoc = await Question.findById(sanitizedQuestionId);
+  }
+  if (!questionDoc) {
+    throwNotFoundError('Không tìm thấy câu hỏi.');
+  }
+
+  return questionDoc;
+};
+
+// Hỗ trợ dữ liệu cũ/mới: cùng một questionId có thể được lưu dạng string hoặc ObjectId.
+const buildExamHistoryQuestionIdCandidates = (questionId) => {
+  const sanitizedQuestionId = sanitizeId(questionId);
+  if (!sanitizedQuestionId) return [];
+
+  const candidates = [sanitizedQuestionId];
+  if (mongoose.Types.ObjectId.isValid(sanitizedQuestionId)) {
+    candidates.push(new mongoose.Types.ObjectId(sanitizedQuestionId));
+  }
+  return candidates;
+};
+
+const buildExamHistoryQuestionFilter = (questionIdCandidates = []) => {
+  const candidates = Array.isArray(questionIdCandidates) ? questionIdCandidates : [];
+  if (candidates.length === 0) {
+    return null;
+  }
+
+  return {
+    'answers.questionId': { $in: candidates },
+  };
+};
+
+const countExamHistoryReferences = async (questionIdCandidates = []) => {
+  const filter = buildExamHistoryQuestionFilter(questionIdCandidates);
+  if (!filter) {
+    return {
+      historyDocCount: 0,
+      answerRefCount: 0,
+    };
+  }
+
+  const [historyDocCount, answerAgg] = await Promise.all([
+    ExamHistory.countDocuments(filter),
+    ExamHistory.aggregate([
+      { $match: filter },
+      { $unwind: '$answers' },
+      { $match: { 'answers.questionId': { $in: questionIdCandidates } } },
+      { $count: 'total' },
+    ]),
+  ]);
+
+  return {
+    historyDocCount,
+    answerRefCount: Number(answerAgg?.[0]?.total || 0),
+  };
+};
+
+const buildQuestionSnapshotForExamHistory = (questionData = {}) => ({
+  content: questionData?.content || '',
+  options: Array.isArray(questionData?.options)
+    ? questionData.options.map((option, index) => ({
+      key: option?.key || String.fromCharCode(65 + index),
+      text: option?.text || '',
+      isCorrect: Boolean(option?.isCorrect),
+    }))
+    : [],
+  explanation: questionData?.explanation || '',
+  questionStatus: sanitizeId(questionData?.status) || QUESTION_STATUS.ACTIVE,
+});
+
+const countOutdatedExamHistoryAnswers = async ({
+  questionIdCandidates = [],
+  snapshot = {},
+}) => {
+  if (!Array.isArray(questionIdCandidates) || questionIdCandidates.length === 0) {
+    return 0;
+  }
+
+  const outdatedAgg = await ExamHistory.aggregate([
+    { $match: { 'answers.questionId': { $in: questionIdCandidates } } },
+    { $unwind: '$answers' },
+    { $match: { 'answers.questionId': { $in: questionIdCandidates } } },
+    {
+      $match: {
+        $expr: {
+          $or: [
+            { $ne: ['$answers.questionSnapshot.content', snapshot.content] },
+            { $ne: ['$answers.questionSnapshot.options', snapshot.options] },
+            { $ne: ['$answers.questionSnapshot.explanation', snapshot.explanation] },
+            { $ne: ['$answers.questionStatus', snapshot.questionStatus] },
+          ],
+        },
+      },
+    },
+    { $count: 'total' },
+  ]);
+
+  return Number(outdatedAgg?.[0]?.total || 0);
 };
 
 // Dùng cho luồng xóa nhanh: chỉ truy vấn đúng tập câu hỏi cần kiểm tra để giảm tải.
@@ -1303,26 +1416,7 @@ const questionService = {
   },
 
   async getQuestionById(category, questionId) {
-    const sanitizedCategory = sanitizeId(category);
-    const sanitizedQuestionId = sanitizeId(questionId);
-
-    if (!sanitizedQuestionId) {
-      throwBadRequestError('Thiếu ID câu hỏi.');
-    }
-
-    // Ưu tiên khớp category + id để giữ hành vi cũ.
-    // Nếu category gửi lên bị lệch, fallback theo id để tránh trả 404 sai.
-    let question = null;
-    if (sanitizedCategory) {
-      question = await Question.findOne({ _id: sanitizedQuestionId, category: sanitizedCategory });
-    }
-    if (!question) {
-      question = await Question.findById(sanitizedQuestionId);
-    }
-
-    if (!question) {
-      throwNotFoundError('Không tìm thấy câu hỏi.');
-    }
+    const question = await resolveQuestionDocByCategoryAndId(category, questionId);
 
     const mapped = mapFirestoreDoc(question);
     const actualCategory = sanitizeId(mapped?.category || question?.category);
@@ -1333,6 +1427,78 @@ const questionService = {
 
     mapped.usedInExams = examsMap.get(mapped.id) || [];
     return mapped;
+  },
+
+  async getExamHistoryUsageByQuestionId(category, questionId) {
+    const questionDoc = await resolveQuestionDocByCategoryAndId(category, questionId);
+    const normalizedQuestionId = sanitizeId(questionDoc?._id);
+    const questionIdCandidates = buildExamHistoryQuestionIdCandidates(normalizedQuestionId);
+    const { historyDocCount, answerRefCount } = await countExamHistoryReferences(questionIdCandidates);
+
+    return {
+      questionId: normalizedQuestionId,
+      hasExamHistories: answerRefCount > 0,
+      historyDocCount,
+      answerRefCount,
+    };
+  },
+
+  // Đồng bộ snapshot câu hỏi hiện tại vào lịch sử thi để giao diện xem lại bám theo phiên bản mới nhất.
+  async syncQuestionSnapshotToExamHistories(category, questionId) {
+    const questionDoc = await resolveQuestionDocByCategoryAndId(category, questionId);
+    const mappedQuestion = mapFirestoreDoc(questionDoc);
+    const normalizedQuestionId = sanitizeId(mappedQuestion?.id || questionDoc?._id);
+    const questionIdCandidates = buildExamHistoryQuestionIdCandidates(normalizedQuestionId);
+    const snapshot = buildQuestionSnapshotForExamHistory(mappedQuestion);
+
+    const { historyDocCount, answerRefCount } = await countExamHistoryReferences(questionIdCandidates);
+    if (answerRefCount === 0) {
+      return {
+        questionId: normalizedQuestionId,
+        hasExamHistories: false,
+        matchedHistoryDocs: 0,
+        matchedAnswers: 0,
+        updatedHistoryDocs: 0,
+        updatedAnswers: 0,
+        skippedAnswers: 0,
+      };
+    }
+
+    const outdatedAnswerCount = await countOutdatedExamHistoryAnswers({
+      questionIdCandidates,
+      snapshot,
+    });
+
+    let updatedHistoryDocs = 0;
+    if (outdatedAnswerCount > 0) {
+      const updateResult = await ExamHistory.updateMany(
+        { 'answers.questionId': { $in: questionIdCandidates } },
+        {
+          $set: {
+            'answers.$[answer].questionSnapshot.content': snapshot.content,
+            'answers.$[answer].questionSnapshot.options': snapshot.options,
+            'answers.$[answer].questionSnapshot.explanation': snapshot.explanation,
+            'answers.$[answer].questionStatus': snapshot.questionStatus,
+          },
+        },
+        {
+          arrayFilters: [
+            { 'answer.questionId': { $in: questionIdCandidates } },
+          ],
+        }
+      );
+      updatedHistoryDocs = Number(updateResult?.modifiedCount || 0);
+    }
+
+    return {
+      questionId: normalizedQuestionId,
+      hasExamHistories: true,
+      matchedHistoryDocs: historyDocCount,
+      matchedAnswers: answerRefCount,
+      updatedHistoryDocs,
+      updatedAnswers: outdatedAnswerCount,
+      skippedAnswers: Math.max(answerRefCount - outdatedAnswerCount, 0),
+    };
   },
 
   // Xóa câu hỏi trắc nghiệm

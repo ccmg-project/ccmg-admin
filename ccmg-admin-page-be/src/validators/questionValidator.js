@@ -351,9 +351,16 @@ export const bulkUpdateQuestionStatusSchema = Joi.object({
   async: Joi.boolean().optional(),
 });
 
+// Schema đồng bộ snapshot câu hỏi vào examhistories.
+export const syncQuestionExamHistorySchema = Joi.object({
+  // Mặc định chạy async để tránh timeout khi lịch sử thi lớn.
+  async: Joi.boolean().optional(),
+});
+
 export default {
   createQuestionSchema,
   bulkUpdateQuestionTopicSchema,
   bulkDeleteQuestionSchema,
   bulkUpdateQuestionStatusSchema,
+  syncQuestionExamHistorySchema,
 };

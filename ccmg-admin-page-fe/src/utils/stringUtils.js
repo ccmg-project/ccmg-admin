@@ -44,13 +44,29 @@ export const normalizeMultilineContent = (value) => {
 // - Bỏ dấu câu/ký tự đặc biệt dư thừa
 // - Gộp khoảng trắng
 // - Không phân biệt hoa thường
-const normalizeTextForDuplicateCompare = (value) => {
+export const normalizeTextForDuplicateCompare = (value) => {
     const normalized = normalizeQuestionContent(value);
     if (!normalized) return '';
 
     return normalized
         .toLowerCase()
+        .replace(/[\p{P}\p{S}]+/gu, ' ')
+        .replace(/\s+/g, ' ')
         .trim();
+};
+
+// Chuẩn hóa tìm kiếm theo cùng quy tắc với phần so trùng để đồng nhất kết quả.
+export const normalizeTextForSearchCompare = (value) => normalizeTextForDuplicateCompare(value);
+
+// Dùng chung cho các màn hình cần lọc theo nội dung câu hỏi.
+export const matchesQuestionContentByKeyword = (content, keyword) => {
+    const normalizedKeyword = normalizeTextForSearchCompare(keyword);
+    if (!normalizedKeyword) return true;
+
+    const normalizedContent = normalizeTextForSearchCompare(content);
+    if (!normalizedContent) return false;
+
+    return normalizedContent.includes(normalizedKeyword);
 };
 
 // Chuẩn hóa text đáp án và bỏ tiền tố nhãn (A., B., C., D...) nếu có.
@@ -144,7 +160,7 @@ export const toSearchableString = (str) => {
 export const filterQuestionsByTerm = (questions, term) => {
     if (!term || !term.trim()) return questions;
 
-    const rawTerm = normalizeSpaces(term).toLowerCase();
+    const rawTerm = normalizeTextForSearchCompare(term);
 
     const normalizedTerm = toSearchableString(rawTerm);
 
@@ -153,7 +169,7 @@ export const filterQuestionsByTerm = (questions, term) => {
         if (q.id && String(q.id).toLowerCase().includes(rawTerm)) return true;
 
         // Tìm theo Content (có dấu hoặc không dấu)
-        const content = normalizeSpaces(q.content || '').toLowerCase(); // Normalize content spaces
+        const content = normalizeTextForSearchCompare(q.content || '');
 
         // Nếu term không có dấu (hoặc người dùng nhập không dấu), tìm trong chuỗi đã normalize (không dấu)
         if (rawTerm === normalizedTerm) {

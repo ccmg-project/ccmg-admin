@@ -1,3 +1,5 @@
+import mongoose from 'mongoose';
+
 export const createApprovalStagingQuestionService = (deps = {}) => {
     const {
         CHANGE_MODULE,
@@ -21,6 +23,9 @@ export const createApprovalStagingQuestionService = (deps = {}) => {
         parseQuestionBulkUpdateStatusPayload,
         QUESTION_BULK_DELETE_ACTION,
         parseQuestionBulkDeletePayload,
+        QUESTION_SYNC_EXAM_HISTORY_ACTION,
+        parseQuestionSyncExamHistoryPayload,
+        getStagingExamHistoryModel,
         debugLog,
     } = deps;
 
@@ -128,6 +133,28 @@ export const createApprovalStagingQuestionService = (deps = {}) => {
         status: sanitizeId(doc?.status) || 'active',
         content: decodeTextWithAnnotationMarkup(doc?.content || '').text,
         updatedAt: doc?.updatedAt || null,
+    });
+    const buildExamHistoryQuestionIdCandidates = (questionId) => {
+        const normalizedQuestionId = sanitizeId(questionId);
+        if (!normalizedQuestionId) return [];
+
+        const candidates = [normalizedQuestionId];
+        if (mongoose.Types.ObjectId.isValid(normalizedQuestionId)) {
+            candidates.push(new mongoose.Types.ObjectId(normalizedQuestionId));
+        }
+        return candidates;
+    };
+    const buildQuestionSnapshotForExamHistory = (questionDoc = {}) => ({
+        content: decodeTextWithAnnotationMarkup(questionDoc?.content || '').text,
+        options: Array.isArray(questionDoc?.options)
+            ? questionDoc.options.map((option, index) => ({
+                key: sanitizeId(option?.key || String.fromCharCode(65 + index)).toUpperCase(),
+                text: decodeTextWithAnnotationMarkup(option?.text || '').text,
+                isCorrect: Boolean(option?.isCorrect),
+            }))
+            : [],
+        explanation: decodeTextWithAnnotationMarkup(questionDoc?.explanation || '').text,
+        questionStatus: sanitizeId(questionDoc?.status) || 'active',
     });
 
     const findQuestionTestId = async ({ category, content }) => {
@@ -630,6 +657,122 @@ export const createApprovalStagingQuestionService = (deps = {}) => {
         };
     };
 
+    // Chỉ dựng preview đồng bộ trên server test để người duyệt biết phạm vi ảnh hưởng trước khi áp dụng production.
+    const stageSyncQuestionExamHistories = async ({ category, targetId, payload = {} }) => {
+        const parsedPayload = parseQuestionSyncExamHistoryPayload(payload);
+        if (!parsedPayload) {
+            const error = new Error('Payload đồng bộ lịch sử thi không hợp lệ.');
+            error.status = 400;
+            throw error;
+        }
+
+        const sourceQuestionId = sanitizeId(parsedPayload.questionId || targetId);
+        if (!sourceQuestionId) {
+            const error = new Error('Thiếu questionId để đồng bộ lịch sử thi.');
+            error.status = 400;
+            throw error;
+        }
+
+        const resolvedTestTargetId = await resolveQuestionTestTargetId({
+            targetId: sourceQuestionId,
+            category: parsedPayload.category || category,
+            payload: null,
+        });
+        if (!resolvedTestTargetId) {
+            const error = new Error('Không tìm thấy question trên server test để kiểm tra đồng bộ lịch sử thi.');
+            error.status = 404;
+            throw error;
+        }
+
+        const QuestionModel = getStagingQuestionModel();
+        const questionDoc = await QuestionModel.findById(
+            resolvedTestTargetId,
+            '_id content options explanation status'
+        ).lean();
+        if (!questionDoc) {
+            const error = new Error('Không tìm thấy question trên server test để kiểm tra đồng bộ lịch sử thi.');
+            error.status = 404;
+            throw error;
+        }
+
+        const ExamHistoryModel = getStagingExamHistoryModel();
+        const questionIdCandidates = buildExamHistoryQuestionIdCandidates(resolvedTestTargetId);
+        const snapshot = buildQuestionSnapshotForExamHistory(questionDoc);
+        const baseFilter = { 'answers.questionId': { $in: questionIdCandidates } };
+
+        const [historyDocCount, answerAgg, outdatedAgg] = await Promise.all([
+            ExamHistoryModel.countDocuments(baseFilter),
+            ExamHistoryModel.aggregate([
+                { $match: baseFilter },
+                { $unwind: '$answers' },
+                { $match: { 'answers.questionId': { $in: questionIdCandidates } } },
+                { $count: 'total' },
+            ]),
+            ExamHistoryModel.aggregate([
+                { $match: baseFilter },
+                { $unwind: '$answers' },
+                { $match: { 'answers.questionId': { $in: questionIdCandidates } } },
+                {
+                    $match: {
+                        $expr: {
+                            $or: [
+                                { $ne: ['$answers.questionSnapshot.content', snapshot.content] },
+                                { $ne: ['$answers.questionSnapshot.options', snapshot.options] },
+                                { $ne: ['$answers.questionSnapshot.explanation', snapshot.explanation] },
+                                { $ne: ['$answers.questionStatus', snapshot.questionStatus] },
+                            ],
+                        },
+                    },
+                },
+                {
+                    $group: {
+                        _id: null,
+                        answerCount: { $sum: 1 },
+                        historyIds: { $addToSet: '$_id' },
+                    },
+                },
+            ]),
+        ]);
+
+        const matchedAnswers = Number(answerAgg?.[0]?.total || 0);
+        const outdatedAnswers = Number(outdatedAgg?.[0]?.answerCount || 0);
+        const outdatedHistoryDocs = Array.isArray(outdatedAgg?.[0]?.historyIds)
+            ? outdatedAgg[0].historyIds.length
+            : 0;
+        const skippedAnswers = Math.max(matchedAnswers - outdatedAnswers, 0);
+
+        return {
+            action: QUESTION_SYNC_EXAM_HISTORY_ACTION,
+            sourceQuestionId,
+            testTargetId: sanitizeId(resolvedTestTargetId),
+            matchedHistoryDocs: historyDocCount,
+            matchedAnswers,
+            outdatedHistoryDocs,
+            outdatedAnswers,
+            skippedAnswers,
+            before: {
+                action: QUESTION_SYNC_EXAM_HISTORY_ACTION,
+                questionId: sourceQuestionId,
+                testQuestionId: sanitizeId(resolvedTestTargetId),
+                matchedHistoryDocs: historyDocCount,
+                matchedAnswers,
+                updatedHistoryDocs: 0,
+                updatedAnswers: 0,
+                skippedAnswers: matchedAnswers,
+            },
+            after: {
+                action: QUESTION_SYNC_EXAM_HISTORY_ACTION,
+                questionId: sourceQuestionId,
+                testQuestionId: sanitizeId(resolvedTestTargetId),
+                matchedHistoryDocs: historyDocCount,
+                matchedAnswers,
+                updatedHistoryDocs: outdatedHistoryDocs,
+                updatedAnswers: outdatedAnswers,
+                skippedAnswers,
+            },
+        };
+    };
+
     return {
         stageCreateQuestion,
         stageUpdateQuestion,
@@ -637,6 +780,7 @@ export const createApprovalStagingQuestionService = (deps = {}) => {
         stageBulkUpdateQuestionTopicNumber,
         stageBulkUpdateQuestionStatus,
         stageBulkDeleteQuestion,
+        stageSyncQuestionExamHistories,
     };
 };
 

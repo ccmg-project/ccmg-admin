@@ -10,6 +10,8 @@ import useQuestionState from '../../../../hooks/useQuestionState';
 import {
     createOrUpdateQuestion,
     getQuestionById,
+    getQuestionExamHistoryUsage,
+    syncQuestionExamHistories,
 } from '../../../../services/questionApi';
 
 const QuestionFormPage = () => {
@@ -27,6 +29,7 @@ const QuestionFormPage = () => {
 
     const { invalidate } = useAppRefresh();
     const [isSaving, setSaving] = useState(false);
+    const [isSyncingExamHistories, setIsSyncingExamHistories] = useState(false);
 
     // Load câu hỏi khi chỉnh sửa
     const { data: questionData, isLoading, isError } = useQuery({
@@ -62,6 +65,22 @@ const QuestionFormPage = () => {
         refetchOnWindowFocus: false,
         refetchOnMount: 'always',
         staleTime: 0
+    });
+
+    const resolvedQuestionCategory = questionData?.category || location.state?.category || '';
+    const {
+        data: examHistoryUsageResponse,
+        isFetching: isExamHistoryUsageLoading,
+        refetch: refetchExamHistoryUsage,
+    } = useQuery({
+        queryKey: [QUERY_KEYS.QUESTION_DETAIL, 'exam-history-usage', questionId, resolvedQuestionCategory],
+        queryFn: async () => {
+            if (!questionId || !resolvedQuestionCategory) return null;
+            return getQuestionExamHistoryUsage(resolvedQuestionCategory, questionId);
+        },
+        enabled: isEditing && Boolean(questionId) && Boolean(resolvedQuestionCategory),
+        refetchOnWindowFocus: false,
+        staleTime: 0,
     });
 
     // Đổ dữ liệu vào draft khi load xong
@@ -140,6 +159,24 @@ const QuestionFormPage = () => {
         dispatch({ type: 'SET_DRAFT', payload: nextDraft });
     };
 
+    const handleSyncExamHistories = async () => {
+        if (!isEditing || !questionId || !resolvedQuestionCategory) return;
+
+        setIsSyncingExamHistories(true);
+        try {
+            const payload = await syncQuestionExamHistories(resolvedQuestionCategory, questionId);
+            const result = payload?.data || payload || {};
+            const updatedAnswers = Number(result?.updatedAnswers || 0);
+            const matchedAnswers = Number(result?.matchedAnswers || 0);
+            toast.success(`Đã đồng bộ snapshot lịch sử thi (${updatedAnswers}/${matchedAnswers} bản ghi câu trả lời được cập nhật).`);
+            await refetchExamHistoryUsage();
+        } catch (error) {
+            toast.error(error.message || 'Không thể đồng bộ snapshot vào lịch sử thi.');
+        } finally {
+            setIsSyncingExamHistories(false);
+        }
+    };
+
     // Hủy và quay lại
     const handleCancel = () => {
         dispatch({ type: 'RESET_DRAFT' });
@@ -165,6 +202,10 @@ const QuestionFormPage = () => {
             onCancel={handleCancel}
             createEmptyOption={helpers.createEmptyOption}
             isSaving={isSaving}
+            examHistoryUsage={examHistoryUsageResponse?.data || examHistoryUsageResponse || null}
+            isExamHistoryUsageLoading={isExamHistoryUsageLoading}
+            onSyncExamHistories={handleSyncExamHistories}
+            isSyncingExamHistories={isSyncingExamHistories}
         />
     );
 };

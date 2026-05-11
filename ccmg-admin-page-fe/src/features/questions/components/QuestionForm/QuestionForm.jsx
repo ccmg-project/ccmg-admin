@@ -369,7 +369,11 @@ const QuestionForm = ({
   onSave,
   isEditing,
   onCancel,
-  isSaving
+  isSaving,
+  examHistoryUsage = null,
+  isExamHistoryUsageLoading = false,
+  onSyncExamHistories = null,
+  isSyncingExamHistories = false,
 }) => {
   // Memo hóa để tránh reset lặp khi render lại ở mode chỉnh sửa.
   const initialValues = React.useMemo(() => {
@@ -614,6 +618,24 @@ const QuestionForm = ({
     explanationAnnotatedTerms,
     hasOptionAnnotationChanges,
   ]);
+  const hasExamHistoryUsage = Boolean(examHistoryUsage?.hasExamHistories);
+  const canSyncExamHistories = (
+    isEditing
+    && hasExamHistoryUsage
+    && !isSaving
+    && !isSyncingExamHistories
+    && !isDirty
+    && !contentError
+    && typeof onSyncExamHistories === 'function'
+  );
+  const syncExamHistoryTooltip = React.useMemo(() => {
+    if (!isEditing) return 'Chỉ hỗ trợ khi chỉnh sửa câu hỏi.';
+    if (isExamHistoryUsageLoading) return 'Đang kiểm tra dữ liệu lịch sử thi.';
+    if (!hasExamHistoryUsage) return 'Câu hỏi chưa có trong examhistories.';
+    if (isDirty) return 'Vui lòng lưu câu hỏi trước khi đồng bộ lịch sử thi.';
+    if (contentError) return 'Vui lòng xử lý lỗi nội dung trước khi đồng bộ.';
+    return 'Đồng bộ snapshot câu hỏi hiện tại vào examhistories.';
+  }, [isEditing, isExamHistoryUsageLoading, hasExamHistoryUsage, isDirty, contentError]);
   const questionType = watch('type');
   const content = watch('content');
   const watchedOptions = watch('options');
@@ -1610,6 +1632,17 @@ const QuestionForm = ({
           >
             Xem trước
           </button>
+          {isEditing && (
+            <button
+              type="button"
+              className="btn-preview d-flex align-items-center gap-2"
+              disabled={!canSyncExamHistories}
+              title={syncExamHistoryTooltip}
+              onClick={onSyncExamHistories}
+            >
+              {isSyncingExamHistories ? 'Đang đồng bộ...' : 'Cập nhật lịch sử thi'}
+            </button>
+          )}
           <button type="button" className="btn-cancel" onClick={onCancel} disabled={isSaving}>
             Hủy
           </button>

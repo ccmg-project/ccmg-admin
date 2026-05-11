@@ -542,6 +542,23 @@ export const checkQuestionUsage = async (category, questionId, type = 'multiple-
     return handleResponse(response);
 };
 
+// Kiểm tra câu hỏi có xuất hiện trong examhistories hay không để bật/tắt nút đồng bộ snapshot.
+export const getQuestionExamHistoryUsage = async (category, questionId) => {
+    const response = await apiFetch(`/api/categories/${category}/questions/${questionId}/exam-histories/usage`);
+    return handleResponse(response);
+};
+
+// Đồng bộ snapshot câu hỏi hiện tại vào examhistories theo cơ chế async job.
+export const syncQuestionExamHistories = async (category, questionId) => {
+    const response = await apiFetch(`/api/categories/${category}/questions/${questionId}/exam-histories/sync`, {
+        method: 'POST',
+        body: JSON.stringify({ async: true }),
+    });
+
+    const payload = await handleResponse(response);
+    return resolveQuestionBulkAsyncResponse(payload, 'Đã đồng bộ snapshot câu hỏi vào lịch sử thi.');
+};
+
 // Cập nhật nhanh chuyên đề cho nhiều câu hỏi trắc nghiệm.
 export const bulkUpdateQuestionTopicNumber = async (questionIds = [], topicNumber) => {
     const normalizedQuestionIds = Array.isArray(questionIds)
@@ -734,6 +751,8 @@ export default {
     importQuestionsFromSpreadsheet,
     confirmQuestionsImport,
     checkQuestionUsage,
+    getQuestionExamHistoryUsage,
+    syncQuestionExamHistories,
     downloadQuestionImportTemplate,
     downloadAllQuestionsExport,
 };

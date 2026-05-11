@@ -9,6 +9,7 @@ export const DICTIONARY_BULK_AUTO_ANNOTATE_ACTION = 'bulk_auto_annotate';
 export const QUESTION_BULK_UPDATE_TOPIC_ACTION = 'bulk_update_topic_number';
 export const QUESTION_BULK_UPDATE_STATUS_ACTION = 'bulk_update_status';
 export const QUESTION_BULK_DELETE_ACTION = 'bulk_delete_question';
+export const QUESTION_SYNC_EXAM_HISTORY_ACTION = 'sync_exam_history_snapshot';
 export const EXAM_BULK_UPDATE_STATUS_ACTION = 'bulk_update_exam_status';
 export const EXAM_TYPES = new Set(['multiple-choice', 'essay']);
 const QUESTION_STATUS_VALUES = new Set(['active', 'inactive', 'outDate']);
@@ -375,6 +376,19 @@ export const parseQuestionBulkDeletePayload = (payload = {}) => {
     };
 };
 
+// Chuẩn hóa payload đồng bộ snapshot câu hỏi vào examhistories để staging/apply/rollback dùng chung.
+export const parseQuestionSyncExamHistoryPayload = (payload = {}) => {
+    const action = sanitizeId(payload?.action);
+    if (action && action !== QUESTION_SYNC_EXAM_HISTORY_ACTION) return null;
+    if (!action) return null;
+
+    return {
+        action: QUESTION_SYNC_EXAM_HISTORY_ACTION,
+        questionId: sanitizeId(payload?.questionId),
+        category: sanitizeId(payload?.category),
+    };
+};
+
 // Chuẩn hóa payload cập nhật trạng thái bộ đề hàng loạt để staging/apply/rollback dùng chung.
 export const parseExamBulkUpdateStatusPayload = (payload = {}) => {
     const action = sanitizeId(payload?.action);
@@ -524,10 +538,12 @@ export default {
     QUESTION_BULK_UPDATE_TOPIC_ACTION,
     QUESTION_BULK_UPDATE_STATUS_ACTION,
     QUESTION_BULK_DELETE_ACTION,
+    QUESTION_SYNC_EXAM_HISTORY_ACTION,
     EXAM_BULK_UPDATE_STATUS_ACTION,
     parseQuestionBulkUpdateTopicPayload,
     parseQuestionBulkUpdateStatusPayload,
     parseQuestionBulkDeletePayload,
+    parseQuestionSyncExamHistoryPayload,
     parseExamBulkUpdateStatusPayload,
     normalizeAnnouncementPriorityUpdatesLoose,
     normalizeAnnouncementPriorityUpdatesStrict,

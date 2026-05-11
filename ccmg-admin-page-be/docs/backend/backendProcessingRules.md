@@ -242,6 +242,9 @@ Luồng chuẩn của một API:
   - `targetId` của request nhóm được tạo theo tập `questionId` thực tế (kèm scope chuyên đề) để tránh request xóa khác chuyên đề bị chặn chéo.
   - Ở bước kiểm tra phụ thuộc, request bulk question chỉ chặn nhau khi thực sự giao nhau theo `questionId`.
   - Hỗ trợ `async=true` để chuyển xử lý sang job nền và frontend polling theo `jobId`.
+- `questionValidator.syncQuestionExamHistorySchema`
+  - Chỉ nhận cờ `async` (tùy chọn).
+  - Mặc định xử lý async để tránh timeout khi collection `examhistories` lớn.
 
 #### Essay
 
@@ -353,6 +356,24 @@ Luồng chuẩn của một API:
   - so trùng trên cả test + production,
   - ưu tiên target tồn tại ở test để tạo request cập nhật.
 - Chặn gửi trùng request import đang `PENDING/APPROVED`.
+
+#### Đồng bộ snapshot câu hỏi vào examhistories
+
+- API kiểm tra usage:
+  - `GET /categories/:category/questions/:questionId/exam-histories/usage`
+  - Trả về `hasExamHistories`, `historyDocCount`, `answerRefCount` để frontend bật/tắt nút đồng bộ.
+- API đồng bộ:
+  - `POST /categories/:category/questions/:questionId/exam-histories/sync`
+  - Khi bật approval cho module question, API đồng bộ tạo request duyệt với `payload.action=sync_exam_history_snapshot` và `targetId=questionId` để dùng lại cơ chế chặn phụ thuộc theo từng câu hỏi.
+  - Chạy theo job nền của module question (`action=sync_exam_history_snapshot`).
+- Quy tắc cập nhật:
+  - Chỉ cập nhật phần hiển thị snapshot trong `answers[]`:
+    - `questionSnapshot.content`
+    - `questionSnapshot.options`
+    - `questionSnapshot.explanation`
+    - `questionStatus`
+  - Không can thiệp dữ liệu kết quả làm bài (`chosenOption`, `isCorrect`, `score`, `isPassed`, ...).
+  - Hỗ trợ cả `answers.questionId` dạng `string` và `ObjectId` để tương thích dữ liệu cũ/mới.
 
 ### 5. Annotation Markup và Đồng bộ chú thích
 
@@ -469,6 +490,13 @@ Luồng chuẩn của một API:
 
 - Các lệnh `findOneAndUpdate/findByIdAndUpdate/findOneAndReplace` dùng `returnDocument: 'after'` thay cho `new: true`.
 - Mục tiêu là giữ nguyên hành vi trả bản ghi sau cập nhật, đồng thời loại bỏ cảnh báo deprecation ở runtime.
+
+#### Rule reject và rollback test
+- Với action `sync_exam_history_snapshot`, stage chỉ tạo preview trên test và không ghi dữ liệu test, nên reject sẽ rollback theo dạng no-op (SUCCESS + skippedRollback).
+
+- Khi reject request, backend luôn cân nhắc rollback dữ liệu trên test để tránh lệch trạng thái với queue duyệt.
+- Nếu request `UPDATE/DELETE` tham chiếu đến bản ghi test đã bị xóa từ trước do request `CREATE` bị reject và rollback thành công, backend đánh dấu rollback `SUCCESS` theo dạng `skipped`.
+- Payload rollback trong trường hợp `skipped` có `sourceRequestId` để tra ngược request `CREATE` liên quan.
 
 ### 8. Marketing Schedule Rules (`startDate/endDate/isActive`)
 

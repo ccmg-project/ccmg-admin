@@ -41,6 +41,7 @@ import {
     getStagingQuestionModel,
     getStagingTopicModel,
     getStagingVideoAdModel,
+    getStagingExamHistoryModel,
 } from './core/stagingModelService.js';
 import {
     DICTIONARY_BULK_AUTO_ANNOTATE_ACTION,
@@ -65,10 +66,12 @@ import {
     QUESTION_BULK_UPDATE_TOPIC_ACTION,
     QUESTION_BULK_UPDATE_STATUS_ACTION,
     QUESTION_BULK_DELETE_ACTION,
+    QUESTION_SYNC_EXAM_HISTORY_ACTION,
     EXAM_BULK_UPDATE_STATUS_ACTION,
     parseQuestionBulkUpdateTopicPayload,
     parseQuestionBulkUpdateStatusPayload,
     parseQuestionBulkDeletePayload,
+    parseQuestionSyncExamHistoryPayload,
     parseExamBulkUpdateStatusPayload,
     sanitizeId,
     normalizeTopicName,
@@ -146,7 +149,10 @@ const approvalStagingQuestionEssayDeps = {
     parseQuestionBulkUpdateStatusPayload,
     QUESTION_BULK_DELETE_ACTION,
     parseQuestionBulkDeletePayload,
+    QUESTION_SYNC_EXAM_HISTORY_ACTION,
+    parseQuestionSyncExamHistoryPayload,
     debugLog,
+    getStagingExamHistoryModel,
 };
 const {
     stageCreateQuestion,
@@ -155,6 +161,7 @@ const {
     stageBulkUpdateQuestionTopicNumber,
     stageBulkUpdateQuestionStatus,
     stageBulkDeleteQuestion,
+    stageSyncQuestionExamHistories,
 } = createApprovalStagingQuestionService(approvalStagingQuestionEssayDeps);
 const {
     stageCreateEssay,
@@ -296,6 +303,31 @@ export const stageChangeOnTestBeforeApproval = async ({
             };
         }
         if (operation === CHANGE_OPERATION.UPDATE) {
+            const syncExamHistoryPayload = parseQuestionSyncExamHistoryPayload(payload || {});
+            if (syncExamHistoryPayload) {
+                const stagedResult = await stageSyncQuestionExamHistories({
+                    category,
+                    targetId,
+                    payload: payload || {},
+                });
+                return {
+                    staged: true,
+                    testTargetId: sanitizeId(stagedResult?.testTargetId),
+                    stagedData: {
+                        action: QUESTION_SYNC_EXAM_HISTORY_ACTION,
+                        matchedHistoryDocs: stagedResult.matchedHistoryDocs,
+                        matchedAnswers: stagedResult.matchedAnswers,
+                        outdatedHistoryDocs: stagedResult.outdatedHistoryDocs,
+                        outdatedAnswers: stagedResult.outdatedAnswers,
+                        skippedAnswers: stagedResult.skippedAnswers,
+                    },
+                    preview: {
+                        before: stagedResult.before,
+                        after: stagedResult.after,
+                    },
+                };
+            }
+
             const bulkPayload = parseQuestionBulkUpdateTopicPayload(payload || {});
             if (bulkPayload) {
                 const stagedResult = await stageBulkUpdateQuestionTopicNumber({

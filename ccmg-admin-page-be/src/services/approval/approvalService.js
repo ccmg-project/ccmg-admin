@@ -18,6 +18,7 @@ import {
     getProductionExamModel,
     getProductionBannerModel,
     getProductionVideoAdModel,
+    getProductionExamHistoryModel,
 } from '../production/productionModelService.js';
 import {
     getStagingAnnouncementModel,
@@ -54,10 +55,12 @@ import {
     QUESTION_BULK_UPDATE_TOPIC_ACTION,
     QUESTION_BULK_UPDATE_STATUS_ACTION,
     QUESTION_BULK_DELETE_ACTION,
+    QUESTION_SYNC_EXAM_HISTORY_ACTION,
     EXAM_BULK_UPDATE_STATUS_ACTION,
     parseQuestionBulkUpdateTopicPayload,
     parseQuestionBulkUpdateStatusPayload,
     parseQuestionBulkDeletePayload,
+    parseQuestionSyncExamHistoryPayload,
     parseExamBulkUpdateStatusPayload,
     sanitizeId,
     sanitizePayloadObject,
@@ -408,6 +411,7 @@ const approvalApplyQuestionEssayDeps = {
     CHANGE_OPERATION,
     getProductionQuestionModel,
     getProductionExamModel,
+    getProductionExamHistoryModel,
     getProductionEssayModel,
     getQuestionCategory,
     normalizeQuestionPayloadForSave,
@@ -422,9 +426,11 @@ const approvalApplyQuestionEssayDeps = {
     QUESTION_BULK_UPDATE_TOPIC_ACTION,
     QUESTION_BULK_UPDATE_STATUS_ACTION,
     QUESTION_BULK_DELETE_ACTION,
+    QUESTION_SYNC_EXAM_HISTORY_ACTION,
     parseQuestionBulkUpdateTopicPayload,
     parseQuestionBulkUpdateStatusPayload,
     parseQuestionBulkDeletePayload,
+    parseQuestionSyncExamHistoryPayload,
     normalizeQuestionContent,
     decodeTextWithAnnotationMarkup,
     normalizeEssayPayloadForSave,
@@ -610,6 +616,7 @@ const { rollbackRejectedRequestOnTest } = createApprovalRollbackExecutionService
     QUESTION_BULK_UPDATE_TOPIC_ACTION,
     QUESTION_BULK_UPDATE_STATUS_ACTION,
     QUESTION_BULK_DELETE_ACTION,
+    QUESTION_SYNC_EXAM_HISTORY_ACTION,
     EXAM_BULK_UPDATE_STATUS_ACTION,
     getStagingQuestionModel,
     getStagingEssayModel,
@@ -641,6 +648,7 @@ const { rollbackRejectedRequestOnTest } = createApprovalRollbackExecutionService
     parseQuestionBulkUpdateTopicPayload,
     parseQuestionBulkUpdateStatusPayload,
     parseQuestionBulkDeletePayload,
+    parseQuestionSyncExamHistoryPayload,
     parseExamBulkUpdateStatusPayload,
     syncBulkDictionaryAutoAnnotationForQuestions,
     syncDictionaryAutoAnnotationForQuestions,
@@ -963,6 +971,7 @@ const {
     rejectChangeRequest: rejectChangeRequestHandler,
     retryChangeRequest: retryChangeRequestHandler,
 } = createApprovalRequestReviewService({
+    CHANGE_OPERATION,
     CHANGE_STATUS,
     sanitizeId,
     sanitizeRequester,
@@ -973,6 +982,7 @@ const {
     mapChangeRequest,
     rollbackRejectedRequestOnTest,
     syncTargetMapAfterApply,
+    getRequestTestTargetId,
 });
 
 export const approveChangeRequest = (requestId, reviewer, reviewNote = '') => (

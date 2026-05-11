@@ -11,6 +11,8 @@ import {
   getQuestionById,
   checkQuestionsExistence,
   checkUsage,
+  checkExamHistoryUsage,
+  syncQuestionExamHistories,
   downloadMultipleChoiceImportTemplate,
   downloadMultipleChoiceExportWorkbook,
   importMultipleChoiceQuestions,
@@ -26,6 +28,7 @@ import {
   bulkUpdateQuestionTopicSchema,
   bulkUpdateQuestionStatusSchema,
   bulkDeleteQuestionSchema,
+  syncQuestionExamHistorySchema,
 } from '../validators/questionValidator.js';
 
 const router = Router();
@@ -89,6 +92,13 @@ router.get(
 );
 
 router.get('/categories/:category/questions/:questionId/usage', authLaw, checkUsage);
+router.get('/categories/:category/questions/:questionId/exam-histories/usage', authLaw, checkExamHistoryUsage);
+router.post(
+  '/categories/:category/questions/:questionId/exam-histories/sync',
+  authLaw,
+  validateRequest(syncQuestionExamHistorySchema),
+  syncQuestionExamHistories
+);
 router.delete('/categories/:category/questions/:questionId', authLaw, deleteQuestion);
 
 export default router;

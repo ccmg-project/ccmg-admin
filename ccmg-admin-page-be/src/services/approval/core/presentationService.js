@@ -10,6 +10,7 @@ import {
     parseQuestionBulkDeletePayload,
     parseQuestionBulkUpdateStatusPayload,
     parseQuestionBulkUpdateTopicPayload,
+    parseQuestionSyncExamHistoryPayload,
     sanitizeId,
     sanitizePayloadObject,
 } from './sharedService.js';
@@ -341,6 +342,17 @@ const extractTargetSnippet = (moduleName, preview, payload = {}) => {
             }
 
             // Tương thích ngược: một số request cũ chỉ có metadata bulk trong preview.
+            const syncExamHistoryPayload = parseQuestionSyncExamHistoryPayload(payloadData);
+            if (syncExamHistoryPayload) {
+                const matchedAnswers = Number.parseInt(
+                    afterData.matchedAnswers ?? beforeData.matchedAnswers,
+                    10
+                ) || 0;
+                return matchedAnswers > 0
+                    ? `Đồng bộ snapshot lịch sử thi (${matchedAnswers} lượt trả lời)`
+                    : 'Đồng bộ snapshot lịch sử thi';
+            }
+
             const previewAction = sanitizeId(afterData.action || beforeData.action);
             if (previewAction === 'bulk_update_topic_number') {
                 const totalTargets = Number.parseInt(afterData.totalTargets ?? beforeData.totalTargets, 10) || 0;
@@ -476,6 +488,11 @@ export const buildTargetLabel = ({
             const bulkDeletePayload = parseQuestionBulkDeletePayload(payload);
             if (bulkDeletePayload) {
                 return snippet || `Xóa nhanh chuyên đề (${bulkDeletePayload.totalTargets || bulkDeletePayload.deletes.length} câu hỏi)`;
+            }
+
+            const syncExamHistoryPayload = parseQuestionSyncExamHistoryPayload(payload);
+            if (syncExamHistoryPayload) {
+                return snippet || 'Đồng bộ snapshot lịch sử thi';
             }
 
             // Tương thích ngược: request cũ có targetId dạng marker, không có action trong payload.
