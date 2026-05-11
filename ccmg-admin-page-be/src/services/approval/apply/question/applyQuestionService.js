@@ -3,6 +3,7 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
         CHANGE_OPERATION,
         getProductionQuestionModel,
         getProductionExamModel,
+        getProductionExamHistoryModel,
         getQuestionCategory,
         normalizeQuestionPayloadForSave,
         sanitizePayloadObject,
@@ -16,15 +17,40 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
         QUESTION_BULK_UPDATE_TOPIC_ACTION,
         QUESTION_BULK_UPDATE_STATUS_ACTION,
         QUESTION_BULK_DELETE_ACTION,
+        QUESTION_SYNC_EXAM_HISTORY_ACTION,
         parseQuestionBulkUpdateTopicPayload,
         parseQuestionBulkUpdateStatusPayload,
         parseQuestionBulkDeletePayload,
+        parseQuestionSyncExamHistoryPayload,
         normalizeQuestionContent,
         decodeTextWithAnnotationMarkup,
     } = deps;
     const QUESTION_BULK_UPDATE_TARGET_ID = 'BULK_TOPIC_UPDATE';
     const QUESTION_BULK_STATUS_UPDATE_TARGET_ID = 'BULK_STATUS_UPDATE';
     const QUESTION_BULK_DELETE_TARGET_ID = 'BULK_QUESTION_DELETE';
+    const buildExamHistoryQuestionIdCandidates = (questionId) => {
+        const normalizedQuestionId = sanitizeId(questionId);
+        if (!normalizedQuestionId) return [];
+
+        const candidates = [normalizedQuestionId];
+        const objectId = toObjectIdIfValid(normalizedQuestionId);
+        if (objectId) {
+            candidates.push(objectId);
+        }
+        return candidates;
+    };
+    const buildQuestionSnapshotForExamHistory = (questionData = {}) => ({
+        content: decodeTextWithAnnotationMarkup(questionData?.content || '').text,
+        options: Array.isArray(questionData?.options)
+            ? questionData.options.map((option, index) => ({
+                key: sanitizeId(option?.key || String.fromCharCode(65 + index)).toUpperCase(),
+                text: decodeTextWithAnnotationMarkup(option?.text || '').text,
+                isCorrect: Boolean(option?.isCorrect),
+            }))
+            : [],
+        explanation: decodeTextWithAnnotationMarkup(questionData?.explanation || '').text,
+        questionStatus: sanitizeId(questionData?.status) || 'active',
+    });
 
     const buildContentFingerprint = (value) => normalizeQuestionContent(value).toLowerCase();
     const buildProductionFingerprintMap = (docs = []) => {
@@ -119,6 +145,14 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
             });
         }
 
+        if (action === QUESTION_SYNC_EXAM_HISTORY_ACTION) {
+            return parseQuestionSyncExamHistoryPayload({
+                action,
+                questionId: sanitizeId(payloadData?.questionId || changeRequest?.targetId),
+                category: sanitizeId(payloadData?.category),
+            });
+        }
+
         return null;
     };
     const buildExamUsageMapByQuestionIds = async (questionIds = []) => {
@@ -166,6 +200,12 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
                 || parseBulkPayloadFromPreview(changeRequest, QUESTION_BULK_UPDATE_STATUS_ACTION)
             )
             : null;
+        const syncExamHistoryPayloadOnRequest = changeRequest.operation === CHANGE_OPERATION.UPDATE
+            ? (
+                parseQuestionSyncExamHistoryPayload(rawPayload)
+                || parseBulkPayloadFromPreview(changeRequest, QUESTION_SYNC_EXAM_HISTORY_ACTION)
+            )
+            : null;
         const bulkDeletePayloadOnRequest = changeRequest.operation === CHANGE_OPERATION.DELETE
             ? (
                 parseQuestionBulkDeletePayload(rawPayload)
@@ -183,6 +223,7 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
                 changeRequest.operation === CHANGE_OPERATION.UPDATE
                 && !bulkPayloadOnRequest
                 && !bulkStatusPayloadOnRequest
+                && !syncExamHistoryPayloadOnRequest
                 && !isBulkTopicUpdateTarget
                 && !isBulkStatusUpdateTarget
             )
@@ -198,6 +239,100 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
         });
         const requesterInfo = changeRequest.requestedBy || null;
         const testTargetId = getRequestTestTargetId(changeRequest);
+
+        if (changeRequest.operation === CHANGE_OPERATION.UPDATE && syncExamHistoryPayloadOnRequest) {
+            const productionTargetId = await resolveProductionTargetIdForApply(changeRequest);
+            if (productionTargetId) {
+                changeRequest.targetId = productionTargetId;
+            }
+
+            const questionDoc = await ProductionQuestionModel.findById(
+                toObjectIdIfValid(productionTargetId),
+                '_id content options explanation status'
+            ).lean();
+            if (!questionDoc) {
+                const error = new Error('Không tìm thấy câu hỏi trên production để đồng bộ lịch sử thi.');
+                error.status = 404;
+                throw error;
+            }
+
+            const normalizedQuestionId = sanitizeId(questionDoc?._id);
+            const questionIdCandidates = buildExamHistoryQuestionIdCandidates(normalizedQuestionId);
+            const snapshot = buildQuestionSnapshotForExamHistory(questionDoc);
+            const ProductionExamHistoryModel = getProductionExamHistoryModel();
+            const baseFilter = { 'answers.questionId': { $in: questionIdCandidates } };
+
+            const [historyDocCount, answerAgg, outdatedAgg] = await Promise.all([
+                ProductionExamHistoryModel.countDocuments(baseFilter),
+                ProductionExamHistoryModel.aggregate([
+                    { $match: baseFilter },
+                    { $unwind: '$answers' },
+                    { $match: { 'answers.questionId': { $in: questionIdCandidates } } },
+                    { $count: 'total' },
+                ]),
+                ProductionExamHistoryModel.aggregate([
+                    { $match: baseFilter },
+                    { $unwind: '$answers' },
+                    { $match: { 'answers.questionId': { $in: questionIdCandidates } } },
+                    {
+                        $match: {
+                            $expr: {
+                                $or: [
+                                    { $ne: ['$answers.questionSnapshot.content', snapshot.content] },
+                                    { $ne: ['$answers.questionSnapshot.options', snapshot.options] },
+                                    { $ne: ['$answers.questionSnapshot.explanation', snapshot.explanation] },
+                                    { $ne: ['$answers.questionStatus', snapshot.questionStatus] },
+                                ],
+                            },
+                        },
+                    },
+                    {
+                        $group: {
+                            _id: null,
+                            answerCount: { $sum: 1 },
+                            historyIds: { $addToSet: '$_id' },
+                        },
+                    },
+                ]),
+            ]);
+
+            const matchedAnswers = Number(answerAgg?.[0]?.total || 0);
+            const outdatedAnswers = Number(outdatedAgg?.[0]?.answerCount || 0);
+            const outdatedHistoryDocs = Array.isArray(outdatedAgg?.[0]?.historyIds)
+                ? outdatedAgg[0].historyIds.length
+                : 0;
+            let updatedHistoryDocs = 0;
+            if (outdatedAnswers > 0) {
+                const updateResult = await ProductionExamHistoryModel.updateMany(
+                    baseFilter,
+                    {
+                        $set: {
+                            'answers.$[answer].questionSnapshot.content': snapshot.content,
+                            'answers.$[answer].questionSnapshot.options': snapshot.options,
+                            'answers.$[answer].questionSnapshot.explanation': snapshot.explanation,
+                            'answers.$[answer].questionStatus': snapshot.questionStatus,
+                        },
+                    },
+                    {
+                        arrayFilters: [
+                            { 'answer.questionId': { $in: questionIdCandidates } },
+                        ],
+                    }
+                );
+                updatedHistoryDocs = Number(updateResult?.modifiedCount || 0);
+            }
+
+            return {
+                action: QUESTION_SYNC_EXAM_HISTORY_ACTION,
+                questionId: normalizedQuestionId,
+                matchedHistoryDocs: historyDocCount,
+                matchedAnswers,
+                outdatedHistoryDocs,
+                updatedHistoryDocs,
+                updatedAnswers: outdatedAnswers,
+                skippedAnswers: Math.max(matchedAnswers - outdatedAnswers, 0),
+            };
+        }
 
         if (changeRequest.operation === CHANGE_OPERATION.CREATE) {
 

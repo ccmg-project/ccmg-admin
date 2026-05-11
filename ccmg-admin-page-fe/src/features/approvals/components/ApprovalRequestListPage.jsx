@@ -462,15 +462,13 @@ const ApprovalRequestListPage = () => {
                                 <th>Người tạo</th>
                                 <th>Trạng thái</th>
                                 <th>Thời gian</th>
-                                <th>Người duyệt</th>
-                                <th>Thời gian duyệt</th>
                                 <th>Hành động</th>
                             </tr>
                         </thead>
                         <tbody>
                             {activeQuery.isLoading && (
                                 <tr>
-                                    <td colSpan={10} className="text-center py-4">Đang tải dữ liệu...</td>
+                                    <td colSpan={8} className="text-center py-4">Đang tải dữ liệu...</td>
                                 </tr>
                             )}
                             {!activeQuery.isLoading && items.length === 0 && (
@@ -536,14 +534,16 @@ const ApprovalRequestListPage = () => {
                                 <th>Tóm tắt</th>
                                 <th>Người tạo</th>
                                 <th>Trạng thái</th>
-                                <th>Thời gian</th>
+                                <th>Thời gian tạo</th>
+                                <th>Người duyệt</th>
+                                <th>Thời gian duyệt</th>
                                 <th>Hành động</th>
                             </tr>
                         </thead>
                         <tbody>
                             {activeQuery.isLoading && (
                                 <tr>
-                                    <td colSpan={8} className="text-center py-4">Đang tải dữ liệu...</td>
+                                    <td colSpan={10} className="text-center py-4">Đang tải dữ liệu...</td>
                                 </tr>
                             )}
                             {!activeQuery.isLoading && items.length === 0 && (
@@ -583,6 +583,7 @@ const ApprovalRequestListPage = () => {
                                             </span>
                                         </td>
                                         <td>
+                                            {/* Cột thời gian tạo hiển thị kèm trạng thái apply/rollback để đối chiếu nhanh. */}
                                             <div>{formatDateTime(item.createdAt)}</div>
                                             {item.apply?.lastError && (
                                                 <div className="error-line" title={item.apply.lastError}>

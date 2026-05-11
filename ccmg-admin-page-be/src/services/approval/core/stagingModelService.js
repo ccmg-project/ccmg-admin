@@ -7,6 +7,7 @@ import Announcement from '../../../models/Announcement.js';
 import Exam from '../../../models/Exam.js';
 import Banner from '../../../models/Banner.js';
 import VideoAd from '../../../models/VideoAd.js';
+import ExamHistory from '../../../models/ExamHistory.js';
 import { getApprovalDataConnection } from '../../../config/approvalDatabase.js';
 
 let StagingQuestionModel = null;
@@ -18,6 +19,7 @@ let StagingAnnouncementModel = null;
 let StagingExamModel = null;
 let StagingBannerModel = null;
 let StagingVideoAdModel = null;
+let StagingExamHistoryModel = null;
 
 const getApprovalConnection = () => getApprovalDataConnection();
 
@@ -97,6 +99,14 @@ export const getStagingVideoAdModel = () => {
     return StagingVideoAdModel;
 };
 
+// Trả về model lịch sử thi trên server test để kiểm thử các luồng đồng bộ snapshot câu hỏi.
+export const getStagingExamHistoryModel = () => {
+    if (StagingExamHistoryModel) return StagingExamHistoryModel;
+    const connection = getApprovalConnection();
+    StagingExamHistoryModel = connection.model('ApprovalStagingExamHistory', ExamHistory.schema, 'examhistories');
+    return StagingExamHistoryModel;
+};
+
 export default {
     getStagingQuestionModel,
     getStagingEssayModel,
@@ -107,4 +117,5 @@ export default {
     getStagingExamModel,
     getStagingBannerModel,
     getStagingVideoAdModel,
+    getStagingExamHistoryModel,
 };

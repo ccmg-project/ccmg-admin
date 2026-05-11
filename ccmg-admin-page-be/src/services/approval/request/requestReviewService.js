@@ -1,5 +1,6 @@
 export const createApprovalRequestReviewService = (deps = {}) => {
     const {
+        CHANGE_OPERATION,
         CHANGE_STATUS,
         sanitizeId,
         sanitizeRequester,
@@ -10,6 +11,7 @@ export const createApprovalRequestReviewService = (deps = {}) => {
         mapChangeRequest,
         rollbackRejectedRequestOnTest,
         syncTargetMapAfterApply,
+        getRequestTestTargetId,
     } = deps;
 
     const saveApplyFailed = async (requestDoc, error, reviewer) => {
@@ -62,6 +64,43 @@ export const createApprovalRequestReviewService = (deps = {}) => {
         error.status = 409;
         throw error;
     };
+
+    const resolveRejectedCreateRollbackDependency = async (targetRequestDoc) => {
+        const normalizedOperation = sanitizeId(targetRequestDoc?.operation);
+        if (![CHANGE_OPERATION.UPDATE, CHANGE_OPERATION.DELETE].includes(normalizedOperation)) {
+            return null;
+        }
+
+        const testTargetId = getRequestTestTargetId(targetRequestDoc);
+        if (!testTargetId) return null;
+
+        const ChangeRequest = getChangeRequestModel();
+        return ChangeRequest.findOne({
+            module: targetRequestDoc.module,
+            operation: CHANGE_OPERATION.CREATE,
+            status: CHANGE_STATUS.REJECTED,
+            requestId: { $ne: targetRequestDoc.requestId },
+            createdAt: { $lt: targetRequestDoc.createdAt },
+            'rollback.status': 'SUCCESS',
+            $or: [
+                { 'staging.testTargetId': testTargetId },
+                { targetId: testTargetId },
+            ],
+        }).sort({ createdAt: -1, _id: -1 });
+    };
+
+    // Bỏ qua rollback UPDATE/DELETE khi bản ghi test đã được dọn bởi request CREATE bị từ chối trước đó.
+    const buildSkippedRollbackState = (sourceRequestId) => ({
+        attemptedAt: new Date(),
+        rolledBackAt: new Date(),
+        status: 'SUCCESS',
+        rollbackResult: {
+            skipped: true,
+            reason: 'Bỏ qua rollback vì dữ liệu test đã được xóa bởi request CREATE bị từ chối trước đó.',
+            sourceRequestId: sanitizeId(sourceRequestId),
+        },
+        lastError: '',
+    });
 
     const approveChangeRequest = async (requestId, reviewer, reviewNote = '') => {
         const sanitizedReviewer = sanitizeRequester(reviewer);
@@ -142,7 +181,10 @@ export const createApprovalRequestReviewService = (deps = {}) => {
             throw error;
         }
 
-        const rollbackState = await rollbackRejectedRequestOnTest(requestDoc);
+        const rejectedCreateDependency = await resolveRejectedCreateRollbackDependency(requestDoc);
+        const rollbackState = rejectedCreateDependency
+            ? buildSkippedRollbackState(rejectedCreateDependency.requestId)
+            : await rollbackRejectedRequestOnTest(requestDoc);
         requestDoc.rollback = {
             attemptedAt: rollbackState.attemptedAt,
             rolledBackAt: rollbackState.rolledBackAt,

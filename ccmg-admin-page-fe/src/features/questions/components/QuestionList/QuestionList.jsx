@@ -7,7 +7,11 @@ import { FiSearch, FiRefreshCw, FiUploadCloud, FiDownload, FiEdit2, FiChevronDow
 import { toast } from 'react-toastify';
 import SearchInput from '../../../../components/common/SearchInput';
 import useSearch from '../../../../hooks/useSearch';
-import { buildQuestionDuplicateKey, normalizeSpaces } from '../../../../utils/stringUtils';
+import {
+    buildQuestionDuplicateKey,
+    matchesQuestionContentByKeyword,
+    normalizeTextForSearchCompare,
+} from '../../../../utils/stringUtils';
 import './QuestionList.css';
 import QuestionListItem from './QuestionListItem';
 import QuestionPreviewModal from './QuestionPreviewModal';
@@ -96,7 +100,7 @@ const QuestionList = ({
     const ITEMS_PER_PAGE = 15;
     const canExportQuestions = Array.isArray(user?.roles) && user.roles.includes('admin');
 
-    const normalizedSearch = normalizeSpaces(debouncedSearchTerm).toLowerCase();
+    const normalizedSearch = normalizeTextForSearchCompare(debouncedSearchTerm);
     const getSortButtonClass = (option) => {
         if (sortBy !== option.value) return '';
         return ['is-active', option.desktopActiveClass || ''].join(' ').trim();
@@ -160,10 +164,7 @@ const QuestionList = ({
                 if (parseTopicNumberFromQuestion(question) !== selectedTopicNumber) return;
             }
             if (normalizeQuestionStatus(question?.status) !== filterStatus) return;
-            if (normalizedSearch) {
-                const content = normalizeSpaces(question.content || '').toLowerCase();
-                if (!content.includes(normalizedSearch)) return;
-            }
+            if (!matchesQuestionContentByKeyword(question?.content || '', normalizedSearch)) return;
 
             const scopedKey = getDuplicateScopeKey(question);
             if (!scopedKey) return;
@@ -208,10 +209,7 @@ const QuestionList = ({
             }
 
             // Lọc theo từ khóa tìm kiếm
-            if (normalizedSearch) {
-                const content = normalizeSpaces(question.content || '').toLowerCase();
-                if (!content.includes(normalizedSearch)) return false;
-            }
+            if (!matchesQuestionContentByKeyword(question?.content || '', normalizedSearch)) return false;
 
             // Lọc theo trạng thái nghiệp vụ của câu hỏi.
             if (normalizeQuestionStatus(question?.status) !== filterStatus) return false;

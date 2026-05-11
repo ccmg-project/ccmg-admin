@@ -540,6 +540,99 @@ Access: `admin`, `law`
 }
 ```
 
+### 2.8.1 GET `/:questionId/exam-histories/usage` — Kiểm tra câu hỏi có trong examhistories
+
+Access: `admin`, `law`
+
+Mục đích:
+
+- Kiểm tra nhanh để bật/tắt nút đồng bộ snapshot trên giao diện chỉnh sửa câu hỏi.
+- Hỗ trợ dữ liệu cũ/mới khi `answers.questionId` có thể lưu dưới dạng `string` hoặc `ObjectId`.
+
+**Response `200`**:
+
+```json
+{
+  "message": "Lấy thông tin sử dụng trong lịch sử thi thành công.",
+  "data": {
+    "questionId": "69f6120e93631d76dc597e73",
+    "hasExamHistories": true,
+    "historyDocCount": 24,
+    "answerRefCount": 97
+  }
+}
+```
+
+### 2.8.2 POST `/:questionId/exam-histories/sync` — Đồng bộ snapshot câu hỏi vào examhistories
+
+Access: `admin`, `law`
+
+Mục đích:
+
+- Cập nhật dữ liệu hiển thị trong `answers.questionSnapshot` của `examhistories` theo phiên bản câu hỏi hiện tại.
+- Không can thiệp dữ liệu kết quả làm bài như `chosenOption`, `isCorrect`, `score`.
+
+**Request Body**:
+
+```json
+{
+  "async": true
+}
+```
+
+Khi bật approval cho module question:
+
+- API trả `202` ngay sau khi tạo request duyệt (không chạy job sync trực tiếp).
+- Dữ liệu request có `payload.action=sync_exam_history_snapshot`.
+- Đồng bộ thực tế chỉ chạy khi request được duyệt và áp dụng lên production.
+
+**Response `202`** (approval):
+
+```json
+{
+  "message": "Đã gửi yêu cầu đồng bộ lịch sử thi, chờ admin duyệt.",
+  "data": {
+    "module": "question",
+    "operation": "update",
+    "status": "PENDING",
+    "payload": {
+      "action": "sync_exam_history_snapshot",
+      "questionId": "69f6120e93631d76dc597e73",
+      "category": "CO_SO"
+    }
+  }
+}
+```
+
+**Response `202`** (khuyến nghị):
+
+```json
+{
+  "message": "Đã nhận yêu cầu đồng bộ lịch sử thi. Hệ thống đang xử lý nền.",
+  "data": {
+    "mode": "async",
+    "jobId": "0f98a03d-8d14-4f18-b334-77f6f72217f2",
+    "module": "question",
+    "action": "sync_exam_history_snapshot",
+    "status": "pending"
+  }
+}
+```
+
+Khi `status=completed`, `result` có cấu trúc:
+
+```json
+{
+  "questionId": "69f6120e93631d76dc597e73",
+  "hasExamHistories": true,
+  "matchedHistoryDocs": 24,
+  "matchedAnswers": 97,
+  "updatedHistoryDocs": 18,
+  "updatedAnswers": 63,
+  "skippedAnswers": 34
+}
+```
+
 ### 2.9 POST `/import` — Quét file import
 
 Access: `admin`, `law`
@@ -2172,19 +2265,27 @@ Request Body: `{"reviewNote":"..."}`
 
 Response `200`: `{message,data}`
 
+Ghi chú:
+
+- Hệ thống sẽ rollback dữ liệu trên test sau khi request được chuyển sang `REJECTED`.
+- Trường hợp request `UPDATE` hoặc `DELETE` có bản ghi test đã được xóa bởi request `CREATE` bị từ chối trước đó, backend sẽ đánh dấu rollback `SUCCESS` theo cơ chế `skipped` thay vì báo lỗi.
+- Trong `data.rollback.rollbackResult`, frontend có thể đọc:
+  - `skipped: true`
+  - `sourceRequestId`: mã request `CREATE` đã xử lý rollback trước đó.
+
 ### 14.5 POST `/change-requests/:requestId/retry` — Thử lại request FAILED
 
 Request Body: `{"reviewNote":"..."}`
 
 Response `200`: `{message,data}`
 
-### 14.5.1 POST `/change-requests/approve-all` - Duyet tat ca request theo bo loc
+### 14.5.1 POST `/change-requests/approve-all` - Duyệt tất cả request theo bộ lọc
 
 **Request Body**:
 
 ```json
 {
-  "reviewNote": "Duyet theo bo loc dang hien thi.",
+  "reviewNote": "Duyệt theo bộ lọc đang hiển thị.",
   "mode": "strict",
   "async": true,
   "status": "PENDING",
@@ -2193,12 +2294,12 @@ Response `200`: `{message,data}`
 }
 ```
 
-Ghi chu:
+Ghi chú:
 
-- Request duoc xu ly theo thu tu cu -> moi (`createdAt ASC`, `batchOrder ASC`) de giu dung phu thuoc create/update/delete.
-- `status` chi nhan `PENDING` hoac `FAILED` (khi `FAILED` he thong chay luong retry).
-- `mode` ho tro `strict | best_effort`.
-- `async=true` tra `202` va chay nen.
+- Request được xử lý theo thứ tự cũ -> mới (`createdAt ASC`, `batchOrder ASC`) để giữ đúng phụ thuộc create/update/delete.
+- `status` chỉ nhận `PENDING` hoặc `FAILED` (khi `FAILED` hệ thống chạy luồng retry).
+- `mode` hỗ trợ `strict | best_effort`.
+- `async=true` trả `202` và chạy nền.
 
 **Response `200`** (sync):
 

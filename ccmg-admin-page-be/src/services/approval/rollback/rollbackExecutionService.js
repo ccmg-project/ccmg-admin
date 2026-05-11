@@ -7,6 +7,7 @@ export const createApprovalRollbackExecutionService = (deps = {}) => {
         QUESTION_BULK_UPDATE_TOPIC_ACTION,
         QUESTION_BULK_UPDATE_STATUS_ACTION,
         QUESTION_BULK_DELETE_ACTION,
+        QUESTION_SYNC_EXAM_HISTORY_ACTION,
         EXAM_BULK_UPDATE_STATUS_ACTION,
         getStagingQuestionModel,
         getStagingEssayModel,
@@ -38,6 +39,7 @@ export const createApprovalRollbackExecutionService = (deps = {}) => {
         parseQuestionBulkUpdateTopicPayload,
         parseQuestionBulkUpdateStatusPayload,
         parseQuestionBulkDeletePayload,
+        parseQuestionSyncExamHistoryPayload,
         parseExamBulkUpdateStatusPayload,
         syncBulkDictionaryAutoAnnotationForQuestions,
         syncDictionaryAutoAnnotationForQuestions,
@@ -106,6 +108,18 @@ const rollbackQuestionOnTest = async (requestDoc) => {
     const fallbackCategory = requestDoc?.category || requestDoc?.payload?.category || '';
 
     if (requestDoc.operation === CHANGE_OPERATION.UPDATE) {
+        const syncExamHistoryPayload = parseQuestionSyncExamHistoryPayload(payload);
+        if (syncExamHistoryPayload && syncExamHistoryPayload.action === QUESTION_SYNC_EXAM_HISTORY_ACTION) {
+            // Luồng sync examhistories chỉ preview trên test, không ghi đè dữ liệu test nên rollback là no-op.
+            return {
+                module: CHANGE_MODULE.QUESTION,
+                operation: CHANGE_OPERATION.UPDATE,
+                action: QUESTION_SYNC_EXAM_HISTORY_ACTION,
+                restored: true,
+                skippedRollback: true,
+            };
+        }
+
         const bulkPayload = parseQuestionBulkUpdateTopicPayload(payload);
         if (bulkPayload) {
             const beforeSnapshot = ensureRollbackSnapshot(requestDoc);

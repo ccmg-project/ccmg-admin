@@ -7,6 +7,7 @@ import Announcement from '../../models/Announcement.js';
 import Exam from '../../models/Exam.js';
 import Banner from '../../models/Banner.js';
 import VideoAd from '../../models/VideoAd.js';
+import ExamHistory from '../../models/ExamHistory.js';
 import { getProductionConnection } from '../../config/productionDatabase.js';
 
 let ProductionQuestionModel = null;
@@ -18,6 +19,7 @@ let ProductionAnnouncementModel = null;
 let ProductionExamModel = null;
 let ProductionBannerModel = null;
 let ProductionVideoAdModel = null;
+let ProductionExamHistoryModel = null;
 
 export const getProductionQuestionModel = () => {
     if (ProductionQuestionModel) return ProductionQuestionModel;
@@ -86,6 +88,13 @@ export const getProductionVideoAdModel = () => {
     return ProductionVideoAdModel;
 };
 
+export const getProductionExamHistoryModel = () => {
+    if (ProductionExamHistoryModel) return ProductionExamHistoryModel;
+    const connection = getProductionConnection();
+    ProductionExamHistoryModel = connection.model('ProductionExamHistory', ExamHistory.schema, 'examhistories');
+    return ProductionExamHistoryModel;
+};
+
 export default {
     getProductionQuestionModel,
     getProductionEssayModel,
@@ -96,4 +105,5 @@ export default {
     getProductionExamModel,
     getProductionBannerModel,
     getProductionVideoAdModel,
+    getProductionExamHistoryModel,
 };

@@ -13,6 +13,7 @@ const BULK_STATUS_UPDATE_ACTION = 'bulk_update_status';
 const BULK_STATUS_UPDATE_TARGET_ID = 'BULK_STATUS_UPDATE';
 const BULK_QUESTION_DELETE_ACTION = 'bulk_delete_question';
 const BULK_QUESTION_DELETE_TARGET_ID = 'BULK_QUESTION_DELETE';
+const SYNC_EXAM_HISTORY_ACTION = 'sync_exam_history_snapshot';
 
 // Lấy thông tin người chỉnh sửa để lưu vào câu hỏi
 const buildEditorInfo = async (req) => {
@@ -609,6 +610,79 @@ export const confirmImportMultipleChoiceQuestions = async (req, res, next) => {
   }
 };
 
+// Kiểm tra nhanh câu hỏi có dữ liệu snapshot trong examhistories hay không để điều khiển nút đồng bộ trên giao diện.
+export const checkExamHistoryUsage = async (req, res, next) => {
+  try {
+    const { category, questionId } = req.params;
+    const usage = await questionService.getExamHistoryUsageByQuestionId(category, questionId);
+    return res.status(httpStatus.OK).json({
+      message: 'Lấy thông tin sử dụng trong lịch sử thi thành công.',
+      data: usage,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Đồng bộ snapshot câu hỏi hiện tại vào examhistories theo cơ chế async để tránh timeout khi dữ liệu lớn.
+export const syncQuestionExamHistories = async (req, res, next) => {
+  try {
+    const { category, questionId } = req.params;
+    const { async: asyncFlag } = req.validatedBody || {};
+    const shouldRunAsync = parseBooleanFlag(asyncFlag, true);
+
+    if (approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION)) {
+      const requester = await buildRequesterInfo(req);
+      const request = await approvalService.createChangeRequest({
+        module: CHANGE_MODULE.QUESTION,
+        operation: CHANGE_OPERATION.UPDATE,
+        category,
+        targetId: questionId,
+        payload: {
+          action: SYNC_EXAM_HISTORY_ACTION,
+          category,
+          questionId,
+        },
+        requester,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã gửi yêu cầu đồng bộ lịch sử thi, chờ admin duyệt.',
+        data: request,
+      });
+    }
+
+    const executeSync = async () => questionService.syncQuestionSnapshotToExamHistories(category, questionId);
+
+    if (shouldRunAsync) {
+      const job = await questionService.startBulkActionJob({
+        action: SYNC_EXAM_HISTORY_ACTION,
+        metadata: {
+          category,
+          questionId,
+        },
+        execute: executeSync,
+      });
+
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã nhận yêu cầu đồng bộ lịch sử thi. Hệ thống đang xử lý nền.',
+        data: {
+          mode: 'async',
+          ...job,
+        },
+      });
+    }
+
+    const result = await executeSync();
+    return res.status(httpStatus.OK).json({
+      message: 'Đồng bộ snapshot câu hỏi vào lịch sử thi thành công.',
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Lấy trạng thái job xác nhận import để frontend polling.
 export const getImportMultipleChoiceConfirmJobStatus = async (req, res, next) => {
   try {
@@ -654,5 +728,7 @@ export default {
   getImportMultipleChoiceConfirmJobStatus,
   getBulkQuestionActionJobStatus,
   checkUsage,
+  checkExamHistoryUsage,
+  syncQuestionExamHistories,
 };
 
