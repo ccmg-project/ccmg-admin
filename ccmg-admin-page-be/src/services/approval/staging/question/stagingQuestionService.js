@@ -739,6 +739,12 @@ export const createApprovalStagingQuestionService = (deps = {}) => {
         const outdatedHistoryDocs = Array.isArray(outdatedAgg?.[0]?.historyIds)
             ? outdatedAgg[0].historyIds.length
             : 0;
+        // Không tạo request duyệt khi dữ liệu examhistory đã khớp hoàn toàn với snapshot câu hỏi hiện tại.
+        if (matchedAnswers > 0 && outdatedAnswers === 0) {
+            const error = new Error('Dữ liệu lịch sử thi đã đồng bộ với câu hỏi hiện tại, không cần cập nhật lại.');
+            error.status = 409;
+            throw error;
+        }
         const skippedAnswers = Math.max(matchedAnswers - outdatedAnswers, 0);
 
         return {

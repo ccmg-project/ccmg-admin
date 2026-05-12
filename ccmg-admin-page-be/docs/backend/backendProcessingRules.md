@@ -361,12 +361,13 @@ Luồng chuẩn của một API:
 
 - API kiểm tra usage:
   - `GET /categories/:category/questions/:questionId/exam-histories/usage`
-  - Trả về `hasExamHistories`, `historyDocCount`, `answerRefCount` để frontend bật/tắt nút đồng bộ.
+  - Trả về `hasExamHistories`, `historyDocCount`, `answerRefCount`, `outdatedAnswers`, `outdatedHistoryDocs`, `canSyncExamHistories` để frontend bật/tắt nút đồng bộ theo đúng dữ liệu lệch thực tế.
 - API đồng bộ:
   - `POST /categories/:category/questions/:questionId/exam-histories/sync`
   - Khi bật approval cho module question, API đồng bộ tạo request duyệt với `payload.action=sync_exam_history_snapshot` và `targetId=questionId` để dùng lại cơ chế chặn phụ thuộc theo từng câu hỏi.
   - Ở chế độ approval, cờ `async` của API sync không tham gia điều phối xử lý nền vì luồng duyệt đã quản lý trạng thái bất đồng bộ.
   - Chạy theo job nền của module question (`action=sync_exam_history_snapshot`).
+  - Nếu toàn bộ snapshot trong `examhistories` đã đồng bộ (`outdatedAnswers=0`), backend trả `409` và không tạo request duyệt.
 - Quy tắc cập nhật:
   - Chỉ cập nhật phần hiển thị snapshot trong `answers[]`:
     - `questionSnapshot.content`
@@ -428,10 +429,15 @@ Luồng chuẩn của một API:
   - `Câu Hỏi`, `Đáp án`, `Đáp án đúng`, `Chuyên đề`, `Import`.
 - Cột tùy chọn:
   - `Giải thích`, `Sửa đổi`, `Ưu tiên`.
+  - `Status` (`active | inactive | outDate`).
 - Ràng buộc dữ liệu:
   - `Chuyên đề` là cột bắt buộc, chỉ nhận số nguyên trong `1..14`.
   - Danh mục `CO_SO` chỉ nhận chuyên đề `1..12`.
   - Danh mục `CHUYEN_MON` chỉ nhận chuyên đề `13..14`.
+  - Cột `Status` là tùy chọn:
+    - Không có cột `Status`: không lấy trạng thái từ file import.
+    - Có cột `Status` nhưng để trống: mặc định `inactive`.
+    - Có giá trị: chỉ nhận `active | inactive | outDate`.
   - Cảnh báo trùng nội dung khác bộ đáp án được tách nguồn rõ ràng:
     - Trùng với dữ liệu đang hiệu lực trong hệ thống.
     - Trùng với dòng khác ngay trong file import.
@@ -454,6 +460,21 @@ Luồng chuẩn của một API:
 - Luồng auto-annotate:
   - `direct`: dùng một snapshot dictionary chung cho toàn bộ queue confirm.
   - `approval_queue`: ưu tiên snapshot đã lưu trong preview để giữ nhất quán giữa 2 bước preview/confirm.
+
+### 6.1 Export Question Workbook
+
+- API: `GET /api/questions/export`.
+- Service dựng file: `questionSpreadsheetExportService.buildMultipleChoiceExportWorkbookBuffer`.
+- Cấu trúc export:
+  - Giữ nguyên bộ cột import chuẩn và bổ sung thêm cột `Status` ở cuối dòng.
+  - Tạo đồng thời các nhóm sheet:
+    - Theo `category`.
+    - Theo `topicNumber` (`TOPIC_<so_chuyen_de>`).
+    - Theo `status` (`STATUS_<trang_thai>`).
+- Quy tắc tên sheet:
+  - Tự làm sạch ký tự không hợp lệ của Excel.
+  - Bảo đảm không trùng tên trong cùng workbook.
+  - Giới hạn tối đa 31 ký tự theo quy tắc Excel.
 
 ### 7. Approval Runtime Rules
 

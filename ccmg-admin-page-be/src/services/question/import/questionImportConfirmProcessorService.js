@@ -44,6 +44,7 @@ export const processMultipleChoiceImportConfirmQueue = async ({
     if (updateFields?.options) changedFields.push('danh sách đáp án');
     if (updateFields?.correctAnswer) changedFields.push('đáp án đúng');
     if (updateFields?.explanation) changedFields.push('giải thích');
+    if (updateFields?.status) changedFields.push('trạng thái');
     if (updateFields?.isLawUpdating) changedFields.push('sửa đổi');
     if (updateFields?.isPriority) changedFields.push('ưu tiên');
     return changedFields;
@@ -227,6 +228,7 @@ export const processMultipleChoiceImportConfirmQueue = async ({
     const hasLawUpdatingInput = Boolean(item?.inputMeta?.hasLawUpdatingInput || item?.updateFields?.isLawUpdating);
     const hasPriorityInput = Boolean(item?.inputMeta?.hasPriorityInput || item?.updateFields?.isPriority);
     const hasExplanationInput = Boolean(item?.inputMeta?.hasExplanationInput || item?.updateFields?.explanation);
+    const hasStatusColumn = Boolean(item?.inputMeta?.hasStatusColumn || item?.updateFields?.status);
     const normalizedLawUpdating = Boolean(payload.isLawUpdating);
     const normalizedPriority = Boolean(payload.isPriority);
 
@@ -259,6 +261,8 @@ export const processMultipleChoiceImportConfirmQueue = async ({
       const decision = getExistingQuestionChangeDecision({
         existingQuestion,
         explanation: payload.explanation || '',
+        status: payload.status,
+        hasStatusColumn,
         isLawUpdating: normalizedLawUpdating,
         isPriority: normalizedPriority,
         hasLawUpdatingInput,
@@ -307,6 +311,8 @@ export const processMultipleChoiceImportConfirmQueue = async ({
           const decision = getExistingQuestionChangeDecision({
             existingQuestion,
             explanation: payload.explanation || '',
+            status: payload.status,
+            hasStatusColumn,
             isLawUpdating: normalizedLawUpdating,
             isPriority: normalizedPriority,
             hasLawUpdatingInput,
@@ -457,4 +463,3 @@ export const processMultipleChoiceImportConfirmQueue = async ({
     queuedCount,
   };
 };
-
