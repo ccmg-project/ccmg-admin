@@ -152,10 +152,12 @@ const buildNormalizedMultipleChoicePayload = ({
     explanation: preparedPayload.normalizedExplanation,
     isLawUpdating: Boolean(payload.isLawUpdating),
     isPriority: Boolean(payload.isPriority),
-    status: preparedPayload.status,
     youtubeUrl: payload.youtubeUrl || '',
     topicNumber: preparedPayload.topicNumber,
   };
+  if (preparedPayload.status !== undefined) {
+    normalizedPayload.status = preparedPayload.status;
+  }
 
   if (sanitizedCategory) {
     normalizedPayload.category = sanitizedCategory;
@@ -258,6 +260,7 @@ const prepareMultipleChoiceUpdatePayloadWithChangeGuard = async ({
   questionId,
   payload,
   dictionarySnapshot = null,
+  omitStatusWhenMissingInput = false,
 }) => {
   const sanitizedCategory = sanitizeId(category);
   const sanitizedQuestionId = sanitizeId(questionId);
@@ -275,6 +278,7 @@ const prepareMultipleChoiceUpdatePayloadWithChangeGuard = async ({
     dictionarySnapshot,
     fallbackStatus,
     category: sanitizedCategory,
+    omitStatusWhenMissingInput,
   });
   const normalizedPayload = buildNormalizedMultipleChoicePayload({
     preparedPayload,
@@ -283,7 +287,10 @@ const prepareMultipleChoiceUpdatePayloadWithChangeGuard = async ({
   });
 
   const beforeSnapshot = buildMultipleChoiceComparableSnapshot(mappedExistingQuestion);
-  const afterSnapshot = buildMultipleChoiceComparableSnapshot(normalizedPayload);
+  const normalizedPayloadForCompare = preparedPayload.status === undefined
+    ? { ...normalizedPayload, status: fallbackStatus }
+    : normalizedPayload;
+  const afterSnapshot = buildMultipleChoiceComparableSnapshot(normalizedPayloadForCompare);
   const changedFields = detectMultipleChoiceChangedFields(beforeSnapshot, afterSnapshot);
 
   return {
@@ -317,6 +324,7 @@ const prepareMultipleChoiceQuestionPayload = async (payload, options = {}) => {
   const status = parseQuestionStatus(payload.status, {
     defaultValue: fallbackStatus,
   });
+  const omitStatusWhenMissingInput = Boolean(options?.omitStatusWhenMissingInput);
 
   if (sanitizedOptions.length < 2 || correctOptionCount !== 1) {
     throwBadRequestError('Danh sách đáp án không hợp lệ sau chuẩn hóa.');
@@ -367,7 +375,9 @@ const prepareMultipleChoiceQuestionPayload = async (payload, options = {}) => {
     normalizedExplanation,
     sanitizedAnnotations,
     topicNumber,
-    status: status || QUESTION_STATUS.ACTIVE,
+    status: (!hasStatusInput && omitStatusWhenMissingInput)
+      ? undefined
+      : (status || QUESTION_STATUS.ACTIVE),
     dictionarySnapshot,
   };
 };
@@ -550,6 +560,54 @@ const countOutdatedExamHistoryAnswers = async ({
   return Number(outdatedAgg?.[0]?.total || 0);
 };
 
+// Tính nhanh phạm vi lệch dữ liệu snapshot để UI quyết định có cho phép đồng bộ hay không.
+const countOutdatedExamHistorySnapshotUsage = async ({
+  questionIdCandidates = [],
+  snapshot = {},
+}) => {
+  if (!Array.isArray(questionIdCandidates) || questionIdCandidates.length === 0) {
+    return {
+      outdatedAnswerCount: 0,
+      outdatedHistoryDocCount: 0,
+    };
+  }
+
+  const outdatedAgg = await ExamHistory.aggregate([
+    { $match: { 'answers.questionId': { $in: questionIdCandidates } } },
+    { $unwind: '$answers' },
+    { $match: { 'answers.questionId': { $in: questionIdCandidates } } },
+    {
+      $match: {
+        $expr: {
+          $or: [
+            { $ne: ['$answers.questionSnapshot.content', snapshot.content] },
+            { $ne: ['$answers.questionSnapshot.options', snapshot.options] },
+            { $ne: ['$answers.questionSnapshot.explanation', snapshot.explanation] },
+            { $ne: ['$answers.questionStatus', snapshot.questionStatus] },
+          ],
+        },
+      },
+    },
+    {
+      $group: {
+        _id: null,
+        answerCount: { $sum: 1 },
+        historyIds: { $addToSet: '$_id' },
+      },
+    },
+  ]);
+
+  const outdatedAnswerCount = Number(outdatedAgg?.[0]?.answerCount || 0);
+  const outdatedHistoryDocCount = Array.isArray(outdatedAgg?.[0]?.historyIds)
+    ? outdatedAgg[0].historyIds.length
+    : 0;
+
+  return {
+    outdatedAnswerCount,
+    outdatedHistoryDocCount,
+  };
+};
+
 // Dùng cho luồng xóa nhanh: chỉ truy vấn đúng tập câu hỏi cần kiểm tra để giảm tải.
 const buildExamUsageMapByQuestionIds = async ({
   questionIds = [],
@@ -702,6 +760,7 @@ const questionService = {
     const preparedPayload = await prepareMultipleChoiceQuestionPayload(payload, {
       dictionarySnapshot: options?.dictionarySnapshot,
       category: sanitizedCategory,
+      omitStatusWhenMissingInput: Boolean(options?.omitStatusWhenMissingInput),
     });
 
     return buildNormalizedMultipleChoicePayload({
@@ -718,6 +777,7 @@ const questionService = {
       questionId,
       payload,
       dictionarySnapshot: options?.dictionarySnapshot,
+      omitStatusWhenMissingInput: Boolean(options?.omitStatusWhenMissingInput),
     });
 
     ensureMultipleChoiceHasBusinessChanges(preparedUpdate.changedFields);
@@ -733,6 +793,7 @@ const questionService = {
     const preparedPayload = await prepareMultipleChoiceQuestionPayload(payload, {
       dictionarySnapshot: options?.dictionarySnapshot,
       category: sanitizedCategory,
+      omitStatusWhenMissingInput: Boolean(options?.omitStatusWhenMissingInput),
     });
 
     const duplicateDecision = await this.classifyDuplicateByContentAndOptions(
@@ -775,6 +836,7 @@ const questionService = {
       questionId,
       payload,
       dictionarySnapshot: options?.dictionarySnapshot,
+      omitStatusWhenMissingInput: Boolean(options?.omitStatusWhenMissingInput),
     });
     const {
       sanitizedCategory,
@@ -1431,15 +1493,24 @@ const questionService = {
 
   async getExamHistoryUsageByQuestionId(category, questionId) {
     const questionDoc = await resolveQuestionDocByCategoryAndId(category, questionId);
-    const normalizedQuestionId = sanitizeId(questionDoc?._id);
+    const mappedQuestion = mapFirestoreDoc(questionDoc);
+    const normalizedQuestionId = sanitizeId(mappedQuestion?.id || questionDoc?._id);
     const questionIdCandidates = buildExamHistoryQuestionIdCandidates(normalizedQuestionId);
     const { historyDocCount, answerRefCount } = await countExamHistoryReferences(questionIdCandidates);
+    const snapshot = buildQuestionSnapshotForExamHistory(mappedQuestion);
+    const { outdatedAnswerCount, outdatedHistoryDocCount } = await countOutdatedExamHistorySnapshotUsage({
+      questionIdCandidates,
+      snapshot,
+    });
 
     return {
       questionId: normalizedQuestionId,
       hasExamHistories: answerRefCount > 0,
       historyDocCount,
       answerRefCount,
+      outdatedAnswers: outdatedAnswerCount,
+      outdatedHistoryDocs: outdatedHistoryDocCount,
+      canSyncExamHistories: outdatedAnswerCount > 0,
     };
   },
 
@@ -1468,6 +1539,9 @@ const questionService = {
       questionIdCandidates,
       snapshot,
     });
+    if (outdatedAnswerCount === 0) {
+      throwConflictError('Dữ liệu lịch sử thi đã đồng bộ với câu hỏi hiện tại, không cần cập nhật lại.');
+    }
 
     let updatedHistoryDocs = 0;
     if (outdatedAnswerCount > 0) {
@@ -1730,11 +1804,13 @@ const questionService = {
           {
             skipDuplicateValidation: true,
             dictionarySnapshot,
+            omitStatusWhenMissingInput: true,
           }
         ),
       executeCreate: ({ category: createCategory, payload: createPayload, editorInfo: createEditorInfo }) =>
         this.createMultipleChoiceQuestion(createCategory, createPayload, createEditorInfo, {
           dictionarySnapshot,
+          omitStatusWhenMissingInput: true,
         }),
     });
 
@@ -1908,10 +1984,21 @@ const questionService = {
     // Luồng duyệt import phải dùng đúng snapshot của bước preview để tránh lệch kết quả.
     const persistHandlerWithAutoAnnotation = mode === 'approval_queue'
       ? async ({ operation, targetId, payload, rowIndex, stt }) => {
-        const normalizedPayload = await this.prepareMultipleChoicePayloadForChangeRequest(payload, {
-          category: sanitizedCategory,
-          dictionarySnapshot,
-        });
+        const normalizedPayload = operation === 'UPDATE'
+          ? (await this.prepareMultipleChoiceUpdatePayloadForChangeRequest(
+            sanitizedCategory,
+            targetId,
+            payload,
+            {
+              dictionarySnapshot,
+              omitStatusWhenMissingInput: true,
+            }
+          )).payload
+          : await this.prepareMultipleChoicePayloadForChangeRequest(payload, {
+            category: sanitizedCategory,
+            dictionarySnapshot,
+            omitStatusWhenMissingInput: true,
+          });
 
         return persistHandler({
           operation,
@@ -1955,11 +2042,13 @@ const questionService = {
           {
             skipDuplicateValidation: true,
             dictionarySnapshot,
+            omitStatusWhenMissingInput: true,
           }
         ),
       executeCreate: ({ category: createCategory, payload: createPayload, editorInfo: createEditorInfo }) =>
         this.createMultipleChoiceQuestion(createCategory, createPayload, createEditorInfo, {
           dictionarySnapshot,
+          omitStatusWhenMissingInput: true,
         }),
       helpers: IMPORT_CONFIRM_HELPERS,
     });

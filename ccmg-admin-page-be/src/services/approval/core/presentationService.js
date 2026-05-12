@@ -349,8 +349,8 @@ const extractTargetSnippet = (moduleName, preview, payload = {}) => {
                     10
                 ) || 0;
                 return matchedAnswers > 0
-                    ? `Đồng bộ snapshot lịch sử thi (${matchedAnswers} lượt trả lời)`
-                    : 'Đồng bộ snapshot lịch sử thi';
+                    ? `Đồng bộ dữ liệu câu hỏi trong lịch sử thi (${matchedAnswers} lượt làm bài)`
+                    : 'Đồng bộ dữ liệu câu hỏi trong lịch sử thi';
             }
 
             const previewAction = sanitizeId(afterData.action || beforeData.action);
@@ -492,7 +492,7 @@ export const buildTargetLabel = ({
 
             const syncExamHistoryPayload = parseQuestionSyncExamHistoryPayload(payload);
             if (syncExamHistoryPayload) {
-                return snippet || 'Đồng bộ snapshot lịch sử thi';
+                return snippet || 'Đồng bộ dữ liệu câu hỏi trong lịch sử thi';
             }
 
             // Tương thích ngược: request cũ có targetId dạng marker, không có action trong payload.

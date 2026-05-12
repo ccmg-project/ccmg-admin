@@ -342,7 +342,7 @@ const QuestionImportModal = ({
                             </>
                         )}
                         <p className="import-note">
-                            Vui lòng đảm bảo các cột: STT, Câu Hỏi, Đáp án, Đáp án đúng, Giải thích, Sửa đổi, Ưu tiên, Chuyên đề, Import.
+                            Vui lòng đảm bảo các cột: STT, Câu Hỏi, Đáp án, Đáp án đúng, Giải thích, Sửa đổi, Ưu tiên, Chuyên đề, Import, Status (tùy chọn).
                         </p>
                         <div className="import-template-actions">
                             <button

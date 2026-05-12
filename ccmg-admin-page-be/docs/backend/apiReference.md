@@ -344,6 +344,14 @@ Access: `admin`
 
 Response: file `.xlsx` (binary).
 
+Ghi chú cấu trúc file export:
+
+- Bổ sung cột `Status` ở cuối mỗi dòng dữ liệu.
+- Workbook được tách theo nhiều nhóm sheet để tiện rà soát:
+  - Sheet theo `category` (ví dụ: `CO_SO`, `CHUYEN_MON`).
+  - Sheet theo `chuyên đề` (định dạng `TOPIC_<so_chuyen_de>`).
+  - Sheet theo `status` (định dạng `STATUS_ACTIVE`, `STATUS_INACTIVE`, `STATUS_OUTDATE`).
+
 ### 2.3 GET `/` — Danh sách câu hỏi
 
 Access: `admin`, `law`
@@ -558,7 +566,10 @@ Mục đích:
     "questionId": "69f6120e93631d76dc597e73",
     "hasExamHistories": true,
     "historyDocCount": 24,
-    "answerRefCount": 97
+    "answerRefCount": 97,
+    "outdatedAnswers": 18,
+    "outdatedHistoryDocs": 12,
+    "canSyncExamHistories": true
   }
 }
 ```
@@ -586,6 +597,7 @@ Khi bật approval cho module question:
 - Dữ liệu request có `payload.action=sync_exam_history_snapshot`.
 - Đồng bộ thực tế chỉ chạy khi request được duyệt và áp dụng lên production.
 - Cờ `async` trong body không còn tác dụng ở chế độ này (luồng xử lý nền do approval quản lý).
+- Nếu không còn bản ghi lệch snapshot (`outdatedAnswers=0`), API trả `409` và không tạo request duyệt rỗng.
 
 **Response `202`** (approval):
 
@@ -634,6 +646,14 @@ Khi `status=completed`, `result` có cấu trúc:
 }
 ```
 
+**Response `409`**:
+
+```json
+{
+  "message": "Dữ liệu lịch sử thi đã đồng bộ với câu hỏi hiện tại, không cần cập nhật lại."
+}
+```
+
 ### 2.9 POST `/import` — Quét file import
 
 Access: `admin`, `law`
@@ -654,6 +674,7 @@ Content-Type: `multipart/form-data`
   - `Giải thích`
   - `Sửa đổi` (`Yes/No`)
   - `Ưu tiên` (`Yes/No`)
+  - `Status` (`active | inactive | outDate`)
 - Quy tắc dòng:
   - Dòng ẩn trong Excel được bỏ qua.
   - `Import = No` sẽ bỏ qua.
@@ -661,6 +682,10 @@ Content-Type: `multipart/form-data`
   - `Chuyên đề` là cột bắt buộc, phải là số nguyên trong `1..14`.
   - Import theo danh mục `CO_SO` chỉ nhận chuyên đề `1..12`.
   - Import theo danh mục `CHUYEN_MON` chỉ nhận chuyên đề `13..14`.
+  - Cột `Status` là tùy chọn:
+    - Nếu không có cột `Status`, hệ thống không lấy trạng thái từ file import.
+    - Nếu có cột `Status` nhưng để trống, hệ thống mặc định `inactive`.
+    - Nếu có giá trị, chỉ nhận `active | inactive | outDate`.
 - Preview lưu thêm snapshot từ điển auto-annotate trong phiên import để bước confirm dùng lại cùng dữ liệu quét.
 - Cảnh báo trùng nội dung (khác bộ đáp án) ở preview được tách theo nguồn:
   - Trùng với dữ liệu đang hiệu lực trong hệ thống.

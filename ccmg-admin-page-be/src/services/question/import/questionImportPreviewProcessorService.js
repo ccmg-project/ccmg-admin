@@ -4,6 +4,9 @@ import {
   parseImportFlag,
   parseYesNoOptional,
   parseTopicNumber,
+  parseQuestionStatus,
+  QUESTION_STATUS,
+  QUESTION_STATUS_VALUES,
   assertTopicNumberAllowedForCategory,
   normalizeQuestionCategory,
 } from '../core/questionSharedService.js';
@@ -127,6 +130,29 @@ export const buildMultipleChoiceImportPreviewData = ({
     }
 
     const warnings = [];
+    const hasStatusColumn = columnIndex.status !== undefined;
+    const statusRawValue = hasStatusColumn ? row[columnIndex.status] : '';
+    const statusRawText = getCellText(statusRawValue);
+    let normalizedStatus = '';
+    let hasStatusInput = false;
+    if (hasStatusColumn) {
+      if (!statusRawText) {
+        normalizedStatus = QUESTION_STATUS.INACTIVE;
+        warnings.push('Cột "Status" trống, mặc định lưu inactive.');
+      } else {
+        hasStatusInput = true;
+        normalizedStatus = parseQuestionStatus(statusRawValue, { defaultValue: '' }) || '';
+        if (!normalizedStatus) {
+          results.push({
+            rowIndex,
+            stt,
+            status: 'error',
+            message: `Cột "Status" chỉ nhận: ${QUESTION_STATUS_VALUES.join(', ')}.`,
+          });
+          continue;
+        }
+      }
+    }
 
     const topicRawValue = row[columnIndex.topicNumber];
     const topicRawText = getCellText(topicRawValue);
@@ -192,6 +218,7 @@ export const buildMultipleChoiceImportPreviewData = ({
       isPriority: Boolean(isPriority),
       category: sanitizedCategory,
       topicNumber,
+      ...(hasStatusColumn ? { status: normalizedStatus } : {}),
       ...(editorInfo ? { lastEditedBy: editorInfo } : {}),
     };
     const sameContentCandidates = getCandidateListByContentKey(existingQuestionMap, duplicateKey);
@@ -265,12 +292,15 @@ export const buildMultipleChoiceImportPreviewData = ({
         optionSetChanged,
         correctOptionChanged,
         explanationChanged,
+        statusChanged,
         lawUpdatingChanged,
         priorityChanged,
         changedFields,
       } = getExistingQuestionChangeDecision({
         existingQuestion: effectiveExistingQuestion,
         explanation,
+        status: payload.status,
+        hasStatusColumn,
         isLawUpdating: payload.isLawUpdating,
         isPriority: payload.isPriority,
         hasLawUpdatingInput,
@@ -329,11 +359,14 @@ export const buildMultipleChoiceImportPreviewData = ({
           options: optionSetChanged,
           correctAnswer: correctOptionChanged,
           explanation: explanationChanged,
+          status: statusChanged,
           isLawUpdating: lawUpdatingChanged,
           isPriority: priorityChanged,
         },
         // Lưu metadata đầu vào để confirm xử lý idempotent khi dữ liệu thay đổi sau preview.
         inputMeta: {
+          hasStatusColumn,
+          hasStatusInput,
           hasLawUpdatingInput,
           hasPriorityInput,
           hasExplanationInput: Boolean(explanationKey),
@@ -375,6 +408,8 @@ export const buildMultipleChoiceImportPreviewData = ({
       targetId: '',
       payload,
       inputMeta: {
+        hasStatusColumn,
+        hasStatusInput,
         hasLawUpdatingInput,
         hasPriorityInput,
         hasExplanationInput: Boolean(explanationKey),

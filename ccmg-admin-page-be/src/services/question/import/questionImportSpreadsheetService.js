@@ -49,6 +49,7 @@ const doesHeaderMatchField = (headerKey, field) => {
     isLawUpdating: ['suadoi', 'lawupdating', 'capnhat'],
     isPriority: ['uutien', 'priority'],
     topicNumber: ['chuyende', 'topicnumber', 'topic'],
+    status: ['status', 'trangthai'],
     importFlag: ['import'],
   };
 
@@ -113,6 +114,7 @@ const buildHeaderMatchSummary = (row) => {
     'isLawUpdating',
     'isPriority',
     'topicNumber',
+    'status',
     'importFlag',
   ];
   const matched = {};
@@ -180,6 +182,9 @@ const applyHeaderScan = (row, columnIndex) => {
     }
     if (columnIndex.topicNumber === undefined && doesHeaderMatchField(key, 'topicNumber')) {
       columnIndex.topicNumber = index;
+    }
+    if (columnIndex.status === undefined && doesHeaderMatchField(key, 'status')) {
+      columnIndex.status = index;
     }
     if (columnIndex.importFlag === undefined && doesHeaderMatchField(key, 'importFlag')) {
       columnIndex.importFlag = index;

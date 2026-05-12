@@ -18,7 +18,11 @@ import {
   pickBestCompatibleOptionCandidate,
 } from '../../../utils/multipleChoiceDuplicate.js';
 import { decodeTextWithAnnotationMarkup } from '../../../utils/annotationMarkup.js';
-import { sanitizeId, QUESTION_STATUS } from './questionSharedService.js';
+import {
+  sanitizeId,
+  QUESTION_STATUS,
+  parseQuestionStatus,
+} from './questionSharedService.js';
 
 export const DUPLICATE_ACTION = Object.freeze({
   CREATE: 'create',
@@ -96,6 +100,7 @@ export const buildQuestionCandidateForDuplicateCompare = (item = {}, source = ''
     options: decodedOptions,
     explanation: decodedExplanation,
     explanationKey: normalizeExplanationForCompare(decodedExplanation),
+    status: parseQuestionStatus(item?.status, { defaultValue: QUESTION_STATUS.ACTIVE }) || QUESTION_STATUS.ACTIVE,
     isLawUpdating: Boolean(item?.isLawUpdating),
     isPriority: Boolean(item?.isPriority),
     source,
@@ -327,6 +332,10 @@ export const buildQuestionCandidateForImportMap = ({
 
   const decodedExplanation = normalizeExplanationText(payload?.explanation || '');
   const fallbackCandidate = fallback && typeof fallback === 'object' ? fallback : {};
+  const fallbackStatus = parseQuestionStatus(fallbackCandidate?.status, {
+    defaultValue: QUESTION_STATUS.ACTIVE,
+  }) || QUESTION_STATUS.ACTIVE;
+  const nextStatus = parseQuestionStatus(payload?.status, { defaultValue: fallbackStatus }) || fallbackStatus;
 
   return {
     id: sanitizedId,
@@ -337,6 +346,7 @@ export const buildQuestionCandidateForImportMap = ({
     options: decodedOptions,
     explanation: decodedExplanation,
     explanationKey: normalizeExplanationForCompare(decodedExplanation),
+    status: nextStatus,
     isLawUpdating: Boolean(
       Object.prototype.hasOwnProperty.call(payload || {}, 'isLawUpdating')
         ? payload?.isLawUpdating
@@ -478,8 +488,10 @@ export const buildPendingRequestBlockedMessage = (pendingRequest) => {
 export const getExistingQuestionChangeDecision = ({
   existingQuestion,
   explanation,
+  status,
   isLawUpdating,
   isPriority,
+  hasStatusColumn,
   hasLawUpdatingInput,
   hasPriorityInput,
   hasExplanationInput,
@@ -488,6 +500,10 @@ export const getExistingQuestionChangeDecision = ({
   const explanationKey = normalizeExplanationForCompare(explanation);
   const normalizedLawUpdating = Boolean(isLawUpdating);
   const normalizedPriority = Boolean(isPriority);
+  const existingStatus = parseQuestionStatus(existingQuestion?.status, {
+    defaultValue: QUESTION_STATUS.ACTIVE,
+  }) || QUESTION_STATUS.ACTIVE;
+  const normalizedStatus = parseQuestionStatus(status, { defaultValue: '' });
   const optionSetChanged = Boolean(optionComparison) && !optionComparison.isEqualOptionSet;
   const correctOptionChanged = Boolean(optionComparison) && !optionComparison.isEqualCorrectSet;
   const explanationChanged =
@@ -500,11 +516,16 @@ export const getExistingQuestionChangeDecision = ({
   const lawUpdatingChanged =
     Boolean(hasLawUpdatingInput) &&
     Boolean(existingQuestion.isLawUpdating) !== normalizedLawUpdating;
+  const statusChanged =
+    Boolean(hasStatusColumn) &&
+    Boolean(normalizedStatus) &&
+    existingStatus !== normalizedStatus;
 
   const changedFields = [];
   if (optionSetChanged) changedFields.push('danh sách đáp án');
   if (correctOptionChanged) changedFields.push('đáp án đúng');
   if (explanationChanged) changedFields.push('giải thích');
+  if (statusChanged) changedFields.push('trạng thái');
   if (lawUpdatingChanged) changedFields.push('sửa đổi');
   if (priorityChanged) changedFields.push('ưu tiên');
 
@@ -512,6 +533,7 @@ export const getExistingQuestionChangeDecision = ({
     optionSetChanged,
     correctOptionChanged,
     explanationChanged,
+    statusChanged,
     lawUpdatingChanged,
     priorityChanged,
     changedFields,

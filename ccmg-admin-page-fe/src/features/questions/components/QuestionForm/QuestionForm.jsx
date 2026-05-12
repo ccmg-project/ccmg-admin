@@ -623,9 +623,17 @@ const QuestionForm = ({
   const [contentError, setContentError] = useState('');
 
   const hasExamHistoryUsage = Boolean(examHistoryUsage?.hasExamHistories);
+  const outdatedExamHistoryAnswers = Number(examHistoryUsage?.outdatedAnswers || 0);
+  // Chỉ cho phép đồng bộ khi thật sự còn bản ghi lịch sử thi chưa khớp snapshot hiện tại.
+  const canSyncByUsage = hasExamHistoryUsage
+    && (
+      typeof examHistoryUsage?.canSyncExamHistories === 'boolean'
+        ? examHistoryUsage.canSyncExamHistories
+        : outdatedExamHistoryAnswers > 0
+    );
   const canSyncExamHistories = (
     isEditing
-    && hasExamHistoryUsage
+    && canSyncByUsage
     && !isSaving
     && !isSyncingExamHistories
     && !isDirty
@@ -636,10 +644,11 @@ const QuestionForm = ({
     if (!isEditing) return 'Chỉ hỗ trợ khi chỉnh sửa câu hỏi.';
     if (isExamHistoryUsageLoading) return 'Đang kiểm tra dữ liệu lịch sử thi.';
     if (!hasExamHistoryUsage) return 'Câu hỏi chưa có trong examhistories.';
+    if (!canSyncByUsage) return 'Lịch sử thi đã đồng bộ với phiên bản câu hỏi hiện tại.';
     if (isDirty) return 'Vui lòng lưu câu hỏi trước khi đồng bộ lịch sử thi.';
     if (contentError) return 'Vui lòng xử lý lỗi nội dung trước khi đồng bộ.';
     return 'Đồng bộ snapshot câu hỏi hiện tại vào examhistories.';
-  }, [isEditing, isExamHistoryUsageLoading, hasExamHistoryUsage, isDirty, contentError]);
+  }, [isEditing, isExamHistoryUsageLoading, hasExamHistoryUsage, canSyncByUsage, isDirty, contentError]);
   const questionType = watch('type');
   const content = watch('content');
   const watchedOptions = watch('options');
