@@ -42,6 +42,8 @@ export const bulkDictionaryAutoAnnotateSchema = Joi.object({
       'any.required': 'Thiếu danh sách thuật ngữ cần cập nhật.',
     }),
   enabled: Joi.boolean().optional().default(true),
+  // Mặc định chạy nền để tránh timeout khi quét/cập nhật số lượng câu hỏi lớn.
+  async: Joi.boolean().optional().default(true),
 });
 
 export default {

@@ -289,6 +289,7 @@ Luồng chuẩn của một API:
   - `term` tối đa 255 ký tự.
   - `definition` bắt buộc.
   - `bulk auto-annotate` yêu cầu `dictionaryIds[]` không rỗng.
+  - `bulk auto-annotate` hỗ trợ cờ `async`, mặc định `true`, và có endpoint polling job theo `jobId`.
 
 #### Announcement
 
@@ -505,7 +506,7 @@ Luồng chuẩn của một API:
 - `mode`:
   - `best_effort`: xử lý tối đa bản ghi hợp lệ.
   - `strict`: dừng theo quy tắc của action khi có lỗi.
-- `async=true`: trả `202` và chạy nền.
+- `async` là tùy chọn và mặc định `true`; truyền `false` nếu cần chạy đồng bộ.
 - Khi frontend polling trạng thái job nền, chu kỳ khuyến nghị là `3000ms` để giảm tải request lặp.
 
 #### Quy ước update với Mongoose

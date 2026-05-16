@@ -112,7 +112,7 @@ const runBatchActionController = async (req, res, next, action) => {
     try {
         const reviewer = await buildReviewerInfo(req);
         const payload = buildBatchActionPayload({ req, reviewer });
-        const shouldRunAsync = parseBooleanFlag(req.validatedBody?.async, false);
+        const shouldRunAsync = parseBooleanFlag(req.validatedBody?.async, true);
 
         if (shouldRunAsync) {
             const job = await startImportBatchActionJob({
@@ -247,7 +247,7 @@ export const approveAllApprovalRequests = async (req, res, next) => {
     try {
         const reviewer = await buildReviewerInfo(req);
         const payload = buildRequestApproveAllPayload({ req, reviewer });
-        const shouldRunAsync = parseBooleanFlag(req.validatedBody?.async, false);
+        const shouldRunAsync = parseBooleanFlag(req.validatedBody?.async, true);
 
         if (shouldRunAsync) {
             const job = await startApproveAllRequestsJob(payload);

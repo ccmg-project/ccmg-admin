@@ -13,10 +13,20 @@ import {
   removeImportPreview,
   saveImportPreview,
 } from './dictionaryImportPreviewStoreService.js';
+import {
+  BULK_ACTION_JOB_STATUS,
+  buildBulkActionJobResponse,
+  createBulkActionJob,
+  findBulkActionJob,
+  markBulkActionJobCompleted,
+  markBulkActionJobFailed,
+  markBulkActionJobRunning,
+} from '../common/bulkActionJobStoreService.js';
 
 const IMPORT_TEMPLATE_FILE_NAME = 'import_dictionary_template.xlsx';
 const IMPORT_TEMPLATE_SHEET_NAME = 'Mau_Import_Tu_Dien';
 const DICTIONARY_SPREADSHEET_HEADERS = ['Thuật ngữ', 'Nội dung thuật ngữ'];
+const DICTIONARY_BULK_AUTO_ANNOTATE_ACTION = 'bulk_auto_annotate';
 
 // Chuẩn hóa ID, hỗ trợ cả ObjectId để tránh mất targetId khi import/update theo lô.
 const sanitizeId = (value) => {
@@ -602,6 +612,69 @@ export const bulkUpdateDictionaryAutoAnnotate = async ({
     autoAnnotationSync,
   };
 };
+
+// Khởi tạo job nền cho thao tác bật/tắt chú thích hàng loạt để tránh timeout HTTP.
+export const startDictionaryBulkAutoAnnotateJob = async ({
+  dictionaryIds = [],
+  enabled = true,
+  execute = null,
+} = {}) => {
+  if (typeof execute !== 'function') {
+    throw createHttpError('Thiếu hàm xử lý job bật/tắt chú thích hàng loạt.', 500);
+  }
+
+  const normalizedDictionaryIds = normalizeDictionaryIdList(dictionaryIds);
+  if (!normalizedDictionaryIds.length) {
+    throw createHttpError('Danh sách thuật ngữ cần cập nhật đang trống.', 400);
+  }
+
+  const job = createBulkActionJob({
+    module: 'dictionary',
+    action: DICTIONARY_BULK_AUTO_ANNOTATE_ACTION,
+    metadata: {
+      totalTargets: normalizedDictionaryIds.length,
+      enabled: Boolean(enabled),
+    },
+  });
+
+  setImmediate(async () => {
+    markBulkActionJobRunning(job.jobId);
+    try {
+      const result = await execute();
+      markBulkActionJobCompleted(job.jobId, result || null);
+    } catch (error) {
+      markBulkActionJobFailed(job.jobId, {
+        message: error?.message || 'Xử lý bật/tắt chú thích hàng loạt thất bại.',
+      });
+    }
+  });
+
+  return buildBulkActionJobResponse(job);
+};
+
+// Lấy trạng thái job bật/tắt chú thích hàng loạt để frontend polling.
+export const getDictionaryBulkAutoAnnotateJobStatus = (jobId = '') => {
+  const normalizedJobId = sanitizeId(jobId);
+  if (!normalizedJobId) {
+    throw createHttpError('Thiếu mã job xử lý bật/tắt chú thích hàng loạt.', 400);
+  }
+
+  const job = findBulkActionJob(normalizedJobId);
+  if (!job) {
+    throw createHttpError('Không tìm thấy job bật/tắt chú thích hàng loạt hoặc job đã hết hạn.', 404);
+  }
+
+  if (
+    job.module !== 'dictionary'
+    || job.action !== DICTIONARY_BULK_AUTO_ANNOTATE_ACTION
+    || !Object.values(BULK_ACTION_JOB_STATUS).includes(job.status)
+  ) {
+    throw createHttpError('Job xử lý không hợp lệ cho thao tác bật/tắt chú thích hàng loạt.', 404);
+  }
+
+  return buildBulkActionJobResponse(job);
+};
+
 export const deleteDictionary = async (dictionaryId) => {
   const sanitizedId = sanitizeId(dictionaryId);
   if (!sanitizedId) throw createHttpError('Thiếu ID từ điển.', 400);
@@ -851,6 +924,8 @@ export default {
   createDictionary,
   updateDictionary,
   bulkUpdateDictionaryAutoAnnotate,
+  startDictionaryBulkAutoAnnotateJob,
+  getDictionaryBulkAutoAnnotateJobStatus,
   deleteDictionary,
   checkDuplicateTerm,
   generateDictionaryImportTemplate,
