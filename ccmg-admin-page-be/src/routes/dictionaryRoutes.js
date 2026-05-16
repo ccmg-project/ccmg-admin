@@ -9,6 +9,7 @@ import {
   updateDictionaryController,
   deleteDictionaryController,
   bulkAutoAnnotateDictionariesController,
+  getBulkAutoAnnotateDictionaryJobStatusController,
   checkDuplicateDictionaryController,
   downloadDictionaryImportTemplateController,
   importDictionariesFromSpreadsheetController,
@@ -32,6 +33,10 @@ router.post(
   '/dictionaries/auto-annotate/bulk',
   validateRequest(bulkDictionaryAutoAnnotateSchema),
   bulkAutoAnnotateDictionariesController
+);
+router.get(
+  '/dictionaries/auto-annotate/bulk/jobs/:jobId',
+  getBulkAutoAnnotateDictionaryJobStatusController
 );
 router.get('/dictionaries', listDictionariesController);
 router.get('/dictionaries/:id', getDictionaryController);

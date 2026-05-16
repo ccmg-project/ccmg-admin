@@ -67,7 +67,7 @@ Bảng này đối chiếu trực tiếp từ `src/routes` và `src/index.js` đ
 | `examRoutes.js` | `/api` | 14 |
 | `topicRoutes.js` | `/api/categories/:category/topics` | 6 |
 | `lessonRoutes.js` | `/api/categories/:category/topics/:topicId/lessons` | 5 |
-| `dictionaryRoutes.js` | `/api` | 10 |
+| `dictionaryRoutes.js` | `/api` | 11 |
 | `announcementRoutes.js` | `/api` | 6 |
 | `bannerRoutes.js` | `/api/banners` | 5 |
 | `videoAdRoutes.js` | `/api/video-ads` | 5 |
@@ -1736,13 +1736,47 @@ Access: `admin`, `law`
 ```json
 {
   "dictionaryIds": ["69c2106cca2a06e81283407d", "69c23aeeca2a06e8129811e1"],
-  "enabled": true
+  "enabled": true,
+  "async": true
 }
 ```
 
+Ghi chú:
+- `async` là tùy chọn và mặc định là `true` để tránh timeout khi đồng bộ chú thích trên số lượng câu hỏi lớn.
+- Khi `async=true`, API trả về `jobId` để frontend polling.
+
 Response:
 - `200` (approval tắt): `{message,data:{totalTargets,resolvedTargets,changedCount,skippedCount,...}}`
-- `202` (approval bật): `{message,data,approvalRequest}`
+- `202` (xử lý nền): `{message,data:{mode,jobId,status,...}}`
+
+### 7.5.1 GET `/auto-annotate/bulk/jobs/:jobId` — Lấy trạng thái job cập nhật hàng loạt
+
+Access: `admin`, `law`
+
+Response `200`:
+
+```json
+{
+  "message": "Lấy trạng thái job bật/tắt chú thích hàng loạt thành công.",
+  "data": {
+    "jobId": "9b2d3561-c7a2-42de-98d7-8b389c0845c8",
+    "module": "dictionary",
+    "action": "bulk_auto_annotate",
+    "status": "completed",
+    "createdAt": 1760000000000,
+    "startedAt": 1760000000100,
+    "finishedAt": 1760000003200,
+    "expiresAt": 1760003603200,
+    "result": {
+      "message": "Đã bật tự động chú thích hàng loạt thành công.",
+      "data": {
+        "changedCount": 1188
+      }
+    },
+    "error": null
+  }
+}
+```
 
 ### 7.6 GET `/` — Danh sách thuật ngữ
 
@@ -2346,7 +2380,8 @@ Ghi chú:
 - Request được xử lý theo thứ tự cũ -> mới (`createdAt ASC`, `batchOrder ASC`) để giữ đúng phụ thuộc create/update/delete.
 - `status` chỉ nhận `PENDING` hoặc `FAILED` (khi `FAILED` hệ thống chạy luồng retry).
 - `mode` hỗ trợ `strict | best_effort`.
-- `async=true` trả `202` và chạy nền.
+- `async` là tùy chọn và mặc định là `true`; truyền `false` nếu cần chạy đồng bộ.
+- Khi chạy nền, API trả `202` và frontend polling bằng `jobId`.
 
 **Response `200`** (sync):
 
@@ -2469,7 +2504,8 @@ Ghi chú:
 
 - `requestIds` chỉ bắt buộc cho endpoint `approve-selected` và `reject-selected`.
 - `mode`: `strict | best_effort`.
-- `async=true`: trả `202` và chạy nền.
+- `async` là tùy chọn và mặc định là `true`; truyền `false` nếu cần chạy đồng bộ.
+- Khi chạy nền, API trả `202` và frontend polling bằng `jobId`.
 - Frontend nên polling trạng thái job với chu kỳ khoảng `3000ms` để giảm tải request lặp.
 
 **Response `200`** (sync):

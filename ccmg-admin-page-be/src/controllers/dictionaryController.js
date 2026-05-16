@@ -9,6 +9,8 @@ import {
   createDictionary,
   updateDictionary,
   bulkUpdateDictionaryAutoAnnotate,
+  startDictionaryBulkAutoAnnotateJob,
+  getDictionaryBulkAutoAnnotateJobStatus,
   deleteDictionary,
   checkDuplicateTerm,
   generateDictionaryImportTemplate,
@@ -27,6 +29,19 @@ const normalizeDictionaryIdList = (dictionaryIds = []) => (
       .filter(Boolean)
   ))
 );
+
+// Parse cờ boolean linh hoạt từ body/query (true/false, 1/0, yes/no).
+const parseBooleanFlag = (value, defaultValue = false) => {
+  if (value === undefined || value === null || value === '') return defaultValue;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  if (typeof value === 'string') {
+    const normalizedValue = value.trim().toLowerCase();
+    if (['1', 'true', 'yes', 'y', 'on'].includes(normalizedValue)) return true;
+    if (['0', 'false', 'no', 'n', 'off'].includes(normalizedValue)) return false;
+  }
+  return defaultValue;
+};
 
 // Lấy thông tin người tạo yêu cầu duyệt.
 const buildRequesterInfo = async (req) => {
@@ -130,6 +145,7 @@ export const updateDictionaryController = async (req, res, next) => {
 export const bulkAutoAnnotateDictionariesController = async (req, res, next) => {
   try {
     const enabled = Boolean(req.validatedBody?.enabled);
+    const shouldRunAsync = parseBooleanFlag(req.validatedBody?.async, true);
     const dictionaryIds = normalizeDictionaryIdList(req.validatedBody?.dictionaryIds);
     if (!dictionaryIds.length) {
       const error = new Error('Danh sách thuật ngữ cần cập nhật đang trống.');
@@ -137,46 +153,81 @@ export const bulkAutoAnnotateDictionariesController = async (req, res, next) => 
       throw error;
     }
 
-    if (approvalService.shouldQueueOperation(CHANGE_MODULE.DICTIONARY)) {
-      const requester = await buildRequesterInfo(req);
-      const request = await approvalService.createChangeRequest({
-        module: CHANGE_MODULE.DICTIONARY,
-        operation: CHANGE_OPERATION.UPDATE,
-        targetId: BULK_AUTO_ANNOTATE_TARGET_ID,
-        payload: {
-          action: BULK_AUTO_ANNOTATE_ACTION,
-          enabled,
-          dictionaryIds,
-          totalTargets: dictionaryIds.length,
-        },
-        requester,
+    // Dùng chung nhánh xử lý để tái sử dụng cho cả luồng đồng bộ và luồng chạy nền.
+    const executeBulkAutoAnnotate = async () => {
+      if (approvalService.shouldQueueOperation(CHANGE_MODULE.DICTIONARY)) {
+        const requester = await buildRequesterInfo(req);
+        const request = await approvalService.createChangeRequest({
+          module: CHANGE_MODULE.DICTIONARY,
+          operation: CHANGE_OPERATION.UPDATE,
+          targetId: BULK_AUTO_ANNOTATE_TARGET_ID,
+          payload: {
+            action: BULK_AUTO_ANNOTATE_ACTION,
+            enabled,
+            dictionaryIds,
+            totalTargets: dictionaryIds.length,
+          },
+          requester,
+        });
+
+        return {
+          message: enabled
+            ? 'Đã bật tự động chú thích hàng loạt trên server test và gửi yêu cầu duyệt production.'
+            : 'Đã tắt tự động chú thích hàng loạt trên server test và gửi yêu cầu duyệt production.',
+          data: request?.stagingData || null,
+          approvalRequest: request,
+        };
+      }
+
+      const result = await bulkUpdateDictionaryAutoAnnotate({
+        dictionaryIds,
+        enabled,
+      });
+      return {
+        message: enabled
+          ? 'Đã bật tự động chú thích hàng loạt thành công.'
+          : 'Đã tắt tự động chú thích hàng loạt thành công.',
+        data: result,
+      };
+    };
+
+    if (shouldRunAsync) {
+      const job = await startDictionaryBulkAutoAnnotateJob({
+        dictionaryIds,
+        enabled,
+        execute: executeBulkAutoAnnotate,
       });
 
       return res.status(httpStatus.ACCEPTED).json({
-        message: enabled
-          ? 'Đã bật tự động chú thích hàng loạt trên server test và gửi yêu cầu duyệt production.'
-          : 'Đã tắt tự động chú thích hàng loạt trên server test và gửi yêu cầu duyệt production.',
-        data: request?.stagingData || null,
-        approvalRequest: request,
+        message: 'Đã nhận yêu cầu cập nhật chú thích hàng loạt. Hệ thống đang xử lý nền.',
+        data: {
+          mode: 'async',
+          ...job,
+        },
       });
     }
 
-    const result = await bulkUpdateDictionaryAutoAnnotate({
-      dictionaryIds,
-      enabled,
-    });
-    return res.status(httpStatus.OK).json({
-      message: enabled
-        ? 'Đã bật tự động chú thích hàng loạt thành công.'
-        : 'Đã tắt tự động chú thích hàng loạt thành công.',
-      data: result,
-    });
+    const result = await executeBulkAutoAnnotate();
+    const responseStatus = result?.approvalRequest?.requestId ? httpStatus.ACCEPTED : httpStatus.OK;
+    return res.status(responseStatus).json(result);
   } catch (error) {
     next(error);
   }
 };
 
-// Xóa mục từ.
+// Trả về trạng thái job bật/tắt chú thích hàng loạt để frontend polling.
+export const getBulkAutoAnnotateDictionaryJobStatusController = async (req, res, next) => {
+  try {
+    const data = getDictionaryBulkAutoAnnotateJobStatus(req.params.jobId);
+    return res.status(httpStatus.OK).json({
+      message: 'Lấy trạng thái job bật/tắt chú thích hàng loạt thành công.',
+      data,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 export const deleteDictionaryController = async (req, res, next) => {
   try {
     if (approvalService.shouldQueueOperation(CHANGE_MODULE.DICTIONARY)) {
@@ -348,6 +399,7 @@ export default {
   createDictionaryController,
   updateDictionaryController,
   bulkAutoAnnotateDictionariesController,
+  getBulkAutoAnnotateDictionaryJobStatusController,
   deleteDictionaryController,
   checkDuplicateDictionaryController,
   downloadDictionaryImportTemplateController,

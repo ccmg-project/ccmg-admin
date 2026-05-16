@@ -2,6 +2,12 @@ import { apiFetch, handleResponse } from './apiClient';
 
 const BASE_URL = '/api/dictionaries';
 const FALLBACK_TEMPLATE_FILE_NAME = 'import_dictionary_template.xlsx';
+const BULK_ACTION_POLL_INTERVAL_MS = 2000;
+const BULK_ACTION_POLL_TIMEOUT_MS = 10 * 60 * 1000;
+
+const wait = (ms) => new Promise((resolve) => {
+  setTimeout(resolve, ms);
+});
 
 const getFileNameFromContentDisposition = (value) => {
   if (!value) return '';
@@ -34,6 +40,41 @@ const downloadExcelFromApi = async (url, fallbackFileName) => {
   anchor.click();
   document.body.removeChild(anchor);
   URL.revokeObjectURL(objectUrl);
+};
+
+// Polling trạng thái job bật/tắt chú thích hàng loạt để nhận kết quả cuối cùng.
+const resolveDictionaryBulkAsyncResponse = async (payload, fallbackMessage = '') => {
+  const data = payload?.data || payload;
+  const mode = typeof data?.mode === 'string' ? data.mode.trim().toLowerCase() : '';
+  const jobId = typeof data?.jobId === 'string' ? data.jobId.trim() : '';
+  if (mode !== 'async' || !jobId) {
+    return payload;
+  }
+
+  const startedAt = Date.now();
+  while (Date.now() - startedAt <= BULK_ACTION_POLL_TIMEOUT_MS) {
+    const jobResponse = await apiFetch(`${BASE_URL}/auto-annotate/bulk/jobs/${jobId}`, {
+      method: 'GET',
+    });
+    const jobPayload = await handleResponse(jobResponse);
+    const jobData = jobPayload?.data || jobPayload;
+    const status = typeof jobData?.status === 'string' ? jobData.status.trim().toLowerCase() : '';
+
+    if (status === 'completed') {
+      return jobData?.result || {
+        message: fallbackMessage || 'Đã xử lý cập nhật chú thích hàng loạt thành công.',
+        data: null,
+      };
+    }
+
+    if (status === 'failed') {
+      throw new Error(jobData?.error?.message || 'Xử lý cập nhật chú thích hàng loạt thất bại.');
+    }
+
+    await wait(BULK_ACTION_POLL_INTERVAL_MS);
+  }
+
+  throw new Error('Hệ thống đang xử lý dữ liệu nhưng vượt thời gian chờ. Vui lòng kiểm tra lại sau ít phút.');
 };
 
 // Lấy danh sách từ điển (có hỗ trợ search).
@@ -86,16 +127,24 @@ export const toggleDictionaryAutoAnnotate = async (id, enabled) => {
 export const bulkToggleDictionaryAutoAnnotate = async ({
   dictionaryIds = [],
   enabled = true,
+  async = true,
 }) => {
   const response = await apiFetch(`${BASE_URL}/auto-annotate/bulk`, {
     method: 'POST',
     body: JSON.stringify({
       dictionaryIds: Array.isArray(dictionaryIds) ? dictionaryIds : [],
       enabled: Boolean(enabled),
+      async: Boolean(async),
     }),
   });
 
-  return handleResponse(response);
+  const payload = await handleResponse(response);
+  return resolveDictionaryBulkAsyncResponse(
+    payload,
+    enabled
+      ? 'Đã bật tự động chú thích hàng loạt thành công.'
+      : 'Đã tắt tự động chú thích hàng loạt thành công.'
+  );
 };
 
 // Xóa từ điển.
