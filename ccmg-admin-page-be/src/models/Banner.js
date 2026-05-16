@@ -1,5 +1,17 @@
 import mongoose from 'mongoose';
 
+export const BANNER_STATUS = Object.freeze({
+    ACTIVE: 'active',
+    INACTIVE: 'inactive',
+});
+
+export const BANNER_POSITIONS = Object.freeze({
+    HOME: 'HOME',
+    COURSE_HUB: 'COURSE_HUB',
+    EXAM_HUB: 'EXAM_HUB',
+    POPUP: 'POPUP',
+});
+
 const bannerSchema = new mongoose.Schema(
     {
         title: {
@@ -18,13 +30,20 @@ const bannerSchema = new mongoose.Schema(
             type: String,
             default: '',
         },
-        isActive: {
-            type: Boolean,
-            default: true,
+        status: {
+            type: String,
+            enum: Object.values(BANNER_STATUS),
+            default: BANNER_STATUS.ACTIVE,
         },
-        priority: {
+        order: {
             type: Number,
-            default: 1,
+            default: 0,
+            min: 0,
+        },
+        position: {
+            type: String,
+            enum: Object.values(BANNER_POSITIONS),
+            default: BANNER_POSITIONS.HOME,
         },
         startDate: {
             type: Date,
@@ -52,9 +71,10 @@ const bannerSchema = new mongoose.Schema(
     }
 );
 
-// Tính toán effectiveStatus ảo
+// Tính trạng thái hiển thị thực tế theo cấu hình và mốc thời gian.
 bannerSchema.virtual('effectiveStatus').get(function () {
-    if (!this.isActive) return false;
+    const rawStatus = typeof this.status === 'string' ? this.status : BANNER_STATUS.INACTIVE;
+    if (rawStatus !== BANNER_STATUS.ACTIVE) return false;
     const now = new Date();
     if (this.startDate && now < this.startDate) return false;
     if (this.endDate && now > this.endDate) return false;

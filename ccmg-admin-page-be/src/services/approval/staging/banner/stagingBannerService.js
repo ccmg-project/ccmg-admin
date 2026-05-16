@@ -1,3 +1,24 @@
+const BANNER_STATUS_VALUES = new Set(['active', 'inactive']);
+const BANNER_POSITION_VALUES = new Set(['HOME', 'COURSE_HUB', 'EXAM_HUB', 'POPUP']);
+
+const normalizeBannerStatus = (value, fallback = 'active') => {
+    const normalizedValue = String(value || '').trim().toLowerCase();
+    if (BANNER_STATUS_VALUES.has(normalizedValue)) return normalizedValue;
+    return fallback;
+};
+
+const normalizeBannerOrder = (value, fallback = 0) => {
+    const parsedValue = Number.parseInt(value, 10);
+    if (Number.isInteger(parsedValue) && parsedValue >= 0) return parsedValue;
+    return fallback;
+};
+
+const normalizeBannerPosition = (value, fallback = 'HOME') => {
+    const normalizedValue = String(value || '').trim().toUpperCase();
+    if (BANNER_POSITION_VALUES.has(normalizedValue)) return normalizedValue;
+    return fallback;
+};
+
 export const createApprovalStagingBannerService = (deps = {}) => {
     const {
         CHANGE_MODULE,
@@ -10,7 +31,6 @@ export const createApprovalStagingBannerService = (deps = {}) => {
         isDifferentDate,
         normalizeAnnouncementDate,
         normalizeBannerTitle,
-        normalizeBoolean,
         sanitizeId,
     } = deps;
 
@@ -110,18 +130,22 @@ export const createApprovalStagingBannerService = (deps = {}) => {
         const endDate = normalizeAnnouncementDate(payload?.endDate, null);
         ensureDateRangeValid(startDate, endDate, 'banner');
 
-        const lastItem = await BannerModel.findOne().sort({ priority: -1 });
-        const nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
-        const parsedPriority = Number.parseInt(payload?.priority, 10);
-        const priority = Number.isInteger(parsedPriority) && parsedPriority > 0 ? parsedPriority : nextPriority;
+        const lastItem = await BannerModel.findOne({}, { order: 1 })
+            .sort({ order: -1, createdAt: -1 })
+            .lean();
+        const nextOrder = normalizeBannerOrder(lastItem?.order, 0) + 1;
+        const status = normalizeBannerStatus(payload?.status, 'active');
+        const order = normalizeBannerOrder(payload?.order, nextOrder);
+        const position = normalizeBannerPosition(payload?.position, 'HOME');
 
         return BannerModel.create({
             title: normalizedTitle,
             description: sanitizeId(payload?.description),
             imageUrl: normalizedImageUrl,
             linkUrl: normalizedLinkUrl,
-            isActive: normalizeBoolean(payload?.isActive, true),
-            priority,
+            status,
+            order,
+            position,
             startDate,
             endDate,
             autoStartExecutedAt: null,
@@ -177,17 +201,35 @@ export const createApprovalStagingBannerService = (deps = {}) => {
             }
             updateData.linkUrl = normalizedLinkUrl;
         }
-        if (Object.prototype.hasOwnProperty.call(payload, 'isActive')) {
-            updateData.isActive = normalizeBoolean(payload?.isActive, Boolean(beforeDoc?.isActive));
-        }
-        if (Object.prototype.hasOwnProperty.call(payload, 'priority')) {
-            const parsedPriority = Number.parseInt(payload?.priority, 10);
-            if (!Number.isInteger(parsedPriority) || parsedPriority < 1) {
-                const error = new Error('Độ ưu tiên của banner phải là số nguyên lớn hơn hoặc bằng 1.');
+
+        if (Object.prototype.hasOwnProperty.call(payload, 'status')) {
+            const status = normalizeBannerStatus(payload?.status, '');
+            if (!status) {
+                const error = new Error('Trạng thái banner không hợp lệ.');
                 error.status = 400;
                 throw error;
             }
-            updateData.priority = parsedPriority;
+            updateData.status = status;
+        }
+
+        if (Object.prototype.hasOwnProperty.call(payload, 'order')) {
+            const parsedOrder = normalizeBannerOrder(payload?.order, null);
+            if (parsedOrder === null) {
+                const error = new Error('Thứ tự hiển thị của banner phải là số nguyên lớn hơn hoặc bằng 0.');
+                error.status = 400;
+                throw error;
+            }
+            updateData.order = parsedOrder;
+        }
+
+        if (Object.prototype.hasOwnProperty.call(payload, 'position')) {
+            const position = normalizeBannerPosition(payload?.position, '');
+            if (!position) {
+                const error = new Error('Vị trí banner không hợp lệ.');
+                error.status = 400;
+                throw error;
+            }
+            updateData.position = position;
         }
 
         const hasStartDate = Object.prototype.hasOwnProperty.call(payload, 'startDate');

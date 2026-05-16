@@ -55,7 +55,7 @@ export const updateAnnouncement = async (id, data) => {
     return payload;
 };
 
-// Lưu thứ tự ưu tiên nhiều thông báo trong một request.
+// Lưu thứ tự hiển thị nhiều thông báo trong một request.
 export const reorderAnnouncements = async (updates) => {
     const response = await apiFetch(`${BASE_URL}/reorder`, {
         method: 'PUT',

@@ -123,13 +123,13 @@ src/models/
 - `title`: `String`, bắt buộc.
 - `targetUrl`: `String`.
 - `type`: `String`, mặc định `info`.
-- `isActive`: `Boolean`, mặc định `true`.
-- `priority`: `Number`, mặc định `1`.
+- `status`: `String`, enum `active | inactive`, mặc định `active`.
+- `order`: `Number`, mặc định `0`.
 - `startDate`: `Date`, mặc định `Date.now`.
 - `endDate`: `Date | null`.
 - `autoStartExecutedAt`: `Date | null`.
 - `autoEndExecutedAt`: `Date | null`.
-- `virtual effectiveStatus`: tính theo `isActive`, `startDate`, `endDate`.
+- `virtual effectiveStatus`: tính theo `status`, `startDate`, `endDate`.
 - `timestamps`, `virtual id`.
 
 ### 10. `banners` (`Banner.js`)
@@ -138,8 +138,9 @@ src/models/
 - `description`: `String`.
 - `imageUrl`: `String`, bắt buộc.
 - `linkUrl`: `String`.
-- `isActive`: `Boolean`.
-- `priority`: `Number`.
+- `status`: `String`, enum `active | inactive`, mặc định `active`.
+- `order`: `Number`, mặc định `0`.
+- `position`: `String`, enum `HOME | COURSE_HUB | EXAM_HUB | POPUP`, mặc định `HOME`.
 - `startDate`: `Date`.
 - `endDate`: `Date | null`.
 - `autoStartExecutedAt`: `Date | null`.
@@ -153,14 +154,20 @@ src/models/
 - `description`: `String`.
 - `videoUrl`: `String`, bắt buộc.
 - `linkUrl`: `String`.
-- `isActive`: `Boolean`.
-- `priority`: `Number`.
+- `status`: `String`, enum `active | inactive`, mặc định `active`.
+- `order`: `Number`, mặc định `0`.
+- `position`: `String`, enum `HOME | COURSE_HUB | EXAM_HUB | POPUP`, mặc định `HOME`.
 - `startDate`: `Date`.
 - `endDate`: `Date | null`.
 - `autoStartExecutedAt`: `Date | null`.
 - `autoEndExecutedAt`: `Date | null`.
 - `virtual effectiveStatus`.
 - `timestamps`, `virtual id`.
+
+#### Ghi chú chuẩn field marketing (2026-05)
+
+- `announcements`, `banners`, `video_ads` dùng thống nhất `status`, `order` (và `position` với banner/video).
+- Backend không còn nhận alias cũ `isActive`, `priority` cho các module marketing.
 
 ### 12. `change_requests` (`ChangeRequest.js`)
 

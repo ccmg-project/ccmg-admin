@@ -177,15 +177,16 @@ const BannerListPage = () => {
         if (!currentBanners) return;
 
         const updates = [];
-        // Priority cao nhất lên đầu
-        const maxPriority = currentBanners.length;
+        // Order lớn hơn hiển thị trước để giữ nguyên hành vi kéo thả hiện tại.
+        const maxOrder = currentBanners.length;
 
-        // Tính toán lại priority và cập nhật cache ngay lập tức
+        // Tính toán lại order và cập nhật cache ngay lập tức.
         const newBanners = currentBanners.map((banner, index) => {
-            const newPriority = maxPriority - index;
-            if (banner.priority !== newPriority) {
-                updates.push({ id: banner.id, priority: newPriority });
-                return { ...banner, priority: newPriority };
+            const newOrder = maxOrder - index;
+            const currentOrder = Number.isInteger(banner.order) ? banner.order : 0;
+            if (currentOrder !== newOrder) {
+                updates.push({ id: banner.id, order: newOrder });
+                return { ...banner, order: newOrder };
             }
             return banner;
         });
@@ -197,7 +198,7 @@ const BannerListPage = () => {
             try {
                 const responses = await Promise.all(updates.map(u => {
                     const formData = new FormData();
-                    formData.append('priority', u.priority);
+                    formData.append('order', u.order);
                     return bannerApi.updateBanner(u.id, formData);
                 }));
                 const hasQueuedRequest = responses.some((item) => item?.queued);
@@ -217,15 +218,19 @@ const BannerListPage = () => {
     };
 
     const handleToggleStatus = async (banner) => {
-        const desiredActive = !banner.isActive;
-        const newData = { ...banner, isActive: desiredActive };
+        const currentStatus = banner.status;
+        const desiredStatus = currentStatus === 'active' ? 'inactive' : 'active';
+        const newData = {
+            ...banner,
+            status: desiredStatus,
+        };
         queryClient.setQueryData([QUERY_KEYS.BANNERS], (old) =>
             old ? old.map(b => b.id === banner.id ? newData : b) : []
         );
 
         try {
             const formData = new FormData();
-            formData.append('isActive', desiredActive);
+            formData.append('status', desiredStatus);
             const response = await bannerApi.updateBanner(banner.id, formData);
             if (response?.queued) {
                 await Promise.all([

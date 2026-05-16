@@ -1,6 +1,6 @@
 import multer from 'multer';
 
-// Sử dụng memoryStorage để lưu file vào RAM, sau đó upload lên Firebase Storage
+// Sử dụng memoryStorage để lưu file vào RAM trước khi đẩy lên dịch vụ lưu trữ media.
 const storage = multer.memoryStorage();
 
 // Filter chỉ chấp nhận file ảnh

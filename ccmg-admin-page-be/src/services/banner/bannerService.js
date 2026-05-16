@@ -1,9 +1,8 @@
 import fs from 'fs';
 import path from 'path';
-import { v4 as uuidv4 } from 'uuid';
 import { fileURLToPath } from 'url';
-import Banner from '../../models/Banner.js';
-import { getStorage } from '../../config/firebase.js';
+import Banner, { BANNER_POSITIONS, BANNER_STATUS } from '../../models/Banner.js';
+import { deleteS3ObjectByUrl, uploadBufferToS3 } from '../storage/s3StorageService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -14,9 +13,7 @@ const createHttpError = (message, status = 400) => {
     return error;
 };
 
-const escapeRegex = (str) => {
-    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-};
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const createFlexibleRegex = (str) => {
     const escaped = escapeRegex(str.trim());
@@ -24,39 +21,28 @@ const createFlexibleRegex = (str) => {
     return new RegExp(`^${flexibleSpaces}$`, 'i');
 };
 
-const mapBannerDoc = (doc) => {
-    if (!doc) return null;
-    return {
-        id: doc.id,
-        title: doc.title,
-        description: doc.description,
-        imageUrl: doc.imageUrl,
-        linkUrl: doc.linkUrl,
-        isActive: doc.isActive,
-        priority: doc.priority,
-        startDate: doc.startDate,
-        endDate: doc.endDate,
-        autoStartExecutedAt: doc.autoStartExecutedAt || null,
-        autoEndExecutedAt: doc.autoEndExecutedAt || null,
-        effectiveStatus: doc.effectiveStatus
-    };
-};
-
-const normalizeBooleanInput = (value, fallback = false) => {
-    if (typeof value === 'boolean') return value;
-    if (typeof value === 'string') {
-        const normalized = value.trim().toLowerCase();
-        if (['true', '1', 'yes', 'on'].includes(normalized)) return true;
-        if (['false', '0', 'no', 'off'].includes(normalized)) return false;
-    }
-    if (typeof value === 'number') return value !== 0;
-    return fallback;
-};
-
 const normalizeDateInput = (value, fallback = null) => {
     if (value === null || value === undefined || value === '') return fallback;
     const parsed = value instanceof Date ? value : new Date(value);
     return Number.isNaN(parsed.getTime()) ? fallback : parsed;
+};
+
+const normalizeBannerStatusInput = (value, fallback = BANNER_STATUS.ACTIVE) => {
+    const normalizedValue = String(value || '').trim().toLowerCase();
+    if (Object.values(BANNER_STATUS).includes(normalizedValue)) return normalizedValue;
+    return fallback;
+};
+
+const normalizeBannerOrderInput = (value, fallback = 0) => {
+    const parsedOrder = Number.parseInt(value, 10);
+    if (Number.isInteger(parsedOrder) && parsedOrder >= 0) return parsedOrder;
+    return fallback;
+};
+
+const normalizeBannerPositionInput = (value, fallback = BANNER_POSITIONS.HOME) => {
+    const normalizedValue = String(value || '').trim().toUpperCase();
+    if (Object.values(BANNER_POSITIONS).includes(normalizedValue)) return normalizedValue;
+    return fallback;
 };
 
 const isDifferentDate = (oldValue, newValue) => {
@@ -73,24 +59,44 @@ const ensureDateRangeValid = (startDate, endDate) => {
     }
 };
 
-// Chuẩn hóa lại thứ tự ưu tiên để không bị hở số
-const normalizePriorities = async () => {
+const mapBannerDoc = (doc) => {
+    if (!doc) return null;
+
+    return {
+        id: doc.id || doc._id?.toString(),
+        title: doc.title,
+        description: doc.description,
+        imageUrl: doc.imageUrl,
+        linkUrl: doc.linkUrl,
+        status: normalizeBannerStatusInput(doc.status, BANNER_STATUS.INACTIVE),
+        order: normalizeBannerOrderInput(doc.order, 0),
+        position: normalizeBannerPositionInput(doc.position, BANNER_POSITIONS.HOME),
+        startDate: doc.startDate,
+        endDate: doc.endDate,
+        autoStartExecutedAt: doc.autoStartExecutedAt || null,
+        autoEndExecutedAt: doc.autoEndExecutedAt || null,
+        effectiveStatus: doc.effectiveStatus,
+    };
+};
+
+// Chuẩn hóa lại thứ tự hiển thị để không bị hở số.
+const normalizeOrders = async () => {
     const items = await Banner.find()
-        .sort({ priority: -1, createdAt: -1 })
-        .select('_id priority')
+        .sort({ order: -1, createdAt: -1 })
+        .select('_id order')
         .lean();
 
     const total = items.length;
     const ops = [];
 
     items.forEach((item, index) => {
-        const desiredPriority = total - index;
-        if (item.priority !== desiredPriority) {
+        const desiredOrder = total - index;
+        if (item.order !== desiredOrder) {
             ops.push({
                 updateOne: {
                     filter: { _id: item._id },
-                    update: { $set: { priority: desiredPriority } }
-                }
+                    update: { $set: { order: desiredOrder } },
+                },
             });
         }
     });
@@ -101,31 +107,22 @@ const normalizePriorities = async () => {
 };
 
 /**
- * Upload file lên Firebase Storage, trả về public URL
+ * Upload ảnh banner lên S3 và trả về URL public (qua CDN nếu có cấu hình).
  */
 export const uploadImageToStorage = async (file) => {
     if (!file) return null;
 
-    const bucket = getStorage().bucket();
-    const ext = path.extname(file.originalname);
-    const fileName = `banners/banner_${uuidv4()}${ext}`;
-    const fileUpload = bucket.file(fileName);
-    const token = uuidv4();
-
-    await fileUpload.save(file.buffer, {
-        metadata: {
-            contentType: file.mimetype,
-            metadata: {
-                firebaseStorageDownloadTokens: token,
-            },
-        },
-        public: true,
+    const uploadResult = await uploadBufferToS3({
+        buffer: file.buffer,
+        contentType: file.mimetype,
+        folder: 'banners',
+        baseName: 'banner',
+        originalName: file.originalname,
     });
 
-    return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(fileName)}?alt=media&token=${token}`;
+    return uploadResult.url;
 };
 
-// Tạo banner
 export const createBanner = async (data, file) => {
     const requiredFields = ['title', 'description', 'linkUrl', 'startDate'];
     for (const field of requiredFields) {
@@ -142,8 +139,10 @@ export const createBanner = async (data, file) => {
         imageUrl = await uploadImageToStorage(file);
     }
 
-    const lastItem = await Banner.findOne().sort({ priority: -1 });
-    const nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
+    const lastItem = await Banner.findOne({}, { order: 1 })
+        .sort({ order: -1, createdAt: -1 })
+        .lean();
+    const nextOrder = normalizeBannerOrderInput(lastItem?.order, 0) + 1;
 
     let { title, description, linkUrl } = data;
     title = (title || '').trim().replace(/\s+/g, ' ');
@@ -155,29 +154,34 @@ export const createBanner = async (data, file) => {
     const endDate = normalizeDateInput(data.endDate, null);
     ensureDateRangeValid(startDate, endDate);
 
+    const status = normalizeBannerStatusInput(data.status, BANNER_STATUS.ACTIVE);
+    const order = normalizeBannerOrderInput(data.order, nextOrder);
+    const position = normalizeBannerPositionInput(data.position, BANNER_POSITIONS.HOME);
+
     const banner = await Banner.create({
         title,
         description,
         imageUrl,
         linkUrl,
-        isActive: normalizeBooleanInput(data.isActive, true),
+        status,
+        order,
+        position,
         startDate: startDate || new Date(),
         endDate,
         autoStartExecutedAt: null,
         autoEndExecutedAt: null,
-        priority: nextPriority
     });
 
     return mapBannerDoc(banner);
 };
 
 export const getBanners = async () => {
-    const banners = await Banner.find().sort({ priority: -1 });
+    const banners = await Banner.find().sort({ order: -1, createdAt: -1 }).lean();
     return banners.map(mapBannerDoc);
 };
 
 export const updateBanner = async (id, data, file) => {
-    const existingDoc = await Banner.findById(id);
+    const existingDoc = await Banner.findById(id).lean();
     if (!existingDoc) throw createHttpError('Banner không tồn tại', 404);
 
     const updates = { ...data };
@@ -192,13 +196,28 @@ export const updateBanner = async (id, data, file) => {
         updates.imageUrl = await uploadImageToStorage(file);
     }
 
-    if (updates.priority !== undefined) {
-        const parsedPriority = Number.parseInt(updates.priority, 10);
-        if (Number.isInteger(parsedPriority) && parsedPriority > 0) {
-            updates.priority = parsedPriority;
-        } else {
-            delete updates.priority;
+    if (Object.prototype.hasOwnProperty.call(updates, 'status')) {
+        const status = normalizeBannerStatusInput(updates.status, null);
+        if (!status) {
+            throw createHttpError('Trạng thái banner không hợp lệ.', 400);
         }
+        updates.status = status;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(updates, 'order')) {
+        const parsedOrder = normalizeBannerOrderInput(updates.order, null);
+        if (parsedOrder === null) {
+            throw createHttpError('Thứ tự hiển thị phải là số nguyên từ 0 trở lên.', 400);
+        }
+        updates.order = parsedOrder;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(updates, 'position')) {
+        const position = normalizeBannerPositionInput(updates.position, null);
+        if (!position) {
+            throw createHttpError('Vị trí banner không hợp lệ.', 400);
+        }
+        updates.position = position;
     }
 
     const hasStartDate = Object.prototype.hasOwnProperty.call(updates, 'startDate');
@@ -210,20 +229,11 @@ export const updateBanner = async (id, data, file) => {
         updates.endDate = normalizeDateInput(updates.endDate, null);
     }
 
-    if (updates.isActive !== undefined) {
-        updates.isActive = normalizeBooleanInput(updates.isActive, Boolean(existingDoc.isActive));
-    }
-
-    if (updates.status !== undefined && updates.isActive === undefined) {
-        updates.isActive = String(updates.status).toLowerCase() === 'active';
-        delete updates.status;
-    }
-
     const nextStartDate = hasStartDate ? updates.startDate : existingDoc.startDate;
     const nextEndDate = hasEndDate ? updates.endDate : existingDoc.endDate;
     ensureDateRangeValid(nextStartDate, nextEndDate);
 
-    // Khi đổi mốc giờ, cần reset marker để cron tự động đánh giá lại theo lịch mới.
+    // Khi đổi mốc thời gian, cần reset marker để cron đồng bộ đúng lịch mới.
     if (hasStartDate && isDifferentDate(existingDoc.startDate, updates.startDate)) {
         updates.autoStartExecutedAt = null;
     }
@@ -231,8 +241,7 @@ export const updateBanner = async (id, data, file) => {
         updates.autoEndExecutedAt = null;
     }
 
-    Object.keys(updates).forEach(key => updates[key] === undefined && delete updates[key]);
-    delete updates.statusChangedAt;
+    Object.keys(updates).forEach((key) => updates[key] === undefined && delete updates[key]);
 
     const banner = await Banner.findByIdAndUpdate(id, updates, { returnDocument: 'after' });
     return mapBannerDoc(banner);
@@ -254,22 +263,16 @@ export const deleteBanner = async (id) => {
         } catch (error) {
             console.error('Lỗi xóa ảnh local:', error.message);
         }
-    } else if (doc.imageUrl && doc.imageUrl.includes('firebasestorage.googleapis.com')) {
+    } else if (doc.imageUrl) {
         try {
-            const bucket = getStorage().bucket();
-            const regex = /\/o\/(.*?)\?alt=media/;
-            const match = doc.imageUrl.match(regex);
-            if (match && match[1]) {
-                const filePath = decodeURIComponent(match[1]);
-                await bucket.file(filePath).delete();
-            }
+            await deleteS3ObjectByUrl(doc.imageUrl);
         } catch (error) {
-            console.error('Lỗi xóa ảnh firebase:', error.message);
+            console.error('Lỗi xóa ảnh trên S3:', error.message);
         }
     }
 
     await Banner.findByIdAndDelete(id);
-    await normalizePriorities();
+    await normalizeOrders();
     return { id };
 };
 
@@ -290,5 +293,5 @@ export default {
     updateBanner,
     deleteBanner,
     uploadImageToStorage,
-    checkDuplicateTitle
+    checkDuplicateTitle,
 };

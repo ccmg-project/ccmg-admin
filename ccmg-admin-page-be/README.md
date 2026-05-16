@@ -55,11 +55,11 @@ ccmg-admin-page-be/
 - `dictionaries`
   - `term`, `definition`, `autoAnnotateEnabled`
 - `announcements`
-  - `title`, `targetUrl`, `type`, `priority`, `isActive`, `startDate`, `endDate`
+  - `title`, `targetUrl`, `type`, `status`, `order`, `startDate`, `endDate`, `autoStartExecutedAt`, `autoEndExecutedAt`
 - `banners`
-  - `title`, `description`, `imageUrl`, `linkUrl`, `priority`, `isActive`, `startDate`, `endDate`
+  - `title`, `description`, `imageUrl`, `linkUrl`, `status`, `order`, `position`, `startDate`, `endDate`, `autoStartExecutedAt`, `autoEndExecutedAt`
 - `video_ads`
-  - `title`, `description`, `videoUrl`, `linkUrl`, `priority`, `isActive`, `startDate`, `endDate`
+  - `title`, `description`, `videoUrl`, `linkUrl`, `status`, `order`, `position`, `startDate`, `endDate`, `autoStartExecutedAt`, `autoEndExecutedAt`
 
 ### 4. Approval
 
@@ -367,7 +367,7 @@ Access: `admin`
 - Nếu `APPROVAL_ENABLED=true`, nhiều thao tác CRUD sẽ không áp dụng trực tiếp production mà tạo `change_request`.
 - Import câu hỏi/từ điển có hai bước: `preview` rồi `confirm`.
 - Khi approval bật, `confirm import` sẽ tạo batch duyệt và tách rõ dữ liệu staging/production.
-- Cron job định kỳ tự bật/tắt `isActive` cho announcement/banner/video ads theo mốc thời gian.
+- Cron job định kỳ tự bật/tắt `status` cho announcement/banner/video ads theo mốc thời gian.
 
 ## Performance considerations
 

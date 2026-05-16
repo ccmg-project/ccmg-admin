@@ -165,7 +165,10 @@ const AnnouncementListPage = () => {
         if (!currentAnnouncements) return;
 
         const hasChanged = currentAnnouncements.some(
-            (item, index) => Number(item?.priority) !== Number(index + 1)
+            (item, index) => {
+                const currentOrder = Number.isInteger(item?.order) ? item.order : 0;
+                return Number(currentOrder) !== Number(index + 1);
+            }
         );
         setHasPendingReorder(hasChanged);
     };
@@ -176,10 +179,11 @@ const AnnouncementListPage = () => {
         if (!currentAnnouncements) return;
 
         const updates = currentAnnouncements
-            .map((item, index) => ({ id: item.id, priority: index + 1 }))
+            .map((item, index) => ({ id: item.id, order: index + 1 }))
             .filter((item) => {
                 const current = currentAnnouncements.find((announcement) => announcement.id === item.id);
-                return Number(current?.priority) !== Number(item.priority);
+                const currentOrder = Number.isInteger(current?.order) ? current.order : 0;
+                return Number(currentOrder) !== Number(item.order);
             });
 
         if (updates.length === 0) {
@@ -302,14 +306,18 @@ const AnnouncementListPage = () => {
         // Logic: Nếu đang hiện (Green) -> Muốn tắt. Nếu đang ẩn (Gray) -> Muốn bật.
         const desiredActive = !item.effectiveStatus;
 
-        // Cập nhật dữ liệu: Update ngay cả isActive lẫn effectiveStatus để UI phản hồi tức thì
-        const newData = { ...item, isActive: desiredActive, effectiveStatus: desiredActive };
+        // C?p nh?t d? li?u hi?n th? ngay ?? giao di?n ph?n h?i t?c th?
+        const newData = {
+            ...item,
+            status: desiredActive ? 'active' : 'inactive',
+            effectiveStatus: desiredActive,
+        };
             queryClient.setQueryData([QUERY_KEYS.ANNOUNCEMENTS], (old) =>
                 old ? old.map(a => a.id === item.id ? newData : a) : []
             );
 
         try {
-            const response = await updateAnnouncement(item.id, { isActive: desiredActive });
+            const response = await updateAnnouncement(item.id, { status: desiredActive ? 'active' : 'inactive' });
             if (response?.queued) {
                 toast.info(response.message || 'Đã gửi request duyệt cập nhật trạng thái thông báo.');
                 queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.ANNOUNCEMENTS] });
@@ -533,7 +541,9 @@ const AnnouncementListPage = () => {
                                                 </div>
                                             </td>
                                             <td className="text-center">
-                                                <span className="priority-badge">{item.priority}</span>
+                                                <span className="order-badge">
+                                                    {Number.isInteger(item.order) ? item.order : 0}
+                                                </span>
                                             </td>
                                             <td className="text-center">
                                                 <div className="status-cell">

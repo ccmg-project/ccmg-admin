@@ -174,7 +174,7 @@ Ghi chú:
 - Cron đồng bộ trạng thái lịch:
   - Announcement chạy mỗi `10 giây`.
   - Banner/Video Ads chạy mỗi `1 phút`.
-  - Cron cập nhật `isActive` theo `startDate/endDate` và ghi marker `autoStartExecutedAt/autoEndExecutedAt`.
+  - Announcement/Banner/Video Ads đều cập nhật `status` theo `startDate/endDate` và ghi marker `autoStartExecutedAt/autoEndExecutedAt`.
 
 ## Endpoints (Summary)
 
@@ -1822,8 +1822,8 @@ Response `200`:
       "title": "Thông báo lịch thi",
       "targetUrl": "https://example.com",
       "type": "exam",
-      "isActive": true,
-      "priority": 1,
+      "status": "active",
+      "order": 1,
       "startDate": "2026-04-16T05:44:13.336Z",
       "endDate": null,
       "autoStartExecutedAt": null,
@@ -1845,7 +1845,8 @@ Access: `admin`
   "title": "Thông báo lịch thi 2026",
   "targetUrl": "https://example.com/schedule",
   "type": "exam",
-  "isActive": true,
+  "status": "active",
+  "order": 1,
   "startDate": "2026-04-16T05:44:13.336Z",
   "endDate": null
 }
@@ -1860,7 +1861,7 @@ Ràng buộc nghiệp vụ:
 - `endDate` phải sau `startDate` (nếu có `endDate`).
 - Khi thay đổi `startDate/endDate`, hệ thống reset marker `autoStartExecutedAt/autoEndExecutedAt` để cron tính lại trạng thái.
 
-### 8.4 PUT `/reorder` — Cập nhật thứ tự ưu tiên
+### 8.4 PUT `/reorder` — Cập nhật thứ tự hiển thị
 
 Access: `admin`
 
@@ -1869,8 +1870,8 @@ Access: `admin`
 ```json
 {
   "updates": [
-    { "id": "69ddee74011427e7536069d0", "priority": 1 },
-    { "id": "69ddee74011427e7536069d5", "priority": 2 }
+    { "id": "69ddee74011427e7536069d0", "order": 1 },
+    { "id": "69ddee74011427e7536069d5", "order": 2 }
   ]
 }
 ```
@@ -1894,6 +1895,10 @@ Access: `admin`
 Response:
 - `204` (approval tắt)
 - `202` (approval bật)
+
+### 8.7 Ghi chú field trạng thái/thứ tự (chuẩn mới)
+
+- Backend chuẩn mới dùng `status` (`active|inactive`) và `order` (`>=0`) cho announcement.
 
 ---
 
@@ -1923,8 +1928,9 @@ Access: `admin`
     "description": "Mô tả",
     "imageUrl": "https://...",
     "linkUrl": "https://...",
-    "isActive": true,
-    "priority": 1,
+    "status": "active",
+    "order": 1,
+    "position": "HOME",
     "startDate": "2026-04-16T05:44:13.336Z",
     "endDate": null,
     "autoStartExecutedAt": null,
@@ -1940,7 +1946,7 @@ Access: `admin`
 
 Content-Type: `multipart/form-data`
 
-- Field text: `title`, `description`, `linkUrl`, `startDate`, `endDate`, `isActive`
+- Field text: `title`, `description`, `linkUrl`, `startDate`, `endDate`, `status`, `order`, `position`
 - File: `image` (nếu không gửi file thì cần `imageUrl`)
 
 Response:
@@ -1951,6 +1957,11 @@ Ràng buộc nghiệp vụ:
 
 - `endDate` phải sau `startDate`.
 - Nếu không truyền `image` thì bắt buộc có `imageUrl` hợp lệ.
+- `status` chỉ nhận `active | inactive` (mặc định `active`).
+- `order` phải là số nguyên `>= 0`.
+- `position` chỉ nhận `HOME | COURSE_HUB | EXAM_HUB | POPUP` (mặc định `HOME`).
+- File media banner được lưu trên AWS S3 và trả URL public qua CloudFront nếu có cấu hình `AWS_S3_CDN_URL`.
+- Cấu hình bắt buộc cho luồng upload S3: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_S3_BUCKET`.
 
 ### 9.4 PUT `/:id` — Cập nhật banner
 
@@ -1964,7 +1975,7 @@ Response:
 
 Lưu ý:
 
-- Khi cập nhật `startDate/endDate`, hệ thống reset marker auto để cron đồng bộ lại `isActive` theo lịch.
+- Khi cập nhật `startDate/endDate`, hệ thống reset marker auto để cron đồng bộ lại `status` theo lịch.
 
 ### 9.5 DELETE `/:id` — Xóa banner
 
@@ -2010,8 +2021,9 @@ Access: `admin`
     "description": "Mô tả",
     "videoUrl": "https://...",
     "linkUrl": "https://...",
-    "isActive": true,
-    "priority": 1,
+    "status": "active",
+    "order": 1,
+    "position": "HOME",
     "startDate": "2026-04-16T05:44:13.336Z",
     "endDate": null,
     "autoStartExecutedAt": null,
@@ -2027,7 +2039,7 @@ Access: `admin`
 
 Content-Type: `multipart/form-data`
 
-- Field text: `title`, `description`, `linkUrl`, `startDate`, `endDate`, `isActive`
+- Field text: `title`, `description`, `linkUrl`, `startDate`, `endDate`, `status`, `order`, `position`
 - File: `video` (nếu không gửi file thì cần `videoUrl`)
 
 Response:
@@ -2038,6 +2050,11 @@ Ràng buộc nghiệp vụ:
 
 - `endDate` phải sau `startDate`.
 - Nếu không truyền `video` thì bắt buộc có `videoUrl` hợp lệ.
+- `status` chỉ nhận `active | inactive` (mặc định `active`).
+- `order` phải là số nguyên `>= 0`.
+- `position` chỉ nhận `HOME | COURSE_HUB | EXAM_HUB | POPUP` (mặc định `HOME`).
+- File media video ads được lưu trên AWS S3 và trả URL public qua CloudFront nếu có cấu hình `AWS_S3_CDN_URL`.
+- Cấu hình bắt buộc cho luồng upload S3: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_S3_BUCKET`.
 
 ### 10.4 PUT `/:id` — Cập nhật video ads
 
@@ -2049,7 +2066,7 @@ Response:
 
 Lưu ý:
 
-- Khi cập nhật `startDate/endDate`, hệ thống reset marker auto để cron đồng bộ lại `isActive` theo lịch.
+- Khi cập nhật `startDate/endDate`, hệ thống reset marker auto để cron đồng bộ lại `status` theo lịch.
 
 ### 10.5 DELETE `/:id` — Xóa video ads
 
@@ -2066,6 +2083,10 @@ Response:
 ```
 
 - `202` (approval bật): `{message,data,approvalRequest}`
+
+### 10.6 Ghi chú field trạng thái/thứ tự/vị trí (chuẩn mới)
+
+- Backend chuẩn mới dùng `status` (`active|inactive`), `order` (`>=0`) và `position` (`HOME|COURSE_HUB|EXAM_HUB|POPUP`) cho video ads.
 
 ---
 
@@ -2553,7 +2574,8 @@ Ghi chú:
 
 ### 4. Cơ chế lịch hiển thị marketing
 
-- `announcement`, `banner`, `video ad` đều dùng bộ ba `startDate`, `endDate`, `isActive`.
+- `announcement`, `video ad`, `banner` đều dùng `startDate`, `endDate`, `status` (`active | inactive`).
+- `banner`, `video ad` có thêm `position` (`HOME | COURSE_HUB | EXAM_HUB | POPUP`).
 - `effectiveStatus` là trạng thái hiển thị thực tế (virtual field), không phải cờ lưu cứng độc lập.
 - Cron tự đồng bộ:
   - Announcement: mỗi 10 giây.

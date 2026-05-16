@@ -1,5 +1,5 @@
 // Trang danh sách bộ đề thi
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
@@ -14,6 +14,7 @@ import { QUERY_KEYS } from '../../../constants/queryKeys';
 import { normalizeSpaces } from '../../../utils/stringUtils';
 import MobileDrawer from '../../../components/common/MobileDrawer';
 import MobileFab from '../../../components/common/MobileFab';
+import DataActionsMenu from '../../../components/common/DataActionsMenu';
 import QuickStatusUpdateExamModal from './QuickStatusUpdateExamModal';
 import { EXAM_STATUS_LABEL_MAP, EXAM_STATUS_OPTIONS } from '../constants';
 import './ExamListPage.css';
@@ -120,7 +121,7 @@ const ExamListPage = () => {
     );
 
     // Reset trang khi filter thay đổi
-    React.useEffect(() => {
+    useEffect(() => {
         setCurrentPage(1);
     }, [searchTerm, filterType, filterCategory, filterStatus]);
 
@@ -161,6 +162,16 @@ const ExamListPage = () => {
             setIsBulkUpdatingStatus(false);
         }
     };
+
+    const examDataActions = [
+        {
+            key: 'bulk-status',
+            label: isBulkUpdatingStatus ? 'Đang cập nhật trạng thái...' : 'Cập nhật trạng thái nhanh',
+            icon: <FiEdit2 />,
+            disabled: quickStatusCandidateExams.length === 0 || isBulkUpdatingStatus,
+            onClick: () => setIsQuickStatusModalOpen(true),
+        },
+    ];
 
     return (
         <div className="exam-list-page">
@@ -248,14 +259,15 @@ const ExamListPage = () => {
                     >
                         <FiRefreshCw />
                     </button>
-                    <button
-                        className="refresh-btn desktop-only"
-                        onClick={() => setIsQuickStatusModalOpen(true)}
-                        disabled={quickStatusCandidateExams.length === 0 || isBulkUpdatingStatus}
-                        title="Cập nhật trạng thái nhanh"
-                    >
-                        <FiEdit2 />
-                    </button>
+                    <DataActionsMenu
+                        className="exam-data-actions-menu desktop-only"
+                        triggerClassName="exam-data-actions-menu__trigger"
+                        dropdownClassName="exam-data-actions-menu__dropdown"
+                        itemClassName="exam-data-actions-menu__item"
+                        chevronClassName="exam-data-actions-menu__chevron"
+                        triggerLabel="Công cụ dữ liệu"
+                        actions={examDataActions}
+                    />
                     <button className="add-btn" onClick={() => navigate('/exams/create')}>
                         <FiPlus /> Tạo Bộ Đề Mới
                     </button>

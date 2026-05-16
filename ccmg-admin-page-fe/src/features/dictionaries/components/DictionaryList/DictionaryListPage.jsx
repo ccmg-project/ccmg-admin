@@ -7,6 +7,7 @@ import Pagination from '../../../../components/common/Pagination';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
+import DataActionsMenu from '../../../../components/common/DataActionsMenu';
 import useSearch from '../../../../hooks/useSearch';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
@@ -85,9 +86,6 @@ const DictionaryListPage = () => {
   const bulkActionLabel = isBulkActionEnableMode
     ? `Bật tự động chú thích (${bulkActionCount})`
     : `Tắt tất cả chú thích (${bulkActionCount})`;
-  const bulkActionTitle = isBulkActionEnableMode
-    ? 'Bật tự động chú thích hàng loạt cho danh sách đang lọc'
-    : 'Tắt tự động chú thích hàng loạt cho danh sách đang lọc';
 
   const handleRefresh = async () => {
     await refresh([QUERY_KEYS.DICTIONARIES]);
@@ -320,6 +318,23 @@ const DictionaryListPage = () => {
     }
   };
 
+  const dictionaryDataActions = [
+    {
+      key: 'import',
+      label: 'Import Excel',
+      icon: <FiUploadCloud />,
+      disabled: isImporting,
+      onClick: handleOpenImport,
+    },
+    {
+      key: 'bulk-auto-annotate',
+      label: bulkActionLabel,
+      icon: <FiToggleRight />,
+      disabled: isLoading || isRefetching || !bulkActionCount || isBulkAutoAnnotating,
+      onClick: handleOpenBulkAutoAnnotate,
+    },
+  ];
+
   return (
     <div className="dictionary-list-page">
       <div className="dictionary-header">
@@ -349,19 +364,17 @@ const DictionaryListPage = () => {
           >
             <FiRefreshCw />
           </button>
-          <button className="import-btn" onClick={handleOpenImport}>
-            <FiUploadCloud /> Import Excel
-          </button>
+          <DataActionsMenu
+            className="dictionary-data-actions-menu desktop-only"
+            triggerClassName="dictionary-data-actions-menu__trigger"
+            dropdownClassName="dictionary-data-actions-menu__dropdown"
+            itemClassName="dictionary-data-actions-menu__item"
+            chevronClassName="dictionary-data-actions-menu__chevron"
+            triggerLabel="Công cụ dữ liệu"
+            actions={dictionaryDataActions}
+          />
           <button className="add-btn" onClick={() => handleOpenModal()}>
             <FiPlus /> Thêm mục từ
-          </button>
-          <button
-            className="bulk-auto-btn desktop-only"
-            onClick={handleOpenBulkAutoAnnotate}
-            disabled={isLoading || isRefetching || !bulkActionCount || isBulkAutoAnnotating}
-            title={bulkActionTitle}
-          >
-            <FiToggleRight /> {bulkActionLabel}
           </button>
         </div>
       </div>

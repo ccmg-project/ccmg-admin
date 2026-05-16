@@ -1,9 +1,9 @@
 // Component danh sách câu hỏi - có lọc, tìm kiếm và phân trang
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useNavigate } from 'react-router-dom';
 import 'bootstrap/dist/css/bootstrap.min.css';
-import { FiSearch, FiRefreshCw, FiUploadCloud, FiDownload, FiEdit2, FiChevronDown, FiTrash2 } from 'react-icons/fi';
+import { FiSearch, FiRefreshCw, FiUploadCloud, FiDownload, FiEdit2, FiTrash2 } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import SearchInput from '../../../../components/common/SearchInput';
 import useSearch from '../../../../hooks/useSearch';
@@ -19,6 +19,7 @@ import EmptyState from './EmptyState';
 import Pagination from '../../../../components/common/Pagination';
 import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
+import DataActionsMenu from '../../../../components/common/DataActionsMenu';
 import QuestionImportModal from '../QuestionImportModal/QuestionImportModal';
 import { confirmQuestionsImport, downloadAllQuestionsExport, importQuestionsFromSpreadsheet } from '../../../../services/questionApi';
 import { QUESTION_CATEGORY_OPTIONS, QUESTION_STATUS_OPTIONS } from '../../constants';
@@ -95,8 +96,6 @@ const QuestionList = ({
     const [isBulkUpdatingTopic, setIsBulkUpdatingTopic] = useState(false);
     const [isBulkUpdatingStatus, setIsBulkUpdatingStatus] = useState(false);
     const [isBulkDeletingTopic, setIsBulkDeletingTopic] = useState(false);
-    const [isDataActionsMenuOpen, setIsDataActionsMenuOpen] = useState(false);
-    const dataActionsMenuRef = useRef(null);
     const ITEMS_PER_PAGE = 15;
     const canExportQuestions = Array.isArray(user?.roles) && user.roles.includes('admin');
 
@@ -268,29 +267,6 @@ const QuestionList = ({
     useEffect(() => {
         setCurrentPage(1);
     }, [filterType, filterCategory, filterTopicNumber, filterStatus, sortBy, debouncedSearchTerm, questions]);
-
-    useEffect(() => {
-        if (!isDataActionsMenuOpen) return undefined;
-
-        // Đóng menu khi người dùng bấm ra ngoài hoặc nhấn Escape để tránh trạng thái treo menu.
-        const handleCloseByOutside = (event) => {
-            if (dataActionsMenuRef.current && !dataActionsMenuRef.current.contains(event.target)) {
-                setIsDataActionsMenuOpen(false);
-            }
-        };
-        const handleCloseByEscape = (event) => {
-            if (event.key === 'Escape') {
-                setIsDataActionsMenuOpen(false);
-            }
-        };
-
-        document.addEventListener('mousedown', handleCloseByOutside);
-        document.addEventListener('keydown', handleCloseByEscape);
-        return () => {
-            document.removeEventListener('mousedown', handleCloseByOutside);
-            document.removeEventListener('keydown', handleCloseByEscape);
-        };
-    }, [isDataActionsMenuOpen]);
 
     // Phân trang
     const totalPages = Math.ceil(filteredQuestions.length / ITEMS_PER_PAGE);
@@ -482,13 +458,6 @@ const QuestionList = ({
         },
     ];
 
-    const handleDataActionClick = async (actionHandler) => {
-        setIsDataActionsMenuOpen(false);
-        if (typeof actionHandler === 'function') {
-            await actionHandler();
-        }
-    };
-
     return (
         <div className="question-list-shell container py-4">
             {/* Header */}
@@ -563,37 +532,16 @@ const QuestionList = ({
                         </div>
 
                         <div className="actions-group">
-                            <div className="question-data-actions-menu" ref={dataActionsMenuRef}>
-                                <button
-                                    type="button"
-                                    className="btn btn-outline-primary question-data-actions-menu__trigger"
-                                    onClick={() => setIsDataActionsMenuOpen((prev) => !prev)}
-                                    aria-expanded={isDataActionsMenuOpen}
-                                    aria-haspopup="menu"
-                                >
-                                    <FiUploadCloud />
-                                    Công cụ dữ liệu
-                                    <FiChevronDown className={`question-data-actions-menu__chevron ${isDataActionsMenuOpen ? 'is-open' : ''}`} />
-                                </button>
-
-                                {isDataActionsMenuOpen && (
-                                    <div className="question-data-actions-menu__dropdown" role="menu">
-                                        {questionDataActions.map((action) => (
-                                            <button
-                                                key={action.key}
-                                                type="button"
-                                                role="menuitem"
-                                                className="question-data-actions-menu__item"
-                                                onClick={() => handleDataActionClick(action.onClick)}
-                                                disabled={action.disabled}
-                                            >
-                                                {action.icon}
-                                                {action.label}
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
+                            <DataActionsMenu
+                                className="question-data-actions-menu"
+                                triggerClassName="btn btn-outline-primary question-data-actions-menu__trigger"
+                                dropdownClassName="question-data-actions-menu__dropdown"
+                                itemClassName="question-data-actions-menu__item"
+                                chevronClassName="question-data-actions-menu__chevron"
+                                triggerLabel="Công cụ dữ liệu"
+                                triggerIcon={<FiUploadCloud />}
+                                actions={questionDataActions}
+                            />
 
                             <button
                                 type="button"
@@ -767,7 +715,9 @@ const QuestionList = ({
                                     type="button"
                                     className="btn btn-outline-primary w-100 mb-2"
                                     onClick={async () => {
-                                        await handleDataActionClick(action.onClick);
+                                        if (typeof action.onClick === 'function') {
+                                            await action.onClick();
+                                        }
                                         setIsMobileFilterOpen(false);
                                     }}
                                     disabled={action.disabled}

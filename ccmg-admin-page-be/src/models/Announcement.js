@@ -1,5 +1,10 @@
 import mongoose from 'mongoose';
 
+export const ANNOUNCEMENT_STATUS = Object.freeze({
+    ACTIVE: 'active',
+    INACTIVE: 'inactive',
+});
+
 const announcementSchema = new mongoose.Schema(
     {
         title: {
@@ -14,13 +19,15 @@ const announcementSchema = new mongoose.Schema(
             type: String,
             default: 'info',
         },
-        isActive: {
-            type: Boolean,
-            default: true,
+        status: {
+            type: String,
+            enum: Object.values(ANNOUNCEMENT_STATUS),
+            default: ANNOUNCEMENT_STATUS.ACTIVE,
         },
-        priority: {
+        order: {
             type: Number,
-            default: 1,
+            default: 0,
+            min: 0,
         },
         startDate: {
             type: Date,
@@ -30,12 +37,12 @@ const announcementSchema = new mongoose.Schema(
             type: Date,
             default: null,
         },
-        // Danh dau da chay auto bat theo moc startDate de tranh lap lai khong can thiet.
+        // Đánh dấu đã xử lý tự động bật theo mốc startDate để tránh lặp.
         autoStartExecutedAt: {
             type: Date,
             default: null,
         },
-        // Danh dau da chay auto tat theo moc endDate de tranh lap lai khong can thiet.
+        // Đánh dấu đã xử lý tự động tắt theo mốc endDate để tránh lặp.
         autoEndExecutedAt: {
             type: Date,
             default: null,
@@ -48,9 +55,10 @@ const announcementSchema = new mongoose.Schema(
     }
 );
 
-// Tính toán effectiveStatus ảo
+// Tính trạng thái hiển thị thực tế theo cấu hình và mốc thời gian.
 announcementSchema.virtual('effectiveStatus').get(function () {
-    if (!this.isActive) return false;
+    const rawStatus = typeof this.status === 'string' ? this.status : ANNOUNCEMENT_STATUS.INACTIVE;
+    if (rawStatus !== ANNOUNCEMENT_STATUS.ACTIVE) return false;
     const now = new Date();
     if (this.startDate && now < this.startDate) return false;
     if (this.endDate && now > this.endDate) return false;

@@ -48,7 +48,7 @@ import {
     normalizeExamType,
     normalizeIdList,
     normalizeLessonName,
-    normalizeAnnouncementPriorityUpdatesLoose,
+    normalizeAnnouncementOrderUpdatesLoose,
     parseDictionaryBulkAutoAnnotatePayload,
     parseLessonOrder,
     normalizeQuestionPayloadForSave,
@@ -126,7 +126,7 @@ import {
     syncDictionaryAutoAnnotationForQuestions,
     syncBulkDictionaryAutoAnnotationForQuestions,
 } from '../dictionary/dictionaryAutoAnnotationService.js';
-import { normalizeAnnouncementPriorities } from '../announcement/announcementPriorityService.js';
+import { normalizeAnnouncementOrders } from '../announcement/announcementOrderService.js';
 import {
     getChangeRequestModel,
     CHANGE_MODULE,
@@ -170,8 +170,8 @@ const parseDictionaryBulkSnapshotItems = (items = []) => (
         .map((item) => mapDictionaryBulkSnapshotItem(item))
         .filter((item) => item.id)
 );
-const normalizeAnnouncementPriorityUpdates = (updates = []) =>
-    normalizeAnnouncementPriorityUpdatesLoose(updates);
+const normalizeAnnouncementOrderUpdates = (updates = []) =>
+    normalizeAnnouncementOrderUpdatesLoose(updates);
 
 const toObjectIdIfValid = (value) => {
     const normalizedValue = sanitizeId(value);
@@ -514,7 +514,7 @@ const approvalApplyAdsDeps = {
     sanitizeText,
     normalizeBoolean,
     normalizeAnnouncementDate,
-    normalizeAnnouncementPriorities,
+    normalizeAnnouncementOrders,
     normalizeBannerTitle,
     normalizeVideoAdTitle,
     ensureDateRangeValid,
@@ -522,7 +522,7 @@ const approvalApplyAdsDeps = {
     toObjectIdIfValid,
     getRequestTestTargetId,
     resolveProductionTargetIdForApply,
-    normalizeAnnouncementPriorityUpdates,
+    normalizeAnnouncementOrderUpdates,
     checkDuplicateAnnouncementTitleOnProduction,
     checkDuplicateBannerTitleOnProduction,
     checkDuplicateVideoAdTitleOnProduction,
@@ -642,7 +642,7 @@ const { rollbackRejectedRequestOnTest } = createApprovalRollbackExecutionService
     buildRollbackExamUpdateData,
     parseSnapshotDate,
     sanitizePayloadObject,
-    normalizeAnnouncementPriorityUpdates,
+    normalizeAnnouncementOrderUpdates,
     isDictionaryBulkAutoAnnotatePayload,
     parseDictionaryBulkSnapshotItems,
     parseQuestionBulkUpdateTopicPayload,

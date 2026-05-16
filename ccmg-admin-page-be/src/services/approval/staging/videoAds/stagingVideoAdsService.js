@@ -1,3 +1,24 @@
+const VIDEO_AD_STATUS_VALUES = new Set(['active', 'inactive']);
+const VIDEO_AD_POSITION_VALUES = new Set(['HOME', 'COURSE_HUB', 'EXAM_HUB', 'POPUP']);
+
+const normalizeVideoAdStatus = (value, fallback = 'active') => {
+    const normalizedValue = String(value || '').trim().toLowerCase();
+    if (VIDEO_AD_STATUS_VALUES.has(normalizedValue)) return normalizedValue;
+    return fallback;
+};
+
+const normalizeVideoAdOrder = (value, fallback = 0) => {
+    const parsedValue = Number.parseInt(value, 10);
+    if (Number.isInteger(parsedValue) && parsedValue >= 0) return parsedValue;
+    return fallback;
+};
+
+const normalizeVideoAdPosition = (value, fallback = 'HOME') => {
+    const normalizedValue = String(value || '').trim().toUpperCase();
+    if (VIDEO_AD_POSITION_VALUES.has(normalizedValue)) return normalizedValue;
+    return fallback;
+};
+
 export const createApprovalStagingVideoAdsService = (deps = {}) => {
     const {
         CHANGE_MODULE,
@@ -9,7 +30,6 @@ export const createApprovalStagingVideoAdsService = (deps = {}) => {
         ensureDateRangeValid,
         isDifferentDate,
         normalizeAnnouncementDate,
-        normalizeBoolean,
         sanitizeId,
         normalizeVideoAdTitle,
     } = deps;
@@ -110,18 +130,22 @@ export const createApprovalStagingVideoAdsService = (deps = {}) => {
         const endDate = normalizeAnnouncementDate(payload?.endDate, null);
         ensureDateRangeValid(startDate, endDate, 'video ads');
 
-        const lastItem = await VideoAdModel.findOne().sort({ priority: -1 });
-        const nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
-        const parsedPriority = Number.parseInt(payload?.priority, 10);
-        const priority = Number.isInteger(parsedPriority) && parsedPriority > 0 ? parsedPriority : nextPriority;
+        const lastItem = await VideoAdModel.findOne({}, { order: 1 })
+            .sort({ order: -1, createdAt: -1 })
+            .lean();
+        const nextOrder = normalizeVideoAdOrder(lastItem?.order, 0) + 1;
+        const status = normalizeVideoAdStatus(payload?.status, 'active');
+        const order = normalizeVideoAdOrder(payload?.order, nextOrder);
+        const position = normalizeVideoAdPosition(payload?.position, 'HOME');
 
         return VideoAdModel.create({
             title: normalizedTitle,
             description: sanitizeId(payload?.description),
             videoUrl: normalizedVideoUrl,
             linkUrl: normalizedLinkUrl,
-            isActive: normalizeBoolean(payload?.isActive, true),
-            priority,
+            status,
+            order,
+            position,
             startDate,
             endDate,
             autoStartExecutedAt: null,
@@ -177,17 +201,35 @@ export const createApprovalStagingVideoAdsService = (deps = {}) => {
             }
             updateData.linkUrl = normalizedLinkUrl;
         }
-        if (Object.prototype.hasOwnProperty.call(payload, 'isActive')) {
-            updateData.isActive = normalizeBoolean(payload?.isActive, Boolean(beforeDoc?.isActive));
-        }
-        if (Object.prototype.hasOwnProperty.call(payload, 'priority')) {
-            const parsedPriority = Number.parseInt(payload?.priority, 10);
-            if (!Number.isInteger(parsedPriority) || parsedPriority < 1) {
-                const error = new Error('Độ ưu tiên của video ads phải là số nguyên lớn hơn hoặc bằng 1.');
+
+        if (Object.prototype.hasOwnProperty.call(payload, 'status')) {
+            const status = normalizeVideoAdStatus(payload?.status, '');
+            if (!status) {
+                const error = new Error('Trạng thái video ads không hợp lệ.');
                 error.status = 400;
                 throw error;
             }
-            updateData.priority = parsedPriority;
+            updateData.status = status;
+        }
+
+        if (Object.prototype.hasOwnProperty.call(payload, 'order')) {
+            const parsedOrder = normalizeVideoAdOrder(payload?.order, null);
+            if (parsedOrder === null) {
+                const error = new Error('Thứ tự hiển thị của video ads phải là số nguyên lớn hơn hoặc bằng 0.');
+                error.status = 400;
+                throw error;
+            }
+            updateData.order = parsedOrder;
+        }
+
+        if (Object.prototype.hasOwnProperty.call(payload, 'position')) {
+            const position = normalizeVideoAdPosition(payload?.position, '');
+            if (!position) {
+                const error = new Error('Vị trí video ads không hợp lệ.');
+                error.status = 400;
+                throw error;
+            }
+            updateData.position = position;
         }
 
         const hasStartDate = Object.prototype.hasOwnProperty.call(payload, 'startDate');

@@ -1,3 +1,17 @@
+const ANNOUNCEMENT_STATUS_VALUES = new Set(['active', 'inactive']);
+
+const normalizeAnnouncementStatus = (value, fallback = 'active') => {
+    const normalizedValue = String(value || '').trim().toLowerCase();
+    if (ANNOUNCEMENT_STATUS_VALUES.has(normalizedValue)) return normalizedValue;
+    return fallback;
+};
+
+const normalizeAnnouncementOrder = (value, fallback = 0) => {
+    const parsedValue = Number.parseInt(value, 10);
+    if (Number.isInteger(parsedValue) && parsedValue >= 0) return parsedValue;
+    return fallback;
+};
+
 export const createApprovalApplyAnnouncementService = (deps = {}) => {
     const {
         CHANGE_OPERATION,
@@ -5,14 +19,13 @@ export const createApprovalApplyAnnouncementService = (deps = {}) => {
         sanitizePayloadObject,
         sanitizeId,
         sanitizeText,
-        normalizeBoolean,
         normalizeAnnouncementDate,
-        normalizeAnnouncementPriorities,
+        normalizeAnnouncementOrders,
         isDifferentDate,
         toObjectIdIfValid,
         getRequestTestTargetId,
         resolveProductionTargetIdForApply,
-        normalizeAnnouncementPriorityUpdates,
+        normalizeAnnouncementOrderUpdates,
         checkDuplicateAnnouncementTitleOnProduction,
     } = deps;
 
@@ -20,7 +33,7 @@ export const createApprovalApplyAnnouncementService = (deps = {}) => {
         const ProductionAnnouncementModel = getProductionAnnouncementModel();
         const payload = sanitizePayloadObject(changeRequest.payload);
         const testTargetId = getRequestTestTargetId(changeRequest);
-        const reorderUpdates = normalizeAnnouncementPriorityUpdates(payload.priorityUpdates);
+        const reorderUpdates = normalizeAnnouncementOrderUpdates(payload.orderUpdates);
 
         if (changeRequest.operation === CHANGE_OPERATION.CREATE) {
             const normalizedTitle = sanitizeText(payload.title).replace(/\s+/g, ' ');
@@ -41,14 +54,16 @@ export const createApprovalApplyAnnouncementService = (deps = {}) => {
                 throw error;
             }
 
-            const lastItem = await ProductionAnnouncementModel.findOne().sort({ priority: -1 });
-            const nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
+            const lastItem = await ProductionAnnouncementModel.findOne({}, { order: 1 })
+                .sort({ order: -1, createdAt: -1 })
+                .lean();
+            const nextOrder = normalizeAnnouncementOrder(lastItem?.order, 0) + 1;
             const createData = {
                 title: normalizedTitle,
                 targetUrl: normalizedTargetUrl,
                 type: sanitizeText(payload.type) || 'info',
-                isActive: normalizeBoolean(payload.isActive, false),
-                priority: Number.isInteger(payload.priority) ? payload.priority : nextPriority,
+                status: normalizeAnnouncementStatus(payload?.status, 'active'),
+                order: normalizeAnnouncementOrder(payload.order, nextOrder),
                 startDate: normalizeAnnouncementDate(payload.startDate, new Date()),
                 endDate: normalizeAnnouncementDate(payload.endDate, null),
                 autoStartExecutedAt: null,
@@ -65,7 +80,7 @@ export const createApprovalApplyAnnouncementService = (deps = {}) => {
             }
 
             const createdDoc = await ProductionAnnouncementModel.create(createData);
-            const normalizedResult = await normalizeAnnouncementPriorities(ProductionAnnouncementModel);
+            const normalizedResult = await normalizeAnnouncementOrders(ProductionAnnouncementModel);
             return {
                 id: sanitizeId(createdDoc._id),
                 normalizedCount: normalizedResult.normalizedCount,
@@ -83,7 +98,7 @@ export const createApprovalApplyAnnouncementService = (deps = {}) => {
         }
 
         if (changeRequest.operation === CHANGE_OPERATION.UPDATE) {
-            // Luồng cập nhật thứ tự ưu tiên chạy theo lô nên không dùng targetId đơn lẻ.
+            // Luồng cập nhật thứ tự hiển thị chạy theo lô nên không dùng targetId đơn lẻ.
             if (reorderUpdates.length > 0) {
                 const bulkOps = [];
 
@@ -103,7 +118,7 @@ export const createApprovalApplyAnnouncementService = (deps = {}) => {
                     bulkOps.push({
                         updateOne: {
                             filter: { _id: targetObjectId },
-                            update: { $set: { priority: reorderItem.priority } },
+                            update: { $set: { order: reorderItem.order } },
                         },
                     });
                 }
@@ -112,7 +127,7 @@ export const createApprovalApplyAnnouncementService = (deps = {}) => {
                     await ProductionAnnouncementModel.bulkWrite(bulkOps, { ordered: false });
                 }
 
-                const normalizedResult = await normalizeAnnouncementPriorities(ProductionAnnouncementModel);
+                const normalizedResult = await normalizeAnnouncementOrders(ProductionAnnouncementModel);
                 return {
                     updatedCount: bulkOps.length,
                     normalizedCount: normalizedResult.normalizedCount,
@@ -159,11 +174,17 @@ export const createApprovalApplyAnnouncementService = (deps = {}) => {
             if (Object.prototype.hasOwnProperty.call(payload, 'type')) {
                 updateData.type = sanitizeText(payload.type) || beforeDoc.type || 'info';
             }
-            if (Object.prototype.hasOwnProperty.call(payload, 'isActive')) {
-                updateData.isActive = normalizeBoolean(payload.isActive, Boolean(beforeDoc.isActive));
+            if (Object.prototype.hasOwnProperty.call(payload, 'status')) {
+                const status = normalizeAnnouncementStatus(payload.status, '');
+                if (!status) {
+                    const error = new Error('Trạng thái thông báo không hợp lệ.');
+                    error.status = 400;
+                    throw error;
+                }
+                updateData.status = status;
             }
-            if (Object.prototype.hasOwnProperty.call(payload, 'priority')) {
-                updateData.priority = Number(payload.priority);
+            if (Object.prototype.hasOwnProperty.call(payload, 'order')) {
+                updateData.order = normalizeAnnouncementOrder(payload.order, 0);
             }
             if (Object.prototype.hasOwnProperty.call(payload, 'startDate')) {
                 updateData.startDate = normalizeAnnouncementDate(payload.startDate, beforeDoc.startDate || new Date());
@@ -197,7 +218,7 @@ export const createApprovalApplyAnnouncementService = (deps = {}) => {
                 throw error;
             }
 
-            const normalizedResult = await normalizeAnnouncementPriorities(ProductionAnnouncementModel);
+            const normalizedResult = await normalizeAnnouncementOrders(ProductionAnnouncementModel);
             return {
                 id: sanitizeId(updatedDoc._id),
                 normalizedCount: normalizedResult.normalizedCount,
@@ -211,7 +232,7 @@ export const createApprovalApplyAnnouncementService = (deps = {}) => {
                 error.status = 404;
                 throw error;
             }
-            const normalizedResult = await normalizeAnnouncementPriorities(ProductionAnnouncementModel);
+            const normalizedResult = await normalizeAnnouncementOrders(ProductionAnnouncementModel);
             return {
                 id: sanitizeId(deletedDoc._id),
                 normalizedCount: normalizedResult.normalizedCount,
@@ -229,4 +250,3 @@ export const createApprovalApplyAnnouncementService = (deps = {}) => {
 export default {
     createApprovalApplyAnnouncementService,
 };
-

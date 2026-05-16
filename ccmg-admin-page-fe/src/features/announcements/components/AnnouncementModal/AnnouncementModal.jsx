@@ -13,7 +13,7 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
         title: '',
         coverUrl: '',
         targetUrl: '',
-        isActive: true,
+        status: 'active',
         startDate: '',
         endDate: '',
         type: '',
@@ -47,6 +47,7 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
         if (initialData) {
             setFormData({
                 ...initialData,
+                status: initialData.status,
                 startDate: formatDateTimeLocal(initialData.startDate),
                 endDate: formatDateTimeLocal(initialData.endDate),
                 type: initialData.type || '',
@@ -57,7 +58,7 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
                 title: '',
                 coverUrl: '',
                 targetUrl: '',
-                isActive: true,
+                status: 'active',
                 startDate: '',
                 endDate: '',
                 type: '',
@@ -130,6 +131,9 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
                     ...prev,
                     [name]: type === 'checkbox' ? checked : value
                 };
+                if (name === 'status') {
+                    updated.status = checked ? 'active' : 'inactive';
+                }
 
                 // Validate ngày realtime
                 if ((name === 'startDate' || name === 'endDate') && !updated.isForever) {
@@ -186,10 +190,10 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
             title: formData.title,
             targetUrl: formData.targetUrl,
             type: formData.type,
-            isActive: formData.isActive,
+            status: formData.status,
             startDate: formData.startDate,
             endDate: formData.isForever ? null : formData.endDate,
-            priority: initialData?.priority || 1,
+            order: initialData?.order ?? 1,
         };
 
         onSubmit(submissionData);
@@ -324,14 +328,14 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
                                             <label className="toggle-switch">
                                                 <input
                                                     type="checkbox"
-                                                    name="isActive"
-                                                    checked={formData.isActive}
+                                                    name="status"
+                                                    checked={formData.status === 'active'}
                                                     onChange={handleChange}
                                                 />
                                                 <span className="modal-toggle-slider"></span>
                                             </label>
-                                            <span className={`status-text ${formData.isActive ? 'active' : ''}`}>
-                                                {formData.isActive ? 'Đang hoạt động' : 'Tạm ẩn'}
+                                            <span className={`status-text ${formData.status === 'active' ? 'active' : ''}`}>
+                                                {formData.status === 'active' ? 'Đang hoạt động' : 'Tạm ẩn'}
                                             </span>
                                         </div>
                                     </div>

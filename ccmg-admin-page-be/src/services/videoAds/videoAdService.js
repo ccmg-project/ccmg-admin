@@ -1,7 +1,5 @@
-import { v4 as uuidv4 } from 'uuid';
-import path from 'path';
-import VideoAd from '../../models/VideoAd.js';
-import { getStorage } from '../../config/firebase.js';
+import VideoAd, { VIDEO_AD_POSITIONS, VIDEO_AD_STATUS } from '../../models/VideoAd.js';
+import { deleteS3ObjectByUrl, uploadBufferToS3 } from '../storage/s3StorageService.js';
 
 const createHttpError = (message, status = 400) => {
     const error = new Error(message);
@@ -9,9 +7,7 @@ const createHttpError = (message, status = 400) => {
     return error;
 };
 
-const escapeRegex = (str) => {
-    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-};
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const createFlexibleRegex = (str) => {
     const escaped = escapeRegex(str.trim());
@@ -19,39 +15,28 @@ const createFlexibleRegex = (str) => {
     return new RegExp(`^${flexibleSpaces}$`, 'i');
 };
 
-const mapVideoAdDoc = (doc) => {
-    if (!doc) return null;
-    return {
-        id: doc.id,
-        title: doc.title,
-        description: doc.description,
-        videoUrl: doc.videoUrl,
-        linkUrl: doc.linkUrl,
-        isActive: doc.isActive,
-        priority: doc.priority,
-        startDate: doc.startDate,
-        endDate: doc.endDate,
-        autoStartExecutedAt: doc.autoStartExecutedAt || null,
-        autoEndExecutedAt: doc.autoEndExecutedAt || null,
-        effectiveStatus: doc.effectiveStatus,
-    };
-};
-
-const normalizeBooleanInput = (value, fallback = false) => {
-    if (typeof value === 'boolean') return value;
-    if (typeof value === 'string') {
-        const normalized = value.trim().toLowerCase();
-        if (['true', '1', 'yes', 'on'].includes(normalized)) return true;
-        if (['false', '0', 'no', 'off'].includes(normalized)) return false;
-    }
-    if (typeof value === 'number') return value !== 0;
-    return fallback;
-};
-
 const normalizeDateInput = (value, fallback = null) => {
     if (value === null || value === undefined || value === '') return fallback;
     const parsed = value instanceof Date ? value : new Date(value);
     return Number.isNaN(parsed.getTime()) ? fallback : parsed;
+};
+
+const normalizeVideoAdStatusInput = (value, fallback = VIDEO_AD_STATUS.ACTIVE) => {
+    const normalizedValue = String(value || '').trim().toLowerCase();
+    if (Object.values(VIDEO_AD_STATUS).includes(normalizedValue)) return normalizedValue;
+    return fallback;
+};
+
+const normalizeVideoAdOrderInput = (value, fallback = 0) => {
+    const parsedOrder = Number.parseInt(value, 10);
+    if (Number.isInteger(parsedOrder) && parsedOrder >= 0) return parsedOrder;
+    return fallback;
+};
+
+const normalizeVideoAdPositionInput = (value, fallback = VIDEO_AD_POSITIONS.HOME) => {
+    const normalizedValue = String(value || '').trim().toUpperCase();
+    if (Object.values(VIDEO_AD_POSITIONS).includes(normalizedValue)) return normalizedValue;
+    return fallback;
 };
 
 const isDifferentDate = (oldValue, newValue) => {
@@ -68,24 +53,44 @@ const ensureDateRangeValid = (startDate, endDate) => {
     }
 };
 
-// Chuẩn hóa lại thứ tự ưu tiên để không bị hở số
-const normalizePriorities = async () => {
+const mapVideoAdDoc = (doc) => {
+    if (!doc) return null;
+
+    return {
+        id: doc.id || doc._id?.toString(),
+        title: doc.title,
+        description: doc.description,
+        videoUrl: doc.videoUrl,
+        linkUrl: doc.linkUrl,
+        status: normalizeVideoAdStatusInput(doc.status, VIDEO_AD_STATUS.INACTIVE),
+        order: normalizeVideoAdOrderInput(doc.order, 0),
+        position: normalizeVideoAdPositionInput(doc.position, VIDEO_AD_POSITIONS.HOME),
+        startDate: doc.startDate,
+        endDate: doc.endDate,
+        autoStartExecutedAt: doc.autoStartExecutedAt || null,
+        autoEndExecutedAt: doc.autoEndExecutedAt || null,
+        effectiveStatus: doc.effectiveStatus,
+    };
+};
+
+// Chuẩn hóa lại thứ tự hiển thị để không bị hở số.
+const normalizeOrders = async () => {
     const items = await VideoAd.find()
-        .sort({ priority: -1, createdAt: -1 })
-        .select('_id priority')
+        .sort({ order: -1, createdAt: -1 })
+        .select('_id order')
         .lean();
 
     const total = items.length;
     const ops = [];
 
     items.forEach((item, index) => {
-        const desiredPriority = total - index;
-        if (item.priority !== desiredPriority) {
+        const desiredOrder = total - index;
+        if (item.order !== desiredOrder) {
             ops.push({
                 updateOne: {
                     filter: { _id: item._id },
-                    update: { $set: { priority: desiredPriority } }
-                }
+                    update: { $set: { order: desiredOrder } },
+                },
             });
         }
     });
@@ -95,30 +100,23 @@ const normalizePriorities = async () => {
     }
 };
 
-// Upload video lên Firebase Storage, trả về URL public
+/**
+ * Upload video ads lên S3 và trả về URL public (qua CDN nếu có cấu hình).
+ */
 export const uploadVideoToStorage = async (file) => {
     if (!file) return null;
 
-    const bucket = getStorage().bucket();
-    const ext = path.extname(file.originalname);
-    const fileName = `Advertisements/video_${uuidv4()}${ext}`;
-    const fileUpload = bucket.file(fileName);
-    const token = uuidv4();
-
-    await fileUpload.save(file.buffer, {
-        metadata: {
-            contentType: file.mimetype,
-            metadata: {
-                firebaseStorageDownloadTokens: token,
-            },
-        },
-        public: true,
+    const uploadResult = await uploadBufferToS3({
+        buffer: file.buffer,
+        contentType: file.mimetype,
+        folder: 'video-ads',
+        baseName: 'video',
+        originalName: file.originalname,
     });
 
-    return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(fileName)}?alt=media&token=${token}`;
+    return uploadResult.url;
 };
 
-// Tạo video ads
 export const createVideoAd = async (data, file) => {
     const requiredFields = ['title', 'description', 'linkUrl', 'startDate'];
     for (const field of requiredFields) {
@@ -126,7 +124,6 @@ export const createVideoAd = async (data, file) => {
             throw createHttpError(`Thiếu trường bắt buộc: ${field}`, 400);
         }
     }
-
     if (!file && !data.videoUrl) {
         throw createHttpError('Thiếu video quảng cáo', 400);
     }
@@ -136,8 +133,10 @@ export const createVideoAd = async (data, file) => {
         videoUrl = await uploadVideoToStorage(file);
     }
 
-    const lastItem = await VideoAd.findOne().sort({ priority: -1 });
-    const nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
+    const lastItem = await VideoAd.findOne({}, { order: 1 })
+        .sort({ order: -1, createdAt: -1 })
+        .lean();
+    const nextOrder = normalizeVideoAdOrderInput(lastItem?.order, 0) + 1;
 
     let { title, description, linkUrl } = data;
     title = (title || '').trim().replace(/\s+/g, ' ');
@@ -149,31 +148,34 @@ export const createVideoAd = async (data, file) => {
     const endDate = normalizeDateInput(data.endDate, null);
     ensureDateRangeValid(startDate, endDate);
 
+    const status = normalizeVideoAdStatusInput(data.status, VIDEO_AD_STATUS.ACTIVE);
+    const order = normalizeVideoAdOrderInput(data.order, nextOrder);
+    const position = normalizeVideoAdPositionInput(data.position, VIDEO_AD_POSITIONS.HOME);
+
     const videoAd = await VideoAd.create({
         title,
         description,
         videoUrl,
         linkUrl,
-        isActive: normalizeBooleanInput(data.isActive, true),
+        status,
+        order,
+        position,
         startDate: startDate || new Date(),
         endDate,
         autoStartExecutedAt: null,
         autoEndExecutedAt: null,
-        priority: nextPriority,
     });
 
     return mapVideoAdDoc(videoAd);
 };
 
-// Lấy danh sách video ads
 export const getVideoAds = async () => {
-    const videoAds = await VideoAd.find().sort({ priority: -1 });
+    const videoAds = await VideoAd.find().sort({ order: -1, createdAt: -1 }).lean();
     return videoAds.map(mapVideoAdDoc);
 };
 
-// Cập nhật video ads
 export const updateVideoAd = async (id, data, file) => {
-    const existingDoc = await VideoAd.findById(id);
+    const existingDoc = await VideoAd.findById(id).lean();
     if (!existingDoc) throw createHttpError('Video ads không tồn tại', 404);
 
     const updates = { ...data };
@@ -188,13 +190,28 @@ export const updateVideoAd = async (id, data, file) => {
         updates.videoUrl = await uploadVideoToStorage(file);
     }
 
-    if (updates.priority !== undefined) {
-        const parsedPriority = Number.parseInt(updates.priority, 10);
-        if (Number.isInteger(parsedPriority) && parsedPriority > 0) {
-            updates.priority = parsedPriority;
-        } else {
-            delete updates.priority;
+    if (Object.prototype.hasOwnProperty.call(updates, 'status')) {
+        const status = normalizeVideoAdStatusInput(updates.status, null);
+        if (!status) {
+            throw createHttpError('Trạng thái video ads không hợp lệ.', 400);
         }
+        updates.status = status;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(updates, 'order')) {
+        const parsedOrder = normalizeVideoAdOrderInput(updates.order, null);
+        if (parsedOrder === null) {
+            throw createHttpError('Thứ tự hiển thị phải là số nguyên từ 0 trở lên.', 400);
+        }
+        updates.order = parsedOrder;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(updates, 'position')) {
+        const position = normalizeVideoAdPositionInput(updates.position, null);
+        if (!position) {
+            throw createHttpError('Vị trí video ads không hợp lệ.', 400);
+        }
+        updates.position = position;
     }
 
     const hasStartDate = Object.prototype.hasOwnProperty.call(updates, 'startDate');
@@ -206,20 +223,11 @@ export const updateVideoAd = async (id, data, file) => {
         updates.endDate = normalizeDateInput(updates.endDate, null);
     }
 
-    if (updates.isActive !== undefined) {
-        updates.isActive = normalizeBooleanInput(updates.isActive, Boolean(existingDoc.isActive));
-    }
-
-    if (updates.status !== undefined && updates.isActive === undefined) {
-        updates.isActive = String(updates.status).toLowerCase() === 'active';
-        delete updates.status;
-    }
-
     const nextStartDate = hasStartDate ? updates.startDate : existingDoc.startDate;
     const nextEndDate = hasEndDate ? updates.endDate : existingDoc.endDate;
     ensureDateRangeValid(nextStartDate, nextEndDate);
 
-    // Khi đổi mốc giờ, cần reset marker để cron tự động đánh giá lại theo lịch mới.
+    // Khi đổi mốc thời gian, cần reset marker để cron đồng bộ đúng lịch mới.
     if (hasStartDate && isDifferentDate(existingDoc.startDate, updates.startDate)) {
         updates.autoStartExecutedAt = null;
     }
@@ -228,35 +236,27 @@ export const updateVideoAd = async (id, data, file) => {
     }
 
     Object.keys(updates).forEach((key) => updates[key] === undefined && delete updates[key]);
-    delete updates.statusChangedAt;
 
     const videoAd = await VideoAd.findByIdAndUpdate(id, updates, { returnDocument: 'after' });
     return mapVideoAdDoc(videoAd);
 };
 
-// Xóa video ads
 export const deleteVideoAd = async (id) => {
     const doc = await VideoAd.findById(id);
     if (!doc) {
         throw createHttpError('Video ads không tồn tại', 404);
     }
 
-    if (doc.videoUrl && doc.videoUrl.includes('firebasestorage.googleapis.com')) {
+    if (doc.videoUrl) {
         try {
-            const bucket = getStorage().bucket();
-            const regex = /\/o\/(.*?)\?alt=media/;
-            const match = doc.videoUrl.match(regex);
-            if (match && match[1]) {
-                const filePath = decodeURIComponent(match[1]);
-                await bucket.file(filePath).delete();
-            }
+            await deleteS3ObjectByUrl(doc.videoUrl);
         } catch (error) {
-            console.error('Lỗi xóa video firebase:', error.message);
+            console.error('Lỗi xóa video trên S3:', error.message);
         }
     }
 
     await VideoAd.findByIdAndDelete(id);
-    await normalizePriorities();
+    await normalizeOrders();
     return { id };
 };
 

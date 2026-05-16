@@ -3,7 +3,7 @@ import {
     CHANGE_OPERATION,
 } from '../../../models/ChangeRequest.js';
 import {
-    normalizeAnnouncementPriorityUpdatesLoose,
+    normalizeAnnouncementOrderUpdatesLoose,
     normalizeExamType,
     parseExamBulkUpdateStatusPayload,
     parseDictionaryBulkAutoAnnotatePayload,
@@ -184,13 +184,16 @@ export const mapLessonDoc = (doc) => {
 export const mapAnnouncementDoc = (doc) => {
     if (!doc) return null;
     const plainDoc = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+    const status = sanitizeId(plainDoc.status).toLowerCase();
+    const parsedOrder = Number.parseInt(plainDoc.order, 10);
+    const order = Number.isInteger(parsedOrder) ? parsedOrder : null;
     return {
         id: sanitizeId(plainDoc.id || plainDoc._id),
         title: sanitizeId(plainDoc.title),
         targetUrl: sanitizeId(plainDoc.targetUrl),
         type: sanitizeId(plainDoc.type),
-        isActive: Boolean(plainDoc.isActive),
-        priority: Number.isInteger(plainDoc.priority) ? plainDoc.priority : null,
+        status,
+        order,
         startDate: plainDoc.startDate || null,
         endDate: plainDoc.endDate || null,
         autoStartExecutedAt: plainDoc.autoStartExecutedAt || null,
@@ -203,14 +206,19 @@ export const mapAnnouncementDoc = (doc) => {
 export const mapBannerDoc = (doc) => {
     if (!doc) return null;
     const plainDoc = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+    const status = sanitizeId(plainDoc.status).toLowerCase();
+    const parsedOrder = Number.parseInt(plainDoc.order, 10);
+    const order = Number.isInteger(parsedOrder) ? parsedOrder : null;
+    const position = sanitizeId(plainDoc.position).toUpperCase() || 'HOME';
     return {
         id: sanitizeId(plainDoc.id || plainDoc._id),
         title: sanitizeId(plainDoc.title),
         description: sanitizeId(plainDoc.description),
         imageUrl: sanitizeId(plainDoc.imageUrl),
         linkUrl: sanitizeId(plainDoc.linkUrl),
-        isActive: Boolean(plainDoc.isActive),
-        priority: Number.isInteger(plainDoc.priority) ? plainDoc.priority : null,
+        status,
+        order,
+        position,
         startDate: plainDoc.startDate || null,
         endDate: plainDoc.endDate || null,
         autoStartExecutedAt: plainDoc.autoStartExecutedAt || null,
@@ -223,14 +231,19 @@ export const mapBannerDoc = (doc) => {
 export const mapVideoAdDoc = (doc) => {
     if (!doc) return null;
     const plainDoc = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+    const status = sanitizeId(plainDoc.status).toLowerCase();
+    const parsedOrder = Number.parseInt(plainDoc.order, 10);
+    const order = Number.isInteger(parsedOrder) ? parsedOrder : null;
+    const position = sanitizeId(plainDoc.position).toUpperCase() || 'HOME';
     return {
         id: sanitizeId(plainDoc.id || plainDoc._id),
         title: sanitizeId(plainDoc.title),
         description: sanitizeId(plainDoc.description),
         videoUrl: sanitizeId(plainDoc.videoUrl),
         linkUrl: sanitizeId(plainDoc.linkUrl),
-        isActive: Boolean(plainDoc.isActive),
-        priority: Number.isInteger(plainDoc.priority) ? plainDoc.priority : null,
+        status,
+        order,
+        position,
         startDate: plainDoc.startDate || null,
         endDate: plainDoc.endDate || null,
         autoStartExecutedAt: plainDoc.autoStartExecutedAt || null,
@@ -433,7 +446,7 @@ const extractTargetSnippet = (moduleName, preview, payload = {}) => {
     }
 
     if (moduleName === CHANGE_MODULE.ANNOUNCEMENT) {
-        const reorderUpdates = normalizeAnnouncementPriorityUpdatesLoose(payloadData.priorityUpdates);
+        const reorderUpdates = normalizeAnnouncementOrderUpdatesLoose(payloadData.orderUpdates);
         if (reorderUpdates.length > 0) {
             return `Sắp xếp ưu tiên ${reorderUpdates.length} thông báo`;
         }

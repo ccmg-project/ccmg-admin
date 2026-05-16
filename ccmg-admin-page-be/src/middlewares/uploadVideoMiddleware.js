@@ -1,6 +1,6 @@
 import multer from 'multer';
 
-// Dùng memoryStorage để lưu file vào RAM trước khi upload lên Firebase Storage
+// Dùng memoryStorage để lưu file vào RAM trước khi đẩy lên dịch vụ lưu trữ media.
 const storage = multer.memoryStorage();
 
 // Chỉ chấp nhận file video

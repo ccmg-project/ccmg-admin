@@ -1,3 +1,17 @@
+const ANNOUNCEMENT_STATUS_VALUES = new Set(['active', 'inactive']);
+
+const normalizeAnnouncementStatus = (value, fallback = 'active') => {
+    const normalizedValue = String(value || '').trim().toLowerCase();
+    if (ANNOUNCEMENT_STATUS_VALUES.has(normalizedValue)) return normalizedValue;
+    return fallback;
+};
+
+const normalizeAnnouncementOrder = (value, fallback = 0) => {
+    const parsedValue = Number.parseInt(value, 10);
+    if (Number.isInteger(parsedValue) && parsedValue >= 0) return parsedValue;
+    return fallback;
+};
+
 export const createApprovalStagingAnnouncementService = (deps = {}) => {
     const {
         CHANGE_MODULE,
@@ -8,11 +22,10 @@ export const createApprovalStagingAnnouncementService = (deps = {}) => {
         createFlexibleRegex,
         isDifferentDate,
         normalizeAnnouncementDate,
-        normalizeAnnouncementPriorityUpdates,
-        normalizeBoolean,
+        normalizeAnnouncementOrderUpdates,
         sanitizeId,
         normalizeAnnouncementTitle,
-        normalizeAnnouncementPriorities,
+        normalizeAnnouncementOrders,
     } = deps;
 
     const findAnnouncementTestIdByTitle = async (title, excludeId = '') => {
@@ -100,23 +113,25 @@ export const createApprovalStagingAnnouncementService = (deps = {}) => {
 
         await ensureNoDuplicateAnnouncementTitleOnTest(normalizedTitle);
 
-        // Thông báo mới được thêm ở cuối danh sách ưu tiên để giữ thứ tự ổn định.
-        const lastItem = await AnnouncementModel.findOne().sort({ priority: -1 });
-        const nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
+        // Thông báo mới được thêm ở cuối danh sách hiển thị để giữ thứ tự ổn định.
+        const lastItem = await AnnouncementModel.findOne({}, { order: 1 })
+            .sort({ order: -1, createdAt: -1 })
+            .lean();
+        const nextOrder = normalizeAnnouncementOrder(lastItem?.order, 0) + 1;
 
         const createdDoc = await AnnouncementModel.create({
             title: normalizedTitle,
             targetUrl: normalizedTargetUrl,
             type: sanitizeId(payload?.type) || 'info',
-            isActive: normalizeBoolean(payload?.isActive, false),
-            priority: nextPriority,
+            status: normalizeAnnouncementStatus(payload?.status, 'active'),
+            order: normalizeAnnouncementOrder(payload?.order, nextOrder),
             startDate: normalizeAnnouncementDate(payload?.startDate, new Date()),
             endDate: normalizeAnnouncementDate(payload?.endDate, null),
             autoStartExecutedAt: null,
             autoEndExecutedAt: null,
         });
 
-        await normalizeAnnouncementPriorities(AnnouncementModel);
+        await normalizeAnnouncementOrders(AnnouncementModel);
         const refreshedCreatedDoc = await AnnouncementModel.findById(createdDoc._id);
         return refreshedCreatedDoc || createdDoc;
     };
@@ -160,11 +175,17 @@ export const createApprovalStagingAnnouncementService = (deps = {}) => {
         if (Object.prototype.hasOwnProperty.call(payload || {}, 'type')) {
             updateData.type = sanitizeId(payload?.type) || beforeDoc.type || 'info';
         }
-        if (Object.prototype.hasOwnProperty.call(payload || {}, 'isActive')) {
-            updateData.isActive = normalizeBoolean(payload?.isActive, Boolean(beforeDoc.isActive));
+        if (Object.prototype.hasOwnProperty.call(payload || {}, 'status')) {
+            const status = normalizeAnnouncementStatus(payload?.status, '');
+            if (!status) {
+                const error = new Error('Trạng thái thông báo không hợp lệ.');
+                error.status = 400;
+                throw error;
+            }
+            updateData.status = status;
         }
-        if (Object.prototype.hasOwnProperty.call(payload || {}, 'priority')) {
-            updateData.priority = Number(payload?.priority);
+        if (Object.prototype.hasOwnProperty.call(payload || {}, 'order')) {
+            updateData.order = normalizeAnnouncementOrder(payload?.order, 0);
         }
         if (Object.prototype.hasOwnProperty.call(payload || {}, 'startDate')) {
             updateData.startDate = normalizeAnnouncementDate(payload?.startDate, beforeDoc.startDate || new Date());
@@ -192,7 +213,7 @@ export const createApprovalStagingAnnouncementService = (deps = {}) => {
             throw error;
         }
 
-        await normalizeAnnouncementPriorities(AnnouncementModel);
+        await normalizeAnnouncementOrders(AnnouncementModel);
         const refreshedUpdatedDoc = await AnnouncementModel.findById(resolvedTestTargetId);
 
         return {
@@ -204,12 +225,12 @@ export const createApprovalStagingAnnouncementService = (deps = {}) => {
 
     const stageReorderAnnouncementPriorities = async ({ payload }) => {
         const AnnouncementModel = getStagingAnnouncementModel();
-        const normalizedUpdates = normalizeAnnouncementPriorityUpdates(payload?.priorityUpdates || []);
+        const normalizedUpdates = normalizeAnnouncementOrderUpdates(payload?.orderUpdates || []);
         const ids = normalizedUpdates.map((item) => item.id);
 
         const existingDocs = await AnnouncementModel.find(
             { _id: { $in: ids } },
-            '_id title priority updatedAt'
+            '_id title order updatedAt'
         ).lean();
 
         if (existingDocs.length !== ids.length) {
@@ -220,20 +241,23 @@ export const createApprovalStagingAnnouncementService = (deps = {}) => {
             throw error;
         }
 
-        const updateById = new Map(normalizedUpdates.map((item) => [item.id, item.priority]));
+        const updateById = new Map(normalizedUpdates.map((item) => [item.id, item.order]));
         const beforeItems = existingDocs.map((item) => ({
             id: sanitizeId(item?._id),
             title: sanitizeId(item?.title),
-            priority: Number(item?.priority) || 0,
+            order: normalizeAnnouncementOrder(item?.order, 0),
             updatedAt: item?.updatedAt || null,
         }));
 
         const bulkOps = existingDocs
-            .filter((item) => Number(item?.priority) !== Number(updateById.get(sanitizeId(item?._id))))
+            .filter((item) => {
+                const currentOrder = normalizeAnnouncementOrder(item?.order, 0);
+                return Number(currentOrder) !== Number(updateById.get(sanitizeId(item?._id)));
+            })
             .map((item) => ({
                 updateOne: {
                     filter: { _id: item._id },
-                    update: { $set: { priority: updateById.get(sanitizeId(item._id)) } },
+                    update: { $set: { order: updateById.get(sanitizeId(item._id)) } },
                 },
             }));
 
@@ -241,10 +265,10 @@ export const createApprovalStagingAnnouncementService = (deps = {}) => {
             await AnnouncementModel.bulkWrite(bulkOps, { ordered: false });
         }
 
-        const normalizedResult = await normalizeAnnouncementPriorities(AnnouncementModel);
+        const normalizedResult = await normalizeAnnouncementOrders(AnnouncementModel);
         const afterDocs = await AnnouncementModel.find(
             { _id: { $in: ids } },
-            '_id title priority updatedAt'
+            '_id title order updatedAt'
         ).lean();
 
         const afterDocMap = new Map(afterDocs.map((item) => [sanitizeId(item?._id), item]));
@@ -255,7 +279,7 @@ export const createApprovalStagingAnnouncementService = (deps = {}) => {
                 return {
                     id,
                     title: sanitizeId(item?.title),
-                    priority: Number(item?.priority) || 0,
+                    order: normalizeAnnouncementOrder(item?.order, 0),
                     updatedAt: item?.updatedAt || null,
                 };
             })
@@ -291,7 +315,7 @@ export const createApprovalStagingAnnouncementService = (deps = {}) => {
             throw error;
         }
 
-        await normalizeAnnouncementPriorities(AnnouncementModel);
+        await normalizeAnnouncementOrders(AnnouncementModel);
 
         return {
             testTargetId: resolvedTestTargetId,

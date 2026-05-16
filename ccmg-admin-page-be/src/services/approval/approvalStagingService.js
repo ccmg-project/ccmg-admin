@@ -30,7 +30,7 @@ import {
     syncDictionaryAutoAnnotationForQuestions,
     syncBulkDictionaryAutoAnnotationForQuestions,
 } from '../dictionary/dictionaryAutoAnnotationService.js';
-import { normalizeAnnouncementPriorities } from '../announcement/announcementPriorityService.js';
+import { normalizeAnnouncementOrders } from '../announcement/announcementOrderService.js';
 import {
     getStagingAnnouncementModel,
     getStagingBannerModel,
@@ -49,7 +49,7 @@ import {
     ensureDateRangeValid,
     isDifferentDate,
     normalizeAnnouncementDate,
-    normalizeAnnouncementPriorityUpdatesStrict,
+    normalizeAnnouncementOrderUpdatesStrict,
     normalizeBannerTitle,
     normalizeBoolean,
     normalizeDictionaryDefinition,
@@ -103,8 +103,8 @@ const isApprovalDebugEnabled = String(process.env.APPROVAL_DEBUG || '').toLowerC
 
 const normalizeComparableContent = (value) => normalizeQuestionContent(value).toLowerCase();
 const normalizeAnnouncementTitle = (value) => normalizeQuestionContent(value);
-const normalizeAnnouncementPriorityUpdates = (updates = []) =>
-    normalizeAnnouncementPriorityUpdatesStrict(updates);
+const normalizeAnnouncementOrderUpdates = (updates = []) =>
+    normalizeAnnouncementOrderUpdatesStrict(updates);
 const debugLog = (...args) => {
     if (!isApprovalDebugEnabled) return;
     console.log('[approval-staging]', ...args);
@@ -229,13 +229,13 @@ const approvalStagingAdsDeps = {
     ensureDateRangeValid,
     isDifferentDate,
     normalizeAnnouncementDate,
-    normalizeAnnouncementPriorityUpdates,
+    normalizeAnnouncementOrderUpdates,
     normalizeBannerTitle,
     normalizeBoolean,
     sanitizeId,
     normalizeVideoAdTitle,
     normalizeAnnouncementTitle,
-    normalizeAnnouncementPriorities,
+    normalizeAnnouncementOrders,
 };
 const {
     stageCreateAnnouncement,
@@ -736,7 +736,7 @@ export const stageChangeOnTestBeforeApproval = async ({
             };
         }
         if (operation === CHANGE_OPERATION.UPDATE) {
-            const hasPriorityReorderPayload = Array.isArray(payload?.priorityUpdates);
+            const hasPriorityReorderPayload = Array.isArray(payload?.orderUpdates);
             if (hasPriorityReorderPayload) {
                 const stagedReorder = await stageReorderAnnouncementPriorities({
                     payload: payload || {},
@@ -747,7 +747,7 @@ export const stageChangeOnTestBeforeApproval = async ({
                     preview: {
                         before: stagedReorder?.before || null,
                         after: stagedReorder?.after || null,
-                        changedFields: ['priority', 'reorderItems'],
+                        changedFields: ['order', 'reorderItems'],
                     },
                 };
             }
