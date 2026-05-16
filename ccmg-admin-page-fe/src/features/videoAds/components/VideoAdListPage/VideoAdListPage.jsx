@@ -158,13 +158,14 @@ const VideoAdListPage = () => {
         if (!currentVideoAds) return;
 
         const updates = [];
-        const maxPriority = currentVideoAds.length;
+        const maxOrder = currentVideoAds.length;
 
         const newVideoAds = currentVideoAds.map((videoAd, index) => {
-            const newPriority = maxPriority - index;
-            if (videoAd.priority !== newPriority) {
-                updates.push({ id: videoAd.id, priority: newPriority });
-                return { ...videoAd, priority: newPriority };
+            const newOrder = maxOrder - index;
+            const currentOrder = Number.isInteger(videoAd.order) ? videoAd.order : 0;
+            if (currentOrder !== newOrder) {
+                updates.push({ id: videoAd.id, order: newOrder });
+                return { ...videoAd, order: newOrder };
             }
             return videoAd;
         });
@@ -175,7 +176,7 @@ const VideoAdListPage = () => {
             try {
                 const responses = await Promise.all(updates.map((u) => {
                     const formData = new FormData();
-                    formData.append('priority', u.priority);
+                    formData.append('order', u.order);
                     return videoAdApi.updateVideoAd(u.id, formData);
                 }));
                 const hasQueuedRequest = responses.some((item) => item?.queued);
@@ -195,15 +196,16 @@ const VideoAdListPage = () => {
     };
 
     const handleToggleStatus = async (videoAd) => {
-        const desiredActive = !videoAd.isActive;
-        const newData = { ...videoAd, isActive: desiredActive };
+        const currentStatus = videoAd.status;
+        const desiredStatus = currentStatus === 'active' ? 'inactive' : 'active';
+        const newData = { ...videoAd, status: desiredStatus };
         queryClient.setQueryData([QUERY_KEYS.VIDEO_ADS], (old) =>
             old ? old.map((v) => v.id === videoAd.id ? newData : v) : []
         );
 
         try {
             const formData = new FormData();
-            formData.append('isActive', desiredActive);
+            formData.append('status', desiredStatus);
             const response = await videoAdApi.updateVideoAd(videoAd.id, formData);
             if (response?.queued) {
                 await Promise.all([

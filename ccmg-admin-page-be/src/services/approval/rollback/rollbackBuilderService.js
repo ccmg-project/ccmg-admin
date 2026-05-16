@@ -8,7 +8,6 @@ import {
     ensureDateRangeValid,
     normalizeAnnouncementDate,
     normalizeBannerTitle,
-    normalizeBoolean,
     normalizeDictionaryDefinition,
     normalizeDictionaryTerm,
     normalizeExamName,
@@ -264,12 +263,17 @@ export const buildRollbackAnnouncementUpdateData = (snapshot = {}) => {
         throw error;
     }
 
+    const rawOrder = Number.parseInt(snapshot?.order, 10);
+    const order = Number.isInteger(rawOrder) && rawOrder >= 0 ? rawOrder : 0;
+    const rawStatus = sanitizeId(snapshot?.status).toLowerCase();
+    const status = ['active', 'inactive'].includes(rawStatus) ? rawStatus : 'inactive';
+
     return attachRollbackUpdatedAtFromSnapshot(snapshot, {
         title,
         targetUrl,
         type: sanitizeText(snapshot?.type) || 'info',
-        isActive: normalizeBoolean(snapshot?.isActive, false),
-        priority: Number.isInteger(snapshot?.priority) ? snapshot.priority : 1,
+        status,
+        order,
         startDate: normalizeAnnouncementDate(snapshot?.startDate, new Date()),
         endDate: normalizeAnnouncementDate(snapshot?.endDate, null),
         autoStartExecutedAt: normalizeAnnouncementDate(snapshot?.autoStartExecutedAt, null),
@@ -301,16 +305,23 @@ export const buildRollbackBannerUpdateData = (snapshot = {}) => {
     const endDate = normalizeAnnouncementDate(snapshot?.endDate, null);
     ensureDateRangeValid(startDate, endDate, 'banner');
 
-    const rawPriority = Number.parseInt(snapshot?.priority, 10);
-    const priority = Number.isInteger(rawPriority) && rawPriority > 0 ? rawPriority : 1;
+    const rawOrder = Number.parseInt(snapshot?.order, 10);
+    const order = Number.isInteger(rawOrder) && rawOrder >= 0 ? rawOrder : 0;
+    const rawStatus = sanitizeId(snapshot?.status).toLowerCase();
+    const status = ['active', 'inactive'].includes(rawStatus) ? rawStatus : 'inactive';
+    const rawPosition = sanitizeId(snapshot?.position).toUpperCase();
+    const position = ['HOME', 'COURSE_HUB', 'EXAM_HUB', 'POPUP'].includes(rawPosition)
+        ? rawPosition
+        : 'HOME';
 
     return attachRollbackUpdatedAtFromSnapshot(snapshot, {
         title,
         description: sanitizeId(snapshot?.description),
         imageUrl,
         linkUrl,
-        isActive: normalizeBoolean(snapshot?.isActive, false),
-        priority,
+        status,
+        order,
+        position,
         startDate,
         endDate,
         autoStartExecutedAt: normalizeAnnouncementDate(snapshot?.autoStartExecutedAt, null),
@@ -342,16 +353,23 @@ export const buildRollbackVideoAdUpdateData = (snapshot = {}) => {
     const endDate = normalizeAnnouncementDate(snapshot?.endDate, null);
     ensureDateRangeValid(startDate, endDate, 'video ads');
 
-    const rawPriority = Number.parseInt(snapshot?.priority, 10);
-    const priority = Number.isInteger(rawPriority) && rawPriority > 0 ? rawPriority : 1;
+    const rawOrder = Number.parseInt(snapshot?.order, 10);
+    const order = Number.isInteger(rawOrder) && rawOrder >= 0 ? rawOrder : 0;
+    const rawStatus = sanitizeId(snapshot?.status).toLowerCase();
+    const status = ['active', 'inactive'].includes(rawStatus) ? rawStatus : 'inactive';
+    const rawPosition = sanitizeId(snapshot?.position).toUpperCase();
+    const position = ['HOME', 'COURSE_HUB', 'EXAM_HUB', 'POPUP'].includes(rawPosition)
+        ? rawPosition
+        : 'HOME';
 
     return attachRollbackUpdatedAtFromSnapshot(snapshot, {
         title,
         description: sanitizeId(snapshot?.description),
         videoUrl,
         linkUrl,
-        isActive: normalizeBoolean(snapshot?.isActive, false),
-        priority,
+        status,
+        order,
+        position,
         startDate,
         endDate,
         autoStartExecutedAt: normalizeAnnouncementDate(snapshot?.autoStartExecutedAt, null),

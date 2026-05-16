@@ -1,14 +1,18 @@
-import Announcement from '../../models/Announcement.js';
-import { normalizeAnnouncementPriorities } from './announcementPriorityService.js';
+import Announcement, { ANNOUNCEMENT_STATUS } from '../../models/Announcement.js';
+import { normalizeAnnouncementOrders } from './announcementOrderService.js';
 
-const escapeRegex = (str) => {
-    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-};
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const createFlexibleRegex = (str) => {
     const escaped = escapeRegex(str.trim());
     const flexibleSpaces = escaped.replace(/\s+/g, '\\s+');
     return new RegExp(`^${flexibleSpaces}$`, 'i');
+};
+
+const createHttpError = (message, status = 400) => {
+    const error = new Error(message);
+    error.status = status;
+    return error;
 };
 
 const normalizeAnnouncementDate = (value, fallback = null) => {
@@ -17,34 +21,36 @@ const normalizeAnnouncementDate = (value, fallback = null) => {
     return Number.isNaN(parsedDate.getTime()) ? fallback : parsedDate;
 };
 
-const normalizeBoolean = (value, fallback = false) => (
-    typeof value === 'boolean' ? value : fallback
-);
+const normalizeAnnouncementStatus = (value, fallback = ANNOUNCEMENT_STATUS.ACTIVE) => {
+    const normalized = String(value || '').trim().toLowerCase();
+    if (Object.values(ANNOUNCEMENT_STATUS).includes(normalized)) return normalized;
+    return fallback;
+};
 
-const normalizePriorityUpdates = (updates = []) => {
+const normalizeAnnouncementOrder = (value, fallback = 0) => {
+    const parsed = Number.parseInt(value, 10);
+    if (Number.isInteger(parsed) && parsed >= 0) return parsed;
+    return fallback;
+};
+
+const normalizeOrderUpdates = (updates = []) => {
     if (!Array.isArray(updates) || updates.length === 0) {
-        const error = new Error('Danh sách cập nhật thứ tự ưu tiên không hợp lệ.');
-        error.status = 400;
-        throw error;
+        throw createHttpError('Danh sách cập nhật thứ tự hiển thị không hợp lệ.', 400);
     }
 
     const normalized = updates.map((item) => {
         const id = typeof item?.id === 'string' ? item.id.trim() : '';
-        const parsedPriority = Number.parseInt(item?.priority, 10);
-        if (!id || !Number.isInteger(parsedPriority) || parsedPriority < 1) {
-            const error = new Error('Mỗi phần tử cập nhật phải có id và priority >= 1.');
-            error.status = 400;
-            throw error;
+        const parsedOrder = Number.parseInt(item?.order, 10);
+        if (!id || !Number.isInteger(parsedOrder) || parsedOrder < 0) {
+            throw createHttpError('Mỗi phần tử cập nhật phải có id và order >= 0.', 400);
         }
-        return { id, priority: parsedPriority };
+        return { id, order: parsedOrder };
     });
 
     const idSet = new Set();
     for (const item of normalized) {
         if (idSet.has(item.id)) {
-            const error = new Error('Danh sách cập nhật đang có id trùng lặp.');
-            error.status = 400;
-            throw error;
+            throw createHttpError('Danh sách cập nhật đang có id trùng lặp.', 400);
         }
         idSet.add(item.id);
     }
@@ -60,11 +66,7 @@ const isDifferentDate = (oldValue, newValue) => {
     return oldDate.getTime() !== newDate.getTime();
 };
 
-const buildDuplicateTitleError = () => {
-    const error = new Error('Tiêu đề thông báo đã tồn tại.');
-    error.status = 409;
-    return error;
-};
+const buildDuplicateTitleError = () => createHttpError('Tiêu đề thông báo đã tồn tại.', 409);
 
 const ensureNoDuplicateTitle = async (title, excludeId = '') => {
     if (!title) return;
@@ -82,77 +84,83 @@ const ensureNoDuplicateTitle = async (title, excludeId = '') => {
 
 const mapAnnouncementDoc = (doc) => {
     if (!doc) return null;
+
     return {
-        id: doc.id,
+        id: doc.id || doc._id?.toString(),
         title: doc.title,
         targetUrl: doc.targetUrl,
         type: doc.type,
-        isActive: doc.isActive,
-        priority: doc.priority,
+        status: normalizeAnnouncementStatus(doc.status, ANNOUNCEMENT_STATUS.INACTIVE),
+        order: normalizeAnnouncementOrder(doc.order, 0),
         startDate: doc.startDate,
         endDate: doc.endDate,
         autoStartExecutedAt: doc.autoStartExecutedAt || null,
         autoEndExecutedAt: doc.autoEndExecutedAt || null,
-        effectiveStatus: doc.effectiveStatus
+        effectiveStatus: doc.effectiveStatus,
     };
 };
 
 export const createAnnouncement = async (payload) => {
-    // Lấy priority cao nhất hiện tại để xếp thông báo mới xuống cuối danh sách.
-    const lastItem = await Announcement.findOne().sort({ priority: -1 });
-    const nextPriority = lastItem ? (lastItem.priority || 0) + 1 : 1;
+    // Lấy order lớn nhất hiện tại để thêm thông báo mới xuống cuối danh sách.
+    const lastItem = await Announcement.findOne({}, { order: 1 })
+        .sort({ order: -1, createdAt: -1 })
+        .lean();
+    const nextOrder = normalizeAnnouncementOrder(lastItem?.order, 0) + 1;
 
-    let { title, targetUrl, type, isActive, startDate, endDate } = payload;
-    if (title) title = title.trim().replace(/\s+/g, ' ');
+    let { title, targetUrl, type, startDate, endDate } = payload;
+    title = (title || '').trim().replace(/\s+/g, ' ');
     await ensureNoDuplicateTitle(title);
 
     const normalizedStartDate = normalizeAnnouncementDate(startDate, new Date());
     const normalizedEndDate = normalizeAnnouncementDate(endDate, null);
 
+    const status = normalizeAnnouncementStatus(payload?.status, ANNOUNCEMENT_STATUS.ACTIVE);
+    const order = normalizeAnnouncementOrder(payload?.order, nextOrder);
+
     const announcement = await Announcement.create({
         title,
         targetUrl,
         type,
-        isActive: normalizeBoolean(isActive, false),
-        priority: nextPriority,
+        status,
+        order,
         startDate: normalizedStartDate,
         endDate: normalizedEndDate,
         autoStartExecutedAt: null,
         autoEndExecutedAt: null,
     });
 
-    // Chuẩn hóa lại để không phát sinh trùng/hở priority khi dữ liệu cũ đang lệch.
-    await normalizeAnnouncementPriorities(Announcement);
+    // Chuẩn hóa lại để không phát sinh trùng/hở thứ tự khi dữ liệu cũ đang lệch.
+    await normalizeAnnouncementOrders(Announcement);
     const refreshedAnnouncement = await Announcement.findById(announcement._id);
     return mapAnnouncementDoc(refreshedAnnouncement || announcement);
 };
 
 export const listAnnouncements = async (options = {}) => {
     const { status } = options;
-    const announcements = await Announcement.find().sort({ priority: 1 });
+    const announcements = await Announcement.find().sort({ order: 1, createdAt: 1 });
 
     let mapped = announcements.map(mapAnnouncementDoc);
 
-    // Lọc theo trạng thái hiển thị.
+    // Lọc theo trạng thái hiển thị thực tế.
     if (status === 'active') {
-        mapped = mapped.filter(a => a.effectiveStatus);
+        mapped = mapped.filter((item) => item.effectiveStatus);
     } else if (status === 'expired') {
         const now = new Date();
-        mapped = mapped.filter(a => a.endDate && a.endDate < now);
+        mapped = mapped.filter((item) => item.endDate && item.endDate < now);
     }
 
     return mapped;
 };
 
 export const updateAnnouncement = async (id, payload) => {
-    const currentAnnouncement = await Announcement.findById(id);
+    const currentAnnouncement = await Announcement.findById(id).lean();
     if (!currentAnnouncement) {
-        throw new Error('Không tìm thấy thông báo.');
+        throw createHttpError('Không tìm thấy thông báo.', 404);
     }
 
     const updateData = { ...payload };
-    if (updateData.title) {
-        updateData.title = updateData.title.trim().replace(/\s+/g, ' ');
+    if (Object.prototype.hasOwnProperty.call(updateData, 'title')) {
+        updateData.title = (updateData.title || '').trim().replace(/\s+/g, ' ');
         await ensureNoDuplicateTitle(updateData.title, id);
     }
 
@@ -162,11 +170,21 @@ export const updateAnnouncement = async (id, payload) => {
     if (Object.prototype.hasOwnProperty.call(payload, 'endDate')) {
         updateData.endDate = normalizeAnnouncementDate(payload.endDate, null);
     }
-    if (Object.prototype.hasOwnProperty.call(payload, 'priority')) {
-        updateData.priority = Number(payload.priority);
+
+    if (Object.prototype.hasOwnProperty.call(payload, 'status')) {
+        const nextStatus = normalizeAnnouncementStatus(payload.status, null);
+        if (!nextStatus) {
+            throw createHttpError('Trạng thái thông báo không hợp lệ.', 400);
+        }
+        updateData.status = nextStatus;
     }
-    if (Object.prototype.hasOwnProperty.call(payload, 'isActive')) {
-        updateData.isActive = normalizeBoolean(payload.isActive, currentAnnouncement.isActive);
+
+    if (Object.prototype.hasOwnProperty.call(payload, 'order')) {
+        const nextOrder = normalizeAnnouncementOrder(payload.order, null);
+        if (nextOrder === null) {
+            throw createHttpError('Thứ tự hiển thị phải là số nguyên từ 0 trở lên.', 400);
+        }
+        updateData.order = nextOrder;
     }
 
     // Khi thay đổi mốc thời gian, reset marker auto để cron xử lý lại đúng lịch.
@@ -181,33 +199,33 @@ export const updateAnnouncement = async (id, payload) => {
         }
     }
 
+    Object.keys(updateData).forEach((key) => updateData[key] === undefined && delete updateData[key]);
+
     const announcement = await Announcement.findByIdAndUpdate(id, updateData, { returnDocument: 'after' });
-    await normalizeAnnouncementPriorities(Announcement);
+    await normalizeAnnouncementOrders(Announcement);
     const refreshedAnnouncement = await Announcement.findById(id);
     return mapAnnouncementDoc(refreshedAnnouncement || announcement);
 };
 
-// Cập nhật thứ tự ưu tiên theo lô để tránh gửi nhiều request đơn lẻ.
-export const reorderAnnouncementPriorities = async (updates = []) => {
-    const normalizedUpdates = normalizePriorityUpdates(updates);
+// Cập nhật thứ tự hiển thị theo lô để tránh gửi nhiều request đơn lẻ.
+export const reorderAnnouncementOrders = async (updates = []) => {
+    const normalizedUpdates = normalizeOrderUpdates(updates);
     const ids = normalizedUpdates.map((item) => item.id);
 
-    const existingDocs = await Announcement.find({ _id: { $in: ids } }, '_id priority').lean();
+    const existingDocs = await Announcement.find({ _id: { $in: ids } }, '_id order').lean();
     if (existingDocs.length !== ids.length) {
         const existingIdSet = new Set(existingDocs.map((item) => String(item._id)));
         const missingIds = ids.filter((id) => !existingIdSet.has(id));
-        const error = new Error(`Không tìm thấy thông báo: ${missingIds.join(', ')}`);
-        error.status = 404;
-        throw error;
+        throw createHttpError(`Không tìm thấy thông báo: ${missingIds.join(', ')}`, 404);
     }
 
-    const priorityById = new Map(normalizedUpdates.map((item) => [item.id, item.priority]));
+    const orderById = new Map(normalizedUpdates.map((item) => [item.id, item.order]));
     const bulkOps = existingDocs
-        .filter((item) => Number(item.priority) !== Number(priorityById.get(String(item._id))))
+        .filter((item) => Number(item.order) !== Number(orderById.get(String(item._id))))
         .map((item) => ({
             updateOne: {
                 filter: { _id: item._id },
-                update: { $set: { priority: priorityById.get(String(item._id)) } },
+                update: { $set: { order: orderById.get(String(item._id)) } },
             },
         }));
 
@@ -215,7 +233,7 @@ export const reorderAnnouncementPriorities = async (updates = []) => {
         await Announcement.bulkWrite(bulkOps, { ordered: false });
     }
 
-    const normalizedResult = await normalizeAnnouncementPriorities(Announcement);
+    const normalizedResult = await normalizeAnnouncementOrders(Announcement);
 
     return {
         updatedCount: bulkOps.length,
@@ -226,7 +244,7 @@ export const reorderAnnouncementPriorities = async (updates = []) => {
 
 export const deleteAnnouncement = async (id) => {
     await Announcement.findByIdAndDelete(id);
-    await normalizeAnnouncementPriorities(Announcement);
+    await normalizeAnnouncementOrders(Announcement);
     return true;
 };
 
@@ -245,7 +263,7 @@ export default {
     createAnnouncement,
     listAnnouncements,
     updateAnnouncement,
-    reorderAnnouncementPriorities,
+    reorderAnnouncementOrders,
     deleteAnnouncement,
-    checkDuplicateTitle
+    checkDuplicateTitle,
 };

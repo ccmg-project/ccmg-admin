@@ -4,6 +4,8 @@ import { FiCalendar, FiEdit2, FiTrash2, FiEye, FiArrowUp, FiArrowDown } from 're
 import './BannerCard.css';
 
 const BannerCard = ({ banner, onEdit, onDelete, onView, onToggle, onMoveUp, onMoveDown, isFirst, isLast }) => {
+    const status = banner.status;
+    const order = Number.isInteger(banner.order) ? banner.order : 0;
     return (
         <div className="banner-card">
             {/* Ảnh banner */}
@@ -11,16 +13,16 @@ const BannerCard = ({ banner, onEdit, onDelete, onView, onToggle, onMoveUp, onMo
                 <img src={banner.imageUrl} alt={banner.title} className="banner-image" />
 
                 {/* Độ ưu tiên */}
-                <span className="banner-priority-badge" title="Độ ưu tiên hiển thị">
-                    {banner.priority}
+                <span className="banner-order-badge" title="Độ ưu tiên hiển thị">
+                    {order}
                 </span>
 
                 {/* Trạng thái */}
-                <div className="status-badge-container" title={banner.isActive ? "Đang bật" : "Đang tắt"}>
+                <div className="status-badge-container" title={status === 'active' ? "Đang bật" : "Đang tắt"}>
                     <label className="toggle-switch-sm" onClick={(e) => e.stopPropagation()}>
                         <input
                             type="checkbox"
-                            checked={banner.isActive}
+                            checked={status === 'active'}
                             onChange={() => onToggle(banner)}
                         />
                         <span className="slider"></span>
@@ -32,6 +34,9 @@ const BannerCard = ({ banner, onEdit, onDelete, onView, onToggle, onMoveUp, onMo
             <div className="banner-content">
                 <h3 className="banner-title">{banner.title}</h3>
                 <p className="banner-description">{banner.description}</p>
+                <p className="banner-description" style={{ marginTop: '6px', fontSize: '12px', opacity: 0.75 }}>
+                    Vị trí: {banner.position || 'HOME'}
+                </p>
 
                 <div className="banner-meta">
                     {/* Thời gian hiệu lực */}

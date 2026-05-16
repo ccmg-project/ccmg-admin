@@ -1,0 +1,32 @@
+.data-actions-menu {
+  position: relative;
+}
+
+.data-actions-menu__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.data-actions-menu__chevron {
+  transition: transform 0.2s ease;
+}
+
+.data-actions-menu__chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.data-actions-menu__dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+}
+
+.data-actions-menu__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+

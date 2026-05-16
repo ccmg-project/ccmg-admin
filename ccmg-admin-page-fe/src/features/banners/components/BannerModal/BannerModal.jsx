@@ -11,7 +11,8 @@ const BannerModal = ({ banner, onClose, onSubmit, isLoading, mode = 'create' }) 
         description: '',
         imageUrl: '',
         linkUrl: '',
-        isActive: true, // Boolean
+        status: 'active',
+        position: 'HOME',
         startDate: new Date().toISOString().split('T')[0],
         endDate: '',
         imageFile: null // File ảnh được chọn
@@ -84,9 +85,11 @@ const BannerModal = ({ banner, onClose, onSubmit, isLoading, mode = 'create' }) 
     // Load data khi mở modal
     useEffect(() => {
         if (banner) {
+            const resolvedStatus = banner.status;
             setFormData({
                 ...banner,
-                isActive: banner.isActive !== undefined ? banner.isActive : (banner.status === 'active'),
+                status: resolvedStatus,
+                position: banner.position || 'HOME',
                 startDate: formatDateTimeLocal(banner.startDate),
                 endDate: formatDateTimeLocal(banner.endDate)
             });
@@ -98,7 +101,8 @@ const BannerModal = ({ banner, onClose, onSubmit, isLoading, mode = 'create' }) 
                 description: '',
                 imageUrl: '',
                 linkUrl: '',
-                isActive: true,
+                status: 'active',
+                position: 'HOME',
                 startDate: '',
                 endDate: '',
                 imageFile: null
@@ -115,6 +119,9 @@ const BannerModal = ({ banner, onClose, onSubmit, isLoading, mode = 'create' }) 
 
         setFormData(prev => {
             const updated = { ...prev, [name]: newValue };
+            if (name === 'status') {
+                updated.status = checked ? 'active' : 'inactive';
+            }
 
             // Validate ngày realtime
             if (name === 'startDate' || name === 'endDate') {
@@ -181,7 +188,8 @@ const BannerModal = ({ banner, onClose, onSubmit, isLoading, mode = 'create' }) 
         submitData.append('title', formData.title);
         submitData.append('description', formData.description);
         submitData.append('linkUrl', formData.linkUrl);
-        submitData.append('isActive', formData.isActive);
+        submitData.append('status', formData.status);
+        submitData.append('position', formData.position || 'HOME');
         submitData.append('startDate', formData.startDate);
         submitData.append('endDate', formData.endDate);
 
@@ -299,17 +307,32 @@ const BannerModal = ({ banner, onClose, onSubmit, isLoading, mode = 'create' }) 
                                 <label className={`toggle-switch ${isViewMode ? 'disabled' : ''}`}>
                                     <input
                                         type="checkbox"
-                                        name="isActive"
-                                        checked={formData.isActive}
+                                        name="status"
+                                        checked={formData.status === 'active'}
                                         onChange={handleInputChange}
                                         disabled={isViewMode}
                                     />
                                     <span className="modal-toggle-slider"></span>
                                 </label>
-                                <span className={`toggle-status-text ${formData.isActive ? 'active' : ''}`}>
-                                    {formData.isActive ? 'Đang hoạt động' : 'Đang ẩn'}
+                                <span className={`toggle-status-text ${formData.status === 'active' ? 'active' : ''}`}>
+                                    {formData.status === 'active' ? 'Đang hoạt động' : 'Đang ẩn'}
                                 </span>
                             </div>
+                        </div>
+
+                        <div className="form-group">
+                            <label>Vị trí hiển thị</label>
+                            <select
+                                name="position"
+                                value={formData.position || 'HOME'}
+                                onChange={handleInputChange}
+                                disabled={isViewMode}
+                            >
+                                <option value="HOME">HOME</option>
+                                <option value="COURSE_HUB">COURSE_HUB</option>
+                                <option value="EXAM_HUB">EXAM_HUB</option>
+                                <option value="POPUP">POPUP</option>
+                            </select>
                         </div>
 
                         {/* Upload ảnh */}

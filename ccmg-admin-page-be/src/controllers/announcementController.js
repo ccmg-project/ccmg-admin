@@ -4,7 +4,7 @@ import {
     createAnnouncement,
     listAnnouncements,
     updateAnnouncement,
-    reorderAnnouncementPriorities,
+    reorderAnnouncementOrders,
     deleteAnnouncement,
     checkDuplicateTitle,
 } from '../services/announcement/announcementService.js';
@@ -107,18 +107,18 @@ export const updateAnnouncementController = async (req, res, next) => {
     }
 };
 
-// Cập nhật thứ tự ưu tiên nhiều thông báo trong một lần thao tác.
+// Cập nhật thứ tự hiển thị nhiều thông báo trong một lần thao tác.
 export const reorderAnnouncementsController = async (req, res, next) => {
     try {
         const payload = req.validatedBody;
-        const priorityUpdates = Array.isArray(payload?.updates) ? payload.updates : [];
+        const orderUpdates = Array.isArray(payload?.updates) ? payload.updates : [];
 
         if (approvalService.shouldQueueOperation(CHANGE_MODULE.ANNOUNCEMENT)) {
             const requester = await buildRequesterInfo(req);
             const request = await approvalService.createChangeRequest({
                 module: CHANGE_MODULE.ANNOUNCEMENT,
                 operation: CHANGE_OPERATION.UPDATE,
-                payload: { priorityUpdates },
+                payload: { orderUpdates },
                 requester,
             });
 
@@ -129,9 +129,9 @@ export const reorderAnnouncementsController = async (req, res, next) => {
             });
         }
 
-        const result = await reorderAnnouncementPriorities(priorityUpdates);
+        const result = await reorderAnnouncementOrders(orderUpdates);
         return res.json({
-            message: 'Đã lưu thứ tự ưu tiên thông báo.',
+            message: 'Đã lưu thứ tự hiển thị thông báo.',
             data: result,
         });
     } catch (error) {

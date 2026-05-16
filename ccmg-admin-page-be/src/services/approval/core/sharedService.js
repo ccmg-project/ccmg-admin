@@ -453,25 +453,25 @@ export const parseExamBulkUpdateStatusPayload = (payload = {}) => {
 };
 
 // Luồng hiển thị/dò thay đổi: bỏ phần tử không hợp lệ và tự loại trùng ID.
-export const normalizeAnnouncementPriorityUpdatesLoose = (updates = []) => {
+export const normalizeAnnouncementOrderUpdatesLoose = (updates = []) => {
     if (!Array.isArray(updates) || updates.length === 0) return [];
 
     const normalized = [];
     const idSet = new Set();
     for (const item of updates) {
         const id = sanitizeId(item?.id);
-        const parsedPriority = Number.parseInt(item?.priority, 10);
-        if (!id || !Number.isInteger(parsedPriority) || parsedPriority < 1) continue;
+        const parsedOrder = Number.parseInt(item?.order, 10);
+        if (!id || !Number.isInteger(parsedOrder) || parsedOrder < 0) continue;
         if (idSet.has(id)) continue;
         idSet.add(id);
-        normalized.push({ id, priority: parsedPriority });
+        normalized.push({ id, order: parsedOrder });
     }
 
     return normalized;
 };
 
 // Luồng staging: dữ liệu reorder phải chặt chẽ, sai định dạng thì trả lỗi để ngăn request sai.
-export const normalizeAnnouncementPriorityUpdatesStrict = (updates = []) => {
+export const normalizeAnnouncementOrderUpdatesStrict = (updates = []) => {
     if (!Array.isArray(updates) || updates.length === 0) {
         const error = new Error('Danh sách cập nhật thứ tự thông báo không hợp lệ.');
         error.status = 400;
@@ -480,13 +480,13 @@ export const normalizeAnnouncementPriorityUpdatesStrict = (updates = []) => {
 
     const normalized = updates.map((item) => {
         const id = sanitizeId(item?.id);
-        const parsedPriority = Number.parseInt(item?.priority, 10);
-        if (!id || !Number.isInteger(parsedPriority) || parsedPriority < 1) {
-            const error = new Error('Mỗi phần tử phải có id và priority >= 1.');
+        const parsedOrder = Number.parseInt(item?.order, 10);
+        if (!id || !Number.isInteger(parsedOrder) || parsedOrder < 0) {
+            const error = new Error('Mỗi phần tử phải có id và order >= 0.');
             error.status = 400;
             throw error;
         }
-        return { id, priority: parsedPriority };
+        return { id, order: parsedOrder };
     });
 
     const idSet = new Set();
@@ -545,7 +545,7 @@ export default {
     parseQuestionBulkDeletePayload,
     parseQuestionSyncExamHistoryPayload,
     parseExamBulkUpdateStatusPayload,
-    normalizeAnnouncementPriorityUpdatesLoose,
-    normalizeAnnouncementPriorityUpdatesStrict,
+    normalizeAnnouncementOrderUpdatesLoose,
+    normalizeAnnouncementOrderUpdatesStrict,
     parseLessonOrder,
 };

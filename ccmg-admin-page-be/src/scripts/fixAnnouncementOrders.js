@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { connectApprovalDB, getApprovalConnection, getApprovalDataConnection } from '../config/approvalDatabase.js';
 import { connectProductionDB, getProductionConnection } from '../config/productionDatabase.js';
 import Announcement from '../models/Announcement.js';
-import { normalizeAnnouncementPriorities } from '../services/announcement/announcementPriorityService.js';
+import { normalizeAnnouncementOrders } from '../services/announcement/announcementOrderService.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -30,10 +30,10 @@ const runProductionNormalization = async () => {
     productionConnectionRef = productionConnection;
     const productionAnnouncementModel = getOrCreateAnnouncementModel(
         productionConnection,
-        'FixProductionAnnouncementPriority'
+        'FixProductionAnnouncementOrder'
     );
 
-    const result = await normalizeAnnouncementPriorities(productionAnnouncementModel);
+    const result = await normalizeAnnouncementOrders(productionAnnouncementModel);
     console.log(`[production] Đã chuẩn hóa ${result.normalizedCount}/${result.total} bản ghi.`);
 };
 
@@ -44,10 +44,10 @@ const runTestNormalization = async () => {
     testConnectionRef = approvalDataConnection;
     const testAnnouncementModel = getOrCreateAnnouncementModel(
         approvalDataConnection,
-        'FixTestAnnouncementPriority'
+        'FixTestAnnouncementOrder'
     );
 
-    const result = await normalizeAnnouncementPriorities(testAnnouncementModel);
+    const result = await normalizeAnnouncementOrders(testAnnouncementModel);
     console.log(`[test] Đã chuẩn hóa ${result.normalizedCount}/${result.total} bản ghi.`);
 };
 
@@ -62,7 +62,7 @@ const closeConnectionQuietly = async (connection) => {
 
 const run = async () => {
     const scope = getScopeArg();
-    console.log(`Bắt đầu chuẩn hóa priority thông báo với scope: ${scope}`);
+    console.log(`Bắt đầu chuẩn hóa order thông báo với scope: ${scope}`);
 
     try {
         if (scope === 'production' || scope === 'both') {
@@ -73,9 +73,9 @@ const run = async () => {
             await runTestNormalization();
         }
 
-        console.log('Hoàn tất chuẩn hóa priority thông báo.');
+        console.log('Hoàn tất chuẩn hóa order thông báo.');
     } catch (error) {
-        console.error(`Không thể chuẩn hóa priority thông báo: ${error.message}`);
+        console.error(`Không thể chuẩn hóa order thông báo: ${error.message}`);
         process.exitCode = 1;
     } finally {
         await closeConnectionQuietly(testConnectionRef);

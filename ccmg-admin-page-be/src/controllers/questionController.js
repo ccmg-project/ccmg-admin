@@ -55,6 +55,17 @@ const parseBooleanFlag = (value, defaultValue = false) => {
   return defaultValue;
 };
 
+const ensureExamHistorySyncRequired = async (category, questionId) => {
+  // Chỉ cho phép đồng bộ khi còn bản ghi examhistories lệch snapshot hiện tại.
+  const usage = await questionService.getExamHistoryUsageByQuestionId(category, questionId);
+  if (!usage?.canSyncExamHistories) {
+    const error = new Error('Dữ liệu lịch sử thi đã đồng bộ với câu hỏi hiện tại, không cần cập nhật lại.');
+    error.status = httpStatus.CONFLICT;
+    throw error;
+  }
+  return usage;
+};
+
 const normalizeBulkQuestionIds = (items = [], idField = 'questionId') => (
   Array.from(new Set(
     (Array.isArray(items) ? items : [])
@@ -630,6 +641,7 @@ export const syncQuestionExamHistories = async (req, res, next) => {
     const { category, questionId } = req.params;
     const { async: asyncFlag } = req.validatedBody || {};
     const shouldRunAsync = parseBooleanFlag(asyncFlag, true);
+    await ensureExamHistorySyncRequired(category, questionId);
 
     if (approvalService.shouldQueueOperation(CHANGE_MODULE.QUESTION)) {
       const requester = await buildRequesterInfo(req);

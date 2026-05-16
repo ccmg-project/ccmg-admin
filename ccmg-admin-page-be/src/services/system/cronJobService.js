@@ -36,7 +36,15 @@ const shouldExecuteEnd = (item, now) => {
     return autoEndExecutedAt.getTime() < endDate.getTime();
 };
 
-// Đồng bộ cờ isActive theo mốc startDate/endDate cho collection có lịch hiệu lực.
+const resolveCurrentScheduleStatus = (item = {}) => {
+    const normalizedStatus = String(item?.status || '').trim().toLowerCase();
+    if (normalizedStatus === 'active' || normalizedStatus === 'inactive') return normalizedStatus;
+    return 'inactive';
+};
+
+const buildScheduleStatusUpdate = (nextStatus = 'inactive') => ({ status: nextStatus });
+
+// Đồng bộ trạng thái hiển thị theo mốc startDate/endDate cho collection có lịch hiệu lực.
 const syncScheduledCollectionStatus = async (Model, collectionName) => {
     try {
         const now = new Date();
@@ -47,31 +55,31 @@ const syncScheduledCollectionStatus = async (Model, collectionName) => {
                     { endDate: { $ne: null, $lte: now } },
                 ],
             },
-            '_id isActive startDate endDate autoStartExecutedAt autoEndExecutedAt'
+            '_id status startDate endDate autoStartExecutedAt autoEndExecutedAt'
         ).lean();
 
         if (!Array.isArray(candidates) || candidates.length === 0) return;
 
         const operations = [];
         for (const item of candidates) {
-            let nextIsActive = Boolean(item?.isActive);
+            let nextStatus = resolveCurrentScheduleStatus(item);
             const setData = {};
             let hasUpdate = false;
 
             if (shouldExecuteStart(item, now)) {
-                nextIsActive = true;
+                nextStatus = 'active';
                 setData.autoStartExecutedAt = now;
                 hasUpdate = true;
             }
             if (shouldExecuteEnd(item, now)) {
-                nextIsActive = false;
+                nextStatus = 'inactive';
                 setData.autoEndExecutedAt = now;
                 hasUpdate = true;
             }
 
             if (!hasUpdate) continue;
-            if (nextIsActive !== Boolean(item?.isActive)) {
-                setData.isActive = nextIsActive;
+            if (nextStatus !== resolveCurrentScheduleStatus(item)) {
+                Object.assign(setData, buildScheduleStatusUpdate(nextStatus));
             }
 
             operations.push({
@@ -167,4 +175,3 @@ export const startCronJobs = () => {
 export default {
     startCronJobs,
 };
-

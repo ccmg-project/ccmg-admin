@@ -1,5 +1,17 @@
 import mongoose from 'mongoose';
 
+export const VIDEO_AD_STATUS = Object.freeze({
+    ACTIVE: 'active',
+    INACTIVE: 'inactive',
+});
+
+export const VIDEO_AD_POSITIONS = Object.freeze({
+    HOME: 'HOME',
+    COURSE_HUB: 'COURSE_HUB',
+    EXAM_HUB: 'EXAM_HUB',
+    POPUP: 'POPUP',
+});
+
 const videoAdSchema = new mongoose.Schema(
     {
         title: {
@@ -12,19 +24,26 @@ const videoAdSchema = new mongoose.Schema(
         },
         videoUrl: {
             type: String,
-            required: true, // Link Firebase Storage của video
+            required: true,
         },
         linkUrl: {
             type: String,
-            default: '', // Link đích khi người dùng click vào video (nếu có)
+            default: '',
         },
-        isActive: {
-            type: Boolean,
-            default: true,
+        status: {
+            type: String,
+            enum: Object.values(VIDEO_AD_STATUS),
+            default: VIDEO_AD_STATUS.ACTIVE,
         },
-        priority: {
+        order: {
             type: Number,
-            default: 1, // Thứ tự hiển thị
+            default: 0,
+            min: 0,
+        },
+        position: {
+            type: String,
+            enum: Object.values(VIDEO_AD_POSITIONS),
+            default: VIDEO_AD_POSITIONS.HOME,
         },
         startDate: {
             type: Date,
@@ -32,7 +51,7 @@ const videoAdSchema = new mongoose.Schema(
         },
         endDate: {
             type: Date,
-            default: null, // Null nghĩa là vô thời hạn nếu isActive = true
+            default: null,
         },
         // Đánh dấu đã xử lý tự động bật theo mốc startDate để tránh lặp.
         autoStartExecutedAt: {
@@ -52,9 +71,10 @@ const videoAdSchema = new mongoose.Schema(
     }
 );
 
-// Tính toán effectiveStatus ảo (trạng thái hiển thị thực tế dựa trên thời gian và cờ isActive)
+// Tính trạng thái hiển thị thực tế theo cấu hình và mốc thời gian.
 videoAdSchema.virtual('effectiveStatus').get(function () {
-    if (!this.isActive) return false;
+    const rawStatus = typeof this.status === 'string' ? this.status : VIDEO_AD_STATUS.INACTIVE;
+    if (rawStatus !== VIDEO_AD_STATUS.ACTIVE) return false;
     const now = new Date();
     if (this.startDate && now < this.startDate) return false;
     if (this.endDate && now > this.endDate) return false;

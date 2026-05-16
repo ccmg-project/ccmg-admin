@@ -33,7 +33,7 @@ export const createApprovalRollbackExecutionService = (deps = {}) => {
         buildRollbackExamUpdateData,
         parseSnapshotDate,
         sanitizePayloadObject,
-        normalizeAnnouncementPriorityUpdates,
+        normalizeAnnouncementOrderUpdates,
         isDictionaryBulkAutoAnnotatePayload,
         parseDictionaryBulkSnapshotItems,
         parseQuestionBulkUpdateTopicPayload,
@@ -643,7 +643,7 @@ const rollbackLessonOnTest = async (requestDoc) => {
 const rollbackAnnouncementOnTest = async (requestDoc) => {
     const AnnouncementModel = getStagingAnnouncementModel();
     const payload = sanitizePayloadObject(requestDoc?.payload);
-    const reorderUpdates = normalizeAnnouncementPriorityUpdates(payload?.priorityUpdates);
+    const reorderUpdates = normalizeAnnouncementOrderUpdates(payload?.orderUpdates);
     const testTargetId = getRequestTestTargetId(requestDoc);
     const testTargetObjectId = toObjectIdIfValid(testTargetId);
 
@@ -662,11 +662,11 @@ const rollbackAnnouncementOnTest = async (requestDoc) => {
             .map((item) => {
                 const objectId = toObjectIdIfValid(item?.id);
                 if (!objectId) return null;
-                const parsedPriority = Number.parseInt(item?.priority, 10);
-                if (!Number.isInteger(parsedPriority) || parsedPriority < 1) return null;
+                const parsedOrder = Number.parseInt(item?.order, 10);
+                if (!Number.isInteger(parsedOrder) || parsedOrder < 0) return null;
 
                 const snapshotUpdatedAt = parseSnapshotDate(item?.updatedAt);
-                const setData = { priority: parsedPriority };
+                const setData = { order: parsedOrder };
                 if (snapshotUpdatedAt) {
                     setData.updatedAt = snapshotUpdatedAt;
                 }

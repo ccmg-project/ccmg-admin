@@ -5,6 +5,8 @@ import '../../../banners/components/BannerCard/BannerCard.css';
 import './VideoAdCard.css';
 
 const VideoAdCard = ({ videoAd, onEdit, onDelete, onView, onToggle, onMoveUp, onMoveDown, isFirst, isLast }) => {
+    const status = videoAd.status;
+    const order = Number.isInteger(videoAd.order) ? videoAd.order : 0;
     return (
         <div className="banner-card">
             {/* Xem trước video */}
@@ -18,16 +20,16 @@ const VideoAdCard = ({ videoAd, onEdit, onDelete, onView, onToggle, onMoveUp, on
                 />
 
                 {/* Độ ưu tiên */}
-                <span className="banner-priority-badge" title="Độ ưu tiên hiển thị">
-                    {videoAd.priority}
+                <span className="banner-order-badge" title="Độ ưu tiên hiển thị">
+                    {order}
                 </span>
 
                 {/* Trạng thái */}
-                <div className="status-badge-container" title={videoAd.isActive ? 'Đang bật' : 'Đang tắt'}>
+                <div className="status-badge-container" title={status === 'active' ? 'Đang bật' : 'Đang tắt'}>
                     <label className="toggle-switch-sm" onClick={(e) => e.stopPropagation()}>
                         <input
                             type="checkbox"
-                            checked={videoAd.isActive}
+                            checked={status === 'active'}
                             onChange={() => onToggle(videoAd)}
                         />
                         <span className="slider"></span>
@@ -39,6 +41,9 @@ const VideoAdCard = ({ videoAd, onEdit, onDelete, onView, onToggle, onMoveUp, on
             <div className="banner-content">
                 <h3 className="banner-title">{videoAd.title}</h3>
                 <p className="banner-description">{videoAd.description}</p>
+                <p className="banner-description" style={{ marginTop: '6px', fontSize: '12px', opacity: 0.75 }}>
+                    Vị trí: {videoAd.position || 'HOME'}
+                </p>
 
                 <div className="banner-meta">
                     {/* Thời gian hiệu lực */}

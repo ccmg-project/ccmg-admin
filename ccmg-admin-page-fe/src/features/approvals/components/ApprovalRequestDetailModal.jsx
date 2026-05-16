@@ -32,8 +32,6 @@ const FIELD_LABELS = {
     title: 'Tiêu đề',
     targetUrl: 'Đường dẫn',
     type: 'Loại tin',
-    isActive: 'Bật hiển thị',
-    priority: 'Ưu tiên',
     startDate: 'Bắt đầu',
     endDate: 'Kết thúc',
     autoStartExecutedAt: 'Đã auto bật lúc',

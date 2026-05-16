@@ -161,6 +161,11 @@ const QuestionFormPage = () => {
 
     const handleSyncExamHistories = async () => {
         if (!isEditing || !questionId || !resolvedQuestionCategory) return;
+        const usagePayload = examHistoryUsageResponse?.data || examHistoryUsageResponse || null;
+        if (usagePayload && usagePayload.canSyncExamHistories === false) {
+            toast.info('Lịch sử thi đã đồng bộ với câu hỏi hiện tại, không cần cập nhật lại.');
+            return;
+        }
 
         setIsSyncingExamHistories(true);
         try {

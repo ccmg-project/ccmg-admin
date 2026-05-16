@@ -67,7 +67,7 @@ src/
 - Vai trò: quản lý dữ liệu marketing và trạng thái hiển thị theo lịch.
 - File:
   - `src/services/announcement/announcementService.js`
-  - `src/services/announcement/announcementPriorityService.js`
+  - `src/services/announcement/announcementOrderService.js`
   - `src/services/banner/bannerService.js`
   - `src/services/videoAds/videoAdService.js`
 
@@ -294,13 +294,13 @@ Luồng chuẩn của một API:
 
 - `announcementValidator`
   - `title`, `targetUrl`, `type`, `startDate` bắt buộc ở luồng tạo.
-  - `reorder` yêu cầu danh sách `{ id, priority>=1 }`.
+  - `reorder` yêu cầu danh sách `{ id, order>=0 }`.
 
 #### Banner / Video Ads
 
 - `adValidator`
-  - `isActive` chấp nhận nhiều định dạng: boolean, `true/false`, `1/0`, `yes/no`, `on/off`.
-  - `status` alias: `active/inactive`.
+  - Banner chuẩn mới dùng `status` (`active/inactive`), `order` (`>=0`), `position` (`HOME/COURSE_HUB/EXAM_HUB/POPUP`).
+  - Video Ads dùng cùng chuẩn `status` (`active/inactive`), `order` (`>=0`) và `position` (`HOME/COURSE_HUB/EXAM_HUB/POPUP`).
   - Nếu có cả `startDate` và `endDate` thì `endDate > startDate`.
 
 #### User
@@ -520,15 +520,15 @@ Luồng chuẩn của một API:
 - Nếu request `UPDATE/DELETE` tham chiếu đến bản ghi test đã bị xóa từ trước do request `CREATE` bị reject và rollback thành công, backend đánh dấu rollback `SUCCESS` theo dạng `skipped`.
 - Payload rollback trong trường hợp `skipped` có `sourceRequestId` để tra ngược request `CREATE` liên quan.
 
-### 8. Marketing Schedule Rules (`startDate/endDate/isActive`)
+### 8. Marketing Schedule Rules (`startDate/endDate`)
 
-`announcement`, `banner`, `video_ad` dùng chung nguyên tắc:
+`announcement`, `video_ad`, `banner` dùng `status` (`active|inactive`). Các module dùng chung nguyên tắc:
 
 - Có `startDate` đã tới hạn:
-  - bật `isActive=true`,
+  - đặt trạng thái hiển thị về bật (`status=active`),
   - ghi `autoStartExecutedAt`.
 - Có `endDate` đã quá hạn:
-  - tắt `isActive=false`,
+  - đặt trạng thái hiển thị về tắt (`status=inactive`),
   - ghi `autoEndExecutedAt`.
 - Marker `auto*ExecutedAt` giúp tránh xử lý lặp cho cùng một mốc.
 - Cron:
@@ -537,6 +537,25 @@ Luồng chuẩn của một API:
 - Mỗi vòng cron có cờ chống chạy chồng (`isAnnouncementSyncRunning`, `isMediaSyncRunning`).
 
 ## Security & RBAC
+
+### 9. Quy tắc lưu trữ media cho Banner/Video Ads
+
+- Banner image và video ads media dùng chung service `src/services/storage/s3StorageService.js`.
+- Biến môi trường ưu tiên theo thứ tự:
+  - Chuẩn backend: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_S3_BUCKET`, `AWS_S3_CDN_URL`.
+- URL trả về cho client:
+  - Nếu có `AWS_S3_CDN_URL` thì trả URL CDN.
+  - Nếu không có thì trả URL trực tiếp từ S3.
+- Khi xóa bản ghi banner/video ads:
+  - Nếu URL thuộc S3/CDN hiện tại thì backend xóa object tương ứng.
+  - Nếu URL là file legacy (ví dụ Firebase cũ) thì backend bỏ qua an toàn và chỉ xóa bản ghi DB.
+
+### Bổ sung chuẩn field marketing (2026-05)
+
+- Announcement chuẩn mới dùng `status` (`active|inactive`) và `order` (`>=0`).
+- Video Ads chuẩn mới dùng `status` (`active|inactive`), `order` (`>=0`) và `position` (`HOME|COURSE_HUB|EXAM_HUB|POPUP`).
+- Banner vẫn dùng chuẩn `status/order/position` như tài liệu hiện tại.
+- Luồng cron lịch hiển thị (`startDate/endDate`) đồng bộ trực tiếp theo `status`.
 
 ### Authentication
 
