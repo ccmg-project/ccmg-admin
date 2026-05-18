@@ -14,7 +14,6 @@ export const createApprovalStagingDictionaryService = (deps = {}) => {
         parseDictionaryBulkAutoAnnotatePayload,
         sanitizeId,
         syncDictionaryAutoAnnotationForQuestions,
-        syncBulkDictionaryAutoAnnotationForQuestions,
         cleanupDictionaryReferencesByModels,
         mapDictionaryAutoAnnotateSnapshotItem,
     } = deps;
@@ -236,7 +235,6 @@ export const createApprovalStagingDictionaryService = (deps = {}) => {
         }
 
         const DictionaryModel = getStagingDictionaryModel();
-        const QuestionModel = getStagingQuestionModel();
         // Loại id trùng để chỉ cập nhật một lần cho mỗi thuật ngữ.
         const resolvedTestTargetIds = Array.from(new Set(
             (await Promise.all(
@@ -282,14 +280,20 @@ export const createApprovalStagingDictionaryService = (deps = {}) => {
             '_id term autoAnnotateEnabled updatedAt'
         ).lean();
 
-        const autoAnnotationSync = await syncBulkDictionaryAutoAnnotationForQuestions({
-            questionModel: QuestionModel,
-            dictionaries: afterDocs.map((item) => ({
-                dictionaryId: sanitizeId(item?._id),
-                term: item?.term || '',
-                enabled: Boolean(item?.autoAnnotateEnabled),
-            })),
-        });
+        /**
+         * Luồng staging của request duyệt cần ưu tiên phản hồi nhanh để không giữ job ở trạng thái chạy quá lâu.
+         * Vì thao tác bật/tắt hàng loạt có thể chạm số lượng câu hỏi lớn, đồng bộ annotation toàn cục được dời sang bước apply production.
+         * Snapshot dưới đây chỉ mô tả rõ là đã dời xử lý nặng, giúp màn hình duyệt hiển thị minh bạch nguyên nhân.
+         */
+        const autoAnnotationSync = {
+            deferred: true,
+            reason: 'Đồng bộ annotation hàng loạt được thực thi ở bước apply để tránh giữ job staging quá lâu.',
+            dictionaryCount: changedIds.length,
+            scannedQuestions: 0,
+            updatedQuestions: 0,
+            addedAnnotations: 0,
+            removedAnnotations: 0,
+        };
 
         return {
             action: DICTIONARY_BULK_AUTO_ANNOTATE_ACTION,
