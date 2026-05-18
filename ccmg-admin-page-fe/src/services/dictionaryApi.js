@@ -43,7 +43,11 @@ const downloadExcelFromApi = async (url, fallbackFileName) => {
 };
 
 // Polling trạng thái job bật/tắt chú thích hàng loạt để nhận kết quả cuối cùng.
-const resolveDictionaryBulkAsyncResponse = async (payload, fallbackMessage = '') => {
+const resolveDictionaryBulkAsyncResponse = async (
+  payload,
+  fallbackMessage = '',
+  onProgress = null
+) => {
   const data = payload?.data || payload;
   const mode = typeof data?.mode === 'string' ? data.mode.trim().toLowerCase() : '';
   const jobId = typeof data?.jobId === 'string' ? data.jobId.trim() : '';
@@ -59,6 +63,9 @@ const resolveDictionaryBulkAsyncResponse = async (payload, fallbackMessage = '')
     const jobPayload = await handleResponse(jobResponse);
     const jobData = jobPayload?.data || jobPayload;
     const status = typeof jobData?.status === 'string' ? jobData.status.trim().toLowerCase() : '';
+    if (typeof onProgress === 'function') {
+      onProgress(jobData?.progress || null, jobData || null);
+    }
 
     if (status === 'completed') {
       return jobData?.result || {
@@ -128,6 +135,7 @@ export const bulkToggleDictionaryAutoAnnotate = async ({
   dictionaryIds = [],
   enabled = true,
   async = true,
+  onProgress = null,
 }) => {
   const response = await apiFetch(`${BASE_URL}/auto-annotate/bulk`, {
     method: 'POST',
@@ -142,8 +150,9 @@ export const bulkToggleDictionaryAutoAnnotate = async ({
   return resolveDictionaryBulkAsyncResponse(
     payload,
     enabled
-      ? 'Đã bật tự động chú thích hàng loạt thành công.'
-      : 'Đã tắt tự động chú thích hàng loạt thành công.'
+      ? '\u0110\u00e3 b\u1eadt t\u1ef1 \u0111\u1ed9ng ch\u00fa th\u00edch h\u00e0ng lo\u1ea1t th\u00e0nh c\u00f4ng.'
+      : '\u0110\u00e3 t\u1eaft t\u1ef1 \u0111\u1ed9ng ch\u00fa th\u00edch h\u00e0ng lo\u1ea1t th\u00e0nh c\u00f4ng.',
+    onProgress
   );
 };
 

@@ -405,6 +405,10 @@ Luồng chuẩn của một API:
   - ưu tiên match dài hơn để tránh thuật ngữ ngắn “ăn” thuật ngữ dài.
   - tie-break cố định theo `dictionaryId` rồi `term` để kết quả ổn định.
   - không ghi đè lên annotation đang tồn tại ở vùng overlap.
+  - xử lý theo `cursor + batchWrite` để không nạp toàn bộ question vào RAM.
+  - nhường event-loop định kỳ trong lúc quét để giảm nguy cơ nghẽn polling job.
+  - có lượt quét bù theo `updatedAt > syncStartedAt` để giảm rủi ro sót bản ghi bị sửa trong lúc job đang chạy.
+  - có callback tiến độ (`stage/processed/total/percent`) để job store trả realtime cho frontend polling.
 - `questionAnnotationService.buildAutoAnnotationsFromDictionarySnapshot`
   - dùng chung cho create/update/import của câu hỏi trắc nghiệm.
   - áp dụng thứ tự xử lý cố định theo `content -> option -> explanation`.

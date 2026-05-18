@@ -4,6 +4,23 @@ const BULK_ACTION_JOB_TTL_MS = 60 * 60 * 1000;
 
 const bulkActionJobStore = new Map();
 
+const clampProgressPercent = (value) => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return 0;
+  if (parsed < 0) return 0;
+  if (parsed > 100) return 100;
+  return Math.round(parsed);
+};
+
+const buildProgressSnapshot = (progress = {}) => ({
+  total: Number.isInteger(progress?.total) && progress.total >= 0 ? progress.total : 0,
+  processed: Number.isInteger(progress?.processed) && progress.processed >= 0 ? progress.processed : 0,
+  percent: clampProgressPercent(progress?.percent),
+  stage: String(progress?.stage || '').trim(),
+  detail: progress?.detail && typeof progress.detail === 'object' ? progress.detail : null,
+  updatedAt: Date.now(),
+});
+
 export const BULK_ACTION_JOB_STATUS = Object.freeze({
   PENDING: 'pending',
   RUNNING: 'running',
@@ -47,6 +64,7 @@ export const createBulkActionJob = ({
     startedAt: null,
     finishedAt: null,
     expiresAt: createdAt + BULK_ACTION_JOB_TTL_MS,
+    progress: buildProgressSnapshot(),
     result: null,
     error: null,
   };
@@ -70,6 +88,28 @@ export const markBulkActionJobRunning = (jobId) => {
   job.status = BULK_ACTION_JOB_STATUS.RUNNING;
   job.startedAt = startedAt;
   job.expiresAt = startedAt + BULK_ACTION_JOB_TTL_MS;
+  job.progress = buildProgressSnapshot({
+    ...job.progress,
+    stage: job.progress?.stage || 'running',
+    detail: job.progress?.detail || null,
+  });
+  return job;
+};
+
+// Cập nhật tiến độ xử lý để frontend polling hiển thị theo thời gian thực.
+export const updateBulkActionJobProgress = (jobId, progress = {}) => {
+  const job = findBulkActionJob(jobId);
+  if (!job || job.status !== BULK_ACTION_JOB_STATUS.RUNNING) return null;
+
+  const currentProgress = job.progress || buildProgressSnapshot();
+  job.progress = buildProgressSnapshot({
+    total: Number.isInteger(progress?.total) ? progress.total : currentProgress.total,
+    processed: Number.isInteger(progress?.processed) ? progress.processed : currentProgress.processed,
+    percent: progress?.percent ?? currentProgress.percent,
+    stage: progress?.stage || currentProgress.stage,
+    detail: progress?.detail ?? currentProgress.detail,
+  });
+
   return job;
 };
 
@@ -81,6 +121,12 @@ export const markBulkActionJobCompleted = (jobId, result = null) => {
   job.status = BULK_ACTION_JOB_STATUS.COMPLETED;
   job.finishedAt = finishedAt;
   job.expiresAt = finishedAt + BULK_ACTION_JOB_TTL_MS;
+  job.progress = buildProgressSnapshot({
+    ...job.progress,
+    processed: Math.max(Number(job?.progress?.processed || 0), Number(job?.progress?.total || 0)),
+    percent: 100,
+    stage: 'completed',
+  });
   job.result = result;
   job.error = null;
   return job;
@@ -94,6 +140,10 @@ export const markBulkActionJobFailed = (jobId, errorPayload = null) => {
   job.status = BULK_ACTION_JOB_STATUS.FAILED;
   job.finishedAt = finishedAt;
   job.expiresAt = finishedAt + BULK_ACTION_JOB_TTL_MS;
+  job.progress = buildProgressSnapshot({
+    ...job.progress,
+    stage: 'failed',
+  });
   job.error = errorPayload || null;
   return job;
 };
@@ -107,6 +157,7 @@ export const buildBulkActionJobResponse = (job) => {
     action: String(job.action || '').trim(),
     status: String(job.status || '').trim(),
     metadata: job.metadata || null,
+    progress: job.progress || null,
     createdAt: job.createdAt || null,
     startedAt: job.startedAt || null,
     finishedAt: job.finishedAt || null,
@@ -121,6 +172,7 @@ export default {
   createBulkActionJob,
   findBulkActionJob,
   markBulkActionJobRunning,
+  updateBulkActionJobProgress,
   markBulkActionJobCompleted,
   markBulkActionJobFailed,
   buildBulkActionJobResponse,

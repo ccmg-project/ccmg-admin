@@ -154,7 +154,7 @@ export const bulkAutoAnnotateDictionariesController = async (req, res, next) => 
     }
 
     // Dùng chung nhánh xử lý để tái sử dụng cho cả luồng đồng bộ và luồng chạy nền.
-    const executeBulkAutoAnnotate = async () => {
+    const executeBulkAutoAnnotate = async ({ reportProgress = null } = {}) => {
       if (approvalService.shouldQueueOperation(CHANGE_MODULE.DICTIONARY)) {
         const requester = await buildRequesterInfo(req);
         const request = await approvalService.createChangeRequest({
@@ -182,6 +182,7 @@ export const bulkAutoAnnotateDictionariesController = async (req, res, next) => 
       const result = await bulkUpdateDictionaryAutoAnnotate({
         dictionaryIds,
         enabled,
+        onProgress: reportProgress,
       });
       return {
         message: enabled
