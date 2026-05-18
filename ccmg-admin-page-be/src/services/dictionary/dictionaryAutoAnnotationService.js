@@ -303,18 +303,118 @@ const normalizeBulkDictionaryItems = (dictionaries = []) => {
   return Array.from(mapByDictionaryId.values());
 };
 
+const DEFAULT_CURSOR_BATCH_SIZE = 200;
+const EVENT_LOOP_YIELD_INTERVAL = 50;
+
+const buildQuestionAnnotationSyncPatch = ({
+  doc,
+  dictionaries,
+  affectedDictionaryIds,
+}) => {
+  const decoded = extractMarkerAnnotations(doc);
+  const sources = {
+    content: decoded.content || '',
+    explanation: decoded.explanation || '',
+    options: Array.isArray(decoded.options) ? decoded.options.map((item) => item?.text || '') : [],
+    markerAnnotations: decoded.markerAnnotations || [],
+  };
+
+  const mergedAnnotations = mergeAllAnnotations(doc, sources);
+  const withoutAffectedDictionaries = mergedAnnotations.filter(
+    (item) => !affectedDictionaryIds.has(sanitizeId(item.dictionaryId))
+  );
+  const removedCount = mergedAnnotations.length - withoutAffectedDictionaries.length;
+
+  const { nextAnnotations, addedCount } = addAutoAnnotationsDeterministic({
+    annotations: withoutAffectedDictionaries,
+    sources,
+    dictionaries,
+  });
+
+  const storedPayload = buildStoredQuestionPayloadWithMarkup({
+    content: sources.content,
+    explanation: sources.explanation,
+    options: decoded.options,
+    annotations: nextAnnotations,
+  });
+
+  const currentContent = typeof doc.content === 'string' ? doc.content : '';
+  const currentExplanation = typeof doc.explanation === 'string' ? doc.explanation : '';
+  const currentOptionsJson = JSON.stringify(Array.isArray(doc.options) ? doc.options : []);
+  const nextOptionsJson = JSON.stringify(Array.isArray(storedPayload.options) ? storedPayload.options : []);
+  const currentAnnotationsJson = JSON.stringify(Array.isArray(doc.annotations) ? doc.annotations : []);
+  const nextAnnotationsJson = JSON.stringify(nextAnnotations);
+
+  const hasChanged = (
+    storedPayload.content !== currentContent
+    || storedPayload.explanation !== currentExplanation
+    || nextOptionsJson !== currentOptionsJson
+    || nextAnnotationsJson !== currentAnnotationsJson
+  );
+
+  if (!hasChanged) {
+    return null;
+  }
+
+  return {
+    update: {
+      content: storedPayload.content,
+      explanation: storedPayload.explanation,
+      options: storedPayload.options,
+      annotations: nextAnnotations,
+      updatedAt: new Date(),
+    },
+    addedCount,
+    removedCount,
+  };
+};
+
+const yieldToEventLoop = async () => new Promise((resolve) => {
+  setImmediate(resolve);
+});
+
 // Đồng bộ auto-annotate cho nhiều thuật ngữ trong một lần quét question để tối ưu hiệu năng.
 export const syncBulkDictionaryAutoAnnotationForQuestions = async ({
   questionModel,
   dictionaries = [],
+  batchSize = DEFAULT_CURSOR_BATCH_SIZE,
+  guaranteeCoverage = true,
+  onProgress = null,
 }) => {
   const normalizedDictionaries = normalizeBulkDictionaryItems(dictionaries);
+  const normalizedBatchSize = Number.isInteger(batchSize) && batchSize > 0
+    ? Math.min(batchSize, 1000)
+    : DEFAULT_CURSOR_BATCH_SIZE;
   const summary = {
     dictionaryCount: normalizedDictionaries.length,
     scannedQuestions: 0,
+    primaryScannedQuestions: 0,
+    rescannedQuestions: 0,
     updatedQuestions: 0,
     addedAnnotations: 0,
     removedAnnotations: 0,
+  };
+  const canReportProgress = typeof onProgress === 'function';
+  let progressTargetTotal = 0;
+  let progressProcessed = 0;
+
+  const notifyProgress = async ({
+    stage = '',
+    processed = progressProcessed,
+    total = progressTargetTotal,
+    detail = null,
+  } = {}) => {
+    if (!canReportProgress) return;
+    const safeTotal = Number.isInteger(total) && total >= 0 ? total : 0;
+    const safeProcessed = Number.isInteger(processed) && processed >= 0 ? processed : 0;
+    const percent = safeTotal > 0 ? Math.min(100, Math.round((safeProcessed / safeTotal) * 100)) : 0;
+    await onProgress({
+      stage,
+      processed: safeProcessed,
+      total: safeTotal,
+      percent,
+      detail,
+    });
   };
 
   if (!questionModel || normalizedDictionaries.length === 0) {
@@ -322,77 +422,145 @@ export const syncBulkDictionaryAutoAnnotationForQuestions = async ({
   }
 
   const affectedDictionaryIds = new Set(normalizedDictionaries.map((item) => item.dictionaryId));
-  const docs = await questionModel.find({}, '_id content explanation options annotations').lean();
-  summary.scannedQuestions = docs.length;
-
-  const bulkOps = [];
-  docs.forEach((doc) => {
-    const decoded = extractMarkerAnnotations(doc);
-    const sources = {
-      content: decoded.content || '',
-      explanation: decoded.explanation || '',
-      options: Array.isArray(decoded.options) ? decoded.options.map((item) => item?.text || '') : [],
-      markerAnnotations: decoded.markerAnnotations || [],
-    };
-
-    const mergedAnnotations = mergeAllAnnotations(doc, sources);
-    const withoutAffectedDictionaries = mergedAnnotations.filter(
-      (item) => !affectedDictionaryIds.has(sanitizeId(item.dictionaryId))
-    );
-    const removedCount = mergedAnnotations.length - withoutAffectedDictionaries.length;
-
-    const { nextAnnotations, addedCount } = addAutoAnnotationsDeterministic({
-      annotations: withoutAffectedDictionaries,
-      sources,
-      dictionaries: normalizedDictionaries,
-    });
-
-    const storedPayload = buildStoredQuestionPayloadWithMarkup({
-      content: sources.content,
-      explanation: sources.explanation,
-      options: decoded.options,
-      annotations: nextAnnotations,
-    });
-
-    const currentContent = typeof doc.content === 'string' ? doc.content : '';
-    const currentExplanation = typeof doc.explanation === 'string' ? doc.explanation : '';
-    const currentOptionsJson = JSON.stringify(Array.isArray(doc.options) ? doc.options : []);
-    const nextOptionsJson = JSON.stringify(Array.isArray(storedPayload.options) ? storedPayload.options : []);
-    const currentAnnotationsJson = JSON.stringify(Array.isArray(doc.annotations) ? doc.annotations : []);
-    const nextAnnotationsJson = JSON.stringify(nextAnnotations);
-
-    const hasChanged = (
-      storedPayload.content !== currentContent
-      || storedPayload.explanation !== currentExplanation
-      || nextOptionsJson !== currentOptionsJson
-      || nextAnnotationsJson !== currentAnnotationsJson
-    );
-
-    if (!hasChanged) return;
-
-    summary.updatedQuestions += 1;
-    summary.addedAnnotations += addedCount;
-    summary.removedAnnotations += removedCount;
-
-    bulkOps.push({
-      updateOne: {
-        filter: { _id: doc._id },
-        update: {
-          $set: {
-            content: storedPayload.content,
-            explanation: storedPayload.explanation,
-            options: storedPayload.options,
-            annotations: nextAnnotations,
-            updatedAt: new Date(),
-          },
-        },
-      },
-    });
+  // Dùng mốc bắt đầu để quét bù các bản ghi thay đổi trong lúc job đang chạy.
+  const syncStartedAt = new Date();
+  const firstPassTotal = await questionModel.countDocuments({});
+  progressTargetTotal = firstPassTotal;
+  await notifyProgress({
+    stage: 'primary_scan',
+    processed: 0,
+    total: progressTargetTotal,
+    detail: {
+      dictionaryCount: summary.dictionaryCount,
+      pass: 1,
+      totalPasses: guaranteeCoverage ? 2 : 1,
+    },
   });
 
-  if (bulkOps.length > 0) {
-    await questionModel.bulkWrite(bulkOps, { ordered: false });
+  const syncByQuery = async (query = {}, { isRescan = false, pass = 1, totalPasses = 1 } = {}) => {
+    const cursor = questionModel
+      .find(
+        query,
+        '_id content explanation options annotations updatedAt'
+      )
+      .sort({ _id: 1 })
+      .lean()
+      .cursor({ batchSize: normalizedBatchSize });
+
+    let processedCount = 0;
+    let pendingOps = [];
+
+    for await (const doc of cursor) {
+      processedCount += 1;
+      summary.scannedQuestions += 1;
+      if (isRescan) {
+        summary.rescannedQuestions += 1;
+      } else {
+        summary.primaryScannedQuestions += 1;
+      }
+      progressProcessed += 1;
+
+      const patch = buildQuestionAnnotationSyncPatch({
+        doc,
+        dictionaries: normalizedDictionaries,
+        affectedDictionaryIds,
+      });
+
+      if (patch) {
+        summary.updatedQuestions += 1;
+        summary.addedAnnotations += patch.addedCount;
+        summary.removedAnnotations += patch.removedCount;
+
+        pendingOps.push({
+          updateOne: {
+            filter: { _id: doc._id },
+            update: {
+              $set: patch.update,
+            },
+          },
+        });
+      }
+
+      if (pendingOps.length >= normalizedBatchSize) {
+        await questionModel.bulkWrite(pendingOps, { ordered: false });
+        pendingOps = [];
+      }
+
+      if (processedCount % 10 === 0) {
+        await notifyProgress({
+          stage: isRescan ? 'rescan' : 'primary_scan',
+          processed: progressProcessed,
+          total: progressTargetTotal,
+          detail: {
+            pass,
+            totalPasses,
+            updatedQuestions: summary.updatedQuestions,
+          },
+        });
+      }
+
+      if (processedCount % EVENT_LOOP_YIELD_INTERVAL === 0) {
+        // Chủ động nhường event loop để các request polling không bị nghẽn quá lâu.
+        await yieldToEventLoop();
+      }
+    }
+
+    if (pendingOps.length > 0) {
+      await questionModel.bulkWrite(pendingOps, { ordered: false });
+    }
+
+    await notifyProgress({
+      stage: isRescan ? 'rescan' : 'primary_scan',
+      processed: progressProcessed,
+      total: progressTargetTotal,
+      detail: {
+        pass,
+        totalPasses,
+        updatedQuestions: summary.updatedQuestions,
+      },
+    });
+  };
+
+  await syncByQuery({}, {
+    isRescan: false,
+    pass: 1,
+    totalPasses: guaranteeCoverage ? 2 : 1,
+  });
+
+  if (guaranteeCoverage) {
+    // Quét bù các bản ghi bị chỉnh sửa sau khi job bắt đầu để giảm rủi ro bỏ sót.
+    const rescanTotal = await questionModel.countDocuments({
+      updatedAt: { $gt: syncStartedAt },
+    });
+    progressTargetTotal += rescanTotal;
+    await notifyProgress({
+      stage: 'rescan',
+      processed: progressProcessed,
+      total: progressTargetTotal,
+      detail: {
+        pass: 2,
+        totalPasses: 2,
+        rescanTotal,
+      },
+    });
+
+    await syncByQuery({
+      updatedAt: { $gt: syncStartedAt },
+    }, {
+      isRescan: true,
+      pass: 2,
+      totalPasses: 2,
+    });
   }
+
+  await notifyProgress({
+    stage: 'completed',
+    processed: progressTargetTotal,
+    total: progressTargetTotal,
+    detail: {
+      updatedQuestions: summary.updatedQuestions,
+    },
+  });
 
   return summary;
 };

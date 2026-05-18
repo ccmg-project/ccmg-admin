@@ -21,6 +21,7 @@ import {
   markBulkActionJobCompleted,
   markBulkActionJobFailed,
   markBulkActionJobRunning,
+  updateBulkActionJobProgress,
 } from '../common/bulkActionJobStoreService.js';
 
 const IMPORT_TEMPLATE_FILE_NAME = 'import_dictionary_template.xlsx';
@@ -542,6 +543,7 @@ export const updateDictionary = async (dictionaryId, payload) => {
 export const bulkUpdateDictionaryAutoAnnotate = async ({
   dictionaryIds = [],
   enabled = true,
+  onProgress = null,
 }) => {
   const normalizedDictionaryIds = normalizeDictionaryIdList(dictionaryIds);
   if (!normalizedDictionaryIds.length) {
@@ -572,6 +574,8 @@ export const bulkUpdateDictionaryAutoAnnotate = async ({
       autoAnnotationSync: {
         dictionaryCount: 0,
         scannedQuestions: 0,
+        primaryScannedQuestions: 0,
+        rescannedQuestions: 0,
         updatedQuestions: 0,
         addedAnnotations: 0,
         removedAnnotations: 0,
@@ -601,6 +605,7 @@ export const bulkUpdateDictionaryAutoAnnotate = async ({
       term: item?.term || '',
       enabled: Boolean(item?.autoAnnotateEnabled),
     })),
+    onProgress,
   });
 
   return {
@@ -639,8 +644,22 @@ export const startDictionaryBulkAutoAnnotateJob = async ({
 
   setImmediate(async () => {
     markBulkActionJobRunning(job.jobId);
+    updateBulkActionJobProgress(job.jobId, {
+      stage: 'prepare',
+      processed: 0,
+      total: 0,
+      percent: 0,
+      detail: {
+        totalTargets: normalizedDictionaryIds.length,
+      },
+    });
+
+    const reportProgress = (progress = {}) => {
+      updateBulkActionJobProgress(job.jobId, progress);
+    };
+
     try {
-      const result = await execute();
+      const result = await execute({ reportProgress });
       markBulkActionJobCompleted(job.jobId, result || null);
     } catch (error) {
       markBulkActionJobFailed(job.jobId, {

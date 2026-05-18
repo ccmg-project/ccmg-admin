@@ -1744,6 +1744,8 @@ Access: `admin`, `law`
 Ghi chú:
 - `async` là tùy chọn và mặc định là `true` để tránh timeout khi đồng bộ chú thích trên số lượng câu hỏi lớn.
 - Khi `async=true`, API trả về `jobId` để frontend polling.
+- Job đồng bộ chạy theo cơ chế `cursor + batchWrite`, không đọc toàn bộ question trong một lần.
+- Sau lượt quét chính, hệ thống có lượt quét bù theo `updatedAt` để hạn chế bỏ sót bản ghi bị chỉnh sửa trong thời gian job chạy.
 
 Response:
 - `200` (approval tắt): `{message,data:{totalTargets,resolvedTargets,changedCount,skippedCount,...}}`
@@ -1763,6 +1765,16 @@ Response `200`:
     "module": "dictionary",
     "action": "bulk_auto_annotate",
     "status": "completed",
+    "progress": {
+      "total": 12880,
+      "processed": 12880,
+      "percent": 100,
+      "stage": "completed",
+      "detail": {
+        "updatedQuestions": 312
+      },
+      "updatedAt": 1760000003200
+    },
     "createdAt": 1760000000000,
     "startedAt": 1760000000100,
     "finishedAt": 1760000003200,
