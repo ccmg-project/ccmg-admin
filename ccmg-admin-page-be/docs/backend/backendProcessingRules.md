@@ -507,6 +507,9 @@ Luồng chuẩn của một API:
   - Tận dụng lại guard phụ thuộc `ensureNoBlockingPreviousRequests` của từng request đơn, không tách riêng một nhánh logic khác.
   - Có khóa mềm để tránh chạy đồng thời nhiều tác vụ duyệt tất cả.
   - Có endpoint polling trạng thái job nền: `GET /approval/change-requests/action-jobs/:jobId`.
+- Với request `dictionary bulk auto-annotate`:
+  - bước staging chỉ cập nhật cờ `autoAnnotateEnabled` của thuật ngữ mục tiêu để phản hồi nhanh.
+  - đồng bộ annotation trên question được thực thi ở bước apply production để tránh giữ job staging quá lâu.
 - `mode`:
   - `best_effort`: xử lý tối đa bản ghi hợp lệ.
   - `strict`: dừng theo quy tắc của action khi có lỗi.
