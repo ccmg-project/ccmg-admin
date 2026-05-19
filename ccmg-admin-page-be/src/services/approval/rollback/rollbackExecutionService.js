@@ -1,4 +1,4 @@
-// C?m x? l? rollback tr?n server test ???c ??ng g?i ri?ng ?? t?ch bi?t v?i lu?ng apply production.
+// Cụm xử lý rollback trên server test được đóng gói riêng để tách biệt với luồng apply production.
 export const createApprovalRollbackExecutionService = (deps = {}) => {
     const {
         CHANGE_MODULE,

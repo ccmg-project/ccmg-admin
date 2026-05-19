@@ -2352,6 +2352,11 @@ Response `200`: `{"data": {...}}`
 }
 ```
 
+Ghi chú:
+
+- Với request từ điển dạng `bulk_auto_annotate`, API duyệt sẽ áp dụng cờ `autoAnnotateEnabled` trước.
+- Đồng bộ annotation trên question chạy nền theo lô để giảm thời gian giữ request HTTP.
+
 ### 14.4 POST `/change-requests/:requestId/reject` — Từ chối request
 
 Request Body: `{"reviewNote":"..."}`
@@ -2394,6 +2399,7 @@ Ghi chú:
 - `mode` hỗ trợ `strict | best_effort`.
 - `async` là tùy chọn và mặc định là `true`; truyền `false` nếu cần chạy đồng bộ.
 - Khi chạy nền, API trả `202` và frontend polling bằng `jobId`.
+- Với request `dictionary bulk_auto_annotate` trong danh sách duyệt, phần đồng bộ annotation question được chạy nền theo lô để giảm thời gian chờ của job duyệt tất cả.
 
 **Response `200`** (sync):
 

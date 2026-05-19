@@ -509,7 +509,8 @@ Luồng chuẩn của một API:
   - Có endpoint polling trạng thái job nền: `GET /approval/change-requests/action-jobs/:jobId`.
 - Với request `dictionary bulk auto-annotate`:
   - bước staging chỉ cập nhật cờ `autoAnnotateEnabled` của thuật ngữ mục tiêu để phản hồi nhanh.
-  - đồng bộ annotation trên question được thực thi ở bước apply production để tránh giữ job staging quá lâu.
+  - bước apply sẽ đưa tác vụ đồng bộ annotation vào hàng đợi nền theo lô (gom nhiều request cùng lúc).
+  - job duyệt request có thể hoàn tất trước, còn đồng bộ annotation tiếp tục chạy nền để tránh timeout khi duyệt tất cả.
 - `mode`:
   - `best_effort`: xử lý tối đa bản ghi hợp lệ.
   - `strict`: dừng theo quy tắc của action khi có lỗi.

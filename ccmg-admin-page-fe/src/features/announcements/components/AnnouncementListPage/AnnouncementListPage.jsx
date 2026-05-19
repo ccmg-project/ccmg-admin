@@ -306,7 +306,7 @@ const AnnouncementListPage = () => {
         // Logic: Nếu đang hiện (Green) -> Muốn tắt. Nếu đang ẩn (Gray) -> Muốn bật.
         const desiredActive = !item.effectiveStatus;
 
-        // C?p nh?t d? li?u hi?n th? ngay ?? giao di?n ph?n h?i t?c th?
+        // Cập nhật dữ liệu hiển thị ngay để giao diện phản hồi tức thì
         const newData = {
             ...item,
             status: desiredActive ? 'active' : 'inactive',
