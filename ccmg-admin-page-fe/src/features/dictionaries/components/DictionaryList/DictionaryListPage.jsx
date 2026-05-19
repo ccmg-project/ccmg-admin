@@ -36,12 +36,6 @@ const DictionaryListPage = () => {
     enabled: true,
   });
   const [isBulkAutoAnnotating, setIsBulkAutoAnnotating] = useState(false);
-  const [bulkAutoAnnotateProgress, setBulkAutoAnnotateProgress] = useState({
-    percent: 0,
-    processed: 0,
-    total: 0,
-    stage: '',
-  });
 
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [importPreviewResult, setImportPreviewResult] = useState(null);
@@ -183,12 +177,6 @@ const DictionaryListPage = () => {
       isOpen: true,
       enabled: isBulkActionEnableMode,
     });
-    setBulkAutoAnnotateProgress({
-      percent: 0,
-      processed: 0,
-      total: 0,
-      stage: '',
-    });
   };
   const handleConfirmBulkAutoAnnotate = async () => {
     if (isBulkAutoAnnotating) return;
@@ -197,26 +185,10 @@ const DictionaryListPage = () => {
     if (!targetDictionaryIds.length) return;
 
     setIsBulkAutoAnnotating(true);
-    setBulkAutoAnnotateProgress({
-      percent: 0,
-      processed: 0,
-      total: 0,
-      stage: 'prepare',
-    });
     try {
       const response = await dictionaryApi.bulkToggleDictionaryAutoAnnotate({
         dictionaryIds: targetDictionaryIds,
         enabled: actionEnabled,
-        onProgress: (progress) => {
-          if (!progress || typeof progress !== 'object') return;
-
-          setBulkAutoAnnotateProgress({
-            percent: Number(progress.percent || 0),
-            processed: Number(progress.processed || 0),
-            total: Number(progress.total || 0),
-            stage: String(progress.stage || ''),
-          });
-        },
       });
       await invalidate([QUERY_KEYS.DICTIONARIES]);
 
@@ -243,12 +215,6 @@ const DictionaryListPage = () => {
         isOpen: false,
         enabled: true,
       });
-      setBulkAutoAnnotateProgress({
-        percent: 0,
-        processed: 0,
-        total: 0,
-        stage: '',
-      });
     } catch (error) {
       console.error(error);
       toast.error(
@@ -262,14 +228,6 @@ const DictionaryListPage = () => {
     } finally {
       setIsBulkAutoAnnotating(false);
     }
-  };
-
-  const getBulkProgressLabel = () => {
-    const stage = String(bulkAutoAnnotateProgress.stage || '').trim().toLowerCase();
-    if (stage === 'primary_scan') return 'Đang quét chính';
-    if (stage === 'rescan') return 'Đang quét bù';
-    if (stage === 'completed') return 'Hoàn tất';
-    return 'Đang chuẩn bị';
   };
 
   const handleDelete = (itemId) => {
@@ -517,12 +475,6 @@ const DictionaryListPage = () => {
         isOpen={bulkAutoAnnotateModal.isOpen}
         onClose={() => {
           setBulkAutoAnnotateModal({ isOpen: false, enabled: true });
-          setBulkAutoAnnotateProgress({
-            percent: 0,
-            processed: 0,
-            total: 0,
-            stage: '',
-          });
         }}
         onConfirm={handleConfirmBulkAutoAnnotate}
         title={bulkAutoAnnotateModal.enabled ? 'Bật tự động chú thích hàng loạt' : 'Tắt tự động chú thích hàng loạt'}
@@ -533,17 +485,6 @@ const DictionaryListPage = () => {
                 ? `Bạn có chắc chắn muốn bật tự động chú thích cho ${bulkEnableCandidateIds.length} thuật ngữ trong danh sách hiện tại? Hệ thống sẽ tạo một yêu cầu duyệt duy nhất.`
                 : `Bạn có chắc chắn muốn tắt tự động chú thích cho ${bulkDisableCandidateIds.length} thuật ngữ trong danh sách hiện tại? Hệ thống sẽ tạo một yêu cầu duyệt duy nhất.`}
             </div>
-            {isBulkAutoAnnotating && (
-              <div style={{ marginTop: 12, fontSize: 14 }}>
-                <div>
-                  {getBulkProgressLabel()} - {Math.max(0, Math.min(100, Math.round(bulkAutoAnnotateProgress.percent || 0)))}%
-                </div>
-                <div>
-                  Đã xử lý: {bulkAutoAnnotateProgress.processed || 0}
-                  {bulkAutoAnnotateProgress.total > 0 ? ` / ${bulkAutoAnnotateProgress.total}` : ''}
-                </div>
-              </div>
-            )}
           </div>
         )}
         confirmLabel={bulkAutoAnnotateModal.enabled ? 'Xác nhận bật hàng loạt' : 'Xác nhận tắt hàng loạt'}
