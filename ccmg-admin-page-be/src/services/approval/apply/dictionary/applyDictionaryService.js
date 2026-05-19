@@ -1,4 +1,4 @@
-// Nh?m x? l? apply cho t? ?i?n ???c ??ng g?i theo factory ?? t?i s? d?ng ph? thu?c t? service ?i?u ph?i.
+// Nhóm xử lý apply cho từ điển được đóng gói theo factory để tái sử dụng phụ thuộc từ service điều phối.
 export const createApprovalApplyDictionaryService = (deps = {}) => {
     const {
         CHANGE_OPERATION,
@@ -23,6 +23,87 @@ export const createApprovalApplyDictionaryService = (deps = {}) => {
         resolveProductionTargetIdForApply,
         cleanupDictionaryReferencesByModels,
     } = deps;
+
+    const deferredBulkAutoAnnotateBuffer = new Map();
+    let isDeferredBulkAutoAnnotateRunning = false;
+
+    const normalizeDeferredBulkDictionaryItems = (items = []) => (
+        (Array.isArray(items) ? items : [])
+            .map((item) => ({
+                dictionaryId: sanitizeId(item?.dictionaryId),
+                term: String(item?.term || '').trim(),
+                enabled: Boolean(item?.enabled),
+            }))
+            .filter((item) => item.dictionaryId && item.term)
+    );
+
+    /**
+     * Gom nhiều request bật/tắt chú thích hàng loạt để đồng bộ theo lô nền.
+     * Mục tiêu là giảm thời gian chờ của luồng duyệt tất cả request.
+     */
+    const queueDeferredBulkAutoAnnotateSync = ({
+        dictionaries = [],
+        requestId = '',
+    } = {}) => {
+        const normalizedItems = normalizeDeferredBulkDictionaryItems(dictionaries);
+        normalizedItems.forEach((item) => {
+            deferredBulkAutoAnnotateBuffer.set(item.dictionaryId, item);
+        });
+
+        const hasPendingItems = deferredBulkAutoAnnotateBuffer.size > 0;
+        if (!hasPendingItems) {
+            return {
+                deferred: true,
+                queued: false,
+                reason: 'Không có thuật ngữ hợp lệ để đồng bộ chú thích.',
+                dictionaryCount: 0,
+                pendingDictionaryCount: 0,
+            };
+        }
+
+        if (!isDeferredBulkAutoAnnotateRunning) {
+            setImmediate(async () => {
+                if (isDeferredBulkAutoAnnotateRunning) return;
+                isDeferredBulkAutoAnnotateRunning = true;
+                try {
+                    while (deferredBulkAutoAnnotateBuffer.size > 0) {
+                        const currentBatch = Array.from(deferredBulkAutoAnnotateBuffer.values());
+                        deferredBulkAutoAnnotateBuffer.clear();
+
+                        try {
+                            await syncBulkDictionaryAutoAnnotationForQuestions({
+                                questionModel: getProductionQuestionModel(),
+                                dictionaries: currentBatch,
+                            });
+                        } catch (error) {
+                            // Không làm fail request đã duyệt; ghi log để theo dõi vận hành.
+                            console.error(
+                                `[approval][dictionary][bulk-auto-annotate] Đồng bộ nền thất bại (request ${sanitizeId(requestId) || 'n/a'}): ${error?.message || 'Unknown error'}`
+                            );
+                        }
+                    }
+                } finally {
+                    isDeferredBulkAutoAnnotateRunning = false;
+                    if (deferredBulkAutoAnnotateBuffer.size > 0) {
+                        setImmediate(() => {
+                            queueDeferredBulkAutoAnnotateSync({
+                                dictionaries: [],
+                                requestId,
+                            });
+                        });
+                    }
+                }
+            });
+        }
+
+        return {
+            deferred: true,
+            queued: true,
+            reason: 'Đồng bộ chú thích hàng loạt chạy nền sau khi duyệt request.',
+            dictionaryCount: normalizedItems.length,
+            pendingDictionaryCount: deferredBulkAutoAnnotateBuffer.size,
+        };
+    };
 
 const applyDictionaryChange = async (changeRequest) => {
     const ProductionDictionaryModel = getProductionDictionaryModel();
@@ -246,8 +327,8 @@ const applyDictionaryChange = async (changeRequest) => {
                 ).lean();
 
                 // Gom toàn bộ thuật ngữ cần đổi để chạy đồng bộ chú thích trong một lần.
-                autoAnnotationSync = await syncBulkDictionaryAutoAnnotationForQuestions({
-                    questionModel: ProductionQuestionModel,
+                autoAnnotationSync = queueDeferredBulkAutoAnnotateSync({
+                    requestId: sanitizeId(changeRequest?.requestId),
                     dictionaries: changedAfterDocs.map((item) => ({
                         dictionaryId: sanitizeId(item?._id),
                         term: item?.term || '',
