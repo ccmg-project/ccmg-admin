@@ -4,8 +4,8 @@ import userService from '../services/user/userService.js';
 // Lấy danh sách người dùng với phân trang
 export const listUsersController = async (req, res, next) => {
   try {
-    const { page, limit, search } = req.query;
-    const result = await userService.listUsers({ page, limit, search });
+    const { page, limit, search, platform } = req.query;
+    const result = await userService.listUsers({ page, limit, search, platform });
     res.json(result);
   } catch (error) {
     next(error);

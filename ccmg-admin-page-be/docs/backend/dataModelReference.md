@@ -36,13 +36,20 @@ src/models/
 
 ### 2. `users` (`User.js`)
 
-- `zaloId`: `String`.
-- `name`: `String`, bắt buộc.
-- `avatar`: `String`.
-- `phoneNumber`: `String`.
-- `isActive`: `Boolean`, mặc định `true`.
+- `name`: `String`, bắt buộc, trim.
+- `email`: `String`, unique sparse, lowercase trim.
+- `password`: `String`.
+- `phoneNumber`: `String`, chuẩn hóa định dạng Việt Nam (`0xxxxxxxxx` hoặc `+84xxxxxxxxx`) trước khi lưu.
+- `gender`: `String`, enum `male | female | other`, mặc định `other`.
 - `bod`: `Date | null`.
-- `gender`: `Nam | Nữ | Khác`, mặc định `Khác`.
+- `avatar`: `String`.
+- `provider`: `String`, enum `email | zalo | google | facebook | apple`, bắt buộc.
+- `zaloId`: `String`, unique sparse.
+- `googleId`: `String`, unique sparse.
+- `facebookId`: `String`, unique sparse.
+- `appleId`: `String`, unique sparse.
+- `refreshTokens`: `String[]`, mặc định `[]`.
+- `status`: `String`, enum `active | inactive`, mặc định `active`.
 - `timestamps`, `virtual id`.
 
 ### 3. `questions` (`Question.js`)

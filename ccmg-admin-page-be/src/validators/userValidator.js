@@ -1,126 +1,147 @@
-// Validator cho cập nhật thông tin người dùng
 import Joi from 'joi';
+import {
+    USER_GENDER_VALUES,
+    USER_PROVIDER_VALUES,
+    USER_STATUS_VALUES,
+    isValidVietnamPhoneNumber,
+    normalizeVietnamPhoneNumber,
+} from '../models/User.js';
 
-// Chuẩn hóa giới tính về định dạng tiếng Việt
+const phoneNumberSchema = Joi.string()
+    .trim()
+    .allow('', null)
+    // Dùng chung hàm kiểm tra với model để tránh lệch chuẩn giữa tầng validate và tầng lưu trữ.
+    .custom((value, helpers) => {
+        if (isValidVietnamPhoneNumber(value)) return value;
+        return helpers.error('string.pattern.base');
+    }, 'Kiểm tra định dạng số điện thoại Việt Nam')
+    .messages({
+        'string.pattern.base': 'Số điện thoại không hợp lệ.',
+    });
+
 const normalizeGender = (value) => {
-  if (!value) return null;
-  const normalized = value.toString().trim().toLowerCase();
-  if (!normalized) return null;
+    if (value === undefined) return undefined;
+    if (value === null || value === '') return 'other';
 
-  if (['nam', 'male'].includes(normalized)) return 'Nam';
-  if (['nữ', 'nu', 'female'].includes(normalized)) return 'Nữ';
-  if (['khác', 'khac', 'other'].includes(normalized)) return 'Khác';
-
-  return value.toString().trim();
+    const normalizedGender = value.toString().trim().toLowerCase();
+    return USER_GENDER_VALUES.includes(normalizedGender) ? normalizedGender : null;
 };
 
-// Schema validate số điện thoại
-const phoneNumberSchema = Joi.string()
-  .trim()
-  .allow('', null)
-  .pattern(/^[0-9+()\-\s]{8,20}$/)
-  .messages({
-    'string.pattern.base': 'Số điện thoại không hợp lệ.',
-  });
+const normalizeProvider = (value) => {
+    if (value === undefined) return undefined;
+    if (value === null || value === '') return 'email';
 
-// Schema cập nhật user - có ít nhất 1 field
+    const normalizedProvider = value.toString().trim().toLowerCase();
+    return USER_PROVIDER_VALUES.includes(normalizedProvider) ? normalizedProvider : null;
+};
+
+const normalizeStatus = (value) => {
+    if (value === undefined) return undefined;
+    if (value === null || value === '') return 'inactive';
+
+    const normalizedStatus = value.toString().trim().toLowerCase();
+    return USER_STATUS_VALUES.includes(normalizedStatus) ? normalizedStatus : null;
+};
+
+const normalizeOptionalId = (value) => {
+    if (value === undefined) return undefined;
+    if (value === null || value === '') return null;
+    return value.toString().trim();
+};
+
 export const updateUserSchema = Joi.object({
-  // Hỗ trợ đồng thời các tên field cũ/mới để tránh lỗi tương thích API.
-  userName: Joi.string().trim().min(2).max(120),
-  name: Joi.string().trim().min(2).max(120),
-  displayName: Joi.string().trim().min(2).max(120),
-  email: Joi.string().trim().email({ allowFullyQualified: true }),
-  phoneNumber: phoneNumberSchema,
-  phone: phoneNumberSchema,
-  gender: Joi.string().trim().allow('', null),
-  occupation: Joi.string().trim().max(200).allow('', null),
-  nickname: Joi.string().trim().max(120).allow('', null),
-  bod: Joi.alternatives()
-    .try(Joi.date().iso(), Joi.string().trim().isoDate())
-    .allow('', null),
-  isActive: Joi.boolean(),
+    name: Joi.string().trim().min(2).max(120),
+    email: Joi.string().trim().email({ allowFullyQualified: true }).allow('', null),
+    password: Joi.string().trim().min(6).max(255).allow('', null),
+    phoneNumber: phoneNumberSchema,
+    gender: Joi.string().trim().allow('', null),
+    bod: Joi.alternatives().try(Joi.date().iso(), Joi.string().trim().isoDate()).allow('', null),
+    avatar: Joi.string().trim().allow('', null),
+    provider: Joi.string().trim().valid(...USER_PROVIDER_VALUES),
+    zaloId: Joi.string().trim().allow('', null),
+    googleId: Joi.string().trim().allow('', null),
+    facebookId: Joi.string().trim().allow('', null),
+    appleId: Joi.string().trim().allow('', null),
+    refreshTokens: Joi.array().items(Joi.string().trim()),
+    status: Joi.string().trim().valid(...USER_STATUS_VALUES),
 })
-  .min(1)
-  .custom((value, helpers) => {
-    const sanitized = {};
+    .min(1)
+    .custom((value, helpers) => {
+        const sanitized = {};
 
-    // Gom tên hiển thị về một nguồn dữ liệu thống nhất để service xử lý nhất quán.
-    const normalizedName = [
-      value.displayName,
-      value.userName,
-      value.name,
-    ].find((item) => item !== undefined);
-    if (normalizedName !== undefined) {
-      const cleanedName = normalizedName?.toString().trim() || '';
-      sanitized.name = cleanedName;
-      sanitized.userName = cleanedName;
-      sanitized.displayName = cleanedName;
-    }
-
-    if (value.email !== undefined) {
-      sanitized.email = value.email?.toString().trim().toLowerCase() || '';
-    }
-
-    // Giữ đồng bộ cả hai alias phone/phoneNumber để không vỡ payload cũ.
-    const normalizedPhone = value.phoneNumber !== undefined ? value.phoneNumber : value.phone;
-    if (normalizedPhone !== undefined) {
-      const phoneNumber = normalizedPhone?.toString().trim() || '';
-      if (phoneNumber && !/^[0-9+()\-\s]{8,20}$/.test(phoneNumber)) {
-        return helpers.error('any.invalid', { message: 'Số điện thoại không hợp lệ.' });
-      }
-      sanitized.phoneNumber = phoneNumber;
-      sanitized.phone = phoneNumber;
-    }
-
-    if (value.gender !== undefined) {
-      if (value.gender === null || value.gender === '') {
-        sanitized.gender = '';
-      } else {
-        sanitized.gender = normalizeGender(value.gender) ?? '';
-      }
-    }
-
-    if (value.occupation !== undefined) {
-      sanitized.occupation = value.occupation?.toString().trim() || '';
-    }
-
-    if (value.nickname !== undefined) {
-      sanitized.nickname = value.nickname?.toString().trim() || '';
-    }
-
-    if (value.bod !== undefined) {
-      if (value.bod === null || value.bod === '') {
-        sanitized.bod = null;
-      } else {
-        const date = new Date(value.bod);
-        if (Number.isNaN(date.getTime())) {
-          return helpers.error('any.invalid', { message: 'Ngày sinh không hợp lệ.' });
+        if (value.name !== undefined) {
+            sanitized.name = value.name?.toString().trim() || '';
         }
-        sanitized.bod = date.toISOString();
-      }
-    }
 
-    if (value.isActive !== undefined) {
-      sanitized.isActive = Boolean(value.isActive);
-    }
+        if (value.email !== undefined) {
+            sanitized.email = value.email ? value.email.toString().trim().toLowerCase() : null;
+        }
 
-    const nowIso = new Date().toISOString();
-    sanitized.updatedAt = nowIso;
-    if (!sanitized.lastUpdatedAt) {
-      sanitized.lastUpdatedAt = nowIso;
-    }
+        if (value.password !== undefined) {
+            sanitized.password = value.password ? value.password.toString().trim() : '';
+        }
 
-    // Tạo field lowercase để tìm kiếm
-    if (sanitized.name) {
-      sanitized.userNameLowercase = sanitized.name.toLowerCase();
-    }
+        if (value.phoneNumber !== undefined) {
+            // Chuẩn hóa trước khi lưu để dữ liệu luôn cùng một định dạng nội bộ.
+            sanitized.phoneNumber = normalizeVietnamPhoneNumber(value.phoneNumber);
+        }
 
-    return sanitized;
-  }, 'Chuẩn hóa dữ liệu cập nhật người dùng')
-  .messages({
-    'object.min': 'Vui lòng nhập ít nhất một trường cần cập nhật.',
-  });
+        if (value.gender !== undefined) {
+            const normalizedGender = normalizeGender(value.gender);
+            if (!normalizedGender) {
+                return helpers.error('any.invalid', { message: 'Giới tính không hợp lệ.' });
+            }
+            sanitized.gender = normalizedGender;
+        }
+
+        if (value.bod !== undefined) {
+            sanitized.bod = value.bod ? new Date(value.bod) : null;
+        }
+
+        if (value.avatar !== undefined) {
+            sanitized.avatar = value.avatar ? value.avatar.toString().trim() : '';
+        }
+
+        if (value.provider !== undefined) {
+            const normalizedProvider = normalizeProvider(value.provider);
+            if (!normalizedProvider) {
+                return helpers.error('any.invalid', { message: 'Provider không hợp lệ.' });
+            }
+            sanitized.provider = normalizedProvider;
+        }
+
+        const normalizedZaloId = normalizeOptionalId(value.zaloId);
+        if (normalizedZaloId !== undefined) sanitized.zaloId = normalizedZaloId;
+
+        const normalizedGoogleId = normalizeOptionalId(value.googleId);
+        if (normalizedGoogleId !== undefined) sanitized.googleId = normalizedGoogleId;
+
+        const normalizedFacebookId = normalizeOptionalId(value.facebookId);
+        if (normalizedFacebookId !== undefined) sanitized.facebookId = normalizedFacebookId;
+
+        const normalizedAppleId = normalizeOptionalId(value.appleId);
+        if (normalizedAppleId !== undefined) sanitized.appleId = normalizedAppleId;
+
+        if (value.refreshTokens !== undefined) {
+            sanitized.refreshTokens = Array.isArray(value.refreshTokens)
+                ? value.refreshTokens.map((token) => token.trim()).filter(Boolean)
+                : [];
+        }
+
+        const normalizedStatus = normalizeStatus(value.status);
+        if (normalizedStatus === null) {
+            return helpers.error('any.invalid', { message: 'Trạng thái không hợp lệ.' });
+        }
+        if (normalizedStatus !== undefined) {
+            sanitized.status = normalizedStatus;
+        }
+
+        return sanitized;
+    }, 'Chuẩn hóa dữ liệu cập nhật người dùng')
+    .messages({
+        'object.min': 'Vui lòng nhập ít nhất một trường cần cập nhật.',
+    });
 
 export default {
-  updateUserSchema,
+    updateUserSchema,
 };
