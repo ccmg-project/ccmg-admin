@@ -1,79 +1,128 @@
-// Modal xem/chỉnh sửa thông tin người dùng
-import React, { useState, useEffect } from 'react';
+// Modal xem và chỉnh sửa thông tin người dùng
+import React, { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
-import { FiX, FiUser, FiMail, FiPhone, FiCalendar, FiCheckCircle } from 'react-icons/fi';
+import { FiCalendar, FiMail, FiPhone, FiUser, FiX } from 'react-icons/fi';
 import './UserModal.css';
 
+const GENDER_OPTIONS = [
+    { value: 'male', label: 'Nam' },
+    { value: 'female', label: 'Nữ' },
+    { value: 'other', label: 'Khác' },
+];
+const USER_PHONE_SANITIZE_PATTERN = /[\s()-]/g;
+const USER_PHONE_LOCAL_PATTERN = /^0\d{9,10}$/;
+
+// Chuẩn hóa đầu vào số điện thoại để kiểm tra nhất quán với backend.
+const normalizeVietnamPhoneNumber = (value) => {
+    const rawValue = (value || '').toString().trim();
+    if (!rawValue) return '';
+
+    const sanitizedValue = rawValue.replace(USER_PHONE_SANITIZE_PATTERN, '');
+    if (!sanitizedValue) return '';
+
+    if (sanitizedValue.startsWith('+84')) {
+        return `0${sanitizedValue.slice(3)}`;
+    }
+
+    if (sanitizedValue.startsWith('84')) {
+        return `0${sanitizedValue.slice(2)}`;
+    }
+
+    return sanitizedValue;
+};
+
+const isValidVietnamPhoneNumber = (value) => {
+    const normalizedValue = normalizeVietnamPhoneNumber(value);
+    if (!normalizedValue) return true;
+    return USER_PHONE_LOCAL_PATTERN.test(normalizedValue);
+};
+
+const normalizeGender = (value) => {
+    const normalizedGender = (value || '').toString().trim().toLowerCase();
+    return ['male', 'female', 'other'].includes(normalizedGender) ? normalizedGender : 'other';
+};
+
+const normalizeStatus = (status) => (status === 'inactive' ? 'inactive' : 'active');
+
 const UserModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode = false }) => {
-    // State form data
     const [formData, setFormData] = useState({
-        userName: '',
         name: '',
         email: '',
-        phone: '',
+        phoneNumber: '',
         bod: '',
-        gender: 'Khác',
-        isActive: true,
+        gender: 'other',
+        status: 'active',
+        provider: 'email',
     });
 
-    // Populate form khi mở modal
     useEffect(() => {
-        if (initialData) {
-            let formattedDate = '';
-            if (initialData.bod) {
-                const date = new Date(initialData.bod);
-                if (!isNaN(date)) {
-                    formattedDate = date.toISOString().split('T')[0];
-                }
-            } else if (initialData.dob) {
-            }
+        if (!initialData || !isOpen) return;
 
-            setFormData({
-                ...initialData,
-                userName: initialData.userName || initialData.name || '',
-                email: initialData.email || '',
-                phone: initialData.phone || '',
-                bod: formattedDate,
-                gender: initialData.gender || 'Khác',
-                isActive: initialData.isActive !== false,
-            });
+        let formattedDate = '';
+        if (initialData.bod) {
+            const date = new Date(initialData.bod);
+            if (!Number.isNaN(date.getTime())) {
+                formattedDate = date.toISOString().split('T')[0];
+            }
         }
+
+        // Đồng bộ dữ liệu hiển thị theo cấu trúc mới để form luôn nhất quán với API hiện tại.
+        setFormData({
+            name: initialData.name || '',
+            email: initialData.email || '',
+            phoneNumber: initialData.phoneNumber || '',
+            bod: formattedDate,
+            gender: normalizeGender(initialData.gender),
+            status: normalizeStatus(initialData.status),
+            provider: initialData.provider || 'email',
+        });
     }, [initialData, isOpen]);
 
-    // Handler thay đổi input
-    const handleChange = (e) => {
-        const { name, value, type, checked } = e.target;
-        setFormData(prev => ({
-            ...prev,
-            [name]: type === 'checkbox' ? checked : value
-        }));
+    const handleChange = (event) => {
+        const { name, value } = event.target;
+        setFormData((prev) => ({ ...prev, [name]: value }));
     };
 
-    // Submit form
-    const handleSubmit = (e) => {
-        e.preventDefault();
+    const handleToggleStatus = (event) => {
+        const nextStatus = event.target.checked ? 'active' : 'inactive';
+        setFormData((prev) => ({ ...prev, status: nextStatus }));
+    };
 
-        if (!formData.userName.trim()) {
-            toast.warning('Vui lòng nhập tên người dùng!');
+    const handleSubmit = (event) => {
+        event.preventDefault();
+        const normalizedPhoneNumber = formData.phoneNumber.trim();
+
+        if (!formData.name.trim()) {
+            toast.warning('Vui lòng nhập tên người dùng.');
             return;
         }
 
-        const submissionData = {
-            ...formData,
-            name: formData.userName,
+        // Kiểm tra sớm tại form để người dùng nhận phản hồi ngay, trước khi gửi lên API.
+        if (normalizedPhoneNumber && !isValidVietnamPhoneNumber(normalizedPhoneNumber)) {
+            toast.warning('Số điện thoại không hợp lệ. Vui lòng dùng định dạng 0xxxxxxxxx hoặc +84xxxxxxxxx.');
+            return;
+        }
+
+        // Chỉ gửi các field được phép cập nhật theo hợp đồng API của module user.
+        const payload = {
+            name: formData.name.trim(),
+            email: formData.email.trim(),
+            phoneNumber: normalizedPhoneNumber,
+            bod: formData.bod || null,
+            gender: formData.gender,
+            status: formData.status,
         };
 
-        onSubmit(submissionData);
+        onSubmit(payload);
     };
 
     if (!isOpen) return null;
 
     return (
         <div className="modal-overlay" onClick={onClose}>
-            <div className="modal-content user-modal" onClick={e => e.stopPropagation()}>
-                {/* Header */}
+            <div className="modal-content user-modal" onClick={(event) => event.stopPropagation()}>
                 <div className="modal-header">
-                    <h2>{isViewMode ? 'Chi Tiết Người Dùng' : (initialData ? 'Chỉnh Sửa Người Dùng' : 'Thêm Người Dùng Mới')}</h2>
+                    <h2>{isViewMode ? 'Chi tiết người dùng' : 'Chỉnh sửa người dùng'}</h2>
                     <button className="close-btn" onClick={onClose}>
                         <FiX />
                     </button>
@@ -82,15 +131,14 @@ const UserModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode = false 
                 <form onSubmit={handleSubmit}>
                     <div className="modal-body">
                         <div className="form-grid">
-                            {/* Họ và tên */}
                             <div className="form-group full-width">
                                 <label>Họ và tên <span className="required">*</span></label>
                                 <div className="input-wrapper">
                                     <FiUser className="input-icon" />
                                     <input
                                         type="text"
-                                        name="userName"
-                                        value={formData.userName}
+                                        name="name"
+                                        value={formData.name}
                                         onChange={handleChange}
                                         placeholder="Nhập họ và tên..."
                                         required
@@ -99,7 +147,6 @@ const UserModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode = false 
                                 </div>
                             </div>
 
-                            {/* Email */}
                             <div className="form-group">
                                 <label>Email</label>
                                 <div className="input-wrapper">
@@ -115,23 +162,24 @@ const UserModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode = false 
                                 </div>
                             </div>
 
-                            {/* Số điện thoại */}
                             <div className="form-group">
                                 <label>Số điện thoại</label>
                                 <div className="input-wrapper">
                                     <FiPhone className="input-icon" />
                                     <input
                                         type="tel"
-                                        name="phone"
-                                        value={formData.phone}
+                                        name="phoneNumber"
+                                        value={formData.phoneNumber}
                                         onChange={handleChange}
                                         placeholder="0xxxxxxxxx"
+                                        pattern="(0[0-9]{9,10})|(\\+84[0-9]{9,10})"
+                                        title="Số điện thoại hợp lệ theo định dạng 0xxxxxxxxx hoặc +84xxxxxxxxx."
+                                        maxLength={14}
                                         disabled={isViewMode}
                                     />
                                 </div>
                             </div>
 
-                            {/* Giới tính */}
                             <div className="form-group">
                                 <label>Giới tính</label>
                                 <div className="input-wrapper">
@@ -142,14 +190,13 @@ const UserModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode = false 
                                         style={{ paddingLeft: '1rem' }}
                                         disabled={isViewMode}
                                     >
-                                        <option value="Nam">Nam</option>
-                                        <option value="Nữ">Nữ</option>
-                                        <option value="Khác">Khác</option>
+                                        {GENDER_OPTIONS.map((option) => (
+                                            <option key={option.value} value={option.value}>{option.label}</option>
+                                        ))}
                                     </select>
                                 </div>
                             </div>
 
-                            {/* Ngày sinh */}
                             <div className="form-group">
                                 <label>Ngày sinh</label>
                                 <div className="input-wrapper">
@@ -164,7 +211,13 @@ const UserModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode = false 
                                 </div>
                             </div>
 
-                            {/* Trạng thái tài khoản */}
+                            <div className="form-group">
+                                <label>Nhà cung cấp</label>
+                                <div className="input-wrapper">
+                                    <input type="text" value={(formData.provider || 'email').toUpperCase()} disabled readOnly />
+                                </div>
+                            </div>
+
                             <div className="form-group full-width">
                                 <label>Trạng thái tài khoản</label>
                                 <div className="status-control-panel">
@@ -172,15 +225,14 @@ const UserModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode = false 
                                         <label className="toggle-switch">
                                             <input
                                                 type="checkbox"
-                                                name="isActive"
-                                                checked={formData.isActive}
-                                                onChange={handleChange}
+                                                checked={formData.status === 'active'}
+                                                onChange={handleToggleStatus}
                                                 disabled={isViewMode}
                                             />
                                             <span className="modal-toggle-slider"></span>
                                         </label>
-                                        <span className={`status-text ${formData.isActive ? 'active' : ''}`}>
-                                            {formData.isActive ? 'Đang hoạt động' : 'Đã khóa'}
+                                        <span className={`status-text ${formData.status === 'active' ? 'active' : ''}`}>
+                                            {formData.status === 'active' ? 'Đang hoạt động' : 'Đã khóa'}
                                         </span>
                                     </div>
                                 </div>
@@ -188,18 +240,15 @@ const UserModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode = false 
                         </div>
                     </div>
 
-                    {/* Footer buttons - chỉ hiện khi không phải view mode */}
                     {!isViewMode && (
                         <div className="modal-footer">
                             <button type="button" className="btn-secondary" onClick={onClose}>Hủy bỏ</button>
-                            <button type="submit" className="btn-primary">
-                                Lưu thay đổi
-                            </button>
+                            <button type="submit" className="btn-primary">Lưu thay đổi</button>
                         </div>
                     )}
                 </form>
-            </div >
-        </div >
+            </div>
+        </div>
     );
 };
 

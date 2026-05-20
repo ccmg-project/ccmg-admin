@@ -2149,6 +2149,9 @@ Query:
 - `page` (mặc định `1`)
 - `limit` (mặc định `10`)
 - `search` (tùy chọn)
+- `platform` (tùy chọn):
+  - `zalo`: chỉ lấy user có `provider='zalo'`
+  - `flutter`: chỉ lấy user có `provider` thuộc `email|google|facebook|apple`
 
 **Response `200`**:
 
@@ -2157,11 +2160,20 @@ Query:
   "data": [
     {
       "id": "680d3b52739c4b6f56f2d005",
-      "userName": "Nguyễn Văn A",
-      "displayName": "Nguyễn Văn A",
+      "name": "Nguyễn Văn A",
       "phoneNumber": "0901234567",
       "email": "user@example.com",
-      "isActive": true
+      "gender": "male",
+      "bod": "1998-08-20T00:00:00.000Z",
+      "avatar": "",
+      "provider": "email",
+      "zaloId": null,
+      "googleId": null,
+      "facebookId": null,
+      "appleId": null,
+      "status": "active",
+      "createdAt": "2026-04-27T07:32:34.000Z",
+      "updatedAt": "2026-05-20T09:12:02.000Z"
     }
   ],
   "pagination": {
@@ -2169,6 +2181,11 @@ Query:
     "limit": 10,
     "total": 1,
     "totalPages": 1
+  },
+  "summary": {
+    "total": 1,
+    "active": 1,
+    "inactive": 0
   }
 }
 ```
@@ -2177,13 +2194,25 @@ Query:
 
 Access: `admin`
 
-Response `200`: raw object user.
+Response `200`: raw object user theo cấu trúc mới (`name`, `phoneNumber`, `provider`, `status`...).
 
 ### 11.3 PUT `/:id` — Cập nhật người dùng
 
 Access: `admin`
 
-Request Body: cập nhật linh hoạt theo field (ví dụ `displayName`, `phoneNumber`, `email`, `gender`, `isActive`...).
+Request Body: cập nhật linh hoạt theo field của cấu trúc mới.
+
+- Nhóm hồ sơ:
+  - `name`, `email`, `phoneNumber`, `gender`, `bod`, `avatar`
+- Nhóm xác thực:
+  - `password`, `provider`, `zaloId`, `googleId`, `facebookId`, `appleId`, `refreshTokens`
+- Nhóm trạng thái:
+  - `status` (`active|inactive`)
+
+Lưu ý:
+
+- Không còn nhận alias cũ như `displayName`, `phone`, `isActive`.
+- `phoneNumber` được chuẩn hóa và kiểm tra định dạng số điện thoại Việt Nam ở cả validator và model.
 
 Response `200`: raw object user sau cập nhật.
 

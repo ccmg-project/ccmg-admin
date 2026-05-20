@@ -1,6 +1,5 @@
-// Component hiển thị thống kê số liệu người dùng
+// Component hiển thị thống kê người dùng
 import React from 'react';
-import { FiUsers, FiUserCheck, FiUserX } from 'react-icons/fi';
 
 const UserStats = ({ stats }) => {
     return (
@@ -11,9 +10,7 @@ const UserStats = ({ stats }) => {
                         <h6>{stat.label}</h6>
                         <h2>{stat.value}</h2>
                     </div>
-                    <div className="stat-icon">
-                        {stat.icon}
-                    </div>
+                    <div className="stat-icon">{stat.icon}</div>
                 </div>
             ))}
         </div>
