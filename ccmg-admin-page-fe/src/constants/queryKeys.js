@@ -11,6 +11,7 @@ export const QUERY_KEYS = {
     APPROVAL_REQUESTS: 'approval_requests',
     APPROVAL_BATCHES: 'approval_batches',
     DICTIONARIES: 'dictionaries',
+    TTS_ABBREVIATIONS: 'tts_abbreviations',
     TOPIC_DETAIL: 'topic_detail',
     QUESTION_DETAIL: 'question',
 };

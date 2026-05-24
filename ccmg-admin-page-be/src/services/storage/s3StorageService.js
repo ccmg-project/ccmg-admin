@@ -80,11 +80,19 @@ export const buildS3ObjectUrl = (objectKey = '') => {
     return `https://${config.bucket}.s3.${config.region}.amazonaws.com/${safeKey}`;
 };
 
-const buildObjectKey = ({ folder = '', baseName = 'file', originalName = '' }) => {
+const buildObjectKey = ({
+    folder = '',
+    baseName = 'file',
+    originalName = '',
+    appendUuid = true,
+}) => {
     const normalizedFolder = trimSlash(folder) || 'assets';
     const extension = path.extname(originalName || '').toLowerCase();
     const safeExtension = extension && extension.length <= 10 ? extension : '';
-    return `${normalizedFolder}/${baseName}_${uuidv4()}${safeExtension}`;
+    if (appendUuid) {
+        return `${normalizedFolder}/${baseName}_${uuidv4()}${safeExtension}`;
+    }
+    return `${normalizedFolder}/${baseName}${safeExtension}`;
 };
 
 /**
@@ -96,6 +104,7 @@ export const uploadBufferToS3 = async ({
     folder = '',
     baseName = 'file',
     originalName = '',
+    appendUuid = true,
     metadata = {},
 }) => {
     if (!buffer) {
@@ -106,7 +115,7 @@ export const uploadBufferToS3 = async ({
 
     const config = ensureS3Config();
     const client = getS3Client();
-    const key = buildObjectKey({ folder, baseName, originalName });
+    const key = buildObjectKey({ folder, baseName, originalName, appendUuid });
 
     await client.send(new PutObjectCommand({
         Bucket: config.bucket,

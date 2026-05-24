@@ -2,6 +2,7 @@
 import httpStatus from 'http-status';
 import questionService from '../services/question/questionService.js';
 import examService from '../services/exam/examService.js';
+import questionVoiceService from '../services/question/voice/questionVoiceService.js';
 import { findAdminById } from '../services/auth/authService.js';
 import approvalService from '../services/approval/approvalService.js';
 import approvalBatchService from '../services/approval/approvalBatchService.js';
@@ -695,6 +696,85 @@ export const syncQuestionExamHistories = async (req, res, next) => {
   }
 };
 
+// Tạo job chuyển nội dung câu hỏi thành audio để tránh timeout khi chờ dịch vụ TTS bên ngoài.
+export const createQuestionVoiceTtsJob = async (req, res, next) => {
+  try {
+    const {
+      text,
+      voiceCode = '',
+      speedRate = 1,
+      questionId = '',
+      targetType = 'question',
+      optionId = '',
+    } = req.validatedBody || {};
+    const requester = await buildRequesterInfo(req);
+    const requestedBy = requester?.username || requester?.id || '';
+
+    const job = await questionVoiceService.startGenerateQuestionVoiceJob({
+      text,
+      voiceCode,
+      speedRate,
+      questionId,
+      targetType,
+      optionId,
+      requestedBy,
+    });
+
+    return res.status(httpStatus.ACCEPTED).json({
+      message: 'Đã tiếp nhận yêu cầu tạo giọng đọc. Hệ thống đang xử lý nền.',
+      data: {
+        mode: 'async',
+        ...job,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Xác nhận lưu audio lên S3 khi người dùng submit form câu hỏi.
+export const commitQuestionVoiceTtsJob = async (req, res, next) => {
+  try {
+    const { jobId } = req.params;
+    const {
+      questionId = '',
+      targetType = 'question',
+      optionId = '',
+    } = req.validatedBody || {};
+    const requester = await buildRequesterInfo(req);
+    const requestedBy = requester?.username || requester?.id || '';
+
+    const data = await questionVoiceService.commitQuestionVoiceFromJob({
+      jobId,
+      questionId,
+      targetType,
+      optionId,
+      requestedBy,
+    });
+
+    return res.status(httpStatus.OK).json({
+      message: 'Đã lưu audio câu hỏi lên S3 thành công.',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Lấy trạng thái job tạo giọng đọc để frontend polling đến khi có preview audio.
+export const getQuestionVoiceTtsJobStatus = async (req, res, next) => {
+  try {
+    const { jobId } = req.params;
+    const data = questionVoiceService.getGenerateQuestionVoiceJobStatus(jobId);
+    return res.status(httpStatus.OK).json({
+      message: 'Lấy trạng thái job tạo giọng đọc thành công.',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Lấy trạng thái job xác nhận import để frontend polling.
 export const getImportMultipleChoiceConfirmJobStatus = async (req, res, next) => {
   try {
@@ -739,6 +819,9 @@ export default {
   confirmImportMultipleChoiceQuestions,
   getImportMultipleChoiceConfirmJobStatus,
   getBulkQuestionActionJobStatus,
+  createQuestionVoiceTtsJob,
+  commitQuestionVoiceTtsJob,
+  getQuestionVoiceTtsJobStatus,
   checkUsage,
   checkExamHistoryUsage,
   syncQuestionExamHistories,

@@ -21,6 +21,7 @@ import {
     normalizeTopicName,
     normalizeVideoAdTitle,
 } from '../core/sharedService.js';
+import { extractS3KeyFromUrl } from '../../storage/s3StorageService.js';
 
 const normalizeAnnotationItems = (annotations = []) => (
     Array.isArray(annotations)
@@ -95,6 +96,8 @@ export const buildRollbackQuestionUpdateData = (snapshot = {}, fallbackCategory 
         isLawUpdating: Boolean(snapshot?.isLawUpdating),
         isPriority: Boolean(snapshot?.isPriority),
         youtubeUrl: sanitizeId(snapshot?.youtubeUrl),
+        // Tương thích snapshot cũ chưa có audioKey: suy ra key từ voiceUrl nếu tồn tại.
+        audioKey: sanitizeId(snapshot?.audioKey) || extractS3KeyFromUrl(snapshot?.voiceUrl),
     };
     if (!updateData.category) {
         const error = new Error('Không thể rollback question vì thiếu category hợp lệ.');
