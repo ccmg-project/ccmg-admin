@@ -13,6 +13,7 @@ const FIELD_LABELS = {
     isLawUpdating: 'Đánh dấu luật thay đổi',
     isPriority: 'Đánh dấu ưu tiên',
     youtubeUrl: 'Youtube URL',
+    audioKey: 'Audio Key',
     term: 'Thuật ngữ',
     definition: 'Định nghĩa',
     linkedAnnotationCleanup: 'Kết quả gỡ chú thích liên quan',

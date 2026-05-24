@@ -3,13 +3,13 @@ import React, { useState } from 'react';
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import 'bootstrap/dist/css/bootstrap.min.css';
-import { FiSave, FiCheck, FiBook, FiZap, FiAlertCircle, FiPlus, FiBookOpen } from 'react-icons/fi';
+import { FiSave, FiCheck, FiBook, FiZap, FiAlertCircle, FiPlus, FiBookOpen, FiVolume2 } from 'react-icons/fi';
 import './QuestionForm.css';
 
 import QuestionPreviewModal from '../QuestionList/QuestionPreviewModal';
 import TagInput from '../../../../components/common/TagInput';
 import EditModeBadge from '../../../../components/common/EditModeBadge';
-import { checkDuplicate } from '../../../../services/questionApi';
+import { checkDuplicate, generateQuestionVoiceFromText } from '../../../../services/questionApi';
 import { createDictionary, fetchDictionaries, getDictionary } from '../../../../services/dictionaryApi';
 import useDebounce from '../../../../hooks/useDebounce';
 import DraggableOption from './DraggableOption';
@@ -23,6 +23,39 @@ import { QUESTION_STATUS_OPTIONS, getTopicOptionsByCategory } from '../../consta
 import DictionaryModal from '../../../dictionaries/components/DictionaryList/DictionaryModal';
 import AnnotatedContentEditor, { getSelectionOffsetsInElement, normalizeEditorText } from './AnnotatedContentEditor';
 
+const QUESTION_AUDIO_CDN_BASE = String(process.env.REACT_APP_AWS_S3_CDN_URL || '').trim().replace(/\/+$/g, '');
+const normalizeAudioKey = (value) => {
+  const rawValue = String(value || '').trim();
+  if (!rawValue) return '';
+
+  if (/^https?:\/\//i.test(rawValue)) {
+    try {
+      const parsedUrl = new URL(rawValue);
+      return String(parsedUrl.pathname || '').trim().replace(/^\/+/, '');
+    } catch (_) {
+      return '';
+    }
+  }
+
+  return rawValue.replace(/^\/+/, '');
+};
+
+const buildAudioUrlFromKey = (audioKey) => {
+  const normalizedAudioKey = normalizeAudioKey(audioKey);
+  if (!normalizedAudioKey || !QUESTION_AUDIO_CDN_BASE) return '';
+  return `${QUESTION_AUDIO_CDN_BASE}/${normalizedAudioKey}`;
+};
+
+const DEFAULT_TTS_SPEED_RATE = 1;
+const TTS_SPEED_OPTIONS = [0.6, 0.8, 0.9, 1.0, 1.1, 1.2, 1.4, 1.6];
+
+// Chuẩn hóa tốc độ đọc để luôn nằm trong khoảng backend hỗ trợ.
+const normalizeTtsSpeedRate = (value) => {
+  const parsed = Number.parseFloat(String(value ?? '').trim());
+  if (!Number.isFinite(parsed)) return DEFAULT_TTS_SPEED_RATE;
+  return Math.min(2, Math.max(0.5, Number(parsed.toFixed(2))));
+};
+
 // Luôn tạo object mới để tránh mutate default dùng chung giữa các lần render.
 const createDefaultValues = () => ({
   type: 'multiple-choice',
@@ -35,6 +68,7 @@ const createDefaultValues = () => ({
   ],
   explanation: '',
   youtubeUrl: '',
+  audioKey: '',
   category: '',
   topicNumber: '',
   status: 'active',
@@ -61,6 +95,20 @@ const normalizeOptionIndex = (value) => {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 0) return null;
   return parsed;
+};
+
+// Chuẩn hóa ID đáp án để dùng ổn định cho khóa lưu audio theo từng option.
+const normalizeOptionDocumentId = (value) => {
+  const normalizedValue = String(value || '').trim();
+  return normalizedValue || '';
+};
+
+// Chỉ nhận ID đáp án bền vững từ dữ liệu Mongo, bỏ qua ID tạm tạo ở client.
+const extractPersistedOptionId = (option = {}) => {
+  const normalizedId = normalizeOptionDocumentId(option?._id || option?.optionId || option?.id);
+  if (!normalizedId) return '';
+  if (/^(new|opt)-\d+$/i.test(normalizedId)) return '';
+  return normalizedId;
 };
 
 const isValidAnnotationRange = (startIndex, endIndex, textLength) => {
@@ -391,6 +439,7 @@ const QuestionForm = ({
         }))
         : defaults.options,
       youtubeUrl: draft.youtubeUrl || draft.explanationUrl || '',
+      audioKey: normalizeAudioKey(draft.audioKey),
       keywords: Array.isArray(draft.keywords) ? draft.keywords : [],
       isVerified: Boolean(draft.isVerified),
       isLawUpdating: Boolean(draft.isLawUpdating),
@@ -621,6 +670,17 @@ const QuestionForm = ({
   // State validation
   const [isCheckingContent, setIsCheckingContent] = useState(false);
   const [contentError, setContentError] = useState('');
+  const [isGeneratingVoice, setIsGeneratingVoice] = useState(false);
+  const [isGeneratingOptionVoiceById, setIsGeneratingOptionVoiceById] = useState({});
+  const [lastGeneratedVoiceContent, setLastGeneratedVoiceContent] = useState('');
+  const [lastGeneratedOptionVoiceContentById, setLastGeneratedOptionVoiceContentById] = useState({});
+  const [audioPreviewState, setAudioPreviewState] = useState({ audioKey: '', audioUrl: '' });
+  // Lưu tốc độ đọc người dùng chọn để áp dụng thống nhất cho toàn bộ thao tác TTS.
+  const [ttsSpeedRate, setTtsSpeedRate] = useState(DEFAULT_TTS_SPEED_RATE);
+  const [pendingVoiceJobId, setPendingVoiceJobId] = useState('');
+  const [pendingVoicePreviewUrl, setPendingVoicePreviewUrl] = useState('');
+  const [pendingVoiceContent, setPendingVoiceContent] = useState('');
+  const [pendingOptionVoiceById, setPendingOptionVoiceById] = useState({});
 
   const hasExamHistoryUsage = Boolean(examHistoryUsage?.hasExamHistories);
   const outdatedExamHistoryAnswers = Number(examHistoryUsage?.outdatedAnswers || 0);
@@ -651,6 +711,7 @@ const QuestionForm = ({
   }, [isEditing, isExamHistoryUsageLoading, hasExamHistoryUsage, canSyncByUsage, isDirty, contentError]);
   const questionType = watch('type');
   const content = watch('content');
+  const audioKeyValue = watch('audioKey');
   const watchedOptions = watch('options');
   const explanationValue = watch('explanation');
   const isLawUpdating = watch('isLawUpdating');
@@ -673,6 +734,155 @@ const QuestionForm = ({
       activeClass: 'text-primary',
     },
   ];
+
+  // Chuẩn hóa nội dung câu hỏi trước khi dùng cho tác vụ TTS.
+  const normalizeQuestionTextForVoice = React.useCallback(
+    (rawValue) => capitalizeFirstCharacter(normalizeQuestionContent(rawValue || '')),
+    []
+  );
+
+  // Chuẩn hóa nội dung đáp án theo cùng quy tắc lưu dữ liệu để tránh lệch text khi commit.
+  const normalizeOptionTextForVoice = React.useCallback(
+    (rawValue, optionIndex) => normalizeOptionText(rawValue || '', String.fromCharCode(65 + optionIndex)),
+    []
+  );
+
+  // Đồng bộ preview audio từ dữ liệu câu hỏi hiện có khi mở form chỉnh sửa.
+  React.useEffect(() => {
+    const normalizedDraftAudioKey = normalizeAudioKey(draft?.audioKey);
+    const draftAudioUrl = String(draft?.audioUrl || '').trim();
+    setAudioPreviewState({
+      audioKey: normalizedDraftAudioKey,
+      audioUrl: draftAudioUrl,
+    });
+    setPendingVoiceJobId('');
+    setPendingVoicePreviewUrl('');
+    setPendingVoiceContent('');
+    setPendingOptionVoiceById({});
+    setIsGeneratingOptionVoiceById({});
+
+    // Ghi nhận fingerprint nội dung đáp án đang gắn audio để theo dõi trạng thái "đã cũ".
+    const nextLastGeneratedOptionVoiceById = {};
+    (Array.isArray(draft?.options) ? draft.options : []).forEach((option, index) => {
+      const optionId = extractPersistedOptionId(option);
+      if (!optionId) return;
+      const hasAudioKey = Boolean(normalizeAudioKey(option?.audioKey));
+      if (!hasAudioKey) return;
+      nextLastGeneratedOptionVoiceById[optionId] = normalizeOptionTextForVoice(option?.text || '', index);
+    });
+    setLastGeneratedOptionVoiceContentById(nextLastGeneratedOptionVoiceById);
+  }, [draft?.id, draft?.audioKey, draft?.audioUrl, draft?.options, normalizeOptionTextForVoice]);
+
+  // Nếu câu hỏi đã có audio thì xem như đã đồng bộ với nội dung ban đầu khi mở form.
+  React.useEffect(() => {
+    const normalizedDraftAudioKey = normalizeAudioKey(draft?.audioKey);
+    if (!normalizedDraftAudioKey) {
+      setLastGeneratedVoiceContent('');
+      return;
+    }
+    setLastGeneratedVoiceContent(normalizeQuestionContent(draft?.content || ''));
+  }, [draft?.audioKey, draft?.content]);
+
+  // Luôn ưu tiên dựng URL từ audioKey để không phụ thuộc domain cũ lưu trong dữ liệu.
+  const audioPreviewUrl = React.useMemo(() => {
+    if (pendingVoiceJobId && pendingVoicePreviewUrl) {
+      return pendingVoicePreviewUrl;
+    }
+
+    const normalizedAudioKey = normalizeAudioKey(audioKeyValue);
+    if (!normalizedAudioKey) return '';
+
+    const resolvedByCdn = buildAudioUrlFromKey(normalizedAudioKey);
+    if (resolvedByCdn) return resolvedByCdn;
+
+    if (normalizeAudioKey(audioPreviewState.audioKey) === normalizedAudioKey) {
+      return String(audioPreviewState.audioUrl || '').trim();
+    }
+    return '';
+  }, [
+    pendingVoiceJobId,
+    pendingVoicePreviewUrl,
+    audioKeyValue,
+    audioPreviewState.audioKey,
+    audioPreviewState.audioUrl
+  ]);
+  // Hiển thị audioKey theo nguồn hiện tại để người dùng theo dõi, nhưng không cho nhập tay.
+  const resolvedAudioKeyForDisplay = React.useMemo(
+    () => normalizeAudioKey(audioKeyValue),
+    [audioKeyValue]
+  );
+
+  const canGenerateVoiceByQuestionId = Boolean(String(draft?.id || '').trim());
+  const isVoiceOutdated = Boolean(lastGeneratedVoiceContent)
+    && normalizeQuestionContent(content || '') !== lastGeneratedVoiceContent;
+  const normalizedQuestionVoiceText = React.useMemo(
+    () => normalizeQuestionContent(normalizeQuestionTextForVoice(content || '')),
+    [content, normalizeQuestionTextForVoice]
+  );
+
+  // Chuẩn hóa dữ liệu đáp án để xử lý voice theo optionId ổn định.
+  const normalizedOptionVoiceTargets = React.useMemo(() => (
+    Array.isArray(watchedOptions)
+      ? watchedOptions.map((option, optionIndex) => ({
+        optionIndex,
+        optionId: extractPersistedOptionId(option),
+        normalizedText: normalizeOptionTextForVoice(option?.text || '', optionIndex),
+      }))
+      : []
+  ), [watchedOptions, normalizeOptionTextForVoice]);
+
+  React.useEffect(() => {
+    const aliveOptionIds = new Set(
+      normalizedOptionVoiceTargets.map((item) => item.optionId).filter(Boolean)
+    );
+    const pruneByAliveIds = (prevMap = {}) => Object.fromEntries(
+      Object.entries(prevMap).filter(([optionId]) => aliveOptionIds.has(optionId))
+    );
+    setPendingOptionVoiceById((prev) => pruneByAliveIds(prev));
+    setIsGeneratingOptionVoiceById((prev) => pruneByAliveIds(prev));
+    setLastGeneratedOptionVoiceContentById((prev) => pruneByAliveIds(prev));
+  }, [normalizedOptionVoiceTargets]);
+
+  // Xác định các job voice còn hợp lệ để commit khi submit.
+  const pendingVoiceCommitsReady = React.useMemo(() => {
+    const commits = [];
+    if (questionType !== 'multiple-choice') return commits;
+
+    if (pendingVoiceJobId && pendingVoiceContent && pendingVoiceContent === normalizedQuestionVoiceText) {
+      commits.push({
+        jobId: pendingVoiceJobId,
+        targetType: 'question',
+        optionId: '',
+      });
+    }
+
+    normalizedOptionVoiceTargets.forEach((target) => {
+      if (!target.optionId) return;
+      const pendingOptionVoice = pendingOptionVoiceById[target.optionId];
+      if (!pendingOptionVoice?.jobId) return;
+      if (pendingOptionVoice.normalizedText !== target.normalizedText) return;
+      commits.push({
+        jobId: pendingOptionVoice.jobId,
+        targetType: 'option',
+        optionId: target.optionId,
+      });
+    });
+
+    return commits;
+  }, [
+    questionType,
+    pendingVoiceJobId,
+    pendingVoiceContent,
+    normalizedQuestionVoiceText,
+    normalizedOptionVoiceTargets,
+    pendingOptionVoiceById,
+  ]);
+
+  const hasPendingVoiceReadyToCommit = pendingVoiceCommitsReady.length > 0;
+  const isGeneratingAnyOptionVoice = React.useMemo(
+    () => Object.values(isGeneratingOptionVoiceById).some(Boolean),
+    [isGeneratingOptionVoiceById]
+  );
 
   const getSourceByScope = React.useCallback((field, optionIndex = null) => {
     const resolvedField = normalizeAnnotationField(field);
@@ -731,6 +941,184 @@ const QuestionForm = ({
   const onInvalid = (errors) => {
     scrollToFirstError(errors);
   };
+
+  // Cập nhật tốc độ đọc từ UI và khóa trong ngưỡng hợp lệ trước khi gọi API.
+  const handleChangeTtsSpeedRate = React.useCallback((event) => {
+    setTtsSpeedRate(normalizeTtsSpeedRate(event?.target?.value));
+  }, []);
+
+  const handleGenerateVoiceFromContent = React.useCallback(async () => {
+    // Chuẩn hóa nội dung trước khi gửi TTS để âm thanh khớp dữ liệu lưu.
+    const normalizedContent = normalizeQuestionTextForVoice(content || '');
+
+    if (!normalizedContent) {
+      toast.error('Vui lòng nhập nội dung câu hỏi trước khi tạo giọng đọc.');
+      return;
+    }
+    if (normalizedContent.length < 5) {
+      toast.error('Nội dung câu hỏi quá ngắn để tạo giọng đọc.');
+      return;
+    }
+    if (!canGenerateVoiceByQuestionId) {
+      toast.error('Vui lòng lưu câu hỏi trước khi tạo giọng đọc để dùng ID câu hỏi làm tên file audio.');
+      return;
+    }
+
+    setIsGeneratingVoice(true);
+    try {
+      const generated = await generateQuestionVoiceFromText({
+        text: normalizedContent,
+        questionId: String(draft.id).trim(),
+        speedRate: ttsSpeedRate,
+      });
+      const nextJobId = String(generated?.jobId || '').trim();
+      const nextPreviewAudioUrl = String(generated?.previewAudioUrl || '').trim();
+      if (!nextJobId) {
+        throw new Error('Không nhận được job tạo giọng đọc từ hệ thống.');
+      }
+      if (!nextPreviewAudioUrl) {
+        throw new Error('Không nhận được dữ liệu preview audio từ hệ thống.');
+      }
+
+      const normalizedVoiceContent = normalizeQuestionContent(normalizedContent);
+      setPendingVoiceJobId(nextJobId);
+      setPendingVoicePreviewUrl(nextPreviewAudioUrl);
+      setPendingVoiceContent(normalizedVoiceContent);
+      setLastGeneratedVoiceContent(normalizedVoiceContent);
+      toast.success('Đã tạo preview giọng đọc. File audio sẽ chỉ upload lên S3 khi bấm Lưu câu hỏi.');
+    } catch (error) {
+      toast.error(error?.message || 'Không thể tạo giọng đọc từ nội dung câu hỏi.');
+    } finally {
+      setIsGeneratingVoice(false);
+    }
+  }, [canGenerateVoiceByQuestionId, content, draft?.id, normalizeQuestionTextForVoice, ttsSpeedRate]);
+
+  // Trả về URL preview phù hợp cho từng đáp án (ưu tiên preview chưa commit).
+  const getOptionVoicePreviewUrl = React.useCallback((optionIndex) => {
+    const option = watchedOptions?.[optionIndex];
+    const optionId = extractPersistedOptionId(option);
+    if (!optionId) return '';
+
+    const pendingVoice = pendingOptionVoiceById[optionId];
+    if (pendingVoice?.jobId && pendingVoice?.previewAudioUrl) {
+      return pendingVoice.previewAudioUrl;
+    }
+
+    const optionAudioKey = normalizeAudioKey(option?.audioKey);
+    if (!optionAudioKey) return '';
+    const resolvedByCdn = buildAudioUrlFromKey(optionAudioKey);
+    if (resolvedByCdn) return resolvedByCdn;
+
+    return String(option?.audioUrl || '').trim();
+  }, [watchedOptions, pendingOptionVoiceById]);
+
+  // Kiểm tra preview đáp án có bị cũ do người dùng sửa text sau khi tạo voice hay không.
+  const isOptionVoiceOutdatedByIndex = React.useCallback((optionIndex) => {
+    const target = normalizedOptionVoiceTargets.find((item) => item.optionIndex === optionIndex);
+    if (!target?.optionId) return false;
+    const lastGeneratedText = String(lastGeneratedOptionVoiceContentById[target.optionId] || '').trim();
+    if (!lastGeneratedText) return false;
+    return target.normalizedText !== lastGeneratedText;
+  }, [normalizedOptionVoiceTargets, lastGeneratedOptionVoiceContentById]);
+
+  // Tạo preview voice cho toàn bộ đáp án hiện có, mỗi đáp án một job riêng theo optionId.
+  const handleGenerateVoiceFromAllOptions = React.useCallback(async () => {
+    if (!canGenerateVoiceByQuestionId) {
+      toast.error('Vui lòng lưu câu hỏi trước để tạo giọng đọc đáp án theo ID ổn định.');
+      return;
+    }
+
+    // Chỉ xử lý đáp án có optionId bền vững để bảo đảm key S3 đúng cấu trúc.
+    const optionTargets = normalizedOptionVoiceTargets.filter((item) => item.optionId);
+    if (optionTargets.length === 0) {
+      toast.error('Không tìm thấy đáp án hợp lệ để tạo giọng đọc.');
+      return;
+    }
+
+    // Bỏ qua đáp án trống để tránh gọi API không cần thiết.
+    const validTargets = optionTargets.filter((item) => String(item.normalizedText || '').trim());
+    if (validTargets.length === 0) {
+      toast.error('Vui lòng nhập nội dung đáp án trước khi tạo giọng đọc.');
+      return;
+    }
+
+    const generatingState = {};
+    validTargets.forEach((item) => {
+      generatingState[item.optionId] = true;
+    });
+    setIsGeneratingOptionVoiceById((prev) => ({ ...prev, ...generatingState }));
+
+    const nextPendingVoices = {};
+    const nextVoiceFingerprints = {};
+    const failedLabels = [];
+
+    // Xử lý tuần tự để hạn chế dồn request TTS trong cùng một thời điểm.
+    for (const target of validTargets) {
+      try {
+        const generated = await generateQuestionVoiceFromText({
+          text: target.normalizedText,
+          questionId: String(draft.id).trim(),
+          targetType: 'option',
+          optionId: target.optionId,
+          speedRate: ttsSpeedRate,
+        });
+        const nextJobId = String(generated?.jobId || '').trim();
+        const nextPreviewAudioUrl = String(generated?.previewAudioUrl || '').trim();
+        if (!nextJobId) {
+          throw new Error('Không nhận được job tạo giọng đọc cho đáp án.');
+        }
+        if (!nextPreviewAudioUrl) {
+          throw new Error('Không nhận được dữ liệu preview audio cho đáp án.');
+        }
+
+        nextPendingVoices[target.optionId] = {
+          jobId: nextJobId,
+          previewAudioUrl: nextPreviewAudioUrl,
+          normalizedText: target.normalizedText,
+        };
+        nextVoiceFingerprints[target.optionId] = target.normalizedText;
+      } catch (_) {
+        failedLabels.push(String.fromCharCode(65 + target.optionIndex));
+      }
+    }
+
+    setPendingOptionVoiceById((prev) => ({ ...prev, ...nextPendingVoices }));
+    setLastGeneratedOptionVoiceContentById((prev) => ({ ...prev, ...nextVoiceFingerprints }));
+    setIsGeneratingOptionVoiceById((prev) => {
+      const nextState = { ...prev };
+      validTargets.forEach((item) => {
+        nextState[item.optionId] = false;
+      });
+      return nextState;
+    });
+
+    const successCount = Object.keys(nextPendingVoices).length;
+    const skippedCount = optionTargets.length - validTargets.length;
+    if (successCount > 0) {
+      const skippedMessage = skippedCount > 0 ? `, bỏ qua ${skippedCount} đáp án trống` : '';
+      toast.success(`Đã tạo preview giọng đọc cho ${successCount} đáp án${skippedMessage}.`);
+    }
+    if (failedLabels.length > 0) {
+      toast.error(`Không thể tạo giọng đọc cho đáp án: ${failedLabels.join(', ')}.`);
+    }
+  }, [canGenerateVoiceByQuestionId, normalizedOptionVoiceTargets, draft?.id, ttsSpeedRate]);
+
+  // Tổng hợp preview đáp án để hiển thị thành một khối riêng ngoài từng hàng đáp án.
+  const optionVoicePreviewEntries = React.useMemo(() => (
+    normalizedOptionVoiceTargets
+      .map((target) => {
+        const previewUrl = getOptionVoicePreviewUrl(target.optionIndex);
+        if (!previewUrl) return null;
+
+        return {
+          optionIndex: target.optionIndex,
+          optionLabel: String.fromCharCode(65 + target.optionIndex),
+          previewUrl,
+          isOutdated: isOptionVoiceOutdatedByIndex(target.optionIndex),
+        };
+      })
+      .filter(Boolean)
+  ), [normalizedOptionVoiceTargets, getOptionVoicePreviewUrl, isOptionVoiceOutdatedByIndex]);
 
   // Lấy đúng element nội dung câu hỏi theo cấu trúc hiện tại.
   const getContentFieldElement = React.useCallback(
@@ -972,12 +1360,14 @@ const QuestionForm = ({
 
   // Submit form
   const onSubmit = (data) => {
-    if (isEditing && !hasBusinessChanges) {
+    // Chuẩn hóa giống backend để dữ liệu hiển thị nhất quán ngay sau khi lưu.
+    const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(data.content));
+    const canCommitPendingVoice = data.type === 'multiple-choice' && pendingVoiceCommitsReady.length > 0;
+
+    if (isEditing && !hasBusinessChanges && !canCommitPendingVoice) {
       toast.info('Không phát hiện thay đổi để lưu.');
       return;
     }
-    // Chuẩn hóa giống backend để dữ liệu hiển thị nhất quán ngay sau khi lưu.
-    const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(data.content));
 
     if (isCheckingContent) {
       return toast.info('Đang kiểm tra trùng lặp, vui lòng đợi...');
@@ -1089,8 +1479,33 @@ const QuestionForm = ({
       ...explanationAnnotationsForSave,
       ...optionAnnotationsForSave,
     ];
+    const shouldCommitPendingVoice = data.type === 'multiple-choice' && canCommitPendingVoice;
+    const pendingVoiceCommits = shouldCommitPendingVoice ? pendingVoiceCommitsReady : [];
+    const hasQuestionCommit = pendingVoiceCommits.some((item) => item.targetType === 'question');
 
-    onSave({ ...data, content: normalizedContent, annotations: annotationsForSave }, {
+    if (pendingVoiceJobId && !hasQuestionCommit) {
+      toast.info('Nội dung câu hỏi đã thay đổi sau khi tạo giọng đọc, hệ thống sẽ bỏ preview audio này.');
+    }
+    const droppedOptionVoiceCount = Object.entries(pendingOptionVoiceById || {}).reduce((count, [optionId, pendingItem]) => {
+      if (!pendingItem?.jobId) return count;
+      const foundCommit = pendingVoiceCommits.some(
+        (commitItem) =>
+          commitItem.targetType === 'option'
+          && commitItem.optionId === String(optionId || '').trim()
+      );
+      return foundCommit ? count : count + 1;
+    }, 0);
+    if (droppedOptionVoiceCount > 0) {
+      toast.info(`Có ${droppedOptionVoiceCount} preview giọng đọc đáp án đã cũ và sẽ không được lưu.`);
+    }
+
+    onSave({
+      ...data,
+      content: normalizedContent,
+      annotations: annotationsForSave,
+      pendingVoiceJobId: shouldCommitPendingVoice ? pendingVoiceJobId : '',
+      pendingVoiceCommits,
+    }, {
       setError,
       resetForm: () => {
         const defaults = createDefaultValues();
@@ -1106,6 +1521,14 @@ const QuestionForm = ({
         setContentAnnotatedTerms([]);
         setExplanationAnnotatedTerms([]);
         setOptionAnnotatedTerms({});
+        setPendingVoiceJobId('');
+        setPendingVoicePreviewUrl('');
+        setPendingVoiceContent('');
+        setPendingOptionVoiceById({});
+        setIsGeneratingOptionVoiceById({});
+        setAudioPreviewState({ audioKey: '', audioUrl: '' });
+        setLastGeneratedVoiceContent('');
+        setLastGeneratedOptionVoiceContentById({});
       }
     });
   };
@@ -1655,7 +2078,11 @@ const QuestionForm = ({
           <button type="button" className="btn-cancel" onClick={onCancel} disabled={isSaving}>
             Hủy
           </button>
-          <button type="submit" className="btn-save d-flex align-items-center gap-2" disabled={isSaving || !!contentError || (isEditing && !hasBusinessChanges)}>
+          <button
+            type="submit"
+            className="btn-save d-flex align-items-center gap-2"
+            disabled={isSaving || !!contentError || (isEditing && !hasBusinessChanges && !hasPendingVoiceReadyToCommit)}
+          >
             {isSaving ? 'Đang lưu...' : <><FiSave /> Lưu câu hỏi</>}
           </button>
         </div>
@@ -1684,7 +2111,7 @@ const QuestionForm = ({
         <button
           type="submit"
           className="mobile-action-btn primary"
-          disabled={isSaving || !!contentError || (isEditing && !hasBusinessChanges)}
+          disabled={isSaving || !!contentError || (isEditing && !hasBusinessChanges && !hasPendingVoiceReadyToCommit)}
         >
           {isSaving ? <span className="spinner-border spinner-border-sm" /> : <FiSave size={20} />}
           <span>{isSaving ? 'Lưu...' : 'Lưu'}</span>
@@ -1840,8 +2267,39 @@ const QuestionForm = ({
 
       {/* 2. Nội dung câu hỏi */}
       <div className="question-form-card mb-4 bounce-in delay-1">
-        <div className="card-section-title d-flex align-items-center gap-2">
-          Nội dung câu hỏi <span className="text-danger">*</span>
+        <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+          <div className="card-section-title d-flex align-items-center gap-2 mb-0">
+            Nội dung câu hỏi <span className="text-danger">*</span>
+          </div>
+          {questionType === 'multiple-choice' && (
+            <div className="question-tts-action-group">
+              <label htmlFor="questionTtsSpeedRate" className="question-tts-speed-label">
+                Tốc độ đọc
+              </label>
+              <select
+                id="questionTtsSpeedRate"
+                className="form-select form-select-sm question-tts-speed-select"
+                value={ttsSpeedRate}
+                onChange={handleChangeTtsSpeedRate}
+                disabled={isGeneratingVoice || isGeneratingAnyOptionVoice}
+              >
+                {TTS_SPEED_OPTIONS.map((speedValue) => (
+                  <option key={`tts-speed-${speedValue}`} value={speedValue}>
+                    {`${speedValue.toFixed(1)}x`}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-2"
+                onClick={handleGenerateVoiceFromContent}
+                disabled={isGeneratingVoice}
+              >
+                <FiVolume2 />
+                {isGeneratingVoice ? 'Đang tạo giọng đọc...' : 'Tạo giọng đọc tự động'}
+              </button>
+            </div>
+          )}
         </div>
         <Controller
           name="content"
@@ -1863,6 +2321,32 @@ const QuestionForm = ({
         {(errors.content || contentError) && (
           <div className="error-text d-flex align-items-center gap-1 mt-2 text-danger">
             <FiAlertCircle /> {errors.content?.message || contentError}
+          </div>
+        )}
+
+        {questionType === 'multiple-choice' && !canGenerateVoiceByQuestionId && (
+          <div className="form-text small mt-2">
+            Hãy lưu câu hỏi trước để hệ thống cấp ID, sau đó mới có thể tạo audio với tên file theo ID câu hỏi.
+          </div>
+        )}
+
+        {questionType === 'multiple-choice' && canGenerateVoiceByQuestionId && isVoiceOutdated && (
+          <div className="form-text small mt-2 text-warning">
+            Nội dung câu hỏi đã thay đổi sau lần tạo giọng đọc gần nhất. Bạn nên tạo lại audio để đồng bộ.
+          </div>
+        )}
+
+        {questionType === 'multiple-choice' && (
+          <div className="form-text small mt-2">
+            Tốc độ đọc hiện tại là {ttsSpeedRate.toFixed(1)}x và sẽ áp dụng cho cả giọng đọc nội dung lẫn giọng đọc đáp án.
+          </div>
+        )}
+
+        {questionType === 'multiple-choice' && audioPreviewUrl && (
+          <div className="question-voice-preview mt-3">
+            <audio controls preload="none" src={audioPreviewUrl} className="question-voice-preview-audio">
+              Trình duyệt không hỗ trợ phát audio.
+            </audio>
           </div>
         )}
       </div>
@@ -1932,11 +2416,25 @@ const QuestionForm = ({
           <div className="question-form-card mb-4 bounce-in delay-2" id="options-section">
             <div className="d-flex justify-content-between align-items-center mb-3">
               <div className="card-section-title mb-0">Các đáp án lựa chọn</div>
-              {errors.root?.correctOption && (
-                <div className="error-text d-flex align-items-center gap-1 text-danger error-scroll-target">
-                  <FiAlertCircle /> {errors.root.correctOption.message}
-                </div>
-              )}
+              <div className="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-2"
+                  onClick={handleGenerateVoiceFromAllOptions}
+                  disabled={!canGenerateVoiceByQuestionId || isGeneratingAnyOptionVoice}
+                  title={canGenerateVoiceByQuestionId
+                    ? 'Tạo preview giọng đọc cho tất cả đáp án hiện có'
+                    : 'Vui lòng lưu câu hỏi trước để có ID ổn định cho file audio đáp án'}
+                >
+                  <FiVolume2 />
+                  {isGeneratingAnyOptionVoice ? 'Đang tạo giọng đáp án...' : 'Tạo giọng đọc tất cả đáp án'}
+                </button>
+                {errors.root?.correctOption && (
+                  <div className="error-text d-flex align-items-center gap-1 text-danger error-scroll-target">
+                    <FiAlertCircle /> {errors.root.correctOption.message}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Danh sách đáp án có thể kéo thả */}
@@ -1961,6 +2459,33 @@ const QuestionForm = ({
                 />
               ))}
             </div>
+
+            {!canGenerateVoiceByQuestionId && (
+              <div className="form-text small mt-2">
+                Hãy lưu câu hỏi trước để hệ thống cấp ID, sau đó mới có thể tạo audio đáp án theo ID từng đáp án.
+              </div>
+            )}
+
+            {optionVoicePreviewEntries.length > 0 && (
+              <div className="option-voice-preview-panel mt-3">
+                <div className="option-voice-preview-title">Preview giọng đọc đáp án</div>
+                <div className="option-voice-preview-list">
+                  {optionVoicePreviewEntries.map((entry) => (
+                    <div key={`option-voice-${entry.optionIndex}`} className="option-voice-preview-item">
+                      <div className="option-voice-preview-item-label">Đáp án {entry.optionLabel}</div>
+                      <audio controls preload="none" src={entry.previewUrl} className="option-voice-preview-audio">
+                        Trình duyệt không hỗ trợ phát audio.
+                      </audio>
+                      {entry.isOutdated && (
+                        <div className="form-text small text-warning mt-1">
+                          Đáp án đã thay đổi sau lần tạo giọng đọc gần nhất. Bạn nên tạo lại audio.
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {totalOptionAnnotationCount > 0 && (
               <div className="form-text small mt-2">
@@ -2012,6 +2537,32 @@ const QuestionForm = ({
                 control={control}
                 render={({ field }) => (
                   <input {...field} type="text" className="form-control modern-input" placeholder="https://youtube.com/..." />
+                )}
+              />
+            </div>
+
+            <div className="form-group mt-3">
+              <label className="form-label small fw-bold text-secondary">AUDIO KEY (S3)</label>
+              <Controller
+                name="audioKey"
+                control={control}
+                render={({ field }) => (
+                  <>
+                    <input
+                      {...field}
+                      type="text"
+                      readOnly
+                      className="form-control modern-input"
+                      placeholder="voices/questions/<questionId>/<questionId>.mp3"
+                    />
+                    <div className="form-text small mt-1">
+                      {pendingVoiceJobId
+                        ? 'Đã có preview giọng đọc. Hệ thống sẽ upload lên S3 và tự cập nhật audio key khi bấm Lưu câu hỏi.'
+                        : (resolvedAudioKeyForDisplay
+                          ? 'Audio key được hệ thống quản lý tự động.'
+                          : 'Chưa có audio key. Hệ thống sẽ tự cập nhật sau khi tạo giọng đọc và lưu câu hỏi.')}
+                    </div>
+                  </>
                 )}
               />
             </div>

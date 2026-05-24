@@ -302,6 +302,56 @@
     background: white;
 }
 
+.question-voice-preview {
+    border: 1px solid #dbeafe;
+    background: #f8fbff;
+    border-radius: 12px;
+    padding: 10px 12px;
+}
+
+.question-voice-preview-audio {
+    width: 100%;
+}
+
+.option-voice-preview-panel {
+    border: 1px solid #dbeafe;
+    background: #f8fbff;
+    border-radius: 12px;
+    padding: 12px;
+}
+
+.option-voice-preview-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #1e40af;
+    margin-bottom: 10px;
+}
+
+.option-voice-preview-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.option-voice-preview-item {
+    background: #ffffff;
+    border: 1px solid #dbeafe;
+    border-radius: 10px;
+    padding: 10px;
+}
+
+.option-voice-preview-item-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 6px;
+}
+
+.option-voice-preview-audio {
+    width: 100%;
+    max-width: 420px;
+}
+
 .annotation-content-term {
     color: #2563eb;
     font-weight: 600;
@@ -682,6 +732,29 @@ textarea::placeholder {
     background: #e0e7ff;
     border-color: #818cf8;
     color: #312e81;
+}
+
+/* Cụm thao tác TTS cho câu hỏi: chọn tốc độ và bấm tạo giọng đọc. */
+.question-tts-action-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+/* Nhãn ngắn gọn để người dùng hiểu dropdown đang chỉnh tốc độ đọc. */
+.question-tts-speed-label {
+    margin: 0;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #475569;
+}
+
+/* Giữ bề rộng cố định để UI ổn định khi đổi giá trị tốc độ. */
+.question-tts-speed-select {
+    width: 92px;
+    min-width: 92px;
 }
 
 /* Panel nổi chọn chú thích khi bôi đen nội dung */

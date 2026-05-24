@@ -153,6 +153,7 @@ const buildNormalizedMultipleChoicePayload = ({
     isLawUpdating: Boolean(payload.isLawUpdating),
     isPriority: Boolean(payload.isPriority),
     youtubeUrl: payload.youtubeUrl || '',
+    audioKey: payload.audioKey || '',
     topicNumber: preparedPayload.topicNumber,
   };
   if (preparedPayload.status !== undefined) {
@@ -171,9 +172,12 @@ const normalizeMultipleChoiceOptionsForCompare = (options = []) => (
   sanitizeMultipleChoiceOptions(options).map((option, index) => {
     const key = sanitizeId(option?.key || option?.label || String.fromCharCode(65 + index)).toUpperCase();
     return {
+      _id: sanitizeId(option?._id || option?.id || option?.optionId),
       key,
       text: option?.text || '',
       isCorrect: Boolean(option?.isCorrect),
+      // Theo dõi thay đổi audio của từng đáp án để hệ thống không bỏ sót cập nhật giọng đọc.
+      audioKey: sanitizeId(option?.audioKey),
     };
   })
 );
@@ -210,6 +214,7 @@ const buildMultipleChoiceComparableSnapshot = ({
   options = [],
   explanation = '',
   youtubeUrl = '',
+  audioKey = '',
   status = QUESTION_STATUS.ACTIVE,
   isLawUpdating = false,
   isPriority = false,
@@ -226,6 +231,7 @@ const buildMultipleChoiceComparableSnapshot = ({
     options: normalizedOptions,
     explanation: normalizedExplanation,
     youtubeUrl: sanitizeId(youtubeUrl),
+    audioKey: sanitizeId(audioKey),
     status: parseQuestionStatus(status, { defaultValue: QUESTION_STATUS.ACTIVE }) || QUESTION_STATUS.ACTIVE,
     isLawUpdating: Boolean(isLawUpdating),
     isPriority: Boolean(isPriority),
@@ -247,6 +253,7 @@ const detectMultipleChoiceChangedFields = (beforeSnapshot, afterSnapshot) => {
   if (JSON.stringify(beforeSnapshot.options) !== JSON.stringify(afterSnapshot.options)) changedFields.push('danh sách đáp án');
   if (beforeSnapshot.explanation !== afterSnapshot.explanation) changedFields.push('giải thích');
   if (beforeSnapshot.youtubeUrl !== afterSnapshot.youtubeUrl) changedFields.push('video tham khảo');
+  if (beforeSnapshot.audioKey !== afterSnapshot.audioKey) changedFields.push('audio câu hỏi');
   if (beforeSnapshot.status !== afterSnapshot.status) changedFields.push('trạng thái');
   if (beforeSnapshot.isLawUpdating !== afterSnapshot.isLawUpdating) changedFields.push('sửa đổi');
   if (beforeSnapshot.isPriority !== afterSnapshot.isPriority) changedFields.push('ưu tiên');
@@ -1013,6 +1020,7 @@ const questionService = {
           annotations: Array.isArray(mappedQuestion?.annotations) ? mappedQuestion.annotations : [],
           explanation: mappedQuestion?.explanation || '',
           youtubeUrl: mappedQuestion?.youtubeUrl || '',
+          audioKey: mappedQuestion?.audioKey || '',
           status: parseQuestionStatus(mappedQuestion?.status, {
             defaultValue: QUESTION_STATUS.ACTIVE,
           }) || QUESTION_STATUS.ACTIVE,

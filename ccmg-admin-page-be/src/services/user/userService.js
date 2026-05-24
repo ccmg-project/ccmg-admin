@@ -46,17 +46,17 @@ const mapUserDoc = (doc) => {
 };
 
 export const listUsers = async ({ page = 1, limit = 10, search = '', platform = '' }) => {
-    // Chuáº©n hÃ³a phÃ¢n trang Ä‘á»ƒ trÃ¡nh giÃ¡ trá»‹ Ã¢m, rá»—ng hoáº·c khÃ´ng pháº£i sá»‘.
+    // Chuẩn hóa phân trang để tránh giá trị âm, rỗng hoặc không phải số.
     const pageNum = Number.isFinite(Number(page)) && Number(page) > 0 ? Math.floor(Number(page)) : 1;
     const limitNum = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.floor(Number(limit)) : 10;
     const skip = (pageNum - 1) * limitNum;
 
-    // Chuáº©n hÃ³a tá»« khÃ³a tÃ¬m kiáº¿m trÆ°á»›c khi dá»±ng Ä‘iá»u kiá»‡n truy váº¥n.
+    // Chuẩn hóa từ khóa tìm kiếm trước khi dựng điều kiện truy vấn.
     const normalizedSearch = (search || '').toString().trim();
     const normalizedPlatform = normalizePlatformFilter(platform);
     const query = {};
 
-    // Ãp Ä‘iá»u kiá»‡n theo ná»n táº£ng trÆ°á»›c Ä‘á»ƒ trÃ¡nh láº·p logic lá»c á»Ÿ frontend.
+    // Áp điều kiện theo nền tảng trước để tránh lặp logic lọc ở frontend.
     if (normalizedPlatform) {
         Object.assign(query, PLATFORM_FILTERS[normalizedPlatform]);
     }
@@ -81,7 +81,7 @@ export const listUsers = async ({ page = 1, limit = 10, search = '', platform = 
             total,
             totalPages: total > 0 ? Math.ceil(total / limitNum) : 1,
         },
-        // Tráº£ thÃªm summary Ä‘á»ƒ frontend hiá»ƒn thá»‹ thá»‘ng kÃª mÃ  khÃ´ng cáº§n táº£i toÃ n bá»™ báº£n ghi.
+        // Trả thêm summary để frontend hiển thị thống kê mà không cần tải toàn bộ bản ghi.
         summary: {
             total,
             active,
@@ -106,7 +106,7 @@ export const updateUser = async (id, data) => {
         }
         updateData.phoneNumber = normalizedPhoneNumber;
     }
-    // Vá»›i index unique+sparse, cáº§n unset thay vÃ¬ set null Ä‘á»ƒ trÃ¡nh xung Ä‘á»™t dá»¯ liá»‡u rá»—ng.
+    // Với index unique+sparse, cần unset thay vì set null để tránh xung đột dữ liệu rỗng.
     const optionalUniqueFields = ['email', 'zaloId', 'googleId', 'facebookId', 'appleId'];
     const unsetData = {};
     for (const field of optionalUniqueFields) {
@@ -125,7 +125,7 @@ export const updateUser = async (id, data) => {
     }
 
     if (Object.keys(updateQuery).length === 0) {
-        throw new Error('KhÃ´ng cÃ³ dá»¯ liá»‡u há»£p lá»‡ Ä‘á»ƒ cáº­p nháº­t.');
+        throw new Error('Không có dữ liệu hợp lệ để cập nhật.');
     }
 
     const user = await User.findByIdAndUpdate(id, updateQuery, {
@@ -134,7 +134,7 @@ export const updateUser = async (id, data) => {
     });
 
     if (!user) {
-        throw new Error('KhÃ´ng tÃ¬m tháº¥y ngÆ°á»i dÃ¹ng.');
+        throw new Error('Không tìm thấy người dùng.');
     }
 
     return mapUserDoc(user);

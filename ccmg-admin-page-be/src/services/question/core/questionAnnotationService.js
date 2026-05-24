@@ -1,5 +1,6 @@
 import { normalizeQuestionContent } from '../../../utils/textSanitizer.js';
 import { decodeTextWithAnnotationMarkup, encodeTextWithAnnotationMarkup } from '../../../utils/annotationMarkup.js';
+import { buildS3ObjectUrl, extractS3KeyFromUrl } from '../../storage/s3StorageService.js';
 
 const ANNOTATION_FIELD = {
   CONTENT: 'content',
@@ -351,12 +352,16 @@ export const mapFirestoreDoc = (doc) => {
   const decodedOptionEntries = Array.isArray(doc.options)
     ? doc.options.map((option, index) => {
       const decodedOption = decodeTextWithAnnotationMarkup(option?.text || '');
+      // Ưu tiên audioKey mới, đồng thời giữ fallback từ voiceUrl cũ để tương thích dữ liệu đã lưu trước đây.
+      const optionAudioKey = sanitizeScalarId(option?.audioKey) || extractS3KeyFromUrl(option?.voiceUrl);
       return {
         option: {
           ...(typeof option?.toObject === 'function' ? option.toObject() : option),
           key: option?.key || String.fromCharCode(65 + index),
           text: decodedOption.text,
           isCorrect: Boolean(option?.isCorrect),
+          audioKey: optionAudioKey,
+          audioUrl: optionAudioKey ? buildS3ObjectUrl(optionAudioKey) : '',
         },
         annotations: decodedOption.annotations,
       };
@@ -421,6 +426,8 @@ export const mapFirestoreDoc = (doc) => {
   const mergedAnnotations = Array.from(mergedAnnotationsMap.values()).sort(compareAnnotationPosition);
 
   const normalizedStatus = sanitizeScalarId(doc?.status);
+  // Tương thích dữ liệu cũ còn lưu voiceUrl: chỉ dùng để suy ra key, không ghi ngược lại field cũ.
+  const audioKey = sanitizeScalarId(doc?.audioKey) || extractS3KeyFromUrl(doc?.voiceUrl);
   const status = QUESTION_STATUS_VALUES.has(normalizedStatus) ? normalizedStatus : 'active';
 
   return {
@@ -433,6 +440,9 @@ export const mapFirestoreDoc = (doc) => {
     isPriority: Boolean(doc.isPriority),
     status,
     youtubeUrl: doc.youtubeUrl || '',
+    audioKey,
+    // Trả thêm URL phát audio để frontend hiển thị player mà không phải tự nối CDN URL.
+    audioUrl: audioKey ? buildS3ObjectUrl(audioKey) : '',
     category: doc.category,
     topicNumber: doc.topicNumber ?? null,
     createdAt: doc.createdAt,

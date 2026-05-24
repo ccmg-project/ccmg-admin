@@ -6,6 +6,8 @@ const optionSchema = new mongoose.Schema({
     text: { type: String, required: true },
     // Đánh dấu phương án đúng của câu hỏi.
     isCorrect: { type: Boolean, default: false },
+    // Khóa object audio của phương án trên S3 (ví dụ: voices/questions/<questionId>/options/<optionId>.mp3).
+    audioKey: { type: String, default: '' },
 });
 
 const annotationSchema = new mongoose.Schema(
@@ -96,6 +98,11 @@ const questionSchema = new mongoose.Schema(
             default: false,
         },
         youtubeUrl: {
+            type: String,
+            default: '',
+        },
+        // Khóa object audio trên S3 (ví dụ: voices/questions/<questionId>/<questionId>.mp3).
+        audioKey: {
             type: String,
             default: '',
         },

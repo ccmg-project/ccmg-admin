@@ -61,12 +61,14 @@ src/models/
   - `key`: `String`, bắt buộc.
   - `text`: `String`, bắt buộc.
   - `isCorrect`: `Boolean`, mặc định `false`.
+  - `audioKey`: `String`, mặc định rỗng, ví dụ `voices/questions/<questionId>/options/<optionId>.mp3`.
 - `category`: `String`, bắt buộc, có index.
 - `topicNumber`: `Number | null`, `[1..14]`, có index.
 - `explanation`: `String`, mặc định rỗng.
 - `isLawUpdating`: `Boolean`.
 - `isPriority`: `Boolean`.
 - `youtubeUrl`: `String`.
+- `audioKey`: `String` (khóa object audio mp3 trên S3, ví dụ `voices/questions/<questionId>/<questionId>.mp3`).
 - `annotations[]`:
   - `term`, `dictionaryId`, `startIndex`, `endIndex`, `field`, `optionIndex`.
 - `lastEditedBy`:
@@ -254,6 +256,25 @@ src/models/
 
 - Unique: `{ module: 1, productionTargetId: 1 }`
 - Non-unique: `{ module: 1, testTargetId: 1 }`
+
+### 15. `tts_abbreviations` (`TtsAbbreviation.js`)
+
+- `abbreviation`: `String`, bắt buộc.  
+  Từ viết tắt gốc dùng để dò trong nội dung câu hỏi trước khi gửi sang TTS.
+- `abbreviationKey`: `String`, bắt buộc, `unique`, có index.  
+  Khóa chuẩn hóa (không phân biệt hoa/thường) để chống trùng dữ liệu.
+- `expansion`: `String`, bắt buộc.  
+  Nội dung đầy đủ dùng để thay thế cho từ viết tắt.
+- `isActive`: `Boolean`, mặc định `true`, có index.  
+  Chỉ bản ghi `isActive=true` mới tham gia thay thế trong luồng tạo giọng đọc.
+- `priority`: `Number`, mặc định `0`, có index.  
+  Ưu tiên thay thế; số lớn hơn sẽ được xử lý trước.
+- `timestamps`, `virtual id`.
+
+#### Index
+
+- Unique: `{ abbreviationKey: 1 }`
+- Non-unique: `{ isActive: 1 }`, `{ priority: -1 }`
 
 ## Security & Data Notes
 

@@ -13,6 +13,9 @@ import {
   checkUsage,
   checkExamHistoryUsage,
   syncQuestionExamHistories,
+  createQuestionVoiceTtsJob,
+  commitQuestionVoiceTtsJob,
+  getQuestionVoiceTtsJobStatus,
   downloadMultipleChoiceImportTemplate,
   downloadMultipleChoiceExportWorkbook,
   importMultipleChoiceQuestions,
@@ -29,6 +32,8 @@ import {
   bulkUpdateQuestionStatusSchema,
   bulkDeleteQuestionSchema,
   syncQuestionExamHistorySchema,
+  createQuestionVoiceTtsJobSchema,
+  commitQuestionVoiceTtsJobSchema,
 } from '../validators/questionValidator.js';
 
 const router = Router();
@@ -39,6 +44,19 @@ const authAdmin = authorize(['admin']);
 router.get('/questions/import/template', authLaw, downloadMultipleChoiceImportTemplate);
 // Chỉ admin được phép export toàn bộ ngân hàng câu hỏi.
 router.get('/questions/export', authAdmin, downloadMultipleChoiceExportWorkbook);
+router.post(
+  '/questions/voice/tts/jobs',
+  authLaw,
+  validateRequest(createQuestionVoiceTtsJobSchema),
+  createQuestionVoiceTtsJob
+);
+router.post(
+  '/questions/voice/tts/jobs/:jobId/commit',
+  authLaw,
+  validateRequest(commitQuestionVoiceTtsJobSchema),
+  commitQuestionVoiceTtsJob
+);
+router.get('/questions/voice/tts/jobs/:jobId', authLaw, getQuestionVoiceTtsJobStatus);
 router.post(
   '/questions/topic-number/bulk-update',
   authLaw,

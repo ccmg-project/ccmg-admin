@@ -15,6 +15,7 @@ import {
     sanitizePayloadObject,
 } from './sharedService.js';
 import { decodeTextWithAnnotationMarkup } from '../../../utils/annotationMarkup.js';
+import { extractS3KeyFromUrl } from '../../storage/s3StorageService.js';
 
 const MODULE_LABELS = {
     [CHANGE_MODULE.QUESTION]: 'câu hỏi',
@@ -102,6 +103,8 @@ export const mapQuestionDoc = (doc) => {
         isLawUpdating: Boolean(plainDoc.isLawUpdating),
         isPriority: Boolean(plainDoc.isPriority),
         youtubeUrl: sanitizeId(plainDoc.youtubeUrl),
+        // Tương thích dữ liệu cũ còn lưu voiceUrl: ưu tiên audioKey, fallback suy ra từ URL cũ.
+        audioKey: sanitizeId(plainDoc.audioKey) || extractS3KeyFromUrl(plainDoc.voiceUrl),
         lastEditedBy: plainDoc.lastEditedBy
             ? {
                 id: sanitizeId(plainDoc.lastEditedBy.id),

@@ -2636,6 +2636,131 @@ Ghi chú:
 
 ---
 
+## Question Voice (TTS)
+
+### POST `/questions/voice/tts/jobs`
+
+- Mục đích: Tạo job generate audio preview từ nội dung câu hỏi.
+- Lưu ý: Endpoint này chưa upload file lên S3.
+
+**Body**
+
+```json
+{
+  "text": "Nội dung câu hỏi",
+  "voiceCode": "",
+  "speedRate": 1.0,
+  "questionId": "6a0bfabd74c5f91947ac2fc2",
+  "targetType": "question",
+  "optionId": ""
+}
+```
+
+- `speedRate` là tùy chọn, nhận trong khoảng `0.5` đến `2.0`:
+  - `1.0`: tốc độ chuẩn.
+  - `< 1.0`: đọc chậm hơn.
+  - `> 1.0`: đọc nhanh hơn.
+
+### GET `/questions/voice/tts/jobs/:jobId`
+
+- Mục đích: Polling trạng thái job TTS.
+- Khi `status=completed`, `result.previewAudioUrl` dùng để nghe thử.
+- Lưu ý: Trạng thái completed của job vẫn chưa ghi file vào S3.
+
+### POST `/questions/voice/tts/jobs/:jobId/commit`
+
+- Mục đích: Xác nhận lưu audio lên S3 khi người dùng bấm submit form câu hỏi.
+- Hành vi:
+  - Chỉ upload/update S3 ở bước commit.
+  - Nếu người dùng hủy hoặc không submit form thì không có ghi S3.
+
+**Body**
+
+```json
+{
+  "questionId": "6a0bfabd74c5f91947ac2fc2",
+  "targetType": "question",
+  "optionId": ""
+}
+```
+
+**Response `200`**
+
+```json
+{
+  "message": "Đã lưu audio câu hỏi lên S3 thành công.",
+  "data": {
+    "audioKey": "voices/questions/6a0bfabd74c5f91947ac2fc2/6a0bfabd74c5f91947ac2fc2.mp3",
+    "audioUrl": "https://<cdn>/voices/questions/6a0bfabd74c5f91947ac2fc2/6a0bfabd74c5f91947ac2fc2.mp3",
+    "questionId": "6a0bfabd74c5f91947ac2fc2",
+    "targetType": "question",
+    "optionId": "",
+    "providerRequestId": "everai-request-id",
+    "committedAt": 1760000000000
+  }
+}
+```
+
+**Ví dụ commit audio cho đáp án**
+
+```json
+{
+  "questionId": "6a0bfabd74c5f91947ac2fc2",
+  "targetType": "option",
+  "optionId": "6a0bfabd74c5f91947ac2fd0"
+}
+```
+
+- Khi `targetType = option`, file sẽ được lưu theo mẫu:
+  - `voices/questions/<questionId>/options/<optionId>.mp3`
+
+## TTS Abbreviation Dictionary
+
+Base Path: `/api/tts-abbreviations`
+
+### GET `/tts-abbreviations`
+
+- Mục đích: Lấy danh sách từ viết tắt dùng cho luồng đọc TTS.
+- Query:
+  - `includeInactive` (optional, mặc định `true`): `true/false`.
+
+### GET `/tts-abbreviations/:id`
+
+- Mục đích: Lấy chi tiết một cấu hình từ viết tắt.
+
+### POST `/tts-abbreviations`
+
+- Mục đích: Tạo mới từ viết tắt cho TTS.
+
+**Body**
+
+```json
+{
+  "abbreviation": "HĐTTTL",
+  "expansion": "Hợp đồng thuê mua nhà ở hình thành trong tương lai",
+  "isActive": true,
+  "priority": 100
+}
+```
+
+### PUT `/tts-abbreviations/:id`
+
+- Mục đích: Cập nhật cấu hình từ viết tắt.
+- Body cho phép gửi một hoặc nhiều trường: `abbreviation`, `expansion`, `isActive`, `priority`.
+
+### DELETE `/tts-abbreviations/:id`
+
+- Mục đích: Xóa cấu hình từ viết tắt.
+
+### Tích hợp vào luồng Question Voice (TTS)
+
+- Khi gọi `POST /questions/voice/tts/jobs`, backend sẽ:
+  - Chuẩn hóa nội dung câu hỏi.
+  - Quét danh sách `tts_abbreviations` đang bật (`isActive=true`).
+  - Thay thế từ viết tắt theo thứ tự `priority` giảm dần, rồi theo độ dài cụm giảm dần.
+  - Gửi bản nội dung đã thay thế sang EverAI TTS.
+- Kết quả job sẽ giữ thêm metadata `normalizedText`, `expandedText`, `appliedAbbreviations` để truy vết.
+
 ## Business Logic Notes
 
 ### 1. Cơ chế approval theo cấu hình

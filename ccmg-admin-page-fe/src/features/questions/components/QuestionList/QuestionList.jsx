@@ -63,6 +63,7 @@ const SORT_OPTIONS = [
     { value: 'law_updating', label: '⚠ Sắp cập nhật' },
     { value: 'priority', label: '★ Ưu tiên' },
     { value: 'duplicate_content', label: '⧉ Trùng câu hỏi' },
+    { value: 'missing_audio', label: '🔇 Chưa có audio' },
 ];
 
 const QuestionList = ({
@@ -138,6 +139,8 @@ const QuestionList = ({
         if (normalizedValue === 'outdate' || normalizedValue === 'out_date') return 'outDate';
         return 'active';
     };
+    // audioKey hợp lệ khi có nội dung sau khi chuẩn hóa khoảng trắng.
+    const hasAudioKey = (value) => String(value || '').trim().length > 0;
 
     // Chuẩn hóa giá trị chuyên đề từ UI để dùng chung cho mọi nhánh lọc.
     const selectedTopicNumber = Number.isInteger(Number.parseInt(filterTopicNumber, 10))
@@ -219,10 +222,21 @@ const QuestionList = ({
             if (sortBy === 'most_used' && usageCount === 0) return false;
             if (sortBy === 'least_used' && usageCount > 0) return false;
             if (sortBy === 'duplicate_content' && !duplicateContentKeys.has(normalizedContentKey)) return false;
+            // Lọc câu hỏi trắc nghiệm chưa có audioKey.
+            if (sortBy === 'missing_audio') {
+                if (sanitizeQuestionType(question?.type) !== 'multiple-choice') return false;
+                if (hasAudioKey(question?.audioKey)) return false;
+            }
 
             return true;
         }).sort((a, b) => {
-            if (sortBy === 'newest' || sortBy === 'law_updating' || sortBy === 'priority' || sortBy === 'duplicate_content') {
+            if (
+                sortBy === 'newest'
+                || sortBy === 'law_updating'
+                || sortBy === 'priority'
+                || sortBy === 'duplicate_content'
+                || sortBy === 'missing_audio'
+            ) {
                 return new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt);
             }
 

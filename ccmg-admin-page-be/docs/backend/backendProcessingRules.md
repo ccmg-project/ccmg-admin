@@ -37,7 +37,15 @@ src/
   - `src/services/question/core/questionAnnotationService.js`
   - `src/services/question/core/questionDuplicateService.js`
   - `src/services/question/core/questionSharedService.js`
+  - `src/services/question/voice/questionVoiceService.js`
+  - `src/services/question/voice/everAiTtsProviderService.js`
   - `src/services/question/import/questionImportService.js`
+
+- Quy tắc bổ sung cho TTS:
+  - Chỉ cho phép tạo audio khi đã có `questionId`.
+  - Audio câu hỏi lưu theo mẫu `voices/questions/<questionId>/<questionId>.mp3`.
+  - Audio đáp án lưu theo mẫu `voices/questions/<questionId>/options/<optionId>.mp3`.
+  - Dữ liệu lưu trong `Question` là `audioKey` (key S3), không lưu full URL CDN.
   - `src/services/question/import/questionImportSpreadsheetService.js`
   - `src/services/question/import/questionImportPreviewProcessorService.js`
   - `src/services/question/import/questionImportConfirmProcessorService.js`

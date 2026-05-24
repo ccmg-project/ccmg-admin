@@ -9,6 +9,7 @@ import ExamCreationPage from '../../features/exams/components/ExamCreationPage';
 import ExamListPage from '../../features/exams/components/ExamListPage';
 import TopicListPage from '../../features/topics/components/TopicList/TopicListPage';
 import DictionaryListPage from '../../features/dictionaries/components/DictionaryList/DictionaryListPage';
+import TtsAbbreviationPage from '../../features/dictionaries/components/TtsAbbreviationPage/TtsAbbreviationPage';
 import LessonListPage from '../../features/topics/components/LessonList/LessonListPage';
 import LessonFormPage from '../../features/topics/components/LessonForm/LessonFormPage';
 import LessonDetailPage from '../../features/topics/components/LessonDetail/LessonDetailPage';
@@ -72,6 +73,7 @@ const AdminLayout = () => {
                     {/* Chủ đề & Bài học */}
                     <Route path="/topics" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><TopicListPage /></RoleBasedRoute>} />
                     <Route path="/dictionaries" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><DictionaryListPage /></RoleBasedRoute>} />
+                    <Route path="/tts-abbreviations" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><TtsAbbreviationPage /></RoleBasedRoute>} />
                     <Route path="/topics/:topicId/lessons" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><LessonListPage /></RoleBasedRoute>} />
                     <Route path="/topics/:topicId/lessons/new" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><LessonFormPage /></RoleBasedRoute>} />
                     <Route path="/topics/:topicId/lessons/:lessonId" element={<RoleBasedRoute allowedRoles={['admin', 'law']}><LessonDetailPage /></RoleBasedRoute>} />
