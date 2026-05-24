@@ -68,12 +68,176 @@ const normalizeVoiceTargetType = (targetType = '') => {
 
 const normalizeVoiceJobId = (jobId = '') => String(jobId || '').trim();
 
-// Làm sạch ký hiệu để giảm trường hợp TTS đọc vấp ở đáp án ngắn.
+const VI_DIGIT_WORDS = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
+
+const toViUnitWord = (digit, useSpecialUnit = false) => {
+  const normalizedDigit = Number.parseInt(digit, 10);
+  if (!Number.isInteger(normalizedDigit) || normalizedDigit < 0 || normalizedDigit > 9) return '';
+  if (!useSpecialUnit) return VI_DIGIT_WORDS[normalizedDigit];
+  if (normalizedDigit === 1) return 'mốt';
+  if (normalizedDigit === 4) return 'tư';
+  if (normalizedDigit === 5) return 'lăm';
+  return VI_DIGIT_WORDS[normalizedDigit];
+};
+
+const toViTwoDigitsWord = (value = 0, options = {}) => {
+  const normalizedValue = Number.parseInt(value, 10);
+  if (!Number.isInteger(normalizedValue) || normalizedValue < 0 || normalizedValue > 99) return '';
+
+  const tens = Math.floor(normalizedValue / 10);
+  const units = normalizedValue % 10;
+  const hasHundredsPrefix = Boolean(options.hasHundredsPrefix);
+
+  if (tens === 0) {
+    if (units === 0) return '';
+    if (hasHundredsPrefix) return `linh ${toViUnitWord(units)}`;
+    return toViUnitWord(units);
+  }
+
+  if (tens === 1) {
+    if (units === 0) return 'mười';
+    if (units === 5) return 'mười lăm';
+    return `mười ${toViUnitWord(units)}`;
+  }
+
+  if (units === 0) {
+    return `${toViUnitWord(tens)} mươi`;
+  }
+
+  return `${toViUnitWord(tens)} mươi ${toViUnitWord(units, true)}`;
+};
+
+const toViYearWord = (yearText = '') => {
+  const parsedYear = Number.parseInt(String(yearText || '').trim(), 10);
+  if (!Number.isInteger(parsedYear) || parsedYear < 1000 || parsedYear > 2999) {
+    return String(yearText || '').trim();
+  }
+
+  const thousands = Math.floor(parsedYear / 1000);
+  const hundreds = Math.floor((parsedYear % 1000) / 100);
+  const tail = parsedYear % 100;
+  const parts = [`${toViUnitWord(thousands)} nghìn`];
+
+  if (hundreds > 0) {
+    parts.push(`${toViUnitWord(hundreds)} trăm`);
+  } else if (tail > 0) {
+    parts.push('không trăm');
+  }
+
+  const tailWord = toViTwoDigitsWord(tail, { hasHundredsPrefix: parts.length > 1 });
+  if (tailWord) parts.push(tailWord);
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+};
+
+const normalizeLegalCodeForSpeech = (code = '') => {
+  const normalizedCode = String(code || '').trim().toUpperCase();
+  if (!normalizedCode) return '';
+  const normalizedAsciiCode = normalizedCode
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/Đ/g, 'D');
+  if (normalizedCode === 'NĐ-CP' || normalizedAsciiCode === 'ND-CP') return 'của chính phủ';
+  return normalizedCode.replace(/-/g, ' ');
+};
+
+// Normalize legal references like "16/2022/NĐ-CP" to reduce TTS stuttering on slash/year tokens.
+const normalizeLegalDocumentReferenceForSpeech = (text = '') => (
+  String(text || '').replace(
+    /\b(\d{1,4})\s*\/\s*((?:19|20|21)\d{2})\s*\/\s*([\p{L}\d]{1,}(?:-[\p{L}\d]{1,})*)\b/giu,
+    (_match, docNumber, year, code) => {
+      const spokenYear = toViYearWord(year);
+      const spokenCode = normalizeLegalCodeForSpeech(code);
+      const basePhrase = `số ${String(docNumber || '').trim()}, năm ${spokenYear}`;
+      return spokenCode ? `${basePhrase} ${spokenCode}` : basePhrase;
+    }
+  )
+);
+
+const normalizeIntegerText = (value = '') => String(value || '').replace(/[.,\s]/g, '');
+
+const toViThreeDigitsWord = (value = 0, forceHundreds = false) => {
+  const normalizedValue = Number.parseInt(value, 10);
+  if (!Number.isInteger(normalizedValue) || normalizedValue < 0 || normalizedValue > 999) return '';
+
+  const hundreds = Math.floor(normalizedValue / 100);
+  const tail = normalizedValue % 100;
+  const parts = [];
+
+  if (hundreds > 0) {
+    parts.push(`${toViUnitWord(hundreds)} trăm`);
+  } else if (forceHundreds && tail > 0) {
+    parts.push('không trăm');
+  }
+
+  const tailWord = toViTwoDigitsWord(tail, { hasHundredsPrefix: parts.length > 0 });
+  if (tailWord) parts.push(tailWord);
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+};
+
+const toViIntegerWord = (value = '') => {
+  const normalizedDigits = normalizeIntegerText(value).replace(/^0+(?=\d)/, '');
+  if (!/^\d+$/.test(normalizedDigits)) return '';
+  if (normalizedDigits === '0') return 'không';
+  if (normalizedDigits.length > 18) return '';
+
+  const unitLabels = ['', 'nghìn', 'triệu', 'tỷ', 'nghìn tỷ', 'triệu tỷ'];
+  const groups = [];
+  for (let cursor = normalizedDigits.length; cursor > 0; cursor -= 3) {
+    const start = Math.max(0, cursor - 3);
+    groups.unshift(Number.parseInt(normalizedDigits.slice(start, cursor), 10));
+  }
+
+  const parts = [];
+  for (let index = 0; index < groups.length; index += 1) {
+    const groupValue = groups[index];
+    if (groupValue === 0) continue;
+
+    const unitIndex = groups.length - 1 - index;
+    const hasHigherGroup = parts.length > 0;
+    const groupWord = toViThreeDigitsWord(groupValue, hasHigherGroup && groupValue < 100);
+    if (!groupWord) continue;
+
+    const unitLabel = unitLabels[unitIndex] || '';
+    parts.push(unitLabel ? `${groupWord} ${unitLabel}` : groupWord);
+  }
+
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+};
+
+const normalizeCurrencyAmountForSpeech = (text = '') => (
+  String(text || '').replace(
+    /(^|[^\p{L}\p{N}_])(\d{1,3}(?:[.,]\d{3})+|\d{6,})\s*(VND|VNĐ|vnd|vnđ|đồng|Đồng|Đ)\b/gu,
+    (match, prefix, amountText) => {
+      const spokenAmount = toViIntegerWord(amountText);
+      if (!spokenAmount) return match;
+      return `${prefix}${spokenAmount} đồng`;
+    }
+  )
+);
+
+const isNumericToken = (value = '') => /^\d[\d.,]*$/.test(String(value || '').trim());
+
+const normalizePlusForSpeech = (text = '') => (
+  String(text || '')
+    .replace(/\s+\+\s+/g, ' + ')
+    .replace(
+      /([\p{L}\p{N}_()[\]]+)\s\+\s([\p{L}\p{N}_()[\]]+)/gu,
+      (_match, leftToken, rightToken) => {
+        if (isNumericToken(leftToken) || isNumericToken(rightToken)) {
+          return `${leftToken} cộng ${rightToken}`;
+        }
+        return `${leftToken} và ${rightToken}`;
+      }
+    )
+);
+
 const normalizeTextForSpeechDelivery = (text = '', targetType = VOICE_TARGET_TYPE.QUESTION) => {
   const source = String(text || '').trim();
   if (!source) return '';
 
-  let normalized = source
+  let normalized = normalizePlusForSpeech(
+    normalizeCurrencyAmountForSpeech(normalizeLegalDocumentReferenceForSpeech(source))
+  )
     .replace(/\s+/g, ' ')
     .replace(/&/g, ' và ')
     .trim();
