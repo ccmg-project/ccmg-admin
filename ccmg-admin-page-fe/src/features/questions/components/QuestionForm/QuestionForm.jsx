@@ -1038,10 +1038,15 @@ const QuestionForm = ({
   const isOptionVoiceOutdatedByIndex = React.useCallback((optionIndex) => {
     const target = normalizedOptionVoiceTargets.find((item) => item.optionIndex === optionIndex);
     if (!target?.optionId) return false;
+    // Nếu đã có preview pending và text pending khớp text hiện tại, coi như bản mới nhất.
+    const pendingVoice = pendingOptionVoiceById[target.optionId];
+    if (pendingVoice?.jobId && pendingVoice.normalizedText === target.normalizedText) {
+      return false;
+    }
     const lastGeneratedText = String(lastGeneratedOptionVoiceContentById[target.optionId] || '').trim();
     if (!lastGeneratedText) return false;
     return target.normalizedText !== lastGeneratedText;
-  }, [normalizedOptionVoiceTargets, lastGeneratedOptionVoiceContentById]);
+  }, [normalizedOptionVoiceTargets, lastGeneratedOptionVoiceContentById, pendingOptionVoiceById]);
 
   // Tạo preview voice cho toàn bộ đáp án hiện có, mỗi đáp án một job riêng theo optionId.
   const handleGenerateVoiceFromAllOptions = React.useCallback(async () => {

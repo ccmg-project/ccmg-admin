@@ -308,9 +308,32 @@ const normalizePercentForSpeech = (text = '') => (
         return `${spokenNumber} phần trăm`;
       }
     }
+    // Với phần trăm thập phân (0,05 | 0.05), đọc dạng "không phẩy không năm".
+    const compactDecimalValue = normalizedValue.replace(/\s+/g, '');
+    if (/^\d+[.,]\d+$/.test(compactDecimalValue)) {
+      const [integerPart = '', decimalPart = ''] = compactDecimalValue.split(/[.,]/, 2);
+      const spokenIntegerPart = toViIntegerWord(integerPart);
+      const spokenDecimalPart = decimalPart
+        .split('')
+        .map((digit) => toViUnitWord(digit))
+        .filter(Boolean)
+        .join(' ');
+      if (spokenIntegerPart && spokenDecimalPart) {
+        return `${spokenIntegerPart} phẩy ${spokenDecimalPart} phần trăm`;
+      }
+    }
     // Giữ nguyên số khi có phần thập phân để tránh suy diễn sai giá trị.
     return `${normalizedValue} phần trăm`;
   })
+);
+
+// Chuẩn hóa cụm đơn vị thời gian sau phần trăm: "/ngày" -> "mỗi ngày", "/năm" -> "mỗi năm".
+// Rule này chỉ áp dụng sau cụm "phần trăm" để không ảnh hưởng đường dẫn hoặc mẫu ký tự khác.
+const normalizePercentPeriodForSpeech = (text = '') => (
+  String(text || '').replace(
+    /\bphần trăm\s*\/\s*(ngày|tháng|năm)\b/giu,
+    (_match, periodUnit) => `phần trăm mỗi ${String(periodUnit || '').trim()}`
+  )
 );
 
 // Chuẩn hóa đáp án quá ngắn thành cụm tự nhiên hơn để giảm lỗi provider từ chối text ngắn.
@@ -347,6 +370,8 @@ const normalizeTextForSpeechDelivery = (text = '', targetType = VOICE_TARGET_TYP
   // Đưa cụm điền khuyết về token nghỉ trước khi chuẩn hóa dấu câu.
   normalized = normalizeBlankPlaceholderForSpeech(normalized);
   normalized = normalizePercentForSpeech(normalized);
+  // Chuyển cú pháp lãi suất kiểu "%/ngày" thành lời đọc tự nhiên "phần trăm mỗi ngày".
+  normalized = normalizePercentPeriodForSpeech(normalized);
   normalized = normalizePunctuationForSpeech(normalized);
   // Áp token nghỉ ở bước cuối để tránh bị các regex dấu câu làm sai nhịp ngắt.
   normalized = applyBlankPlaceholderPauseToken(normalized);
