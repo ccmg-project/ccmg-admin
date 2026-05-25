@@ -19,6 +19,23 @@ const DEFAULT_MAX_TEXT_LENGTH = 2000;
 const DEFAULT_SPEED_RATE = 1;
 const MIN_SPEED_RATE = 0.5;
 const MAX_SPEED_RATE = 2;
+// Token nội bộ đại diện cho một nhịp nghỉ dài tại vị trí điền khuyết.
+// Token này chỉ dùng trong pipeline xử lý text, không gửi nguyên trạng cho provider.
+const BLANK_PLACEHOLDER_PAUSE_TOKEN = '[[PAUSE_1500MS]]';
+// Chuỗi nghỉ mặc định dùng ngắt dòng để tạo pause mà không bị đọc thành từ.
+const DEFAULT_BLANK_PLACEHOLDER_PAUSE_TEXT = '\n\n\n';
+// Đọc cấu hình chuỗi nghỉ cho chỗ điền khuyết từ biến môi trường.
+// Hỗ trợ nhập dạng escape "\\n" trong .env và tự quy đổi thành ký tự xuống dòng thật.
+const readBlankPlaceholderPauseText = () => {
+  const rawValue = String(process.env.EVERAI_TTS_BLANK_PAUSE_TEXT || '').trim();
+  if (!rawValue) return DEFAULT_BLANK_PLACEHOLDER_PAUSE_TEXT;
+  const normalizedValue = rawValue
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\\t/g, '\t');
+  return normalizedValue || DEFAULT_BLANK_PLACEHOLDER_PAUSE_TEXT;
+};
+const BLANK_PLACEHOLDER_PAUSE_FALLBACK = readBlankPlaceholderPauseText();
 const VOICE_TARGET_TYPE = Object.freeze({
   QUESTION: 'question',
   OPTION: 'option',
@@ -231,6 +248,51 @@ const normalizePlusForSpeech = (text = '') => (
     )
 );
 
+const normalizeInstallmentBatchForSpeech = (text = '') => (
+  String(text || '').replace(
+    /\bĐợt\s*(\d+(?:\s*,\s*\d+)+)\s*:\s*mỗi\s*(\d+(?:[.,]\d+)?)\s*%/giu,
+    (match, batchText, percentValue) => {
+      const steps = String(batchText || '')
+        .split(',')
+        .map((item) => String(item || '').trim())
+        .filter((item) => /^\d+$/.test(item));
+      if (steps.length < 2) return match;
+      const stepPhrase = steps.map((item) => `đợt ${item}`).join(', ');
+      return `${stepPhrase}: mỗi đợt ${percentValue} phần trăm`;
+    }
+  )
+);
+
+// Chuẩn hóa cụm gạch dưới dạng điền khuyết (ví dụ: "_____") thành token nghỉ.
+// Việc dùng token giúp tách biệt xử lý nghỉ khỏi các bước thay dấu câu phía sau.
+const normalizeBlankPlaceholderForSpeech = (text = '') => (
+  String(text || '').replace(
+    /\s*(?:_{3,}\s*){1,}\s*/g,
+    ` ${BLANK_PLACEHOLDER_PAUSE_TOKEN} `
+  )
+);
+
+// Chuyển token nghỉ thành chuỗi pause thực tế để TTS ngắt nhịp tại vị trí điền khuyết.
+const applyBlankPlaceholderPauseToken = (text = '') => (
+  String(text || '').split(BLANK_PLACEHOLDER_PAUSE_TOKEN).join(BLANK_PLACEHOLDER_PAUSE_FALLBACK)
+);
+
+const normalizePunctuationForSpeech = (text = '') => (
+  String(text || '')
+    .replace(/\(\s*/g, ', ')
+    .replace(/\s*\)/g, ', ')
+    .replace(/\s*;\s*/g, '. ')
+    .replace(/\s*:\s*/g, ': ')
+    .replace(/\s*,\s*/g, ', ')
+    .replace(/([.!?])(?=\S)/g, '$1 ')
+    .replace(/\s+/g, ' ')
+    .trim()
+);
+
+const normalizePercentForSpeech = (text = '') => (
+  String(text || '').replace(/(\d+(?:[.,]\d+)?)\s*%/g, '$1 phần trăm')
+);
+
 const normalizeTextForSpeechDelivery = (text = '', targetType = VOICE_TARGET_TYPE.QUESTION) => {
   const source = String(text || '').trim();
   if (!source) return '';
@@ -238,26 +300,27 @@ const normalizeTextForSpeechDelivery = (text = '', targetType = VOICE_TARGET_TYP
   let normalized = normalizePlusForSpeech(
     normalizeCurrencyAmountForSpeech(normalizeLegalDocumentReferenceForSpeech(source))
   )
-    .replace(/\s+/g, ' ')
-    .replace(/&/g, ' và ')
-    .trim();
+    .replace(/&/g, ' và ');
+
+  normalized = normalizeInstallmentBatchForSpeech(normalized);
+  // Đưa cụm điền khuyết về token nghỉ trước khi chuẩn hóa dấu câu.
+  normalized = normalizeBlankPlaceholderForSpeech(normalized);
+  normalized = normalizePercentForSpeech(normalized);
+  normalized = normalizePunctuationForSpeech(normalized);
+  // Áp token nghỉ ở bước cuối để tránh bị các regex dấu câu làm sai nhịp ngắt.
+  normalized = applyBlankPlaceholderPauseToken(normalized);
 
   if (targetType !== VOICE_TARGET_TYPE.OPTION) {
     return normalized;
   }
 
-  // Quy đổi "A, B và C" thành cụm đọc rõ nghĩa để tránh đọc vấp từng chữ cái.
   normalized = normalized
     .replace(/\b([A-D])\s*,\s*([A-D])\s*,\s*và\s*([A-D])\b/giu, 'phương án $1, phương án $2 và phương án $3')
     .replace(/\b([A-D])\s*,\s*([A-D])\s*và\s*([A-D])\b/giu, 'phương án $1, phương án $2 và phương án $3')
     .replace(/\b([A-D])\s*và\s*([A-D])\b/giu, 'phương án $1 và phương án $2');
 
-  // Quy đổi ký hiệu phần trăm sang dạng từ để engine đọc ổn định hơn.
-  normalized = normalized.replace(/(\d+(?:[.,]\d+)?)\s*%/g, '$1 phần trăm');
-
   return normalized.replace(/\s+/g, ' ').trim();
 };
-
 // Chuẩn hóa nội dung theo cùng quy tắc với lúc lưu câu hỏi để giọng đọc luôn khớp dữ liệu.
 const normalizeTextForTts = async (text, options = {}) => {
   const normalizedTargetType = normalizeVoiceTargetType(options?.targetType);

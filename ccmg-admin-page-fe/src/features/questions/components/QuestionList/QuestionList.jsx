@@ -139,8 +139,12 @@ const QuestionList = ({
         if (normalizedValue === 'outdate' || normalizedValue === 'out_date') return 'outDate';
         return 'active';
     };
-    // audioKey hợp lệ khi có nội dung sau khi chuẩn hóa khoảng trắng.
-    const hasAudioKey = (value) => String(value || '').trim().length > 0;
+    const hasAudioValue = (value) => String(value || '').trim().length > 0;
+    const hasQuestionAudio = (question) => (
+        hasAudioValue(question?.audioKey)
+        || hasAudioValue(question?.audioUrl)
+        || hasAudioValue(question?.voiceUrl)
+    );
 
     // Chuẩn hóa giá trị chuyên đề từ UI để dùng chung cho mọi nhánh lọc.
     const selectedTopicNumber = Number.isInteger(Number.parseInt(filterTopicNumber, 10))
@@ -225,7 +229,7 @@ const QuestionList = ({
             // Lọc câu hỏi trắc nghiệm chưa có audioKey.
             if (sortBy === 'missing_audio') {
                 if (sanitizeQuestionType(question?.type) !== 'multiple-choice') return false;
-                if (hasAudioKey(question?.audioKey)) return false;
+                if (hasQuestionAudio(question)) return false;
             }
 
             return true;

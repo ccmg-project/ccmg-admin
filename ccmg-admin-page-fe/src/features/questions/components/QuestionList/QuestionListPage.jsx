@@ -1,7 +1,7 @@
 ﻿// Trang quản lý danh sách câu hỏi - wrapper cho QuestionList
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
@@ -19,6 +19,7 @@ import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 
 const QuestionListPage = () => {
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const { refresh, invalidate } = useAppRefresh();
     const [busyQuestionId, setBusyQuestionId] = useState(null);
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, question: null });
@@ -33,19 +34,31 @@ const QuestionListPage = () => {
     const [isBulkDeletingByTopic, setIsBulkDeletingByTopic] = useState(false);
 
     // Lấy câu hỏi trắc nghiệm Cơ sở
-    const { data: coSoQuestions = [], isLoading: isLoadingCoSo } = useQuery({
+    const {
+        data: coSoQuestions = [],
+        isLoading: isLoadingCoSo,
+        isFetching: isFetchingCoSo,
+    } = useQuery({
         queryKey: [QUERY_KEYS.QUESTIONS, 'CO_SO'],
         queryFn: () => listQuestionsByCategory('CO_SO'),
     });
 
     // Lấy câu hỏi trắc nghiệm Chuyên môn
-    const { data: chuyenMonQuestions = [], isLoading: isLoadingChuyenMon } = useQuery({
+    const {
+        data: chuyenMonQuestions = [],
+        isLoading: isLoadingChuyenMon,
+        isFetching: isFetchingChuyenMon,
+    } = useQuery({
         queryKey: [QUERY_KEYS.QUESTIONS, 'CHUYEN_MON'],
         queryFn: () => listQuestionsByCategory('CHUYEN_MON'),
     });
 
     // Lấy câu hỏi tự luận
-    const { data: essayQuestions = [], isLoading: isLoadingEssay } = useQuery({
+    const {
+        data: essayQuestions = [],
+        isLoading: isLoadingEssay,
+        isFetching: isFetchingEssay,
+    } = useQuery({
         queryKey: [QUERY_KEYS.ESSAYS],
         queryFn: () => listEssayQuestions(),
     });
@@ -53,6 +66,7 @@ const QuestionListPage = () => {
     // Gộp tất cả câu hỏi
     const allQuestions = [...coSoQuestions, ...chuyenMonQuestions, ...essayQuestions];
     const isLoading = isLoadingCoSo || isLoadingChuyenMon || isLoadingEssay;
+    const isRefreshing = isFetchingCoSo || isFetchingChuyenMon || isFetchingEssay;
 
     const handleEdit = (question) => {
         if (!question?.id) return;
@@ -130,9 +144,14 @@ const QuestionListPage = () => {
 
     // Làm mới danh sách
     const handleRefresh = async () => {
-        refresh([QUERY_KEYS.QUESTIONS]);
-        // Cập nhật im lặng cho các câu hỏi tự luận để tránh thông báo kép
-        invalidate([QUERY_KEYS.ESSAYS]);
+        await Promise.all([
+            refresh([QUERY_KEYS.QUESTIONS], false),
+            invalidate([QUERY_KEYS.ESSAYS]),
+        ]);
+        await Promise.all([
+            queryClient.refetchQueries({ queryKey: [QUERY_KEYS.QUESTIONS], type: 'active' }),
+            queryClient.refetchQueries({ queryKey: [QUERY_KEYS.ESSAYS], type: 'active' }),
+        ]);
     };
 
     const handleBulkUpdateTopic = async ({ questionIds, topicNumber }) => {
@@ -262,7 +281,7 @@ const QuestionListPage = () => {
                 onBulkUpdateStatus={handleBulkUpdateStatus}
                 onBulkDeleteByTopic={handleOpenBulkDeleteByTopic}
                 busyQuestionId={busyQuestionId}
-                isRefreshing={isLoading}
+                isRefreshing={isRefreshing}
             />
 
             {/* Modal cảnh báo (không thể xóa) */}
