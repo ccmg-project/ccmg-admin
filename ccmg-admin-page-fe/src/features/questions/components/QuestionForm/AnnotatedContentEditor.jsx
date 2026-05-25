@@ -223,6 +223,20 @@ const AnnotatedContentEditor = ({
     [onChange]
   );
 
+  // Đồng bộ lại giá trị khi blur để chốt ký tự cuối cùng trước các thao tác hành động.
+  const handleBlur = React.useCallback((event) => {
+    const editor = event.currentTarget;
+    const nextValue = normalizeEditorText(editor.innerText || '');
+    onChange(nextValue);
+  }, [onChange]);
+
+  // Bắt thời điểm kết thúc gõ IME (Telex/VNI) để tránh gửi text chưa hoàn tất.
+  const handleCompositionEnd = React.useCallback((event) => {
+    const editor = event.currentTarget;
+    const nextValue = normalizeEditorText(editor.innerText || '');
+    onChange(nextValue);
+  }, [onChange]);
+
   const handlePastePlainText = React.useCallback((event) => {
     event.preventDefault();
     const text = event.clipboardData?.getData('text/plain') || '';
@@ -269,6 +283,8 @@ const AnnotatedContentEditor = ({
       onInput={handleInput}
       onMouseUp={onSelect}
       onKeyUp={onSelect}
+      onBlur={handleBlur}
+      onCompositionEnd={handleCompositionEnd}
       onClick={handleClick}
       onPaste={handlePastePlainText}
       spellCheck={false}

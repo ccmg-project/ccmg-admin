@@ -79,6 +79,8 @@ const baseSchema = Joi.object({
   audioKey: Joi.string().trim().max(500).allow('').default('').messages({
     'string.max': 'Khóa audio vượt quá độ dài cho phép.',
   }),
+  // Marker nghiệp vụ cho lần commit voice: chỉ dùng để backend nhận biết submit tái tạo audio.
+  voiceCommitMarker: Joi.string().trim().max(4000).allow('').optional().default(''),
 });
 
 // Chuyển index thành chữ cái (0 -> A, 1 -> B, ...)
@@ -309,6 +311,8 @@ const normalizeQuestionPayload = (value, helpers) => {
     explanation: normalizedExplanation,
     youtubeUrl: value.youtubeUrl?.trim() || '',
     audioKey: normalizeAudioKeyInput(value.audioKey),
+    // Giữ marker để service-layer dùng cho guard thay đổi nghiệp vụ, không dùng để lưu DB.
+    voiceCommitMarker: String(value.voiceCommitMarker || '').trim(),
   };
 };
 
@@ -398,11 +402,23 @@ export const syncQuestionExamHistorySchema = Joi.object({
 
 // Schema tạo job TTS để sinh audio mp3 từ nội dung câu hỏi.
 export const createQuestionVoiceTtsJobSchema = Joi.object({
-  text: Joi.string().trim().min(5).max(10000).required().messages({
-    'string.empty': 'Nội dung câu hỏi không được để trống khi tạo giọng đọc.',
-    'string.min': 'Nội dung câu hỏi quá ngắn để tạo giọng đọc.',
-    'string.max': 'Nội dung câu hỏi vượt quá giới hạn cho phép của API giọng đọc.',
-    'any.required': 'Thiếu nội dung câu hỏi để tạo giọng đọc.',
+  // Điều kiện độ dài text theo loại mục tiêu:
+  // - Question: giữ ngưỡng tối thiểu 5 ký tự như trước.
+  // - Option: cho phép ngắn từ 1 ký tự để hỗ trợ đáp án dạng "50%", "20", "A", ...
+  text: Joi.when('targetType', {
+    is: 'option',
+    then: Joi.string().trim().min(1).max(10000).required().messages({
+      'string.empty': 'Nội dung đáp án không được để trống khi tạo giọng đọc.',
+      'string.min': 'Nội dung đáp án quá ngắn để tạo giọng đọc.',
+      'string.max': 'Nội dung đáp án vượt quá giới hạn cho phép của API giọng đọc.',
+      'any.required': 'Thiếu nội dung đáp án để tạo giọng đọc.',
+    }),
+    otherwise: Joi.string().trim().min(5).max(10000).required().messages({
+      'string.empty': 'Nội dung câu hỏi không được để trống khi tạo giọng đọc.',
+      'string.min': 'Nội dung câu hỏi quá ngắn để tạo giọng đọc.',
+      'string.max': 'Nội dung câu hỏi vượt quá giới hạn cho phép của API giọng đọc.',
+      'any.required': 'Thiếu nội dung câu hỏi để tạo giọng đọc.',
+    }),
   }),
   // voiceCode để trống sẽ dùng giọng mặc định từ biến môi trường backend.
   voiceCode: Joi.string().trim().max(120).allow('').optional().messages({

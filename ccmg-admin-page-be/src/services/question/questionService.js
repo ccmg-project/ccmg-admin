@@ -76,6 +76,7 @@ import {
   normalizeDictionaryAutoAnnotationSnapshot,
   buildAutoAnnotationsFromDictionarySnapshot,
 } from './core/questionAnnotationService.js';
+import { deleteS3ObjectByKey, listS3ObjectKeysByPrefix, extractS3KeyFromUrl } from '../storage/s3StorageService.js';
 import {
   createBulkActionJob,
   findBulkActionJob,
@@ -261,6 +262,10 @@ const detectMultipleChoiceChangedFields = (beforeSnapshot, afterSnapshot) => {
   return changedFields;
 };
 
+// Kiểm tra marker commit voice trong payload để nhận diện submit tái tạo audio.
+// Marker có giá trị khi frontend đã tạo job voice mới và chuẩn bị commit trong lần lưu này.
+const hasVoiceCommitMarker = (payload = {}) => String(payload?.voiceCommitMarker || '').trim().length > 0;
+
 // Chuẩn bị payload update và kiểm tra trước khi lưu/queue duyệt để chặn trường hợp bấm lưu nhưng không đổi dữ liệu.
 const prepareMultipleChoiceUpdatePayloadWithChangeGuard = async ({
   category,
@@ -299,6 +304,11 @@ const prepareMultipleChoiceUpdatePayloadWithChangeGuard = async ({
     : normalizedPayload;
   const afterSnapshot = buildMultipleChoiceComparableSnapshot(normalizedPayloadForCompare);
   const changedFields = detectMultipleChoiceChangedFields(beforeSnapshot, afterSnapshot);
+  // Trường hợp tái tạo audio nhưng vẫn dùng cùng audioKey (ghi đè file cùng key):
+  // thêm cờ thay đổi nghiệp vụ để không chặn nhầm bởi guard "không thay đổi".
+  if (changedFields.length === 0 && hasVoiceCommitMarker(payload)) {
+    changedFields.push('audio câu hỏi');
+  }
 
   return {
     sanitizedCategory,
@@ -317,6 +327,89 @@ const ensureMultipleChoiceHasBusinessChanges = (changedFields = []) => {
   }
 
   throwConflictError('Không phát hiện thay đổi nội dung câu hỏi. Vui lòng chỉnh sửa trước khi lưu.');
+};
+
+// Thu thập toàn bộ audioKey của câu hỏi và từng đáp án để phục vụ so sánh trước/sau cập nhật.
+// Ưu tiên audioKey mới; chỉ fallback sang voiceUrl khi audioKey chưa tồn tại.
+const collectQuestionAudioKeys = (questionData = {}) => {
+  const keySet = new Set();
+  const pushKey = (value) => {
+    const normalizedKey = sanitizeId(value);
+    if (normalizedKey) keySet.add(normalizedKey);
+  };
+
+  const questionAudioKey = sanitizeId(questionData?.audioKey);
+  if (questionAudioKey) {
+    pushKey(questionAudioKey);
+  } else {
+    pushKey(extractS3KeyFromUrl(questionData?.voiceUrl));
+  }
+  (Array.isArray(questionData?.options) ? questionData.options : []).forEach((option) => {
+    const optionAudioKey = sanitizeId(option?.audioKey);
+    if (optionAudioKey) {
+      pushKey(optionAudioKey);
+    } else {
+      pushKey(extractS3KeyFromUrl(option?.voiceUrl));
+    }
+  });
+
+  return keySet;
+};
+
+// Trả về prefix thư mục audio theo ID câu hỏi để phục vụ dọn file phiên bản cũ.
+const buildQuestionVoiceRootPrefix = (questionId = '') => {
+  const normalizedQuestionId = sanitizeId(questionId);
+  if (!normalizedQuestionId) return '';
+  return `voices/questions/${normalizedQuestionId}`;
+};
+
+// Xóa các audioKey không còn được tham chiếu sau khi cập nhật thành công.
+// Luồng xóa chạy "best-effort": nếu xóa lỗi thì chỉ ghi log, không làm hỏng request cập nhật.
+const cleanupObsoleteQuestionAudioKeys = async ({
+  beforeQuestion = null,
+  afterQuestion = null,
+  questionId = '',
+} = {}) => {
+  const beforeKeys = collectQuestionAudioKeys(beforeQuestion);
+  const afterKeys = collectQuestionAudioKeys(afterQuestion);
+  const obsoleteKeys = [...beforeKeys].filter((key) => !afterKeys.has(key));
+
+  // Dọn thêm các file mồ côi cũ trong toàn bộ thư mục câu hỏi (kể cả file đã trôi từ các lần lưu trước).
+  // Chỉ giữ lại các audioKey còn được tham chiếu sau cập nhật.
+  const resolvedQuestionId = sanitizeId(questionId || afterQuestion?.id || beforeQuestion?.id || '');
+  const questionVoiceRootPrefix = buildQuestionVoiceRootPrefix(resolvedQuestionId);
+  let orphanKeysByPrefix = [];
+  if (questionVoiceRootPrefix) {
+    try {
+      const allKeysInQuestionVoiceFolder = await listS3ObjectKeysByPrefix(questionVoiceRootPrefix);
+      orphanKeysByPrefix = allKeysInQuestionVoiceFolder.filter((objectKey) => !afterKeys.has(objectKey));
+    } catch (error) {
+      console.error('Không thể quét thư mục audio câu hỏi trên S3 để dọn file mồ côi.', {
+        questionId: resolvedQuestionId,
+        prefix: questionVoiceRootPrefix,
+        error: error?.message || error || 'unknown_error',
+      });
+    }
+  }
+
+  // Hợp nhất và khử trùng lặp danh sách key cần xóa.
+  const keysToDelete = Array.from(new Set([
+    ...obsoleteKeys,
+    ...orphanKeysByPrefix,
+  ]));
+  if (keysToDelete.length === 0) return;
+
+  const deleteResults = await Promise.allSettled(
+    keysToDelete.map((objectKey) => deleteS3ObjectByKey(objectKey))
+  );
+  deleteResults.forEach((result, index) => {
+    if (result.status === 'fulfilled') return;
+    console.error('Không thể xóa audio cũ trên S3 sau khi cập nhật câu hỏi.', {
+      questionId: resolvedQuestionId,
+      objectKey: keysToDelete[index],
+      error: result.reason?.message || result.reason || 'unknown_error',
+    });
+  });
 };
 
 const prepareMultipleChoiceQuestionPayload = async (payload, options = {}) => {
@@ -848,6 +941,7 @@ const questionService = {
     const {
       sanitizedCategory,
       sanitizedQuestionId,
+      existingQuestionDoc,
       preparedPayload,
       changedFields,
     } = preparedUpdate;
@@ -888,8 +982,16 @@ const questionService = {
     if (!question) {
       throwNotFoundError('Không tìm thấy câu hỏi.');
     }
+    // So sánh snapshot trước/sau để dọn audio cũ không còn tham chiếu.
+    const mappedBeforeQuestion = mapFirestoreDoc(existingQuestionDoc);
+    const mappedAfterQuestion = mapFirestoreDoc(question);
+    await cleanupObsoleteQuestionAudioKeys({
+      beforeQuestion: mappedBeforeQuestion,
+      afterQuestion: mappedAfterQuestion,
+      questionId: sanitizedQuestionId,
+    });
 
-    return mapFirestoreDoc(question);
+    return mappedAfterQuestion;
   },
 
   // Cập nhật chuyên đề hàng loạt, dùng chung cho cả luồng lưu trực tiếp và luồng gửi duyệt.
@@ -1605,6 +1707,14 @@ const questionService = {
     if (!question) {
       throwNotFoundError('Không tìm thấy câu hỏi.');
     }
+
+    // Dọn toàn bộ audio của câu hỏi vừa xóa để tránh tồn object mồ côi trên S3.
+    const mappedDeletedQuestion = mapFirestoreDoc(question);
+    await cleanupObsoleteQuestionAudioKeys({
+      beforeQuestion: mappedDeletedQuestion,
+      afterQuestion: null,
+      questionId: sanitizedQuestionId,
+    });
 
     return { id: sanitizedQuestionId };
   },

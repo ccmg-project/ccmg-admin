@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { v4 as uuidv4 } from 'uuid';
 import path from 'path';
 
@@ -147,6 +147,39 @@ export const deleteS3ObjectByKey = async (objectKey = '') => {
     return true;
 };
 
+/**
+ * Liệt kê toàn bộ object key theo prefix để phục vụ dọn dữ liệu mồ côi.
+ * Hàm tự phân trang để không bỏ sót key khi số lượng object lớn.
+ */
+export const listS3ObjectKeysByPrefix = async (prefix = '') => {
+    const normalizedPrefix = trimSlash(String(prefix || ''));
+    if (!normalizedPrefix) return [];
+
+    const config = ensureS3Config();
+    const client = getS3Client();
+    const keys = [];
+    let continuationToken = undefined;
+
+    do {
+        const response = await client.send(new ListObjectsV2Command({
+            Bucket: config.bucket,
+            Prefix: normalizedPrefix,
+            ContinuationToken: continuationToken,
+        }));
+
+        const batchKeys = Array.isArray(response?.Contents)
+            ? response.Contents
+                .map((item) => trimSlash(String(item?.Key || '')))
+                .filter((item) => item && !item.endsWith('/'))
+            : [];
+        keys.push(...batchKeys);
+
+        continuationToken = response?.IsTruncated ? response?.NextContinuationToken : undefined;
+    } while (continuationToken);
+
+    return keys;
+};
+
 const extractS3KeyFromPathname = (pathname = '', bucket = '') => {
     const normalizedPath = trimSlash(pathname);
     if (!normalizedPath) return '';
@@ -199,5 +232,6 @@ export default {
     uploadBufferToS3,
     extractS3KeyFromUrl,
     deleteS3ObjectByKey,
+    listS3ObjectKeysByPrefix,
     deleteS3ObjectByUrl,
 };

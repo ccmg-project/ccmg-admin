@@ -479,6 +479,8 @@ const buildMultipleChoicePayload = (question) => {
         category: question.category || 'CO_SO',
         topicNumber: question.topicNumber ? Number(question.topicNumber) : null,
         group: question.group || '',
+        // Marker dành riêng cho luồng commit voice: giúp backend phân biệt lần tái tạo audio với submit không đổi.
+        voiceCommitMarker: String(question.voiceCommitMarker || '').trim(),
     };
 };
 
