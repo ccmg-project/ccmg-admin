@@ -1,6 +1,6 @@
 // Trang wrapper cho form tạo/chỉnh sửa câu hỏi
 import React, { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
@@ -19,6 +19,7 @@ const QuestionFormPage = () => {
     const location = useLocation();
     const { id: questionId } = useParams();
     const isEditing = Boolean(questionId);
+    const queryClient = useQueryClient();
 
     // State quản lý draft
     const {
@@ -30,6 +31,53 @@ const QuestionFormPage = () => {
     const { invalidate } = useAppRefresh();
     const [isSaving, setSaving] = useState(false);
     const [isSyncingExamHistories, setIsSyncingExamHistories] = useState(false);
+
+    const normalizeQuestionId = (value) => String(value || '').trim();
+    const mergeQuestionIntoCache = (nextQuestion) => {
+        const normalizedId = normalizeQuestionId(nextQuestion?.id);
+        if (!normalizedId) return;
+
+        const normalizedType = String(nextQuestion?.type || '').trim().toLowerCase();
+        const normalizedCategory = String(nextQuestion?.category || '').trim().toUpperCase();
+
+        if (normalizedType === 'essay') {
+            queryClient.setQueryData([QUERY_KEYS.ESSAYS], (previous = []) => {
+                const previousList = Array.isArray(previous) ? previous : [];
+                const nextList = [...previousList];
+                const index = nextList.findIndex((item) => normalizeQuestionId(item?.id) === normalizedId);
+
+                if (index >= 0) {
+                    nextList[index] = { ...nextList[index], ...nextQuestion };
+                } else {
+                    nextList.unshift(nextQuestion);
+                }
+                return nextList;
+            });
+            return;
+        }
+
+        ['CO_SO', 'CHUYEN_MON'].forEach((categoryKey) => {
+            queryClient.setQueryData([QUERY_KEYS.QUESTIONS, categoryKey], (previous = []) => {
+                const previousList = Array.isArray(previous) ? previous : [];
+                const nextList = [...previousList];
+                const index = nextList.findIndex((item) => normalizeQuestionId(item?.id) === normalizedId);
+
+                if (categoryKey === normalizedCategory) {
+                    if (index >= 0) {
+                        nextList[index] = { ...nextList[index], ...nextQuestion };
+                    } else {
+                        nextList.unshift(nextQuestion);
+                    }
+                    return nextList;
+                }
+
+                if (index >= 0) {
+                    nextList.splice(index, 1);
+                }
+                return nextList;
+            });
+        });
+    };
 
     // Load câu hỏi khi chỉnh sửa
     const { data: questionData, isLoading, isError } = useQuery({
@@ -114,11 +162,14 @@ const QuestionFormPage = () => {
             if (result?.queued) {
                 toast.success(result.message || 'Đã gửi yêu cầu chờ duyệt.');
             } else {
+                mergeQuestionIntoCache(result);
                 toast.success(isEditing ? 'Đã cập nhật câu hỏi.' : 'Đã tạo câu hỏi mới.');
-                invalidate([QUERY_KEYS.QUESTIONS]);
-                invalidate([QUERY_KEYS.ESSAYS]);
+                await Promise.all([
+                    invalidate([QUERY_KEYS.QUESTIONS]),
+                    invalidate([QUERY_KEYS.ESSAYS]),
+                ]);
                 if (isEditing && questionId) {
-                    invalidate([QUERY_KEYS.QUESTION_DETAIL, questionId]);
+                    await invalidate([QUERY_KEYS.QUESTION_DETAIL, questionId]);
                 }
             }
 
