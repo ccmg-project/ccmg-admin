@@ -117,6 +117,7 @@ import {
 } from '../../utils/textSanitizer.js';
 import { buildStoredEssayPayloadWithMarkup, buildStoredQuestionPayloadWithMarkup } from '../../utils/questionAnnotationStorage.js';
 import { decodeTextWithAnnotationMarkup } from '../../utils/annotationMarkup.js';
+import { deleteS3ObjectByKey, listS3ObjectKeysByPrefix, extractS3KeyFromUrl } from '../storage/s3StorageService.js';
 import {
     buildMultipleChoiceContentKey,
     buildMultipleChoiceOptionState,
@@ -433,6 +434,9 @@ const approvalApplyQuestionEssayDeps = {
     parseQuestionSyncExamHistoryPayload,
     normalizeQuestionContent,
     decodeTextWithAnnotationMarkup,
+    deleteS3ObjectByKey,
+    listS3ObjectKeysByPrefix,
+    extractS3KeyFromUrl,
     normalizeEssayPayloadForSave,
     buildStoredEssayPayloadWithMarkup,
 };

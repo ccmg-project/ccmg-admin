@@ -450,7 +450,7 @@ const QuestionForm = ({
     };
   }, [draft]);
 
-  const { control, handleSubmit, watch, setValue, setError, clearErrors, reset, formState: { errors, isDirty } } = useForm({
+  const { control, handleSubmit, watch, getValues, setValue, setError, clearErrors, reset, formState: { errors, isDirty } } = useForm({
     defaultValues: initialValues,
     mode: 'onSubmit',
     reValidateMode: 'onChange'
@@ -821,15 +821,27 @@ const QuestionForm = ({
   );
 
   // Chuẩn hóa dữ liệu đáp án để xử lý voice theo optionId ổn định.
-  const normalizedOptionVoiceTargets = React.useMemo(() => (
-    Array.isArray(watchedOptions)
-      ? watchedOptions.map((option, optionIndex) => ({
+  // Chuẩn hóa danh sách đáp án thành cấu trúc ổn định cho pipeline tạo voice.
+  const buildNormalizedOptionVoiceTargets = React.useCallback((sourceOptions = []) => (
+    Array.isArray(sourceOptions)
+      ? sourceOptions.map((option, optionIndex) => ({
         optionIndex,
         optionId: extractPersistedOptionId(option),
         normalizedText: normalizeOptionTextForVoice(option?.text || '', optionIndex),
       }))
       : []
-  ), [watchedOptions, normalizeOptionTextForVoice]);
+  ), [normalizeOptionTextForVoice]);
+
+  // Dữ liệu hiển thị theo render hiện tại, phục vụ badge trạng thái và preview.
+  const normalizedOptionVoiceTargets = React.useMemo(
+    () => buildNormalizedOptionVoiceTargets(watchedOptions),
+    [watchedOptions, buildNormalizedOptionVoiceTargets]
+  );
+
+  // Đọc snapshot mới nhất của form ngay tại thời điểm thao tác để tránh lấy state cũ.
+  const getLatestNormalizedOptionVoiceTargets = React.useCallback(() => (
+    buildNormalizedOptionVoiceTargets(getValues('options'))
+  ), [getValues, buildNormalizedOptionVoiceTargets]);
 
   React.useEffect(() => {
     const aliveOptionIds = new Set(
@@ -994,6 +1006,16 @@ const QuestionForm = ({
   }, [canGenerateVoiceByQuestionId, content, draft?.id, normalizeQuestionTextForVoice, ttsSpeedRate]);
 
   // Trả về URL preview phù hợp cho từng đáp án (ưu tiên preview chưa commit).
+  // Gắn tham số phiên bản vào URL để buộc browser tải đúng bản audio mới nhất.
+  const appendVersionToAudioUrl = React.useCallback((rawUrl, versionToken) => {
+    const normalizedUrl = String(rawUrl || '').trim();
+    const normalizedVersion = String(versionToken || '').trim();
+    if (!normalizedUrl || !normalizedVersion) return normalizedUrl;
+    const separator = normalizedUrl.includes('?') ? '&' : '?';
+    return `${normalizedUrl}${separator}v=${encodeURIComponent(normalizedVersion)}`;
+  }, []);
+
+  // Trả về URL preview phù hợp cho từng đáp án (ưu tiên preview chưa commit).
   const getOptionVoicePreviewUrl = React.useCallback((optionIndex) => {
     const option = watchedOptions?.[optionIndex];
     const optionId = extractPersistedOptionId(option);
@@ -1001,7 +1023,7 @@ const QuestionForm = ({
 
     const pendingVoice = pendingOptionVoiceById[optionId];
     if (pendingVoice?.jobId && pendingVoice?.previewAudioUrl) {
-      return pendingVoice.previewAudioUrl;
+      return appendVersionToAudioUrl(pendingVoice.previewAudioUrl, pendingVoice.jobId);
     }
 
     const optionAudioKey = normalizeAudioKey(option?.audioKey);
@@ -1010,7 +1032,7 @@ const QuestionForm = ({
     if (resolvedByCdn) return resolvedByCdn;
 
     return String(option?.audioUrl || '').trim();
-  }, [watchedOptions, pendingOptionVoiceById]);
+  }, [watchedOptions, pendingOptionVoiceById, appendVersionToAudioUrl]);
 
   // Kiểm tra preview đáp án có bị cũ do người dùng sửa text sau khi tạo voice hay không.
   const isOptionVoiceOutdatedByIndex = React.useCallback((optionIndex) => {
@@ -1029,7 +1051,8 @@ const QuestionForm = ({
     }
 
     // Chỉ xử lý đáp án có optionId bền vững để bảo đảm key S3 đúng cấu trúc.
-    const optionTargets = normalizedOptionVoiceTargets.filter((item) => item.optionId);
+    const latestTargets = getLatestNormalizedOptionVoiceTargets();
+    const optionTargets = latestTargets.filter((item) => item.optionId);
     if (optionTargets.length === 0) {
       toast.error('Không tìm thấy đáp án hợp lệ để tạo giọng đọc.');
       return;
@@ -1043,10 +1066,15 @@ const QuestionForm = ({
     }
 
     const generatingState = {};
+    const targetOptionIdSet = new Set(optionTargets.map((item) => item.optionId));
     validTargets.forEach((item) => {
       generatingState[item.optionId] = true;
     });
     setIsGeneratingOptionVoiceById((prev) => ({ ...prev, ...generatingState }));
+    // Xóa preview pending cũ của các đáp án đang regenerate để không phát nhầm audio cũ.
+    setPendingOptionVoiceById((prev = {}) => Object.fromEntries(
+      Object.entries(prev).filter(([optionId]) => !targetOptionIdSet.has(optionId))
+    ));
 
     const nextPendingVoices = {};
     const nextVoiceFingerprints = {};
@@ -1101,7 +1129,7 @@ const QuestionForm = ({
     if (failedLabels.length > 0) {
       toast.error(`Không thể tạo giọng đọc cho đáp án: ${failedLabels.join(', ')}.`);
     }
-  }, [canGenerateVoiceByQuestionId, normalizedOptionVoiceTargets, draft?.id, ttsSpeedRate]);
+  }, [canGenerateVoiceByQuestionId, getLatestNormalizedOptionVoiceTargets, draft?.id, ttsSpeedRate]);
 
   // Tổng hợp preview đáp án để hiển thị thành một khối riêng ngoài từng hàng đáp án.
   const optionVoicePreviewEntries = React.useMemo(() => (
@@ -1481,6 +1509,13 @@ const QuestionForm = ({
     ];
     const shouldCommitPendingVoice = data.type === 'multiple-choice' && canCommitPendingVoice;
     const pendingVoiceCommits = shouldCommitPendingVoice ? pendingVoiceCommitsReady : [];
+    // Marker nghiệp vụ cho lần commit voice: dùng để backend nhận biết đây là lần tái tạo audio hợp lệ.
+    // Marker không phục vụ hiển thị UI, chỉ truyền kèm payload submit để vượt qua guard "không thay đổi".
+    const voiceCommitMarker = shouldCommitPendingVoice
+      ? pendingVoiceCommits
+        .map((item) => `${item.targetType}:${item.optionId || 'question'}:${item.jobId}`)
+        .join('|')
+      : '';
     const hasQuestionCommit = pendingVoiceCommits.some((item) => item.targetType === 'question');
 
     if (pendingVoiceJobId && !hasQuestionCommit) {
@@ -1505,6 +1540,7 @@ const QuestionForm = ({
       annotations: annotationsForSave,
       pendingVoiceJobId: shouldCommitPendingVoice ? pendingVoiceJobId : '',
       pendingVoiceCommits,
+      voiceCommitMarker,
     }, {
       setError,
       resetForm: () => {

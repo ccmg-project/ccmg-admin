@@ -248,6 +248,15 @@ const normalizePlusForSpeech = (text = '') => (
     )
 );
 
+// Chuẩn hóa khoảng số dùng dấu "-" về từ "đến" để TTS không đọc thành "trừ".
+// Chỉ áp dụng khi hai vế đều là số, vì vậy không ảnh hưởng mã pháp lý kiểu "NĐ-CP".
+const normalizeNumericRangeForSpeech = (text = '') => (
+  String(text || '').replace(
+    /(\d+(?:[.,]\d+)*)\s*-\s*(\d+(?:[.,]\d+)*)/g,
+    '$1 đến $2'
+  )
+);
+
 const normalizeInstallmentBatchForSpeech = (text = '') => (
   String(text || '').replace(
     /\bĐợt\s*(\d+(?:\s*,\s*\d+)+)\s*:\s*mỗi\s*(\d+(?:[.,]\d+)?)\s*%/giu,
@@ -290,15 +299,47 @@ const normalizePunctuationForSpeech = (text = '') => (
 );
 
 const normalizePercentForSpeech = (text = '') => (
-  String(text || '').replace(/(\d+(?:[.,]\d+)?)\s*%/g, '$1 phần trăm')
+  String(text || '').replace(/(\d+(?:[.,]\d+)?)\s*%/g, (_match, rawValue) => {
+    const normalizedValue = String(rawValue || '').trim();
+    // Với phần trăm dạng số nguyên, đọc thành chữ để tránh TTS đọc rời từng chữ số.
+    if (/^\d+$/.test(normalizedValue)) {
+      const spokenNumber = toViIntegerWord(normalizedValue);
+      if (spokenNumber) {
+        return `${spokenNumber} phần trăm`;
+      }
+    }
+    // Giữ nguyên số khi có phần thập phân để tránh suy diễn sai giá trị.
+    return `${normalizedValue} phần trăm`;
+  })
 );
+
+// Chuẩn hóa đáp án quá ngắn thành cụm tự nhiên hơn để giảm lỗi provider từ chối text ngắn.
+const normalizeCompactOptionTextForSpeech = (text = '') => {
+  const source = String(text || '').trim();
+  if (!source) return '';
+
+  const compactValue = source.replace(/[.?!]+$/g, '').trim();
+  // Trường hợp đáp án chỉ là phần trăm: thêm ngữ cảnh "mức ...".
+  if (/^\d+(?:[.,]\d+)?\s*phần trăm$/i.test(compactValue)) {
+    return `mức ${compactValue}`;
+  }
+
+  // Trường hợp đáp án chỉ là số: thêm ngữ cảnh "giá trị ...".
+  if (/^\d+(?:[.,]\d+)?$/.test(compactValue)) {
+    return `giá trị ${compactValue}`;
+  }
+
+  return source;
+};
 
 const normalizeTextForSpeechDelivery = (text = '', targetType = VOICE_TARGET_TYPE.QUESTION) => {
   const source = String(text || '').trim();
   if (!source) return '';
 
   let normalized = normalizePlusForSpeech(
-    normalizeCurrencyAmountForSpeech(normalizeLegalDocumentReferenceForSpeech(source))
+    normalizeNumericRangeForSpeech(
+      normalizeCurrencyAmountForSpeech(normalizeLegalDocumentReferenceForSpeech(source))
+    )
   )
     .replace(/&/g, ' và ');
 
@@ -313,6 +354,9 @@ const normalizeTextForSpeechDelivery = (text = '', targetType = VOICE_TARGET_TYP
   if (targetType !== VOICE_TARGET_TYPE.OPTION) {
     return normalized;
   }
+
+  // Đáp án ngắn dạng số/% cần thêm ngữ cảnh để đọc tự nhiên và ổn định hơn.
+  normalized = normalizeCompactOptionTextForSpeech(normalized);
 
   normalized = normalized
     .replace(/\b([A-D])\s*,\s*([A-D])\s*,\s*và\s*([A-D])\b/giu, 'phương án $1, phương án $2 và phương án $3')
@@ -625,7 +669,9 @@ const questionVoiceService = {
       folder: uploadFolder,
       baseName: uploadBaseName,
       originalName: `${uploadBaseName}.mp3`,
-      appendUuid: false,
+      // Luôn sinh key phiên bản mới để tránh cache CDN trả về file cũ khi audio được tạo lại.
+      // Cách này giúp frontend nhận audioKey mới và phát đúng bản ghi âm vừa commit.
+      appendUuid: true,
       metadata: {
         provider: 'everai',
         committedBy: String(requestedBy || '').trim(),

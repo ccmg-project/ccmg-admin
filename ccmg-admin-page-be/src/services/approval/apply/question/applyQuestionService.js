@@ -24,6 +24,9 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
         parseQuestionSyncExamHistoryPayload,
         normalizeQuestionContent,
         decodeTextWithAnnotationMarkup,
+        deleteS3ObjectByKey,
+        listS3ObjectKeysByPrefix,
+        extractS3KeyFromUrl,
     } = deps;
     const QUESTION_BULK_UPDATE_TARGET_ID = 'BULK_TOPIC_UPDATE';
     const QUESTION_BULK_STATUS_UPDATE_TARGET_ID = 'BULK_STATUS_UPDATE';
@@ -79,6 +82,87 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
         // Chỉ fallback khi fingerprint map ra đúng 1 bản ghi để tránh map nhầm dữ liệu.
         if (candidates.length !== 1) return '';
         return sanitizeId(candidates[0]);
+    };
+
+    // Thu thập audioKey của câu hỏi và đáp án để tính phần dư cần xóa trên S3.
+    // Ưu tiên audioKey mới; chỉ fallback sang voiceUrl khi audioKey chưa tồn tại.
+    const collectQuestionAudioKeys = (questionData = {}) => {
+        const keySet = new Set();
+        const pushKey = (value) => {
+            const normalizedKey = sanitizeId(value);
+            if (normalizedKey) keySet.add(normalizedKey);
+        };
+
+        const questionAudioKey = sanitizeId(questionData?.audioKey);
+        if (questionAudioKey) {
+            pushKey(questionAudioKey);
+        } else {
+            pushKey(extractS3KeyFromUrl ? extractS3KeyFromUrl(questionData?.voiceUrl) : '');
+        }
+
+        (Array.isArray(questionData?.options) ? questionData.options : []).forEach((option) => {
+            const optionAudioKey = sanitizeId(option?.audioKey);
+            if (optionAudioKey) {
+                pushKey(optionAudioKey);
+            } else {
+                pushKey(extractS3KeyFromUrl ? extractS3KeyFromUrl(option?.voiceUrl) : '');
+            }
+        });
+        return keySet;
+    };
+
+    // Tạo prefix thư mục audio theo ID câu hỏi để quét file mồ côi.
+    const buildQuestionVoiceRootPrefix = (questionId = '') => {
+        const normalizedQuestionId = sanitizeId(questionId);
+        if (!normalizedQuestionId) return '';
+        return `voices/questions/${normalizedQuestionId}`;
+    };
+
+    // Dọn audio S3 sau khi update/delete: xóa key cũ không còn tham chiếu + key mồ côi theo prefix.
+    const cleanupObsoleteQuestionAudioKeys = async ({
+        beforeQuestion = null,
+        afterQuestion = null,
+        questionId = '',
+    } = {}) => {
+        if (typeof deleteS3ObjectByKey !== 'function') return;
+
+        const beforeKeys = collectQuestionAudioKeys(beforeQuestion);
+        const afterKeys = collectQuestionAudioKeys(afterQuestion);
+        const obsoleteKeys = [...beforeKeys].filter((key) => !afterKeys.has(key));
+
+        const resolvedQuestionId = sanitizeId(questionId || afterQuestion?._id || beforeQuestion?._id);
+        const questionVoiceRootPrefix = buildQuestionVoiceRootPrefix(resolvedQuestionId);
+        let orphanKeysByPrefix = [];
+        if (questionVoiceRootPrefix && typeof listS3ObjectKeysByPrefix === 'function') {
+            try {
+                const allKeysInQuestionVoiceFolder = await listS3ObjectKeysByPrefix(questionVoiceRootPrefix);
+                orphanKeysByPrefix = allKeysInQuestionVoiceFolder.filter((objectKey) => !afterKeys.has(objectKey));
+            } catch (error) {
+                console.error('Không thể quét thư mục audio câu hỏi trên S3 trong bước apply request.', {
+                    questionId: resolvedQuestionId,
+                    prefix: questionVoiceRootPrefix,
+                    error: error?.message || error || 'unknown_error',
+                });
+            }
+        }
+
+        const keysToDelete = Array.from(new Set([
+            ...obsoleteKeys,
+            ...orphanKeysByPrefix,
+        ]));
+        if (keysToDelete.length === 0) return;
+
+        const deleteResults = await Promise.allSettled(
+            keysToDelete.map((objectKey) => deleteS3ObjectByKey(objectKey))
+        );
+        deleteResults.forEach((result, index) => {
+            if (result.status === 'fulfilled') return;
+            console.error('Không thể xóa audio cũ trên S3 trong bước apply request.', {
+                questionId: resolvedQuestionId,
+                objectKey: keysToDelete[index],
+                error: result.reason?.message || result.reason || 'unknown_error',
+            });
+        });
     };
     const parseBulkPayloadFromPreview = (changeRequest, action) => {
         const preview = sanitizePayloadObject(changeRequest?.preview);
@@ -356,8 +440,14 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
                 delete updateData.id;
                 delete updateData._id;
 
+                const targetObjectId = toObjectIdIfValid(duplicateDecision.targetId);
+                // Chụp dữ liệu audio trước khi cập nhật để dọn key cũ sau khi update thành công.
+                const beforeUpdateDoc = await ProductionQuestionModel.findById(
+                    targetObjectId,
+                    '_id audioKey voiceUrl options.audioKey options.voiceUrl'
+                ).lean();
                 const updatedDoc = await ProductionQuestionModel.findByIdAndUpdate(
-                    toObjectIdIfValid(duplicateDecision.targetId),
+                    targetObjectId,
                     updateData,
                     { returnDocument: 'after' }
                 );
@@ -366,6 +456,11 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
                     error.status = 404;
                     throw error;
                 }
+                await cleanupObsoleteQuestionAudioKeys({
+                    beforeQuestion: beforeUpdateDoc,
+                    afterQuestion: updatedDoc,
+                    questionId: sanitizeId(updatedDoc?._id),
+                });
                 return { id: sanitizeId(updatedDoc._id) };
             }
 
@@ -671,8 +766,14 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
             delete updateData.id;
             delete updateData._id;
 
+            const targetObjectId = toObjectIdIfValid(productionTargetId);
+            // Chụp dữ liệu audio trước khi cập nhật để dọn key cũ sau khi update thành công.
+            const beforeUpdateDoc = await ProductionQuestionModel.findById(
+                targetObjectId,
+                '_id audioKey voiceUrl options.audioKey options.voiceUrl'
+            ).lean();
             const updatedDoc = await ProductionQuestionModel.findByIdAndUpdate(
-                toObjectIdIfValid(productionTargetId),
+                targetObjectId,
                 updateData,
                 { returnDocument: 'after' }
             );
@@ -683,6 +784,11 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
                 throw error;
             }
 
+            await cleanupObsoleteQuestionAudioKeys({
+                beforeQuestion: beforeUpdateDoc,
+                afterQuestion: updatedDoc,
+                questionId: sanitizeId(updatedDoc?._id),
+            });
             return { id: sanitizeId(updatedDoc._id) };
         }
 
@@ -817,15 +923,24 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
                     throw error;
                 }
 
+                // Chụp dữ liệu audio trước khi xóa để dọn toàn bộ key liên quan trên S3.
                 const beforeDeleteDocs = await ProductionQuestionModel.find(
                     { _id: { $in: deletableProductionIds } },
-                    '_id'
+                    '_id audioKey voiceUrl options.audioKey options.voiceUrl'
                 ).lean();
                 const deletedIdSet = new Set(
                     beforeDeleteDocs.map((item) => sanitizeId(item?._id)).filter(Boolean)
                 );
 
                 await ProductionQuestionModel.deleteMany({ _id: { $in: deletableProductionIds } });
+                // Dọn file audio mồ côi theo từng câu hỏi đã xóa.
+                await Promise.allSettled(
+                    beforeDeleteDocs.map((item) => cleanupObsoleteQuestionAudioKeys({
+                        beforeQuestion: item,
+                        afterQuestion: null,
+                        questionId: sanitizeId(item?._id),
+                    }))
+                );
 
                 const deletedQuestionIds = resolvedPairs
                     .filter((item) => deletedIdSet.has(item.productionQuestionId))
@@ -870,13 +985,23 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
                 throw error;
             }
 
-            const deletedDoc = await ProductionQuestionModel.findByIdAndDelete(toObjectIdIfValid(productionTargetId));
+            const targetObjectId = toObjectIdIfValid(productionTargetId);
+            const beforeDeleteDoc = await ProductionQuestionModel.findById(
+                targetObjectId,
+                '_id audioKey voiceUrl options.audioKey options.voiceUrl'
+            ).lean();
+            const deletedDoc = await ProductionQuestionModel.findByIdAndDelete(targetObjectId);
             if (!deletedDoc) {
                 const error = new Error('Không tìm thấy câu hỏi trên production để xóa.');
                 error.status = 404;
                 throw error;
             }
 
+            await cleanupObsoleteQuestionAudioKeys({
+                beforeQuestion: beforeDeleteDoc || deletedDoc,
+                afterQuestion: null,
+                questionId: sanitizeId(deletedDoc?._id),
+            });
             return { id: sanitizeId(deletedDoc._id) };
         }
 
