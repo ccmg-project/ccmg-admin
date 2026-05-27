@@ -24,15 +24,24 @@ const MAX_SPEED_RATE = 2;
 const BLANK_PLACEHOLDER_PAUSE_TOKEN = '[[PAUSE_1500MS]]';
 // Chuỗi nghỉ mặc định dùng ngắt dòng để tạo pause mà không bị đọc thành từ.
 const DEFAULT_BLANK_PLACEHOLDER_PAUSE_TEXT = '\n\n\n';
+// Chuẩn hóa chuỗi pause từ .env về dạng ký tự trắng thuần để tránh TTS đọc thành từ.
+const normalizeBlankPauseTextFromEnv = (value = '') => {
+  const normalizedValue = String(value || '')
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\\t/g, '\t');
+  if (!normalizedValue) return '';
+  // Chỉ cho phép ký tự trắng; nếu chứa dấu câu (ví dụ "...") thì bỏ qua cấu hình này.
+  if (!/^\s+$/u.test(normalizedValue)) return '';
+  return normalizedValue;
+};
+
 // Đọc cấu hình chuỗi nghỉ cho chỗ điền khuyết từ biến môi trường.
 // Hỗ trợ nhập dạng escape "\\n" trong .env và tự quy đổi thành ký tự xuống dòng thật.
 const readBlankPlaceholderPauseText = () => {
   const rawValue = String(process.env.EVERAI_TTS_BLANK_PAUSE_TEXT || '').trim();
   if (!rawValue) return DEFAULT_BLANK_PLACEHOLDER_PAUSE_TEXT;
-  const normalizedValue = rawValue
-    .replace(/\\r\\n/g, '\n')
-    .replace(/\\n/g, '\n')
-    .replace(/\\t/g, '\t');
+  const normalizedValue = normalizeBlankPauseTextFromEnv(rawValue);
   return normalizedValue || DEFAULT_BLANK_PLACEHOLDER_PAUSE_TEXT;
 };
 const BLANK_PLACEHOLDER_PAUSE_FALLBACK = readBlankPlaceholderPauseText();
@@ -149,24 +158,58 @@ const toViYearWord = (yearText = '') => {
 const normalizeLegalCodeForSpeech = (code = '') => {
   const normalizedCode = String(code || '').trim().toUpperCase();
   if (!normalizedCode) return '';
-  const normalizedAsciiCode = normalizedCode
+  // Chuẩn hóa các biến thể phân tách trong mã pháp lý về cùng một dạng để so khớp ổn định.
+  const unifiedCode = normalizedCode.replace(/[\s–—]+/g, '-').replace(/-+/g, '-');
+  const normalizedAsciiCode = unifiedCode
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/Đ/g, 'D');
-  if (normalizedCode === 'NĐ-CP' || normalizedAsciiCode === 'ND-CP') return 'của chính phủ';
-  return normalizedCode.replace(/-/g, ' ');
+  // Riêng "NĐ-CP" đọc thành cụm nghĩa đầy đủ để tránh đọc từng ký tự.
+  if (unifiedCode === 'NĐ-CP' || normalizedAsciiCode === 'ND-CP') return 'của chính phủ';
+  return unifiedCode.replace(/-/g, ' ');
 };
 
 // Normalize legal references like "16/2022/NĐ-CP" to reduce TTS stuttering on slash/year tokens.
 const normalizeLegalDocumentReferenceForSpeech = (text = '') => (
   String(text || '').replace(
-    /\b(\d{1,4})\s*\/\s*((?:19|20|21)\d{2})\s*\/\s*([\p{L}\d]{1,}(?:-[\p{L}\d]{1,})*)\b/giu,
+    /\b(\d{1,4})\s*\/\s*((?:19|20|21)\d{2})\s*\/\s*([\p{L}\d]{1,}(?:[\s-]+[\p{L}\d]{1,})*)\b/giu,
     (_match, docNumber, year, code) => {
       const spokenYear = toViYearWord(year);
       const spokenCode = normalizeLegalCodeForSpeech(code);
       const basePhrase = `số ${String(docNumber || '').trim()}, năm ${spokenYear}`;
       return spokenCode ? `${basePhrase} ${spokenCode}` : basePhrase;
     }
+  )
+);
+
+// Chuẩn hóa ngày tháng dạng "dd/mm/yyyy" để đọc thành "ngày ... tháng ... năm ...".
+const normalizeDateForSpeech = (text = '') => (
+  String(text || '').replace(
+    // Dùng lookaround theo ký tự số thay cho \b để tránh lệch biên từ với Unicode.
+    /(?<!\d)(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{4})(?!\d)/g,
+    (match, rawDay, rawMonth, year) => {
+      const day = Number.parseInt(rawDay, 10);
+      const month = Number.parseInt(rawMonth, 10);
+      const parsedYear = Number.parseInt(year, 10);
+      if (!Number.isInteger(day) || day < 1 || day > 31) return match;
+      if (!Number.isInteger(month) || month < 1 || month > 12) return match;
+      if (!Number.isInteger(parsedYear) || parsedYear < 1000 || parsedYear > 2999) return match;
+
+      const spokenDay = toViIntegerWord(String(day));
+      const spokenMonth = toViIntegerWord(String(month));
+      const spokenYear = toViYearWord(String(parsedYear));
+      if (!spokenDay || !spokenMonth || !spokenYear) return match;
+      return `ngày ${spokenDay} tháng ${spokenMonth} năm ${spokenYear}`;
+    }
+  )
+);
+
+// Chuẩn hóa dấu "/" giữa hai cụm chữ thành "hoặc" theo ngữ cảnh liệt kê lựa chọn.
+// Rule này không áp vào mẫu số/ngày/tháng/năm vì các mẫu đó đã được xử lý trước.
+const normalizeSlashAsOrForSpeech = (text = '') => (
+  String(text || '').replace(
+    /([\p{L}][\p{L}\p{N}_-]*)\s*\/\s*([\p{L}][\p{L}\p{N}_-]*)/gu,
+    '$1 hoặc $2'
   )
 );
 
@@ -272,6 +315,20 @@ const normalizeInstallmentBatchForSpeech = (text = '') => (
   )
 );
 
+// Gộp cụm ba chấm để tránh TTS đọc "chấm chấm chấm" hoặc tự thêm từ ở tốc độ thấp.
+const normalizeEllipsisForSpeech = (text = '') => (
+  String(text || '')
+    .replace(/(?:\s*\.\s*){3,}/g, '. ')
+    .replace(/…+/g, '. ')
+);
+
+// Giảm nhiễu do dấu câu lặp liên tiếp để nhịp đọc ổn định hơn.
+const normalizeRepeatedPunctuationForSpeech = (text = '') => (
+  String(text || '')
+    .replace(/([,;:!?])\s*(?:\1\s*)+/g, '$1 ')
+    .replace(/\.\s*(?=\.)/g, '')
+);
+
 // Chuẩn hóa cụm gạch dưới dạng điền khuyết (ví dụ: "_____") thành token nghỉ.
 // Việc dùng token giúp tách biệt xử lý nghỉ khỏi các bước thay dấu câu phía sau.
 const normalizeBlankPlaceholderForSpeech = (text = '') => (
@@ -361,17 +418,24 @@ const normalizeTextForSpeechDelivery = (text = '', targetType = VOICE_TARGET_TYP
 
   let normalized = normalizePlusForSpeech(
     normalizeNumericRangeForSpeech(
-      normalizeCurrencyAmountForSpeech(normalizeLegalDocumentReferenceForSpeech(source))
+      normalizeCurrencyAmountForSpeech(
+        normalizeDateForSpeech(normalizeLegalDocumentReferenceForSpeech(source))
+      )
     )
   )
     .replace(/&/g, ' và ');
 
+  // Chuẩn hóa ba chấm và dấu câu lặp trước khi tách nhịp để tránh đọc sai ở tốc độ thấp.
+  normalized = normalizeEllipsisForSpeech(normalized);
+  normalized = normalizeRepeatedPunctuationForSpeech(normalized);
   normalized = normalizeInstallmentBatchForSpeech(normalized);
   // Đưa cụm điền khuyết về token nghỉ trước khi chuẩn hóa dấu câu.
   normalized = normalizeBlankPlaceholderForSpeech(normalized);
   normalized = normalizePercentForSpeech(normalized);
   // Chuyển cú pháp lãi suất kiểu "%/ngày" thành lời đọc tự nhiên "phần trăm mỗi ngày".
   normalized = normalizePercentPeriodForSpeech(normalized);
+  // Chuẩn hóa "/" còn lại giữa hai cụm chữ thành "hoặc" để tránh đọc thành "trên".
+  normalized = normalizeSlashAsOrForSpeech(normalized);
   normalized = normalizePunctuationForSpeech(normalized);
   // Áp token nghỉ ở bước cuối để tránh bị các regex dấu câu làm sai nhịp ngắt.
   normalized = applyBlankPlaceholderPauseToken(normalized);

@@ -65,8 +65,20 @@ const isUnsafeShortAbbreviation = (abbreviation = '') => {
   return compactValue.length < MIN_REPLACEABLE_ABBREVIATION_LENGTH;
 };
 
+// Nhận diện cụm chỉ gồm chữ số (có thể kèm dấu phân tách) để tránh thay thế nhầm năm, tiền, tỷ lệ.
+const isNumericOnlyAbbreviation = (abbreviation = '') => (
+  /^\d[\d.,]*$/.test(normalizeQuestionContent(abbreviation).replace(/\s+/g, ''))
+);
+
+// Nhận diện cụm số có dấu "/" (ví dụ: 01/08/2024, 95/2024) để không phá mẫu ngày/tháng hay nghị định.
+const isNumericSlashAbbreviation = (abbreviation = '') => (
+  /^(\d+\s*\/\s*)+\d+$/.test(normalizeQuestionContent(abbreviation))
+);
+
 const shouldSkipAbbreviationForTarget = (abbreviation = '', targetType = 'question') => {
   if (isUnsafeShortAbbreviation(abbreviation)) return true;
+  // Không cho phép thay thế từ viết tắt dạng số vì sẽ làm lệch pipeline chuẩn hóa TTS theo ngữ cảnh.
+  if (isNumericOnlyAbbreviation(abbreviation) || isNumericSlashAbbreviation(abbreviation)) return true;
   if (targetType === 'option' && ANSWER_LABEL_ABBREVIATION_REGEX.test(String(abbreviation || '').trim())) {
     return true;
   }
