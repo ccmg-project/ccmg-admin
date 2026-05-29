@@ -237,3 +237,70 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* Đồng bộ dark mode cho modal chi tiết lô duyệt */
+[data-theme='dark'] .approval-batch-detail-overlay {
+    background: rgba(2, 6, 23, 0.76);
+}
+
+[data-theme='dark'] .approval-batch-detail-modal {
+    background: #101b30;
+    border: 1px solid #243753;
+    box-shadow: 0 24px 50px rgba(2, 6, 23, 0.56);
+}
+
+[data-theme='dark'] .approval-batch-detail-header {
+    background: #14233a;
+    border-bottom-color: #263a56;
+}
+
+[data-theme='dark'] .approval-batch-detail-header h3,
+[data-theme='dark'] .approval-batch-meta-grid,
+[data-theme='dark'] .approval-batch-summary-grid,
+[data-theme='dark'] .approval-batch-mode label,
+[data-theme='dark'] .checkbox-inline,
+[data-theme='dark'] .approval-batch-request-table td {
+    color: #d9e6f6;
+}
+
+[data-theme='dark'] .approval-batch-detail-header p,
+[data-theme='dark'] .approval-batch-loading {
+    color: #9fb4cd;
+}
+
+[data-theme='dark'] .approval-batch-detail-close-btn {
+    background: #1a2b46;
+    border-color: #304a6e;
+    color: #c4d6e8;
+}
+
+[data-theme='dark'] .approval-batch-meta-grid,
+[data-theme='dark'] .approval-batch-summary-grid,
+[data-theme='dark'] .approval-batch-request-table-wrap {
+    background: #14233a;
+    border-color: #2a3f5f;
+}
+
+[data-theme='dark'] .approval-batch-mode select {
+    background: #16253d;
+    border-color: #2a3f5f;
+    color: #e4eef9;
+}
+
+[data-theme='dark'] .approval-batch-request-table th {
+    background: #1a2a44;
+    border-bottom-color: #2a3f5f;
+    color: #a9bfd9;
+}
+
+[data-theme='dark'] .approval-batch-request-table td {
+    border-bottom-color: #233753;
+}
+
+[data-theme='dark'] .approval-batch-request-table tbody tr:hover td {
+    background: #1a2d49;
+}
+
+[data-theme='dark'] .approval-batch-empty-row {
+    color: #9eb4cd;
+}

@@ -9,7 +9,7 @@
     justify-content: space-between;
     align-items: center;
     margin-bottom: 32px;
-    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-light) 100%);
     color: white;
     padding: 24px 32px;
     border-radius: 24px;
@@ -107,7 +107,7 @@
 
 /* Active State*/
 .type-toggle-group .type-btn.active {
-    background-color: #2563eb !important;
+    background-color: var(--color-primary-dark) !important;
     color: white !important;
     box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
 }
@@ -138,9 +138,9 @@
 }
 
 .category-card.active {
-    border-color: #2563eb;
+    border-color: var(--color-primary-dark);
     background: #eff6ff;
-    box-shadow: 0 0 0 1px #2563eb;
+    box-shadow: 0 0 0 1px var(--color-primary-dark);
 }
 
 .cat-icon-box {
@@ -163,7 +163,7 @@
 }
 
 .text-blue-600 {
-    color: #2563eb;
+    color: var(--color-primary-dark);
 }
 
 .bg-orange-100 {
@@ -196,7 +196,7 @@
 .check-circle {
     width: 24px;
     height: 24px;
-    background: #2563eb;
+    background: var(--color-primary-dark);
     color: white;
     border-radius: 50%;
     display: flex;
@@ -257,8 +257,8 @@
 }
 
 .question-flag-switch:checked {
-    background: #2563eb !important;
-    border-color: #2563eb !important;
+    background: var(--color-primary-dark) !important;
+    border-color: var(--color-primary-dark) !important;
 }
 
 .question-flag-switch:checked::after {
@@ -289,8 +289,8 @@
 
 .modern-input:focus {
     background: white;
-    border-color: #3b82f6;
-    box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1);
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 4px rgba(var(--color-primary-rgb), 0.1);
 }
 
 .modern-input.bg-light-blue {
@@ -353,7 +353,7 @@
 }
 
 .annotation-content-term {
-    color: #2563eb;
+    color: var(--color-primary-dark);
     font-weight: 600;
     text-decoration: underline;
     text-underline-offset: 2px;
@@ -437,8 +437,8 @@
 .topic-select:focus {
     outline: none;
     background: white;
-    border-color: #3b82f6;
-    box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1);
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 4px rgba(var(--color-primary-rgb), 0.1);
 }
 
 .topic-select.is-invalid {
@@ -599,7 +599,7 @@ textarea::placeholder {
 
 .question-form-header .btn-save {
     background: white !important;
-    color: #4f46e5 !important;
+    color: var(--color-primary-dark) !important;
     border: none;
     padding: 12px 28px;
     border-radius: 12px;
@@ -640,7 +640,7 @@ textarea::placeholder {
 
 .btn-preview {
     background: white;
-    color: #8b5cf6;
+    color: var(--color-primary-light);
     border: 2px solid #ddd6fe;
     padding: 10px 24px;
     border-radius: 12px;
@@ -651,10 +651,10 @@ textarea::placeholder {
 
 .btn-preview:hover {
     background: #f5f3ff;
-    border-color: #8b5cf6;
+    border-color: var(--color-primary-light);
     color: #7c3aed;
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(139, 92, 246, 0.2);
+    box-shadow: 0 4px 12px rgba(var(--color-primary-rgb), 0.2);
 }
 
 .btn-cancel {
@@ -703,8 +703,8 @@ textarea::placeholder {
 }
 
 .btn-add-option:hover {
-    border-color: #6366f1;
-    color: #6366f1;
+    border-color: var(--color-primary);
+    color: var(--color-primary);
     background: #eef2ff;
     transform: translateY(-2px);
     box-shadow: 0 4px 6px -1px rgba(99, 102, 241, 0.1);
@@ -731,7 +731,7 @@ textarea::placeholder {
 .dictionary-selection-trigger:hover {
     background: #e0e7ff;
     border-color: #818cf8;
-    color: #312e81;
+    color: var(--color-primary);
 }
 
 /* Cụm thao tác TTS cho câu hỏi: chọn tốc độ và bấm tạo giọng đọc. */
@@ -764,7 +764,7 @@ textarea::placeholder {
     width: min(360px, calc(100vw - 24px));
     border: 1px solid #c7d2fe;
     background: #ffffff;
-    color: #1e1b4b;
+    color: var(--color-primary-darker);
     border-radius: 14px;
     box-shadow: 0 10px 20px rgba(67, 56, 202, 0.16);
     overflow: hidden;
@@ -775,7 +775,7 @@ textarea::placeholder {
     align-items: center;
     gap: 8px;
     background: #eef2ff;
-    color: #4338ca;
+    color: var(--color-primary-darker);
     padding: 10px 12px;
     font-size: 0.84rem;
     font-weight: 700;
@@ -856,7 +856,7 @@ textarea::placeholder {
     align-self: flex-start;
     font-size: 0.72rem;
     font-weight: 700;
-    color: #4338ca;
+    color: var(--color-primary-darker);
     background: rgba(67, 56, 202, 0.12);
     border-radius: 999px;
     padding: 2px 8px;
@@ -897,7 +897,7 @@ textarea::placeholder {
     width: 100%;
     border: 1px solid #c7d2fe;
     background: #eef2ff;
-    color: #4338ca;
+    color: var(--color-primary-darker);
     border-radius: 10px;
     padding: 8px 10px;
     font-size: 0.86rem;
@@ -911,7 +911,7 @@ textarea::placeholder {
 
 .dictionary-create-new-btn:hover {
     background: #e0e7ff;
-    border-color: #6366f1;
+    border-color: var(--color-primary);
 }
 
 .remove-option-btn {
@@ -1012,7 +1012,7 @@ textarea::placeholder {
     }
 
     .mobile-action-btn.primary {
-        background: #4f46e5;
+        background: var(--color-primary-dark);
         color: white;
         flex: 1;
         flex-direction: row;
@@ -1060,4 +1060,213 @@ textarea::placeholder {
         padding: 14px;
         font-size: 15px;
     }
+}
+
+/* Đồng bộ dark mode cho toàn bộ màn tạo/cập nhật câu hỏi */
+[data-theme='dark'] .question-form-header {
+    background: linear-gradient(180deg, #111c32 0%, #0f1a2e 100%) !important;
+    box-shadow: 0 14px 30px rgba(2, 6, 23, 0.45) !important;
+}
+
+[data-theme='dark'] .question-form-card {
+    background: #101b30;
+    border-color: #243753;
+    box-shadow: 0 14px 28px rgba(2, 6, 23, 0.36);
+}
+
+[data-theme='dark'] .card-section-title,
+[data-theme='dark'] .question-flag-label,
+[data-theme='dark'] .question-flag-state,
+[data-theme='dark'] .form-label {
+    color: #d6e1ef !important;
+}
+
+[data-theme='dark'] .type-toggle-group {
+    background: #1a2942;
+}
+
+[data-theme='dark'] .type-btn {
+    color: #afc2d9;
+}
+
+[data-theme='dark'] .type-btn:hover {
+    color: #e7f0fb;
+    background: #223552;
+}
+
+[data-theme='dark'] .category-card {
+    background: #16253d;
+    border-color: #2a3d5b;
+}
+
+[data-theme='dark'] .category-card:hover {
+    border-color: #3a5477;
+    background: #1a2c47;
+}
+
+[data-theme='dark'] .category-card.active {
+    background: rgba(31, 111, 181, 0.22);
+    border-color: #2e7bc0;
+    box-shadow: 0 0 0 1px #2e7bc0;
+}
+
+[data-theme='dark'] .cat-title {
+    color: #e5effb !important;
+}
+
+[data-theme='dark'] .cat-desc {
+    color: #9fb3cc !important;
+}
+
+[data-theme='dark'] .question-flag-switch {
+    border-color: #355072 !important;
+    background: #1e2e49 !important;
+}
+
+[data-theme='dark'] .modern-input,
+[data-theme='dark'] .topic-select {
+    background: #16253d;
+    border-color: #2a3f5f;
+    color: #e6eef9;
+}
+
+[data-theme='dark'] .modern-input:focus,
+[data-theme='dark'] .topic-select:focus {
+    background: #1a2b46;
+    border-color: #2e7bc0;
+    box-shadow: 0 0 0 4px rgba(46, 123, 192, 0.2);
+}
+
+[data-theme='dark'] .topic-select {
+    background-image:
+        linear-gradient(45deg, transparent 50%, #9fb3ca 50%),
+        linear-gradient(135deg, #9fb3ca 50%, transparent 50%),
+        linear-gradient(to right, transparent, transparent);
+}
+
+[data-theme='dark'] .topic-select option {
+    background: #16253d;
+    color: #e6eef9;
+}
+
+[data-theme='dark'] .modern-input::placeholder,
+[data-theme='dark'] .modern-text-input::placeholder,
+[data-theme='dark'] textarea::placeholder {
+    color: #91a7c2 !important;
+}
+
+[data-theme='dark'] .option-row-modern {
+    background: #16253d;
+    border-color: #2a3f5d;
+}
+
+[data-theme='dark'] .option-row-modern:hover {
+    border-color: #3a577d;
+    background: #1b2c47;
+}
+
+[data-theme='dark'] .option-row-modern.correct {
+    background: rgba(22, 163, 74, 0.14);
+    border-color: #22c55e;
+}
+
+[data-theme='dark'] .option-label-modern {
+    background: #223552;
+    color: #c6d7eb;
+}
+
+[data-theme='dark'] .modern-text-input {
+    color: #e8f0fa;
+}
+
+[data-theme='dark'] .radio-circle {
+    border-color: #4a6487;
+}
+
+[data-theme='dark'] .btn-add-option {
+    background: #16253d;
+    border-color: #355072;
+    color: #b8c8dc;
+}
+
+[data-theme='dark'] .btn-add-option:hover {
+    background: #1f3452;
+    border-color: #2e7bc0;
+    color: #e6f0fb;
+}
+
+[data-theme='dark'] .remove-option-btn {
+    background: rgba(239, 68, 68, 0.14);
+    color: #fca5a5;
+}
+
+[data-theme='dark'] .remove-option-btn:hover {
+    background: #dc2626;
+    color: #ffffff;
+}
+
+[data-theme='dark'] .question-voice-preview,
+[data-theme='dark'] .option-voice-preview-panel,
+[data-theme='dark'] .option-voice-preview-item {
+    background: #16253d;
+    border-color: #2d4363;
+}
+
+[data-theme='dark'] .option-voice-preview-title {
+    color: #99c3ee;
+}
+
+[data-theme='dark'] .question-tts-speed-label {
+    color: #b8c8dc;
+}
+
+[data-theme='dark'] .dictionary-selection-panel {
+    background: #101b30;
+    border-color: #2a3f60;
+}
+
+[data-theme='dark'] .dictionary-selection-panel-header {
+    background: #1a2b46;
+    color: #dce8f6;
+}
+
+[data-theme='dark'] .dictionary-selection-search-input,
+[data-theme='dark'] .dictionary-selection-item {
+    background: #16253d;
+    border-color: #2d4363;
+    color: #dce8f6;
+}
+
+[data-theme='dark'] .dictionary-selection-item:hover {
+    background: #1d3150;
+    border-color: #3a5678;
+}
+
+[data-theme='dark'] .dictionary-selection-item.selected {
+    background: rgba(31, 111, 181, 0.2);
+    border-color: #2e7bc0;
+}
+
+[data-theme='dark'] .dictionary-selection-item-term {
+    color: #e6f0fb;
+}
+
+[data-theme='dark'] .dictionary-selection-item-definition,
+[data-theme='dark'] .dictionary-selection-caption {
+    color: #a7bbd2;
+}
+
+[data-theme='dark'] .dictionary-selection-panel-actions {
+    border-top-color: #2a3f60;
+}
+
+[data-theme='dark'] .dictionary-create-new-btn {
+    background: #1a2b46;
+    border-color: #315177;
+    color: #d8e6f7;
+}
+
+[data-theme='dark'] .dictionary-create-new-btn:hover {
+    background: #245185;
+    border-color: #2e7bc0;
 }

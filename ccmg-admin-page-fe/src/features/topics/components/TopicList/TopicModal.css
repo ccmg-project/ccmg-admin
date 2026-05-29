@@ -26,7 +26,7 @@
 
 /* Custom Modal Elements */
 .modal-header-custom {
-    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-light) 100%);
     padding: 1.5rem 2rem;
     display: flex;
     justify-content: space-between;
@@ -103,7 +103,7 @@
 
 .form-input-custom:focus {
     outline: none;
-    border-color: #6366f1;
+    border-color: var(--color-primary);
     background: white;
     box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
 }
@@ -138,7 +138,7 @@
 }
 
 .btn-submit {
-    background: #4f46e5;
+    background: var(--color-primary-dark);
     color: white;
     border: none;
     padding: 0.75rem 1.5rem;
@@ -146,13 +146,13 @@
     font-weight: 600;
     cursor: pointer;
     transition: all 0.2s;
-    box-shadow: 0 4px 6px -1px rgba(79, 70, 229, 0.1), 0 2px 4px -1px rgba(79, 70, 229, 0.06);
+    box-shadow: 0 4px 6px -1px rgba(var(--color-primary-rgb), 0.1), 0 2px 4px -1px rgba(var(--color-primary-rgb), 0.06);
 }
 
 .btn-submit:hover {
-    background: #4338ca;
+    background: var(--color-primary-darker);
     transform: translateY(-1px);
-    box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.2);
+    box-shadow: 0 10px 15px -3px rgba(var(--color-primary-rgb), 0.2);
 }
 
 /* Animations */
@@ -176,4 +176,74 @@
         transform: translateY(0);
         opacity: 1;
     }
+}
+
+/* Đồng bộ dark mode cho modal tạo/cập nhật chủ đề */
+[data-theme='dark'] .topic-modal {
+    background: rgba(2, 6, 23, 0.72);
+}
+
+[data-theme='dark'] .topic-modal-content {
+    background: #101b30;
+    border: 1px solid #243753;
+    box-shadow: 0 24px 50px rgba(2, 6, 23, 0.58);
+}
+
+[data-theme='dark'] .modal-header-custom {
+    background: linear-gradient(180deg, #153761 0%, #112e52 100%);
+}
+
+[data-theme='dark'] .category-badge-small {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.28);
+}
+
+[data-theme='dark'] .modal-body-custom {
+    background: #101b30;
+}
+
+[data-theme='dark'] .form-group-custom label {
+    color: #d8e5f4;
+}
+
+[data-theme='dark'] .form-input-custom {
+    background: #16253d;
+    border-color: #2a3f5f;
+    color: #e4edf9;
+}
+
+[data-theme='dark'] .form-input-custom::placeholder {
+    color: #95abc4;
+}
+
+[data-theme='dark'] .form-input-custom:focus {
+    background: #1b2e4b;
+    border-color: #2e7bc0;
+    box-shadow: 0 0 0 4px rgba(46, 123, 192, 0.2);
+}
+
+[data-theme='dark'] .form-input-custom[readonly] {
+    background: #1a2b46;
+    color: #b6c8dd;
+    border-color: #2a3f5f;
+}
+
+[data-theme='dark'] .btn-cancel {
+    background: #1a2b46;
+    color: #c0d2e7;
+    border: 1px solid #304a6e;
+}
+
+[data-theme='dark'] .btn-cancel:hover {
+    background: #223b5f;
+    color: #e9f3ff;
+}
+
+[data-theme='dark'] .btn-submit {
+    background: #1f6fb5;
+    box-shadow: 0 8px 18px rgba(31, 111, 181, 0.35);
+}
+
+[data-theme='dark'] .btn-submit:hover {
+    background: #2982cf;
 }

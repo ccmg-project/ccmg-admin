@@ -1,3 +1,38 @@
+/* Bộ biến màu dùng chung cho toàn bộ admin app. */
+:root {
+  --color-primary: #125c9e;
+  --color-primary-dark: #125c9e;
+  --color-primary-darker: #125c9e;
+  --color-primary-light: #125c9e;
+  --color-primary-rgb: 18, 92, 158;
+
+  --bg-app: #f3f4f6;
+  --bg-app-gradient: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 50%, #eef2ff 100%);
+  --bg-surface: #ffffff;
+  --bg-surface-soft: #f8fafc;
+  --bg-surface-subtle: #f1f5f9;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --border-color: #dbe3ee;
+  --shadow-color-rgb: 15, 23, 42;
+  --overlay-color: rgba(2, 6, 23, 0.5);
+}
+
+[data-theme='dark'] {
+  --bg-app: #0b1220;
+  --bg-app-gradient: linear-gradient(135deg, #0b1220 0%, #111b2e 50%, #0f172a 100%);
+  --bg-surface: #111b2e;
+  --bg-surface-soft: #162338;
+  --bg-surface-subtle: #1b2941;
+  --text-primary: #e2e8f0;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --border-color: #26354e;
+  --shadow-color-rgb: 2, 6, 23;
+  --overlay-color: rgba(2, 6, 23, 0.72);
+}
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
@@ -5,12 +40,14 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background-color: #f3f4f6;
+  color: var(--text-primary);
+  background-color: var(--bg-app);
   background-image:
-    radial-gradient(at 0% 0%, rgba(59, 130, 246, 0.1) 0px, transparent 50%),
-    radial-gradient(at 100% 0%, rgba(139, 92, 246, 0.1) 0px, transparent 50%),
-    radial-gradient(at 100% 100%, rgba(236, 72, 153, 0.05) 0px, transparent 50%),
-    radial-gradient(at 0% 100%, rgba(59, 130, 246, 0.1) 0px, transparent 50%);
+    radial-gradient(at 0% 0%, rgba(var(--color-primary-rgb), 0.10) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, rgba(var(--color-primary-rgb), 0.08) 0px, transparent 50%),
+    radial-gradient(at 100% 100%, rgba(var(--color-primary-rgb), 0.05) 0px, transparent 50%),
+    radial-gradient(at 0% 100%, rgba(var(--color-primary-rgb), 0.08) 0px, transparent 50%),
+    var(--bg-app-gradient);
   background-attachment: fixed;
   min-height: 100vh;
 }
@@ -53,9 +90,9 @@ code {
 
 /* Global Refresh Button */
 .refresh-btn {
-  background: white;
-  border: none;
-  color: #64748b;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
   width: 44px;
   height: 44px;
   border-radius: 12px;
@@ -65,12 +102,12 @@ code {
   cursor: pointer;
   transition: all 0.2s;
   font-size: 1.2rem;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 4px 6px -1px rgba(var(--shadow-color-rgb), 0.18);
 }
 
 .refresh-btn:hover {
-  background: #f8fafc;
-  color: #6366f1;
+  background: var(--bg-surface-soft);
+  color: var(--color-primary);
   transform: rotate(180deg);
 }
 
@@ -87,7 +124,6 @@ code {
     transform: rotate(360deg);
   }
 }
-
 
 /* Global Responsive Table */
 .table-responsive {
@@ -110,4 +146,449 @@ code {
   .data-table td {
     white-space: nowrap;
   }
+}
+
+/* Dark mode override cho các khối dùng chung */
+[data-theme='dark'] .question-list-header,
+[data-theme='dark'] .question-list-item,
+[data-theme='dark'] .question-form-card,
+[data-theme='dark'] .question-voice-preview,
+[data-theme='dark'] .option-voice-preview-panel,
+[data-theme='dark'] .option-voice-preview-item,
+[data-theme='dark'] .question-search-box,
+[data-theme='dark'] .table-container,
+[data-theme='dark'] .user-filter-toolbar,
+[data-theme='dark'] .stats-container,
+[data-theme='dark'] .stat-card,
+[data-theme='dark'] .quick-topic-modal__container,
+[data-theme='dark'] .topic-number-filter,
+[data-theme='dark'] .question-mobile-data-tools,
+[data-theme='dark'] .mobile-sticky-actions,
+[data-theme='dark'] .dictionary-selection-panel,
+[data-theme='dark'] .question-data-actions-menu__dropdown {
+  background: var(--bg-surface) !important;
+  color: var(--text-primary);
+  border-color: var(--border-color) !important;
+  box-shadow: 0 10px 24px rgba(var(--shadow-color-rgb), 0.35);
+}
+
+[data-theme='dark'] .question-list-title h2,
+[data-theme='dark'] .card-section-title,
+[data-theme='dark'] .question-text,
+[data-theme='dark'] .question-explanation-text,
+[data-theme='dark'] .topic-number-filter__label,
+[data-theme='dark'] .question-count-label,
+[data-theme='dark'] .form-label,
+[data-theme='dark'] .cat-title,
+[data-theme='dark'] .option-text,
+[data-theme='dark'] .option-voice-preview-item-label,
+[data-theme='dark'] .question-data-actions-menu__item,
+[data-theme='dark'] .mobile-app-title {
+  color: var(--text-primary) !important;
+}
+
+[data-theme='dark'] .cat-desc,
+[data-theme='dark'] .meta-item,
+[data-theme='dark'] .question-tts-speed-label,
+[data-theme='dark'] .question-list-header p,
+[data-theme='dark'] .question-explanation-title,
+[data-theme='dark'] .question-count-label,
+[data-theme='dark'] .topic-number-filter__select,
+[data-theme='dark'] .question-type-filter__btn,
+[data-theme='dark'] .category-filter__btn,
+[data-theme='dark'] .sort-filter__btn,
+[data-theme='dark'] .pagination .page-info,
+[data-theme='dark'] .question-data-actions-menu__item {
+  color: var(--text-secondary) !important;
+}
+
+[data-theme='dark'] .modern-input,
+[data-theme='dark'] .topic-select,
+[data-theme='dark'] .modern-text-input,
+[data-theme='dark'] textarea,
+[data-theme='dark'] input,
+[data-theme='dark'] select,
+[data-theme='dark'] .topic-number-filter__select,
+[data-theme='dark'] .question-data-actions-menu__trigger,
+[data-theme='dark'] .question-refresh-btn,
+[data-theme='dark'] .pagination button,
+[data-theme='dark'] .btn-icon {
+  background: var(--bg-surface-soft) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-color) !important;
+}
+
+[data-theme='dark'] .question-type-filter,
+[data-theme='dark'] .category-filter,
+[data-theme='dark'] .sort-filter-group,
+[data-theme='dark'] .type-toggle-group,
+[data-theme='dark'] .option-row-modern,
+[data-theme='dark'] .option-preview-item,
+[data-theme='dark'] .badge-type.multiple-choice,
+[data-theme='dark'] .usage-badge.inactive {
+  background: var(--bg-surface-subtle) !important;
+  border-color: var(--border-color) !important;
+}
+
+[data-theme='dark'] .pagination button:disabled,
+[data-theme='dark'] .btn-icon:disabled {
+  opacity: 0.55;
+}
+
+[data-theme='dark'] .question-list-item,
+[data-theme='dark'] .option-row-modern,
+[data-theme='dark'] .question-item-meta,
+[data-theme='dark'] .question-options-preview,
+[data-theme='dark'] .dictionary-selection-panel-actions,
+[data-theme='dark'] .sidebar,
+[data-theme='dark'] .mobile-top-bar {
+  border-color: var(--border-color) !important;
+}
+
+/* Dark mode kit cho toàn bộ màn danh sách theo phong cách TailAdmin */
+[data-theme='dark'] .question-list-shell,
+[data-theme='dark'] .exam-list-page,
+[data-theme='dark'] .topic-list-page,
+[data-theme='dark'] .dictionary-list-page,
+[data-theme='dark'] .announcement-page,
+[data-theme='dark'] .user-management-page,
+[data-theme='dark'] .approval-page,
+[data-theme='dark'] .banner-list-page,
+[data-theme='dark'] .lesson-list-page {
+  color: var(--text-primary);
+}
+
+[data-theme='dark'] .question-list-header,
+[data-theme='dark'] .exam-header,
+[data-theme='dark'] .topic-header,
+[data-theme='dark'] .dictionary-header,
+[data-theme='dark'] .announcement-header,
+[data-theme='dark'] .page-header,
+[data-theme='dark'] .approval-header,
+[data-theme='dark'] .banner-header,
+[data-theme='dark'] .lesson-header,
+[data-theme='dark'] .lesson-detail-header,
+[data-theme='dark'] .form-header,
+[data-theme='dark'] .question-form-header {
+  background: linear-gradient(180deg, #111c32 0%, #0f1a2e 100%) !important;
+  color: var(--text-primary) !important;
+  box-shadow: 0 12px 30px rgba(2, 6, 23, 0.45) !important;
+}
+
+[data-theme='dark'] .question-list-title p,
+[data-theme='dark'] .exam-header p,
+[data-theme='dark'] .topic-header p,
+[data-theme='dark'] .dictionary-header p,
+[data-theme='dark'] .announcement-header p,
+[data-theme='dark'] .page-header p,
+[data-theme='dark'] .approval-header p,
+[data-theme='dark'] .banner-header .description,
+[data-theme='dark'] .lesson-header p,
+[data-theme='dark'] .question-form-header .text-muted {
+  color: var(--text-muted) !important;
+  opacity: 1 !important;
+}
+
+[data-theme='dark'] .announcement-header::before,
+[data-theme='dark'] .page-header::before {
+  background-image: none !important;
+}
+
+[data-theme='dark'] .toggle-group,
+[data-theme='dark'] .tabs,
+[data-theme='dark'] .question-type-filter,
+[data-theme='dark'] .category-filter,
+[data-theme='dark'] .sort-filter-group,
+[data-theme='dark'] .approval-toolbar,
+[data-theme='dark'] .controls-bar,
+[data-theme='dark'] .topic-number-filter {
+  background: #172540 !important;
+  border: 1px solid #253754 !important;
+  box-shadow: none !important;
+}
+
+[data-theme='dark'] .toggle-btn,
+[data-theme='dark'] .tab-btn,
+[data-theme='dark'] .question-type-filter__btn,
+[data-theme='dark'] .category-filter__btn,
+[data-theme='dark'] .sort-filter__btn,
+[data-theme='dark'] .status-btn,
+[data-theme='dark'] .view-btn {
+  color: #aebbd0 !important;
+}
+
+[data-theme='dark'] .toggle-btn.active,
+[data-theme='dark'] .tab-btn.active,
+[data-theme='dark'] .question-type-filter__btn.is-active,
+[data-theme='dark'] .category-filter__btn.is-active,
+[data-theme='dark'] .sort-filter__btn.is-active,
+[data-theme='dark'] .status-btn.active,
+[data-theme='dark'] .view-btn.active {
+  background: #1f6fb5 !important;
+  border-color: #1f6fb5 !important;
+  color: #e9f2ff !important;
+  box-shadow: 0 4px 12px rgba(31, 111, 181, 0.35) !important;
+}
+
+[data-theme='dark'] .table-container,
+[data-theme='dark'] .approval-table-wrap,
+[data-theme='dark'] .question-list-item,
+[data-theme='dark'] .stat-card,
+[data-theme='dark'] .banner-card,
+[data-theme='dark'] .quick-topic-modal__container {
+  background: #101b30 !important;
+  border-color: #233753 !important;
+  box-shadow: 0 14px 28px rgba(2, 6, 23, 0.35) !important;
+}
+
+[data-theme='dark'] .data-table th,
+[data-theme='dark'] .announcement-table th,
+[data-theme='dark'] .user-table th,
+[data-theme='dark'] .approval-table th {
+  background: #1a2740 !important;
+  color: #d7e2f0 !important;
+  border-bottom-color: #2a3a55 !important;
+}
+
+[data-theme='dark'] .data-table td,
+[data-theme='dark'] .announcement-table td,
+[data-theme='dark'] .user-table td,
+[data-theme='dark'] .approval-table td,
+[data-theme='dark'] .request-code,
+[data-theme='dark'] .request-summary,
+[data-theme='dark'] .request-target,
+[data-theme='dark'] .question-text,
+[data-theme='dark'] .option-text,
+[data-theme='dark'] .meta-item,
+[data-theme='dark'] .cat-title,
+[data-theme='dark'] .cat-desc,
+[data-theme='dark'] .user-table .user-name,
+[data-theme='dark'] .user-id,
+[data-theme='dark'] .contact-item,
+[data-theme='dark'] .topic-number-filter__label {
+  color: #d6deea !important;
+}
+
+[data-theme='dark'] .data-table td,
+[data-theme='dark'] .announcement-table td,
+[data-theme='dark'] .user-table td,
+[data-theme='dark'] .approval-table td,
+[data-theme='dark'] .question-item-meta,
+[data-theme='dark'] .question-options-preview {
+  border-bottom-color: #233753 !important;
+}
+
+[data-theme='dark'] .data-table tr:hover td,
+[data-theme='dark'] .announcement-table tbody tr:hover,
+[data-theme='dark'] .user-table tr:hover td,
+[data-theme='dark'] .approval-table tbody tr:hover td {
+  background: #16253d !important;
+}
+
+[data-theme='dark'] .search-box,
+[data-theme='dark'] .question-search-box,
+[data-theme='dark'] .user-search-box,
+[data-theme='dark'] .approval-search-box,
+[data-theme='dark'] .dictionary-search-box {
+  color: var(--text-primary);
+}
+
+[data-theme='dark'] .refresh-btn,
+[data-theme='dark'] .btn-refresh,
+[data-theme='dark'] .question-refresh-btn {
+  background: #1a2b46 !important;
+  color: #b6c4d9 !important;
+  border: 1px solid #2a3f60 !important;
+}
+
+[data-theme='dark'] .refresh-btn:hover,
+[data-theme='dark'] .btn-refresh:hover,
+[data-theme='dark'] .question-refresh-btn:hover {
+  background: #1f6fb5 !important;
+  color: #eef5ff !important;
+  border-color: #1f6fb5 !important;
+}
+
+[data-theme='dark'] .add-btn,
+[data-theme='dark'] .add-banner-btn,
+[data-theme='dark'] .question-create-btn,
+[data-theme='dark'] .save-order-btn,
+[data-theme='dark'] .exam-data-actions-menu__trigger,
+[data-theme='dark'] .question-data-actions-menu__trigger,
+[data-theme='dark'] .dictionary-data-actions-menu__trigger {
+  background: #1a2b46 !important;
+  color: #e5eefb !important;
+  border: 1px solid #2d4261 !important;
+  box-shadow: none !important;
+}
+
+[data-theme='dark'] .add-btn:hover,
+[data-theme='dark'] .add-banner-btn:hover,
+[data-theme='dark'] .question-create-btn:hover,
+[data-theme='dark'] .save-order-btn:hover,
+[data-theme='dark'] .exam-data-actions-menu__trigger:hover,
+[data-theme='dark'] .question-data-actions-menu__trigger:hover,
+[data-theme='dark'] .dictionary-data-actions-menu__trigger:hover {
+  background: #1f6fb5 !important;
+  border-color: #1f6fb5 !important;
+  color: #f1f7ff !important;
+}
+
+[data-theme='dark'] .exam-data-actions-menu__dropdown,
+[data-theme='dark'] .question-data-actions-menu__dropdown,
+[data-theme='dark'] .dictionary-data-actions-menu__dropdown {
+  background: #101b30 !important;
+  border-color: #243753 !important;
+}
+
+[data-theme='dark'] .exam-data-actions-menu__item,
+[data-theme='dark'] .question-data-actions-menu__item,
+[data-theme='dark'] .dictionary-data-actions-menu__item {
+  color: #d6e0ee !important;
+}
+
+[data-theme='dark'] .exam-data-actions-menu__item:hover:not(:disabled),
+[data-theme='dark'] .question-data-actions-menu__item:hover:not(:disabled),
+[data-theme='dark'] .dictionary-data-actions-menu__item:hover:not(:disabled) {
+  background: #172845 !important;
+  color: #f0f6ff !important;
+}
+
+[data-theme='dark'] .question-count-label,
+[data-theme='dark'] .dictionary-summary span {
+  background: #1a2b46 !important;
+  border-color: #2b4161 !important;
+  color: #d6e0ee !important;
+}
+
+[data-theme='dark'] .badge-type.multiple-choice,
+[data-theme='dark'] .badge-type,
+[data-theme='dark'] .badge-group,
+[data-theme='dark'] .badge-topic,
+[data-theme='dark'] .badge-category,
+[data-theme='dark'] .badge-count {
+  border-color: #2b405f !important;
+}
+
+/* Sửa độ tương phản cho các class utility đang làm chữ bị chìm trên nền tối */
+[data-theme='dark'] .text-dark,
+[data-theme='dark'] .text-muted,
+[data-theme='dark'] .text-secondary,
+[data-theme='dark'] .item-title,
+[data-theme='dark'] .banner-title,
+[data-theme='dark'] .banner-description,
+[data-theme='dark'] .dictionary-term,
+[data-theme='dark'] .dictionary-definition,
+[data-theme='dark'] .request-code,
+[data-theme='dark'] .request-summary,
+[data-theme='dark'] .request-target {
+  color: #dbe5f3 !important;
+}
+
+/* Đồng bộ ô tìm kiếm theo tông TailAdmin (không còn viền trắng gắt) */
+[data-theme='dark'] .global-search-box {
+  background: #0f1b31 !important;
+  border: 1px solid #2a3f60 !important;
+  box-shadow: 0 8px 18px rgba(2, 6, 23, 0.28) !important;
+}
+
+[data-theme='dark'] .global-search-box:focus-within {
+  border-color: #2e7bc0 !important;
+  box-shadow: 0 0 0 3px rgba(46, 123, 192, 0.2) !important;
+}
+
+[data-theme='dark'] .global-search-box .search-icon {
+  color: #8ab7e6 !important;
+}
+
+[data-theme='dark'] .global-search-box input {
+  color: #e6eef9 !important;
+}
+
+[data-theme='dark'] .global-search-box input::placeholder {
+  color: #93a8c4 !important;
+}
+
+[data-theme='dark'] .global-search-box .clear-btn {
+  background: #223552 !important;
+  color: #9fb2ca !important;
+}
+
+[data-theme='dark'] .global-search-box .clear-btn:hover {
+  background: #b4232a !important;
+  color: #ffffff !important;
+}
+
+/* Bảng Dictionary dùng class riêng, cần override riêng để khớp dark mode */
+[data-theme='dark'] .dictionary-table-container {
+  background: #101b30 !important;
+  border-color: #233753 !important;
+  box-shadow: 0 14px 28px rgba(2, 6, 23, 0.35) !important;
+}
+
+[data-theme='dark'] .dictionary-data-table th {
+  background: #1a2740 !important;
+  color: #d7e2f0 !important;
+  border-bottom-color: #2a3a55 !important;
+}
+
+[data-theme='dark'] .dictionary-data-table td {
+  color: #d8e3f1 !important;
+  border-bottom-color: #243753 !important;
+}
+
+[data-theme='dark'] .dictionary-data-table tr:hover td {
+  background: #16253d !important;
+}
+
+/* Tinh chỉnh card banner để chữ và metadata không bị chìm */
+[data-theme='dark'] .banner-card {
+  background: #101b30 !important;
+  border: 1px solid #233753 !important;
+  box-shadow: 0 14px 28px rgba(2, 6, 23, 0.35) !important;
+}
+
+[data-theme='dark'] .banner-title,
+[data-theme='dark'] .date-tag,
+[data-theme='dark'] .start-date {
+  color: #e6eef9 !important;
+}
+
+[data-theme='dark'] .banner-description,
+[data-theme='dark'] .date-separator {
+  color: #9bb0ca !important;
+}
+
+[data-theme='dark'] .banner-meta {
+  border-top-color: #243753 !important;
+}
+
+/* Tinh chỉnh khu vực câu hỏi để phần giải thích không bị mảng trắng chói */
+[data-theme='dark'] .question-explanation-preview {
+  background: #16253d !important;
+  border-color: #29405f !important;
+}
+
+[data-theme='dark'] .question-explanation-title {
+  color: #a8c8ea !important;
+}
+
+[data-theme='dark'] .question-explanation-text {
+  color: #dbe5f3 !important;
+}
+
+[data-theme='dark'] .option-preview-item {
+  background: #1b2b45 !important;
+  border-color: #2a3f5d !important;
+}
+
+[data-theme='dark'] .question-number {
+  background: #223552 !important;
+  color: #cfe3f8 !important;
+}
+
+[data-theme='dark'] .badge-type.multiple-choice,
+[data-theme='dark'] .badge-type.essay {
+  color: #cfdbeb !important;
+  background: #243751 !important;
 }

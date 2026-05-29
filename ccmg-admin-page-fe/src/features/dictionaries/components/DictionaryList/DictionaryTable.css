@@ -53,7 +53,7 @@
 }
 
 .term-icon {
-  color: #3b82f6;
+  color: var(--color-primary);
   flex: 0 0 auto;
 }
 
@@ -89,7 +89,7 @@
 
 .dictionary-table-container .action-btn.view {
   background: #eff6ff;
-  color: #3b82f6;
+  color: var(--color-primary);
 }
 
 .dictionary-table-container .action-btn.edit {

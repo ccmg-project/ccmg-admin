@@ -5,7 +5,7 @@
 
 /* Header */
 .announcement-header {
-    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-light) 100%);
     color: white;
     margin: -32px -40px 2rem -40px;
     padding: 2.5rem 40px 2rem;
@@ -52,7 +52,7 @@
 .add-btn {
     position: relative;
     z-index: 1;
-    background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
     color: white;
     border: none;
     padding: 0.85rem 1.75rem;
@@ -63,12 +63,12 @@
     align-items: center;
     gap: 0.6rem;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 4px 10px rgba(79, 70, 229, 0.3);
+    box-shadow: 0 4px 10px rgba(var(--color-primary-rgb), 0.3);
 }
 
 .add-btn:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(79, 70, 229, 0.4);
+    box-shadow: 0 8px 20px rgba(var(--color-primary-rgb), 0.4);
     filter: brightness(1.1);
 }
 
@@ -109,7 +109,7 @@
 }
 
 .tab-btn.active {
-    background: #6366f1;
+    background: var(--color-primary);
     color: white;
     box-shadow: 0 4px 6px -1px rgba(99, 102, 241, 0.4);
 }
@@ -122,7 +122,7 @@
 .refresh-btn {
     background: #e0e7ff;
     border: 1px solid transparent;
-    color: #4f46e5;
+    color: var(--color-primary-dark);
     width: 44px;
     height: 44px;
     border-radius: 12px;
@@ -138,7 +138,7 @@
 .save-order-btn {
     border: 1px solid #c7d2fe;
     background: #eef2ff;
-    color: #4338ca;
+    color: var(--color-primary-darker);
     height: 44px;
     padding: 0 0.95rem;
     border-radius: 12px;
@@ -150,10 +150,10 @@
 }
 
 .save-order-btn.has-changes {
-    background: #4f46e5;
-    border-color: #4f46e5;
+    background: var(--color-primary-dark);
+    border-color: var(--color-primary-dark);
     color: #ffffff;
-    box-shadow: 0 6px 14px rgba(79, 70, 229, 0.26);
+    box-shadow: 0 6px 14px rgba(var(--color-primary-rgb), 0.26);
 }
 
 .save-order-btn:disabled {
@@ -167,7 +167,7 @@
 }
 
 .refresh-btn:hover {
-    background: #4f46e5;
+    background: var(--color-primary-dark);
     color: white;
     transform: rotate(180deg);
 }
@@ -251,7 +251,7 @@
 
 .item-link {
     font-size: 0.85rem;
-    color: #6366f1;
+    color: var(--color-primary);
     text-decoration: none;
     max-width: 250px;
     white-space: nowrap;
@@ -323,7 +323,7 @@
     height: 28px;
     border-radius: 50%;
     background: #e0e7ff;
-    color: #4338ca;
+    color: var(--color-primary-darker);
     font-weight: 700;
     font-size: 0.9rem;
     box-shadow: 0 2px 4px rgba(67, 56, 202, 0.1);
@@ -420,12 +420,12 @@ input:checked+.slider:before {
 
 .action-btn.edit {
     background: #eff6ff;
-    color: #3b82f6;
+    color: var(--color-primary);
 }
 
 .action-btn.edit:hover {
     transform: translateY(-2px);
-    box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.3);
+    box-shadow: 0 4px 6px -1px rgba(var(--color-primary-rgb), 0.3);
 }
 
 .action-btn.delete {

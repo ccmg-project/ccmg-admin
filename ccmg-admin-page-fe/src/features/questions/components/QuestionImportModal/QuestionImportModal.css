@@ -212,3 +212,68 @@
         grid-template-columns: 30px 60px 1fr;
     }
 }
+
+/* Đồng bộ dark mode cho modal import câu hỏi */
+[data-theme='dark'] .question-import-modal-overlay {
+    background: rgba(2, 6, 23, 0.74);
+}
+
+[data-theme='dark'] .question-import-modal {
+    background: #101b30;
+    border: 1px solid #243753;
+    box-shadow: 0 24px 60px rgba(2, 6, 23, 0.55);
+}
+
+[data-theme='dark'] .question-import-modal__header,
+[data-theme='dark'] .question-import-modal__footer {
+    border-color: #263a56;
+}
+
+[data-theme='dark'] .question-import-modal__header h3 {
+    color: #e8f0fb;
+}
+
+[data-theme='dark'] .question-import-modal__header p,
+[data-theme='dark'] .import-note,
+[data-theme='dark'] .import-result-message {
+    color: #a3b7cf;
+}
+
+[data-theme='dark'] .file-input-wrapper {
+    background: #16253d;
+    border-color: #345072;
+}
+
+[data-theme='dark'] .file-input-preview {
+    color: #dce8f7;
+}
+
+[data-theme='dark'] .import-result {
+    border-top-color: #263a56;
+}
+
+[data-theme='dark'] .import-summary {
+    color: #d3e0f1;
+}
+
+[data-theme='dark'] .import-result-list {
+    background: #16253d;
+    border-color: #2b4060;
+}
+
+[data-theme='dark'] .import-result-item {
+    color: #d5e3f4;
+}
+
+[data-theme='dark'] .import-result-index {
+    color: #edf4ff;
+}
+
+[data-theme='dark'] .import-confirm-box {
+    background: #16253d;
+    border-color: #2a3f5f;
+}
+
+[data-theme='dark'] .import-confirm-box__text {
+    color: #d6e4f5;
+}

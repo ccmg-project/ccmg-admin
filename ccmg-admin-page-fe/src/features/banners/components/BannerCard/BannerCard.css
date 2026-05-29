@@ -134,12 +134,12 @@
 
 .action-btn.view:hover {
     background: #e0e7ff;
-    color: #4338ca;
+    color: var(--color-primary-darker);
 }
 
 .action-btn.edit:hover {
     background: #eff6ff;
-    color: #3b82f6;
+    color: var(--color-primary);
 }
 
 .action-btn.delete:hover {

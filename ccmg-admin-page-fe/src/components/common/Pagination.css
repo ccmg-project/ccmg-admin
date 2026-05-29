@@ -43,7 +43,7 @@
 }
 
 .page-btn.active {
-    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-light) 100%);
     color: white;
     border-color: transparent;
     font-weight: 600;

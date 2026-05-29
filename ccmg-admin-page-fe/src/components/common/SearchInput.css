@@ -15,12 +15,12 @@
 }
 
 .global-search-box:focus-within {
-    border-color: #3b82f6;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.1);
 }
 
 .global-search-box .search-icon {
-    color: #3b82f6;
+    color: var(--color-primary);
     font-size: 1.1rem;
     flex-shrink: 0;
 }

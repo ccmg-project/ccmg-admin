@@ -51,7 +51,7 @@ const LoginPage = () => {
                     <div className="login-header">
                         <div className="login-logo">
                             <svg width="50" height="50" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <path d="M12 2L3 7V12C3 17.5228 6.96305 22.1524 12 23.4912C17.037 22.1524 21 17.5228 21 12V7L12 2Z" fill="#4F46E5" />
+                                <path d="M12 2L3 7V12C3 17.5228 6.96305 22.1524 12 23.4912C17.037 22.1524 21 17.5228 21 12V7L12 2Z" fill="var(--color-primary-dark)" />
                                 <path d="M12 6C12.5523 6 13 6.44772 13 7V11C13 11.5523 12.5523 12 12 12C11.4477 12 11 11.5523 11 11V7C11 6.44772 11.4477 6 12 6Z" fill="white" />
                                 <circle cx="12" cy="15" r="1" fill="white" />
                             </svg>

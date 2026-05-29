@@ -7,7 +7,7 @@
 
 /* Hero Header */
 .form-header {
-    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-light) 100%);
     color: white;
     padding: 3rem 40px 6rem;
     margin: -32px -40px 0 -40px;
@@ -95,7 +95,7 @@
 
 .form-control:focus {
     background: white;
-    border-color: #6366f1;
+    border-color: var(--color-primary);
     box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
 }
 
@@ -107,7 +107,7 @@
 
 /* Buttons */
 .btn-submit {
-    background: #4f46e5;
+    background: var(--color-primary-dark);
     color: white;
     border: none;
     padding: 0.85rem 2rem;
@@ -117,13 +117,13 @@
     align-items: center;
     gap: 0.5rem;
     transition: all 0.2s;
-    box-shadow: 0 4px 10px rgba(79, 70, 229, 0.3);
+    box-shadow: 0 4px 10px rgba(var(--color-primary-rgb), 0.3);
 }
 
 .btn-submit:hover:not(:disabled) {
-    background: #4338ca;
+    background: var(--color-primary-darker);
     transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(79, 70, 229, 0.4);
+    box-shadow: 0 8px 20px rgba(var(--color-primary-rgb), 0.4);
 }
 
 .btn-submit:disabled {
@@ -177,4 +177,87 @@
     box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
     margin: 1rem auto;
     display: block;
+}
+
+/* Đồng bộ dark mode cho màn thêm/cập nhật bài học */
+[data-theme='dark'] .lesson-form-page .form-header {
+    background: linear-gradient(180deg, #111c32 0%, #0f1a2e 100%) !important;
+    box-shadow: 0 14px 30px rgba(2, 6, 23, 0.45);
+}
+
+[data-theme='dark'] .lesson-form-page .form-card {
+    background: #101b30;
+    border-color: #243753;
+    box-shadow: 0 20px 40px rgba(2, 6, 23, 0.38);
+}
+
+[data-theme='dark'] .lesson-form-page .section-title {
+    color: #d8e5f5;
+    border-bottom-color: #283d59;
+}
+
+[data-theme='dark'] .lesson-form-page .form-label {
+    color: #d1e0f2;
+}
+
+[data-theme='dark'] .lesson-form-page .form-control {
+    background: #16253d;
+    border-color: #2a3f5f;
+    color: #e5eefb;
+}
+
+[data-theme='dark'] .lesson-form-page .form-control::placeholder {
+    color: #95abc4;
+}
+
+[data-theme='dark'] .lesson-form-page .form-control:focus {
+    background: #1b2d49;
+    border-color: #2e7bc0;
+    box-shadow: 0 0 0 4px rgba(46, 123, 192, 0.2);
+}
+
+[data-theme='dark'] .lesson-form-page .btn-cancel {
+    background: #1a2b46;
+    color: #c1d2e6;
+    border: 1px solid #304a6e;
+}
+
+[data-theme='dark'] .lesson-form-page .btn-cancel:hover {
+    background: #223b5f;
+    color: #e8f2ff;
+}
+
+[data-theme='dark'] .lesson-form-page .btn-submit:disabled {
+    background: #334a68;
+    color: #95aac3;
+}
+
+[data-theme='dark'] .lesson-form-page .editor-container .ql-toolbar {
+    background: #16253d;
+    border-color: #2a3f5f;
+}
+
+[data-theme='dark'] .lesson-form-page .editor-container .ql-container {
+    background: #101b30;
+    border-color: #2a3f5f;
+}
+
+[data-theme='dark'] .lesson-form-page .editor-container .ql-editor {
+    color: #e5eefb;
+}
+
+[data-theme='dark'] .lesson-form-page .editor-container .ql-editor.ql-blank::before {
+    color: #93a8c2;
+}
+
+[data-theme='dark'] .lesson-form-page .editor-container .ql-stroke {
+    stroke: #b7cadf;
+}
+
+[data-theme='dark'] .lesson-form-page .editor-container .ql-fill {
+    fill: #b7cadf;
+}
+
+[data-theme='dark'] .lesson-form-page .editor-container .ql-picker {
+    color: #dce8f7;
 }

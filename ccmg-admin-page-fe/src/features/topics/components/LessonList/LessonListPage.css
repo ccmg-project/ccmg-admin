@@ -4,7 +4,7 @@
 
 /* Header */
 .lesson-header {
-    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-light) 100%);
     color: white;
     margin: -32px -40px 2rem -40px;
     padding: 2.5rem 40px 2rem;
@@ -51,7 +51,7 @@
 
 .add-btn {
     background: white;
-    color: #4f46e5;
+    color: var(--color-primary-dark);
     border: none;
     padding: 0.85rem 1.75rem;
     border-radius: 14px;

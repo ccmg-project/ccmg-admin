@@ -111,12 +111,12 @@
 }
 
 .btn-confirm.primary {
-    background-color: #4f46e5;
+    background-color: var(--color-primary-dark);
     color: white;
 }
 
 .btn-confirm.primary:hover {
-    background-color: #4338ca;
+    background-color: var(--color-primary-darker);
 }
 
 .btn-confirm.danger {

@@ -25,7 +25,7 @@ const UserTable = ({ users, onEdit, onDelete, onView }) => {
                         <tr key={user.id}>
                             <td>
                                 <div className="user-info">
-                                    <div className="user-avatar" style={{ backgroundColor: user.avatarColor || '#6366f1' }}>
+                                    <div className="user-avatar" style={{ backgroundColor: user.avatarColor || 'var(--color-primary)' }}>
                                         {(user.name || '?').charAt(0).toUpperCase()}
                                     </div>
                                     <div className="user-details">
