@@ -20,19 +20,63 @@ import ApprovalRequestListPage from '../../features/approvals/components/Approva
 import RoleBasedRoute from '../RoleBasedRoute';
 import './AdminLayout.css';
 
+const THEME_STORAGE_KEY = 'ccmg_admin_theme';
+
+const IconSun = () => (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <circle cx="12" cy="12" r="4" />
+        <line x1="12" y1="2" x2="12" y2="4" />
+        <line x1="12" y1="20" x2="12" y2="22" />
+        <line x1="4.93" y1="4.93" x2="6.34" y2="6.34" />
+        <line x1="17.66" y1="17.66" x2="19.07" y2="19.07" />
+        <line x1="2" y1="12" x2="4" y2="12" />
+        <line x1="20" y1="12" x2="22" y2="12" />
+        <line x1="4.93" y1="19.07" x2="6.34" y2="17.66" />
+        <line x1="17.66" y1="6.34" x2="19.07" y2="4.93" />
+    </svg>
+);
+
+const IconMoon = () => (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" />
+    </svg>
+);
+
+const getInitialTheme = () => {
+    if (typeof window === 'undefined') return 'light';
+    const savedTheme = String(window.localStorage.getItem(THEME_STORAGE_KEY) || '').trim().toLowerCase();
+    if (savedTheme === 'light' || savedTheme === 'dark') return savedTheme;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+};
+
 const AdminLayout = () => {
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = React.useState(false);
+    const [theme, setTheme] = React.useState(getInitialTheme);
     const location = useLocation();
+    const isDarkTheme = theme === 'dark';
 
     React.useEffect(() => {
         setIsMobileSidebarOpen(false);
     }, [location.pathname]);
+
+    React.useEffect(() => {
+        const normalizedTheme = theme === 'dark' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', normalizedTheme);
+        document.documentElement.style.colorScheme = normalizedTheme;
+        window.localStorage.setItem(THEME_STORAGE_KEY, normalizedTheme);
+    }, [theme]);
+
+    const handleToggleTheme = React.useCallback(() => {
+        setTheme((prevTheme) => (prevTheme === 'dark' ? 'light' : 'dark'));
+    }, []);
 
     return (
         <div className="admin-layout">
             <Sidebar
                 isOpen={isMobileSidebarOpen}
                 onClose={() => setIsMobileSidebarOpen(false)}
+                theme={theme}
+                onToggleTheme={handleToggleTheme}
             />
 
             {/* Overlay mobile */}
@@ -44,18 +88,28 @@ const AdminLayout = () => {
             <main className="main-content">
                 {/* Mobile Top Bar */}
                 <div className="mobile-top-bar">
+                    <div className="mobile-top-left">
+                        <button
+                            className="mobile-menu-btn"
+                            onClick={() => setIsMobileSidebarOpen((prev) => !prev)}
+                            title={isMobileSidebarOpen ? 'Đóng menu' : 'Mở menu'}
+                        >
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <line x1="3" y1="12" x2="21" y2="12"></line>
+                                <line x1="3" y1="6" x2="21" y2="6"></line>
+                                <line x1="3" y1="18" x2="21" y2="18"></line>
+                            </svg>
+                        </button>
+                        <span className="mobile-app-title">CCMG Admin</span>
+                    </div>
                     <button
-                        className="mobile-menu-btn"
-                        onClick={() => setIsMobileSidebarOpen(prev => !prev)}
-                        title={isMobileSidebarOpen ? 'Đóng menu' : 'Mở menu'}
+                        type="button"
+                        className="mobile-theme-btn"
+                        onClick={handleToggleTheme}
+                        title={isDarkTheme ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
                     >
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <line x1="3" y1="12" x2="21" y2="12"></line>
-                            <line x1="3" y1="6" x2="21" y2="6"></line>
-                            <line x1="3" y1="18" x2="21" y2="18"></line>
-                        </svg>
+                        {isDarkTheme ? <IconSun /> : <IconMoon />}
                     </button>
-                    <span className="mobile-app-title">CCMG Admin</span>
                 </div>
 
                 <Routes>

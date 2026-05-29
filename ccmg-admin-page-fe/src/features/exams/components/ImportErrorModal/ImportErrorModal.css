@@ -102,7 +102,7 @@
 }
 
 .btn-close-modal {
-    background-color: #3b82f6;
+    background-color: var(--color-primary);
     color: white;
     border: none;
     padding: 0.5rem 1.5rem;
@@ -113,7 +113,7 @@
 }
 
 .btn-close-modal:hover {
-    background-color: #2563eb;
+    background-color: var(--color-primary-dark);
 }
 
 @keyframes fadeIn {

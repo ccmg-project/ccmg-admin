@@ -61,12 +61,12 @@
 
 .action-btn.purple {
     background: #eef2ff;
-    color: #6366f1;
+    color: var(--color-primary);
 }
 
 .action-btn.view {
     background: #eff6ff;
-    color: #3b82f6;
+    color: var(--color-primary);
 }
 
 .action-btn.edit {

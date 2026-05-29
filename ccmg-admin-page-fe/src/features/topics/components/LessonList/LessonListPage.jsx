@@ -52,7 +52,7 @@ const LessonItem = ({ lesson, index, handleDelete, courseId, topicId }) => {
                         to={`/topics/${topicId}/lessons/${lesson.id}?courseId=${courseId}`}
                         className="action-btn view"
                         title="Xem chi tiết"
-                        style={{ background: '#eff6ff', color: '#3b82f6' }}
+                        style={{ background: '#eff6ff', color: 'var(--color-primary)' }}
                     >
                         <FiEye />
                     </Link>

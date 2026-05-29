@@ -9,7 +9,7 @@ export const ANNOUNCEMENT_TYPES = {
 
 // Style cho từng loại thông báo
 export const ANNOUNCEMENT_TYPE_LABELS = {
-    [ANNOUNCEMENT_TYPES.EXAM]: { label: 'Lịch thi', color: '#8b5cf6', bgColor: '#f3e8ff' },
+    [ANNOUNCEMENT_TYPES.EXAM]: { label: 'Lịch thi', color: 'var(--color-primary-light)', bgColor: '#f3e8ff' },
     [ANNOUNCEMENT_TYPES.NEWS]: { label: 'Tin tức', color: '#10b981', bgColor: '#d1fae5' },
     [ANNOUNCEMENT_TYPES.SYSTEM]: { label: 'Hệ thống', color: '#f59e0b', bgColor: '#fef3c7' },
 };

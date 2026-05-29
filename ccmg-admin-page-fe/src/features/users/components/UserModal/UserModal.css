@@ -120,7 +120,7 @@
 
 .input-wrapper input:focus,
 .input-wrapper select:focus {
-    border-color: #6366f1;
+    border-color: var(--color-primary);
     box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
     outline: none;
 }
@@ -223,7 +223,7 @@ input:checked+.modal-toggle-slider:before {
     border-radius: 10px;
     font-weight: 600;
     color: white;
-    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-light) 100%);
     border: none;
     cursor: pointer;
     transition: all 0.2s;
@@ -255,4 +255,78 @@ input:checked+.modal-toggle-slider:before {
         transform: translateY(0);
         opacity: 1;
     }
+}
+
+/* Đồng bộ dark mode cho modal người dùng */
+[data-theme='dark'] .modal-overlay {
+    background: rgba(2, 6, 23, 0.76);
+}
+
+[data-theme='dark'] .modal-content.user-modal {
+    background: #101b30;
+    border: 1px solid #243753;
+    box-shadow: 0 24px 50px rgba(2, 6, 23, 0.56);
+}
+
+[data-theme='dark'] .modal-header,
+[data-theme='dark'] .modal-footer {
+    background: #14233a;
+    border-color: #263a56;
+}
+
+[data-theme='dark'] .modal-header h2,
+[data-theme='dark'] .form-group label,
+[data-theme='dark'] .status-text {
+    color: #d9e6f6;
+}
+
+[data-theme='dark'] .close-btn {
+    color: #a7bbd2;
+}
+
+[data-theme='dark'] .close-btn:hover {
+    background: #233a5c;
+    color: #edf4ff;
+}
+
+[data-theme='dark'] .input-icon {
+    color: #9cb2cc;
+}
+
+[data-theme='dark'] .input-wrapper input,
+[data-theme='dark'] .input-wrapper select {
+    background: #16253d;
+    border-color: #2a3f5f;
+    color: #e4eef9;
+}
+
+[data-theme='dark'] .input-wrapper input:focus,
+[data-theme='dark'] .input-wrapper select:focus {
+    border-color: #2e7bc0;
+    box-shadow: 0 0 0 3px rgba(46, 123, 192, 0.2);
+}
+
+[data-theme='dark'] .modal-toggle-slider {
+    background-color: #304863;
+}
+
+[data-theme='dark'] .status-option {
+    background: #16253d;
+    border-color: #2a3f5f;
+}
+
+[data-theme='dark'] .status-text.active {
+    color: #34d399;
+}
+
+[data-theme='dark'] .btn-secondary {
+    background: #1a2b46;
+    border-color: #304a6e;
+    color: #c4d5e8;
+}
+
+[data-theme='dark'] .btn-secondary:hover {
+    background: #223b5f;
+    border-color: #3c5d85;
+    color: #edf4ff;
 }

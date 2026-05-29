@@ -81,7 +81,7 @@
     border: none;
     background: transparent;
     padding: 0;
-    color: #4f46e5;
+    color: var(--color-primary-dark);
     font-weight: 700;
     display: inline-flex;
     align-items: center;
@@ -127,12 +127,12 @@
 }
 
 .quick-topic-modal__item.is-selected {
-    border-color: #6366f1;
+    border-color: var(--color-primary);
     background: #eef2ff;
 }
 
 .quick-topic-modal__item-check {
-    color: #4f46e5;
+    color: var(--color-primary-dark);
     font-size: 18px;
     margin-top: 2px;
 }
@@ -203,4 +203,81 @@
     .quick-topic-modal__footer .btn {
         width: 100%;
     }
+}
+
+/* Đồng bộ dark mode cho modal cập nhật nhanh chuyên đề */
+[data-theme='dark'] .quick-topic-modal__overlay {
+    background: rgba(2, 6, 23, 0.74);
+}
+
+[data-theme='dark'] .quick-topic-modal__container {
+    background: #101b30;
+    border-color: #243753;
+    box-shadow: 0 20px 40px rgba(2, 6, 23, 0.55);
+}
+
+[data-theme='dark'] .quick-topic-modal__header,
+[data-theme='dark'] .quick-topic-modal__controls,
+[data-theme='dark'] .quick-topic-modal__summary,
+[data-theme='dark'] .quick-topic-modal__pagination,
+[data-theme='dark'] .quick-topic-modal__footer {
+    border-color: #263a56;
+}
+
+[data-theme='dark'] .quick-topic-modal__header h3,
+[data-theme='dark'] .quick-topic-modal__summary {
+    color: #dbe8f7;
+}
+
+[data-theme='dark'] .quick-topic-modal__header p {
+    color: #9eb3cc;
+}
+
+[data-theme='dark'] .quick-topic-modal__close-btn {
+    background: #1a2b46;
+    border-color: #304a6e;
+    color: #b8cadf;
+}
+
+[data-theme='dark'] .quick-topic-modal__close-btn:hover {
+    background: #22456e;
+    color: #e9f3ff;
+}
+
+[data-theme='dark'] .quick-topic-modal__list {
+    background: #111d33;
+}
+
+[data-theme='dark'] .quick-topic-modal__empty {
+    background: #16253d;
+    border-color: #2d4465;
+    color: #a8bdd6;
+}
+
+[data-theme='dark'] .quick-topic-modal__item {
+    background: #16253d;
+    border-color: #2a3f5f;
+}
+
+[data-theme='dark'] .quick-topic-modal__item:hover {
+    background: #1c2f4c;
+    border-color: #3a5678;
+}
+
+[data-theme='dark'] .quick-topic-modal__item.is-selected {
+    background: rgba(31, 111, 181, 0.22);
+    border-color: #2e7bc0;
+}
+
+[data-theme='dark'] .quick-topic-modal__item-text {
+    color: #e5effb;
+}
+
+[data-theme='dark'] .quick-topic-modal__item-meta {
+    color: #9eb3cc;
+}
+
+[data-theme='dark'] .quick-topic-modal__select-all-btn,
+[data-theme='dark'] .quick-topic-modal__item-check {
+    color: #7fb6e8;
 }

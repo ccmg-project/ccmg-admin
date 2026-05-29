@@ -139,11 +139,34 @@ const QuestionList = ({
         if (normalizedValue === 'outdate' || normalizedValue === 'out_date') return 'outDate';
         return 'active';
     };
+    // Chuẩn hóa kiểm tra chuỗi audio để dùng chung cho cả câu hỏi và đáp án.
     const hasAudioValue = (value) => String(value || '').trim().length > 0;
+
+    // Kiểm tra audio cấp câu hỏi (voice nội dung câu hỏi).
     const hasQuestionAudio = (question) => (
         hasAudioValue(question?.audioKey)
         || hasAudioValue(question?.audioUrl)
         || hasAudioValue(question?.voiceUrl)
+    );
+
+    // Kiểm tra audio của một đáp án, hỗ trợ cả dữ liệu cũ/mới.
+    const hasOptionAudio = (option) => (
+        hasAudioValue(option?.audioKey)
+        || hasAudioValue(option?.audioUrl)
+        || hasAudioValue(option?.voiceUrl)
+    );
+
+    // Xác định câu trắc nghiệm có đáp án nào thiếu audio hay không.
+    const hasMissingOptionAudio = (question) => {
+        const options = Array.isArray(question?.options) ? question.options : [];
+        // Không có đáp án thì coi như thiếu dữ liệu audio đáp án.
+        if (options.length === 0) return true;
+        return options.some((option) => !hasOptionAudio(option));
+    };
+
+    // Bộ lọc "chưa có audio" đúng khi thiếu audio câu hỏi hoặc thiếu audio bất kỳ đáp án nào.
+    const isMissingAudioQuestion = (question) => (
+        !hasQuestionAudio(question) || hasMissingOptionAudio(question)
     );
 
     // Chuẩn hóa giá trị chuyên đề từ UI để dùng chung cho mọi nhánh lọc.
@@ -226,10 +249,10 @@ const QuestionList = ({
             if (sortBy === 'most_used' && usageCount === 0) return false;
             if (sortBy === 'least_used' && usageCount > 0) return false;
             if (sortBy === 'duplicate_content' && !duplicateContentKeys.has(normalizedContentKey)) return false;
-            // Lọc câu hỏi trắc nghiệm chưa có audioKey.
+            // Lọc câu hỏi trắc nghiệm chưa có audio đầy đủ (câu hỏi + toàn bộ đáp án).
             if (sortBy === 'missing_audio') {
                 if (sanitizeQuestionType(question?.type) !== 'multiple-choice') return false;
-                if (hasQuestionAudio(question)) return false;
+                if (!isMissingAudioQuestion(question)) return false;
             }
 
             return true;
