@@ -250,16 +250,16 @@
 }
 
 [data-theme='dark'] .dictionary-import-modal {
-  background: #101b30;
-  border: 1px solid #243753;
-  box-shadow: 0 24px 50px rgba(2, 6, 23, 0.55);
+  background: #101b30 !important;
+  border: 1px solid #243753 !important;
+  box-shadow: 0 24px 50px rgba(2, 6, 23, 0.55) !important;
 }
 
 [data-theme='dark'] .dictionary-import-modal__header,
 [data-theme='dark'] .dictionary-import-modal .import-result,
 [data-theme='dark'] .dictionary-import-modal .import-confirm-box,
 [data-theme='dark'] .dictionary-import-modal__footer {
-  border-color: #263a56;
+  border-color: #263a56 !important;
 }
 
 [data-theme='dark'] .dictionary-import-modal__header h3 {
@@ -279,8 +279,8 @@
 }
 
 [data-theme='dark'] .dictionary-import-modal .file-input-wrapper {
-  border-color: #355072;
-  background: #16253d;
+  border-color: #355072 !important;
+  background: #16253d !important;
 }
 
 [data-theme='dark'] .dictionary-import-modal .file-input-preview {
@@ -288,8 +288,8 @@
 }
 
 [data-theme='dark'] .dictionary-import-modal .import-result-list {
-  border-color: #2b4060;
-  background: #16253d;
+  border-color: #2b4060 !important;
+  background: #16253d !important;
 }
 
 [data-theme='dark'] .dictionary-import-modal .import-result-item {
@@ -297,9 +297,9 @@
 }
 
 [data-theme='dark'] .dictionary-import-modal .import-confirm-box {
-  background: #14233a;
+  background: #14233a !important;
 }
 
 [data-theme='dark'] .dictionary-import-modal__footer {
-  background: #14233a;
+  background: #14233a !important;
 }

@@ -6,8 +6,8 @@ import './TopicTable.css';
 
 const TopicTable = ({ topics, isLoading, courseId, onView, onEdit, onDelete }) => {
     return (
-        <div className="table-container">
-            <table className="data-table">
+        <div className="table-container topic-table-container">
+            <table className="data-table topic-data-table">
                 <thead>
                     <tr>
                         <th style={{ width: '35%' }}>Tên Chủ đề</th>
@@ -28,9 +28,9 @@ const TopicTable = ({ topics, isLoading, courseId, onView, onEdit, onDelete }) =
                     ) : topics.length === 0 ? (
                         // Empty state
                         <tr>
-                            <td colSpan="3" className="text-center empty-cell">
-                                <div className="empty-state">
-                                    <FiFileText className="empty-icon" />
+                            <td colSpan="3" className="text-center topic-empty-cell">
+                                <div className="topic-empty-state">
+                                    <FiFileText className="topic-empty-icon" />
                                     <p>Chưa có chủ đề nào trong mục này</p>
                                 </div>
                             </td>
@@ -42,7 +42,7 @@ const TopicTable = ({ topics, isLoading, courseId, onView, onEdit, onDelete }) =
                                 <td>
                                     <Link
                                         to={`/topics/${topic.id}/lessons?courseId=${courseId}`}
-                                        className="text-decoration-none fw-bold text-dark text-truncate d-block"
+                                        className="text-decoration-none fw-bold text-truncate d-block topic-name-link"
                                         title={topic.topicName}
                                     >
                                         <FiBookOpen className="me-2 text-primary" />
@@ -51,7 +51,7 @@ const TopicTable = ({ topics, isLoading, courseId, onView, onEdit, onDelete }) =
                                 </td>
                                 <td>
                                     <div
-                                        className="text-muted text-truncate"
+                                        className="text-truncate topic-description-text"
                                         style={{ maxWidth: '100%' }}
                                         title={topic.description}
                                     >

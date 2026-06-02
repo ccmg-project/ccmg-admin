@@ -186,6 +186,8 @@ const AnnotatedContentEditor = ({
   className,
   onClick,
   onAnnotationClick,
+  dataOptionIndex,
+  onLiveTextChange,
 }) => {
   const editorRef = React.useRef(null);
 
@@ -219,8 +221,12 @@ const AnnotatedContentEditor = ({
       const editor = event.currentTarget;
       const nextValue = normalizeEditorText(editor.innerText || '');
       onChange(nextValue);
+      // Trả text tức thời lên parent để xử lý các cảnh báo phụ thuộc nội dung ngay khi đang gõ.
+      if (typeof onLiveTextChange === 'function') {
+        onLiveTextChange(nextValue);
+      }
     },
-    [onChange]
+    [onChange, onLiveTextChange]
   );
 
   // Đồng bộ lại giá trị khi blur để chốt ký tự cuối cùng trước các thao tác hành động.
@@ -228,14 +234,20 @@ const AnnotatedContentEditor = ({
     const editor = event.currentTarget;
     const nextValue = normalizeEditorText(editor.innerText || '');
     onChange(nextValue);
-  }, [onChange]);
+    if (typeof onLiveTextChange === 'function') {
+      onLiveTextChange(nextValue);
+    }
+  }, [onChange, onLiveTextChange]);
 
   // Bắt thời điểm kết thúc gõ IME (Telex/VNI) để tránh gửi text chưa hoàn tất.
   const handleCompositionEnd = React.useCallback((event) => {
     const editor = event.currentTarget;
     const nextValue = normalizeEditorText(editor.innerText || '');
     onChange(nextValue);
-  }, [onChange]);
+    if (typeof onLiveTextChange === 'function') {
+      onLiveTextChange(nextValue);
+    }
+  }, [onChange, onLiveTextChange]);
 
   const handlePastePlainText = React.useCallback((event) => {
     event.preventDefault();
@@ -279,6 +291,8 @@ const AnnotatedContentEditor = ({
       contentEditable
       role="textbox"
       aria-multiline="true"
+      // Gắn chỉ số đáp án để các thao tác đồng bộ text không bị lệch thứ tự theo DOM.
+      data-option-index={Number.isInteger(Number(dataOptionIndex)) ? Number(dataOptionIndex) : undefined}
       data-placeholder={placeholder}
       onInput={handleInput}
       onMouseUp={onSelect}

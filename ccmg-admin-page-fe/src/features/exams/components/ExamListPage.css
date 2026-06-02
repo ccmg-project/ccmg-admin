@@ -489,3 +489,67 @@
         justify-content: center;
     }
 }
+
+/* Đồng bộ dark mode cho danh sách bộ đề trên cả desktop và mobile card. */
+[data-theme='dark'] .exam-list-page .table-container {
+    background: #101b30;
+    border-color: #233753;
+    box-shadow: 0 14px 28px rgba(2, 6, 23, 0.35);
+}
+
+[data-theme='dark'] .exam-list-page .data-table th {
+    background: #1a2740;
+    color: #d7e2f0;
+    border-bottom-color: #2a3a55;
+}
+
+[data-theme='dark'] .exam-list-page .data-table td {
+    color: #d5e3f4;
+    border-bottom-color: #233753;
+}
+
+[data-theme='dark'] .exam-list-page .data-table tr:hover td {
+    background-color: #16253d;
+}
+
+[data-theme='dark'] .exam-list-page .empty-state {
+    color: #9fb4cc;
+}
+
+[data-theme='dark'] .exam-list-page .action-btn.view {
+    background: #1f3452;
+    color: #8ec2f0;
+}
+
+[data-theme='dark'] .exam-list-page .action-btn.edit {
+    background: rgba(249, 115, 22, 0.18);
+    color: #fdba74;
+}
+
+[data-theme='dark'] .exam-list-page .action-btn.delete {
+    background: rgba(239, 68, 68, 0.18);
+    color: #fca5a5;
+}
+
+@media (max-width: 1024px) {
+    [data-theme='dark'] .exam-list-page .data-table tr {
+        background: #14233a;
+        border-color: #2a3f5f;
+    }
+
+    [data-theme='dark'] .exam-list-page .data-table td {
+        border-bottom-color: #2a3f5f;
+    }
+
+    [data-theme='dark'] .exam-list-page .data-table td::before {
+        color: #9fb4cc;
+    }
+
+    [data-theme='dark'] .exam-list-page .data-table td:nth-child(1) {
+        border-bottom-color: #2a3f5f;
+    }
+
+    [data-theme='dark'] .exam-list-page .data-table td:nth-child(7) {
+        border-top-color: #2a3f5f;
+    }
+}

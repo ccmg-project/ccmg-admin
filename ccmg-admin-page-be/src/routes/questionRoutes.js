@@ -15,6 +15,7 @@ import {
   syncQuestionExamHistories,
   createQuestionVoiceTtsJob,
   commitQuestionVoiceTtsJob,
+  uploadQuestionVoiceFile,
   getQuestionVoiceTtsJobStatus,
   downloadMultipleChoiceImportTemplate,
   downloadMultipleChoiceExportWorkbook,
@@ -26,6 +27,7 @@ import {
 import validateRequest from '../middlewares/validateRequest.js';
 import authorize from '../middlewares/authorize.js';
 import uploadExcel from '../middlewares/uploadExcelMiddleware.js';
+import uploadAudio from '../middlewares/uploadAudioMiddleware.js';
 import {
   createQuestionSchema,
   bulkUpdateQuestionTopicSchema,
@@ -34,6 +36,7 @@ import {
   syncQuestionExamHistorySchema,
   createQuestionVoiceTtsJobSchema,
   commitQuestionVoiceTtsJobSchema,
+  uploadQuestionVoiceFileSchema,
 } from '../validators/questionValidator.js';
 
 const router = Router();
@@ -55,6 +58,13 @@ router.post(
   authLaw,
   validateRequest(commitQuestionVoiceTtsJobSchema),
   commitQuestionVoiceTtsJob
+);
+router.post(
+  '/questions/voice/upload',
+  authLaw,
+  uploadAudio.single('file'),
+  validateRequest(uploadQuestionVoiceFileSchema),
+  uploadQuestionVoiceFile
 );
 router.get('/questions/voice/tts/jobs/:jobId', authLaw, getQuestionVoiceTtsJobStatus);
 router.post(

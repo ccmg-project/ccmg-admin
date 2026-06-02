@@ -5,6 +5,7 @@ const CACHE_TTL_MS = 60 * 1000;
 const WORD_CHAR_CLASS = '\\p{L}\\p{N}_';
 const MIN_REPLACEABLE_ABBREVIATION_LENGTH = 2;
 const ANSWER_LABEL_ABBREVIATION_REGEX = /^[A-D]$/i;
+const MULTIPLY_OPERATOR_ABBREVIATION_REGEX = /^[xX×]$/u;
 
 const escapeRegex = (value = '') => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -60,12 +61,47 @@ const isStrictOptionAbbreviation = (abbreviation = '') => {
   return true;
 };
 
+// Cho phép viết tắt kiểu đơn vị có cả chữ và số trong đáp án.
+// Ví dụ: "m2", "m3", "km2", "ha2" cần được đọc theo định nghĩa đã khai báo.
+const isAlphaNumericUnitAbbreviation = (abbreviation = '') => {
+  const compactValue = normalizeQuestionContent(abbreviation).replace(/\s+/g, '');
+  if (!compactValue) return false;
+  // Chỉ nhận cụm ngắn để tránh bắt nhầm token dài không phải viết tắt đơn vị.
+  if (compactValue.length > 12) return false;
+  // Bắt buộc có cả chữ và số, không giới hạn hoa thường vì người dùng có thể nhập "m2".
+  if (!/\p{L}/u.test(compactValue) || !/\d/u.test(compactValue)) return false;
+  // Chỉ cho phép ký tự chữ/số để hạn chế thay thế nhầm các biểu thức phức tạp.
+  return /^[\p{L}\d]+$/u.test(compactValue);
+};
+
 const isUnsafeShortAbbreviation = (abbreviation = '') => {
   const compactValue = normalizeQuestionContent(abbreviation).replace(/\s+/g, '');
   return compactValue.length < MIN_REPLACEABLE_ABBREVIATION_LENGTH;
 };
 
+// Cho phép ngoại lệ viết tắt 1 ký tự cho phép nhân: "x" hoặc "×" đọc thành "nhân".
+// Mục tiêu là giữ guard an toàn cho viết tắt ngắn, nhưng không làm mất ngữ nghĩa toán tử nhân.
+const isAllowedSingleCharMathAbbreviation = (abbreviation = '', expansion = '') => {
+  const compactAbbreviation = normalizeQuestionContent(abbreviation).replace(/\s+/g, '');
+  if (!compactAbbreviation || compactAbbreviation.length !== 1) return false;
+  // Dùng thêm escape Unicode để tránh lệch mã hóa ký tự nhân "×" ở các môi trường khác nhau.
+  if (!MULTIPLY_OPERATOR_ABBREVIATION_REGEX.test(compactAbbreviation) && !/^[xX\u00D7]$/u.test(compactAbbreviation)) {
+    return false;
+  }
+
+  const normalizedExpansion = normalizeQuestionContent(expansion).toLowerCase();
+  return normalizedExpansion === 'nhân';
+};
+
 // Nhận diện cụm chỉ gồm chữ số (có thể kèm dấu phân tách) để tránh thay thế nhầm năm, tiền, tỷ lệ.
+// Cho phép các ký hiệu toán tử thông dụng làm từ viết tắt để đọc theo định nghĩa tùy chỉnh.
+// Ví dụ: "<" -> "nhỏ hơn", ">" -> "lớn hơn", "=" -> "bằng", "->" -> "đến".
+const isAllowedSymbolicOperatorAbbreviation = (abbreviation = '') => {
+  const compactAbbreviation = normalizeQuestionContent(abbreviation).replace(/\s+/g, '');
+  if (!compactAbbreviation) return false;
+  return /^(?:<|>|=|<=|>=|!=|<>|->|=>|<-)$/u.test(compactAbbreviation);
+};
+
 const isNumericOnlyAbbreviation = (abbreviation = '') => (
   /^\d[\d.,]*$/.test(normalizeQuestionContent(abbreviation).replace(/\s+/g, ''))
 );
@@ -75,14 +111,23 @@ const isNumericSlashAbbreviation = (abbreviation = '') => (
   /^(\d+\s*\/\s*)+\d+$/.test(normalizeQuestionContent(abbreviation))
 );
 
-const shouldSkipAbbreviationForTarget = (abbreviation = '', targetType = 'question') => {
-  if (isUnsafeShortAbbreviation(abbreviation)) return true;
+const shouldSkipAbbreviationForTarget = (abbreviation = '', targetType = 'question', expansion = '') => {
+  const allowedSingleCharMath = isAllowedSingleCharMathAbbreviation(abbreviation, expansion);
+  const allowedSymbolicOperator = isAllowedSymbolicOperatorAbbreviation(abbreviation);
+  const allowedAlphaNumericUnit = isAlphaNumericUnitAbbreviation(abbreviation);
+  if (isUnsafeShortAbbreviation(abbreviation) && !allowedSingleCharMath && !allowedSymbolicOperator) return true;
   // Không cho phép thay thế từ viết tắt dạng số vì sẽ làm lệch pipeline chuẩn hóa TTS theo ngữ cảnh.
   if (isNumericOnlyAbbreviation(abbreviation) || isNumericSlashAbbreviation(abbreviation)) return true;
   if (targetType === 'option' && ANSWER_LABEL_ABBREVIATION_REGEX.test(String(abbreviation || '').trim())) {
     return true;
   }
-  if (targetType === 'option' && !isStrictOptionAbbreviation(abbreviation)) {
+  if (
+    targetType === 'option'
+    && !isStrictOptionAbbreviation(abbreviation)
+    && !allowedSingleCharMath
+    && !allowedSymbolicOperator
+    && !allowedAlphaNumericUnit
+  ) {
     return true;
   }
   return false;
@@ -196,7 +241,7 @@ const replaceAbbreviationsInText = async (text = '', options = {}) => {
 
   for (const item of activeItems) {
     // Bỏ qua từ viết tắt quá ngắn hoặc nhãn đáp án dễ gây thay thế nhầm.
-    if (shouldSkipAbbreviationForTarget(item.abbreviation, targetType)) continue;
+    if (shouldSkipAbbreviationForTarget(item.abbreviation, targetType, item.expansion)) continue;
 
     const regex = buildReplacementRegex(item.abbreviation);
     const matched = expandedText.match(regex);

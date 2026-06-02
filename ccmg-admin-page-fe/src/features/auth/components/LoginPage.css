@@ -1,24 +1,32 @@
+/* Bố cục tổng thể trang đăng nhập, dùng tông màu chủ đạo để đồng nhất thương hiệu. */
 .login-page {
     min-height: 100vh;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background:
+        radial-gradient(circle at 15% 20%, rgba(var(--color-primary-rgb), 0.28) 0%, transparent 55%),
+        radial-gradient(circle at 85% 85%, rgba(var(--color-primary-rgb), 0.22) 0%, transparent 52%),
+        linear-gradient(145deg, #eaf2fb 0%, #d9e7f7 45%, #c8dcf2 100%);
 }
 
+/* Vùng chứa card để canh giữa và giữ bề ngang ổn định trên nhiều kích thước màn hình. */
 .login-container {
     width: 100%;
-    max-width: 440px;
+    max-width: 460px;
     padding: 20px;
 }
 
+/* Card chính của form đăng nhập, ưu tiên độ tương phản và độ nổi vừa phải. */
 .login-card {
-    background: white;
-    border-radius: 16px;
+    background: #ffffff;
+    border: 1px solid #d7e4f2;
+    border-radius: 20px;
     padding: 40px;
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+    box-shadow: 0 24px 42px -26px rgba(10, 26, 47, 0.45);
 }
 
+/* Khối tiêu đề để người dùng nhận diện màn hình và ngữ cảnh thao tác. */
 .login-header {
     text-align: center;
     margin-bottom: 32px;
@@ -31,17 +39,18 @@
 }
 
 .login-header h1 {
-    font-size: 24px;
-    font-weight: 700;
+    font-size: 40px;
+    font-weight: 800;
     color: #1f2937;
     margin-bottom: 8px;
 }
 
 .login-header p {
-    color: #6b7280;
+    color: #4b5f79;
     font-size: 14px;
 }
 
+/* Cấu trúc từng cụm field đăng nhập để dễ đọc và dễ thao tác. */
 .login-form .form-group {
     margin-bottom: 24px;
 }
@@ -49,8 +58,8 @@
 .login-form label {
     display: block;
     margin-bottom: 8px;
-    font-weight: 500;
-    color: #374151;
+    font-weight: 700;
+    color: #2a3f59;
     font-size: 14px;
 }
 
@@ -69,14 +78,15 @@
     z-index: 10;
 }
 
+/* Ô nhập dùng nền sáng trong light mode để giữ độ tương phản tối ưu. */
 .login-form .form-control {
     width: 100%;
-    padding: 10px 16px 10px 42px;
-    border: 1px solid #e5e7eb;
-    border-radius: 8px;
-    font-size: 14px;
-    color: #111827;
-    background-color: #f9fafb;
+    padding: 11px 16px 11px 42px;
+    border: 1px solid #c7d8ea;
+    border-radius: 10px;
+    font-size: 15px;
+    color: #10233f;
+    background-color: #f7fbff;
     transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
 }
 
@@ -84,23 +94,28 @@
     padding-right: 44px;
 }
 
+.login-form .form-control::placeholder {
+    color: #7a8fa9;
+}
+
 .login-form .form-control:focus {
     outline: none;
     border-color: var(--color-primary-dark);
-    background-color: white;
-    box-shadow: 0 0 0 4px rgba(var(--color-primary-rgb), 0.1);
+    background-color: #ffffff;
+    box-shadow: 0 0 0 4px rgba(var(--color-primary-rgb), 0.16);
 }
 
 .login-form .form-control.is-invalid {
     border-color: #dc3545;
 }
 
-/* Tắt nút hiển thị mật khẩu mặc định của trình duyệt để tránh giao diện lúc có lúc không. */
+/* Tắt nút hiện mật khẩu mặc định để giao diện ổn định giữa các trình duyệt. */
 .login-form input[type="password"]::-ms-reveal,
 .login-form input[type="password"]::-ms-clear {
     display: none;
 }
 
+/* Nút bật/tắt hiện mật khẩu đặt riêng để tránh chồng lấp icon hệ thống. */
 .password-visibility-toggle {
     position: absolute;
     right: 10px;
@@ -108,7 +123,7 @@
     transform: translateY(-50%);
     border: none;
     background: transparent;
-    color: #64748b;
+    color: #5e7290;
     width: 28px;
     height: 28px;
     border-radius: 6px;
@@ -121,7 +136,7 @@
 }
 
 .password-visibility-toggle:hover:not(:disabled) {
-    background-color: #eef2ff;
+    background-color: #e8f1fb;
     color: var(--color-primary-dark);
 }
 
@@ -135,13 +150,13 @@
     opacity: 0.55;
 }
 
-/* Giữ giao diện ổn định khi trình duyệt tự động điền để tránh cảm giác form bị "refresh". */
+/* Giữ màu autofill ổn định để tránh cảm giác "nhảy màu" khi browser điền tự động. */
 .login-form .form-control:-webkit-autofill,
 .login-form .form-control:-webkit-autofill:hover,
 .login-form .form-control:-webkit-autofill:focus {
-    -webkit-text-fill-color: #111827;
-    -webkit-box-shadow: 0 0 0 1000px #f9fafb inset;
-    box-shadow: 0 0 0 1000px #f9fafb inset;
+    -webkit-text-fill-color: #10233f;
+    -webkit-box-shadow: 0 0 0 1000px #f7fbff inset;
+    box-shadow: 0 0 0 1000px #f7fbff inset;
 }
 
 .login-form .invalid-feedback {
@@ -151,30 +166,100 @@
     color: #dc3545;
 }
 
+/* Nút đăng nhập dùng một màu chủ đạo để đồng nhất với hệ thống hiện tại. */
 .login-form .btn-primary {
     margin-top: 16px;
     padding: 12px;
     font-size: 16px;
-    font-weight: 600;
+    font-weight: 700;
     border-radius: 10px;
-    background: linear-gradient(135deg, var(--color-primary-dark) 0%, var(--color-primary-darker) 100%);
-    border: none;
+    background: var(--color-primary-dark);
+    border: 1px solid var(--color-primary-dark);
     transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     width: 100%;
-    color: white;
+    color: #ffffff;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 4px 6px -1px rgba(var(--color-primary-rgb), 0.2);
+    box-shadow: 0 8px 18px -12px rgba(var(--color-primary-rgb), 0.72);
 }
 
 .login-form .btn-primary:hover:not(:disabled) {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 16px rgba(var(--color-primary-rgb), 0.4);
-    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
+    transform: translateY(-1px);
+    background: #0f4f88;
+    border-color: #0f4f88;
 }
 
 .login-form .btn-primary:disabled {
-    opacity: 0.6;
+    opacity: 0.7;
     cursor: not-allowed;
+}
+
+/* Dark mode cho login: chuyển toàn bộ card và form sang nền tối để tránh lệch tông. */
+[data-theme='dark'] .login-page {
+    background:
+        radial-gradient(circle at 15% 20%, rgba(var(--color-primary-rgb), 0.34) 0%, transparent 55%),
+        radial-gradient(circle at 85% 85%, rgba(var(--color-primary-rgb), 0.22) 0%, transparent 52%),
+        linear-gradient(145deg, #081325 0%, #0d1b31 45%, #0b172b 100%);
+}
+
+[data-theme='dark'] .login-card {
+    background: #0f1c33;
+    border-color: #29405f;
+    box-shadow: 0 30px 50px -30px rgba(2, 6, 23, 0.85);
+}
+
+[data-theme='dark'] .login-header h1 {
+    color: #e9f2ff;
+}
+
+[data-theme='dark'] .login-header p {
+    color: #a9bed8;
+}
+
+[data-theme='dark'] .login-form label {
+    color: #d6e6f8;
+}
+
+[data-theme='dark'] .login-form .form-control {
+    background: #152742;
+    border-color: #2d4465;
+    color: #e6f0fb;
+}
+
+[data-theme='dark'] .login-form .form-control::placeholder {
+    color: #8ea8c8;
+}
+
+[data-theme='dark'] .login-form .form-control:focus {
+    background: #1a2f4d;
+    border-color: #3b88cb;
+    box-shadow: 0 0 0 4px rgba(59, 136, 203, 0.22);
+}
+
+[data-theme='dark'] .password-visibility-toggle {
+    color: #8ea8c8;
+}
+
+[data-theme='dark'] .password-visibility-toggle:hover:not(:disabled) {
+    background: #20395b;
+    color: #dceafd;
+}
+
+[data-theme='dark'] .login-form .form-control:-webkit-autofill,
+[data-theme='dark'] .login-form .form-control:-webkit-autofill:hover,
+[data-theme='dark'] .login-form .form-control:-webkit-autofill:focus {
+    -webkit-text-fill-color: #e6f0fb;
+    -webkit-box-shadow: 0 0 0 1000px #152742 inset;
+    box-shadow: 0 0 0 1000px #152742 inset;
+}
+
+[data-theme='dark'] .login-form .btn-primary {
+    background: #1f6fb5;
+    border-color: #1f6fb5;
+}
+
+[data-theme='dark'] .login-form .btn-primary:hover:not(:disabled) {
+    background: #2982cf;
+    border-color: #2982cf;
 }

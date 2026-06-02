@@ -915,7 +915,7 @@ const ExamCreationPage = () => {
                         />
                     </div>
 
-                    <div className="selected-list-mobile flex-grow-1 overflow-auto border rounded p-2 bg-light">
+                    <div className="selected-list-mobile flex-grow-1 overflow-auto border rounded p-2">
                         {currentCount === 0 ? <p className="text-muted text-center small my-3">Chưa chọn câu hỏi nào</p> :
                             filteredSelectedQuestions.length === 0 ? <p className="text-muted text-center small my-3">Không tìm thấy kết quả</p> :
                                 filteredSelectedQuestions.map((q) => (
@@ -1012,9 +1012,9 @@ const ExamCreationPage = () => {
 
                         <div className="question-list">
                             {isLoadingPool ? (
-                                <div className="empty-state"><div className="spinner"></div></div>
+                                <div className="exam-empty-state"><div className="spinner"></div></div>
                             ) : filteredQuestions.length === 0 ? (
-                                <div className="empty-state"><p>Không tìm thấy câu hỏi</p></div>
+                                <div className="exam-empty-state"><p>Không tìm thấy câu hỏi</p></div>
                             ) : (
                                 <>
                                     <div className="question-row header-row" onClick={handleSelectAll}>
@@ -1119,8 +1119,8 @@ const ExamCreationPage = () => {
                             </div>
                         </div>
                         <div className="selected-list">
-                            {currentCount === 0 ? <div className="empty-state small"><p>Chưa chọn câu hỏi nào</p></div> :
-                                filteredSelectedQuestions.length === 0 ? <div className="empty-state small"><p>Không tìm thấy câu hỏi phù hợp</p></div> :
+                            {currentCount === 0 ? <div className="exam-empty-state exam-empty-state--small"><p>Chưa chọn câu hỏi nào</p></div> :
+                                filteredSelectedQuestions.length === 0 ? <div className="exam-empty-state exam-empty-state--small"><p>Không tìm thấy câu hỏi phù hợp</p></div> :
                                     filteredSelectedQuestions.map((q, i) => (
                                         <div key={q.id || i} className={`selected-item ${q.isPriority ? 'priority' : ''}`}>
                                             <span className="item-number">{selectedQuestions.findIndex(sq => sq.id === q.id) + 1}</span>

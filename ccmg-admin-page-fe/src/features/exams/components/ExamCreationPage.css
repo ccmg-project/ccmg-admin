@@ -607,7 +607,7 @@
 }
 
 /* Empty State */
-.exam-creation-page .empty-state {
+.exam-creation-page .exam-empty-state {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -616,22 +616,22 @@
     color: #94a3b8;
 }
 
-.exam-creation-page .empty-state.small {
+.exam-creation-page .exam-empty-state--small {
     padding: 2rem 1rem;
 }
 
-.exam-creation-page .empty-state .empty-icon {
+.exam-creation-page .exam-empty-state .empty-icon {
     font-size: 2.5rem;
     margin-bottom: 1rem;
     opacity: 0.5;
 }
 
-.exam-creation-page .empty-state p {
+.exam-creation-page .exam-empty-state p {
     margin: 0;
     font-size: 0.9rem;
 }
 
-.exam-creation-page .empty-state .hint {
+.exam-creation-page .exam-empty-state .hint {
     font-size: 0.8rem;
     opacity: 0.7;
     margin-top: 0.25rem;
@@ -1176,7 +1176,7 @@
 
 [data-theme='dark'] .exam-creation-page .question-list,
 [data-theme='dark'] .exam-creation-page .selected-list {
-    background: #101b30;
+    background: #101b30 !important;
 }
 
 [data-theme='dark'] .exam-creation-page .question-row {
@@ -1261,8 +1261,45 @@
     color: #fecaca;
 }
 
-[data-theme='dark'] .exam-creation-page .empty-state {
-    color: #97adc7;
+[data-theme='dark'] .exam-creation-page .exam-empty-state {
+    color: #97adc7 !important;
+}
+
+[data-theme='dark'] .exam-creation-page .question-list .exam-empty-state {
+    margin: 1rem;
+    min-height: 220px;
+    border: 1px dashed #2a3f5f !important;
+    border-radius: 14px;
+    background: #16253d !important;
+}
+
+[data-theme='dark'] .exam-creation-page .question-list .exam-empty-state p {
+    color: #b5c9df !important;
+}
+
+[data-theme='dark'] .exam-creation-page .question-list .exam-empty-state .hint {
+    color: #91a8c2 !important;
+}
+
+[data-theme='dark'] .exam-creation-page .question-list .exam-empty-state,
+[data-theme='dark'] .exam-creation-page .selected-list .exam-empty-state {
+    background: #16253d !important;
+    border: 1px dashed #2a3f5f !important;
+    border-radius: 14px;
+}
+
+[data-theme='dark'] .exam-creation-page .selected-list .exam-empty-state {
+    min-height: 140px;
+    margin: 0.5rem;
+}
+
+[data-theme='dark'] .exam-creation-page .config-body {
+    background: #101b30;
+}
+
+[data-theme='dark'] .exam-creation-page .info-badge {
+    background: rgba(31, 111, 181, 0.18);
+    color: #b9d9f7;
 }
 
 [data-theme='dark'] .exam-creation-page .spinner {
@@ -1283,4 +1320,10 @@
 [data-theme='dark'] .exam-creation-page .question-list::-webkit-scrollbar-thumb:hover,
 [data-theme='dark'] .exam-creation-page .selected-list::-webkit-scrollbar-thumb:hover {
     background: #3f5f86;
+}
+
+[data-theme='dark'] .exam-creation-page .selected-list-mobile {
+    background: #14233a !important;
+    border-color: #2a3f5f !important;
+    box-shadow: inset 0 2px 4px rgba(2, 6, 23, 0.3);
 }

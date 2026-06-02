@@ -1,29 +1,30 @@
+/* Lớp phủ modal giúp tập trung vào hành động xác nhận và hạn chế nhiễu nền. */
 .confirmation-modal-overlay {
     position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background-color: rgba(0, 0, 0, 0.5);
+    inset: 0;
+    background-color: rgba(2, 6, 23, 0.62);
     display: flex;
     justify-content: center;
     align-items: center;
     z-index: 1050;
     animation: fadeIn 0.2s ease-out;
-    backdrop-filter: blur(2px);
+    backdrop-filter: blur(4px);
 }
 
+/* Khung modal mặc định cho light mode với độ tương phản cao và bo góc mềm. */
 .confirmation-modal {
-    background: white;
+    background: #ffffff;
+    border: 1px solid #d9e4f1;
     border-radius: 16px;
     width: 90%;
-    max-width: 440px;
+    max-width: 460px;
     padding: 2rem;
     position: relative;
-    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 20px 28px -10px rgba(15, 23, 42, 0.24);
     animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Nút đóng ở góc phải để đóng modal nhanh mà không cần rê xuống footer. */
 .modal-close-btn {
     position: absolute;
     top: 16px;
@@ -43,9 +44,10 @@
 
 .modal-close-btn:hover {
     background-color: #f1f5f9;
-    color: #475569;
+    color: #334155;
 }
 
+/* Nội dung modal căn giữa để giữ bố cục rõ ràng giữa title/message/action. */
 .modal-content-wrapper {
     display: flex;
     flex-direction: column;
@@ -53,6 +55,7 @@
     text-align: center;
 }
 
+/* Icon cảnh báo hiển thị khi xác nhận thao tác nguy hiểm. */
 .warning-icon {
     width: 60px;
     height: 60px;
@@ -67,19 +70,20 @@
 }
 
 .modal-title {
-    font-size: 1.25rem;
-    font-weight: 700;
+    font-size: 2rem;
+    font-weight: 800;
     color: #1e293b;
     margin: 0 0 0.5rem 0;
 }
 
 .modal-message {
-    color: #64748b;
-    font-size: 0.95rem;
+    color: #5f7391;
+    font-size: 1.125rem;
     line-height: 1.5;
     margin: 0 0 2rem 0;
 }
 
+/* Footer action dùng layout 2 nút ngang để thao tác nhất quán toàn hệ thống. */
 .modal-actions {
     display: flex;
     gap: 1rem;
@@ -91,46 +95,115 @@
     flex: 1;
     padding: 0.75rem 1rem;
     border-radius: 10px;
-    font-weight: 600;
+    font-weight: 700;
     font-size: 0.95rem;
     cursor: pointer;
     transition: all 0.2s;
-    border: none;
+    border: 1px solid transparent;
 }
 
 .btn-cancel {
-    background-color: white;
-    border: 1px solid #e2e8f0 !important;
-    color: #475569;
+    background-color: #e2e8f0;
+    border-color: #d0d9e6;
+    color: #45556f;
 }
 
-.btn-cancel:hover {
-    background-color: #f8fafc;
-    border-color: #cbd5e1 !important;
-    color: #334155;
+.btn-cancel:hover:not(:disabled) {
+    background-color: #c9d5e7;
+    border-color: #bccbdf;
+    color: #25364f;
 }
 
 .btn-confirm.primary {
     background-color: var(--color-primary-dark);
-    color: white;
+    border-color: var(--color-primary-dark);
+    color: #ffffff;
 }
 
-.btn-confirm.primary:hover {
-    background-color: var(--color-primary-darker);
+.btn-confirm.primary:hover:not(:disabled) {
+    background-color: #0f4f88;
+    border-color: #0f4f88;
 }
 
 .btn-confirm.danger {
     background-color: #dc2626;
-    color: white;
+    border-color: #dc2626;
+    color: #ffffff;
 }
 
-.btn-confirm.danger:hover {
+.btn-confirm.danger:hover:not(:disabled) {
     background-color: #b91c1c;
+    border-color: #b91c1c;
 }
 
 .modal-actions button:disabled {
-    opacity: 0.7;
+    opacity: 0.72;
     cursor: not-allowed;
+}
+
+/* Dark mode cho modal xác nhận để tránh mảng trắng chói trên nền tối. */
+[data-theme='dark'] .confirmation-modal {
+    background: #111f36;
+    border-color: #2b4161;
+    box-shadow: 0 30px 50px -26px rgba(2, 6, 23, 0.9);
+}
+
+[data-theme='dark'] .modal-close-btn {
+    color: #9bb2cd;
+}
+
+[data-theme='dark'] .modal-close-btn:hover {
+    background: #1f3453;
+    color: #e7f1ff;
+}
+
+[data-theme='dark'] .modal-title {
+    color: #ebf3ff;
+}
+
+[data-theme='dark'] .modal-message {
+    color: #abc0da;
+}
+
+[data-theme='dark'] .warning-icon {
+    background: rgba(220, 38, 38, 0.2);
+    color: #fda4af;
+}
+
+[data-theme='dark'] .btn-cancel {
+    background: #5d6d86;
+    border-color: #6d7d98;
+    color: #f2f6fc;
+}
+
+[data-theme='dark'] .btn-cancel:hover:not(:disabled) {
+    background: #7384a0;
+    border-color: #7f91ad;
+}
+
+[data-theme='dark'] .btn-confirm.primary {
+    background: #4e8cc0;
+    border-color: #4e8cc0;
+}
+
+[data-theme='dark'] .btn-confirm.primary:hover:not(:disabled) {
+    background: #5d9fd8;
+    border-color: #5d9fd8;
+}
+
+[data-theme='dark'] .btn-confirm.danger {
+    background: #d04545;
+    border-color: #d04545;
+}
+
+[data-theme='dark'] .btn-confirm.danger:hover:not(:disabled) {
+    background: #e05a5a;
+    border-color: #e05a5a;
+}
+
+[data-theme='dark'] .modal-actions button:disabled {
+    opacity: 1;
+    filter: grayscale(0.08);
 }
 
 @keyframes fadeIn {

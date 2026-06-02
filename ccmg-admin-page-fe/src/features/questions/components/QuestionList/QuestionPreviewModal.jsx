@@ -51,17 +51,17 @@ const QuestionPreviewModal = ({ question, onClose }) => {
     const topicNumber = question.topicNumber ? `Chuyên đề ${question.topicNumber}` : '---';
 
     return (
-        <div className="modal-backdrop" onClick={onClose}>
-            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+        <div className="question-preview-modal__backdrop" onClick={onClose}>
+            <div className="question-preview-modal__content" onClick={(e) => e.stopPropagation()}>
                 {/* Header */}
-                <div className="modal-header">
+                <div className="question-preview-modal__header">
                     <h3>Xem trước câu hỏi</h3>
-                    <button className="btn-close" onClick={onClose} title="Đóng">
+                    <button className="question-preview-modal__close-btn" onClick={onClose} title="Đóng">
                         <FiX />
                     </button>
                 </div>
 
-                <div className="modal-body">
+                <div className="question-preview-modal__body">
                     {/* Nội dung câu hỏi */}
                     <div className="question-preview-section">
                         <label>CÂU HỎI:</label>

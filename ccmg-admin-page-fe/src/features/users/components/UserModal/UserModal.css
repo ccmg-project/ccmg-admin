@@ -1,4 +1,4 @@
-.modal-overlay {
+.user-modal-overlay {
     position: fixed;
     top: 0;
     left: 0;
@@ -13,7 +13,7 @@
     animation: fadeIn 0.2s ease-out;
 }
 
-.modal-content.user-modal {
+.user-modal-content.user-modal {
     background: white;
     width: 600px;
     max-width: 95vw;
@@ -25,7 +25,7 @@
     animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.modal-header {
+.user-modal-content .modal-header {
     padding: 1.5rem 2rem;
     border-bottom: 1px solid #e2e8f0;
     display: flex;
@@ -33,14 +33,14 @@
     align-items: center;
 }
 
-.modal-header h2 {
+.user-modal-content .modal-header h2 {
     margin: 0;
     font-size: 1.25rem;
     font-weight: 700;
     color: #1e293b;
 }
 
-.close-btn {
+.user-modal-content .close-btn {
     background: transparent;
     border: none;
     color: #64748b;
@@ -54,34 +54,34 @@
     transition: all 0.2s;
 }
 
-.close-btn:hover {
+.user-modal-content .close-btn:hover {
     background: #f1f5f9;
     color: #ef4444;
 }
 
-.modal-body {
+.user-modal-content .modal-body {
     padding: 2rem;
     overflow-y: auto;
     flex-grow: 1;
 }
 
-.form-grid {
+.user-modal-content .form-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 1.5rem;
 }
 
-.form-group {
+.user-modal-content .form-group {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
 }
 
-.form-group.full-width {
+.user-modal-content .form-group.full-width {
     grid-column: span 2;
 }
 
-.form-group label {
+.user-modal-content .form-group label {
     font-size: 0.9rem;
     font-weight: 600;
     color: #475569;
@@ -92,13 +92,13 @@
     margin-left: 3px;
 }
 
-.input-wrapper {
+.user-modal-content .input-wrapper {
     position: relative;
     display: flex;
     align-items: center;
 }
 
-.input-icon {
+.user-modal-content .input-icon {
     position: absolute;
     left: 1rem;
     color: #94a3b8;
@@ -106,8 +106,8 @@
     z-index: 10;
 }
 
-.input-wrapper input,
-.input-wrapper select {
+.user-modal-content .input-wrapper input,
+.user-modal-content .input-wrapper select {
     width: 100%;
     padding: 0.75rem 1rem 0.75rem 2.75rem;
     border: 1px solid #cbd5e1;
@@ -118,8 +118,8 @@
     background: #fff;
 }
 
-.input-wrapper input:focus,
-.input-wrapper select:focus {
+.user-modal-content .input-wrapper input:focus,
+.user-modal-content .input-wrapper select:focus {
     border-color: var(--color-primary);
     box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
     outline: none;
@@ -163,15 +163,15 @@
     border-radius: 50%;
 }
 
-input:checked+.modal-toggle-slider {
+.user-modal-content .toggle-switch input:checked+.modal-toggle-slider {
     background-color: #10b981;
 }
 
-input:checked+.modal-toggle-slider:before {
+.user-modal-content .toggle-switch input:checked+.modal-toggle-slider:before {
     transform: translateX(20px);
 }
 
-.status-option {
+.user-modal-content .status-option {
     display: flex;
     align-items: center;
     gap: 1rem;
@@ -181,18 +181,18 @@ input:checked+.modal-toggle-slider:before {
     border: 1px solid #e2e8f0;
 }
 
-.status-text {
+.user-modal-content .status-text {
     font-weight: 600;
     font-size: 0.9rem;
     color: #64748b;
 }
 
-.status-text.active {
+.user-modal-content .status-text.active {
     color: #059669;
 }
 
 /* Footer */
-.modal-footer {
+.user-modal-content .modal-footer {
     padding: 1.5rem 2rem;
     border-top: 1px solid #e2e8f0;
     display: flex;
@@ -258,50 +258,50 @@ input:checked+.modal-toggle-slider:before {
 }
 
 /* Đồng bộ dark mode cho modal người dùng */
-[data-theme='dark'] .modal-overlay {
+[data-theme='dark'] .user-modal-overlay {
     background: rgba(2, 6, 23, 0.76);
 }
 
-[data-theme='dark'] .modal-content.user-modal {
-    background: #101b30;
-    border: 1px solid #243753;
-    box-shadow: 0 24px 50px rgba(2, 6, 23, 0.56);
+[data-theme='dark'] .user-modal-content.user-modal {
+    background: #101b30 !important;
+    border: 1px solid #243753 !important;
+    box-shadow: 0 24px 50px rgba(2, 6, 23, 0.56) !important;
 }
 
-[data-theme='dark'] .modal-header,
-[data-theme='dark'] .modal-footer {
-    background: #14233a;
-    border-color: #263a56;
+[data-theme='dark'] .user-modal-content .modal-header,
+[data-theme='dark'] .user-modal-content .modal-footer {
+    background: #14233a !important;
+    border-color: #263a56 !important;
 }
 
-[data-theme='dark'] .modal-header h2,
-[data-theme='dark'] .form-group label,
-[data-theme='dark'] .status-text {
+[data-theme='dark'] .user-modal-content .modal-header h2,
+[data-theme='dark'] .user-modal-content .form-group label,
+[data-theme='dark'] .user-modal-content .status-text {
     color: #d9e6f6;
 }
 
-[data-theme='dark'] .close-btn {
+[data-theme='dark'] .user-modal-content .close-btn {
     color: #a7bbd2;
 }
 
-[data-theme='dark'] .close-btn:hover {
+[data-theme='dark'] .user-modal-content .close-btn:hover {
     background: #233a5c;
     color: #edf4ff;
 }
 
-[data-theme='dark'] .input-icon {
+[data-theme='dark'] .user-modal-content .input-icon {
     color: #9cb2cc;
 }
 
-[data-theme='dark'] .input-wrapper input,
-[data-theme='dark'] .input-wrapper select {
-    background: #16253d;
-    border-color: #2a3f5f;
+[data-theme='dark'] .user-modal-content .input-wrapper input,
+[data-theme='dark'] .user-modal-content .input-wrapper select {
+    background: #16253d !important;
+    border-color: #2a3f5f !important;
     color: #e4eef9;
 }
 
-[data-theme='dark'] .input-wrapper input:focus,
-[data-theme='dark'] .input-wrapper select:focus {
+[data-theme='dark'] .user-modal-content .input-wrapper input:focus,
+[data-theme='dark'] .user-modal-content .input-wrapper select:focus {
     border-color: #2e7bc0;
     box-shadow: 0 0 0 3px rgba(46, 123, 192, 0.2);
 }
@@ -310,12 +310,12 @@ input:checked+.modal-toggle-slider:before {
     background-color: #304863;
 }
 
-[data-theme='dark'] .status-option {
-    background: #16253d;
-    border-color: #2a3f5f;
+[data-theme='dark'] .user-modal-content .status-option {
+    background: #16253d !important;
+    border-color: #2a3f5f !important;
 }
 
-[data-theme='dark'] .status-text.active {
+[data-theme='dark'] .user-modal-content .status-text.active {
     color: #34d399;
 }
 

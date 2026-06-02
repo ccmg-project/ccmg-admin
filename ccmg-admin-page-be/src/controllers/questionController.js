@@ -761,6 +761,40 @@ export const commitQuestionVoiceTtsJob = async (req, res, next) => {
   }
 };
 
+// Upload file audio thủ công lên S3 để dùng thay cho giọng đọc TTS tự động.
+export const uploadQuestionVoiceFile = async (req, res, next) => {
+  try {
+    if (!req.file) {
+      const error = new Error('Vui lòng chọn file audio để tải lên.');
+      error.status = httpStatus.BAD_REQUEST;
+      throw error;
+    }
+
+    const {
+      questionId = '',
+      targetType = 'question',
+      optionId = '',
+    } = req.validatedBody || {};
+    const requester = await buildRequesterInfo(req);
+    const requestedBy = requester?.username || requester?.id || '';
+
+    const data = await questionVoiceService.uploadQuestionVoiceFile({
+      questionId,
+      targetType,
+      optionId,
+      file: req.file,
+      requestedBy,
+    });
+
+    return res.status(httpStatus.OK).json({
+      message: 'Đã upload file audio lên S3 thành công.',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Lấy trạng thái job tạo giọng đọc để frontend polling đến khi có preview audio.
 export const getQuestionVoiceTtsJobStatus = async (req, res, next) => {
   try {
@@ -821,6 +855,7 @@ export default {
   getBulkQuestionActionJobStatus,
   createQuestionVoiceTtsJob,
   commitQuestionVoiceTtsJob,
+  uploadQuestionVoiceFile,
   getQuestionVoiceTtsJobStatus,
   checkUsage,
   checkExamHistoryUsage,

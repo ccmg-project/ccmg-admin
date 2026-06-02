@@ -1,5 +1,5 @@
 /* Kiểu modal */
-.modal-overlay {
+.banner-modal-overlay {
     position: fixed;
     top: 0;
     left: 0;
@@ -14,7 +14,7 @@
     animation: fadeIn 0.2s ease;
 }
 
-.modal-content {
+.banner-modal-content {
     background: white;
     width: 90%;
     max-width: 800px;
@@ -27,7 +27,7 @@
     max-height: 90vh;
 }
 
-.modal-header {
+.banner-modal-content .modal-header {
     padding: 1.5rem 2rem;
     border-bottom: 1px solid #f1f5f9;
     display: flex;
@@ -36,14 +36,14 @@
     flex-shrink: 0;
 }
 
-.modal-header h3 {
+.banner-modal-content .modal-header h3 {
     margin: 0;
     font-size: 1.5rem;
     font-weight: 700;
     color: #1e293b;
 }
 
-.close-btn {
+.banner-modal-content .close-btn {
     background: transparent;
     border: none;
     font-size: 1.5rem;
@@ -53,28 +53,28 @@
     transition: color 0.2s;
 }
 
-.close-btn:hover {
+.banner-modal-content .close-btn:hover {
     color: #64748b;
 }
 
-.modal-content form {
+.banner-modal-content form {
     display: flex;
     flex-direction: column;
     overflow: hidden;
     flex: 1;
 }
 
-.modal-body {
+.banner-modal-content .modal-body {
     padding: 2rem;
     overflow-y: auto;
     flex: 1;
 }
 
-.form-group {
+.banner-modal-content .form-group {
     margin-bottom: 1.5rem;
 }
 
-.form-group label {
+.banner-modal-content .form-group label {
     display: block;
     font-size: 0.9rem;
     font-weight: 600;
@@ -82,9 +82,9 @@
     margin-bottom: 0.5rem;
 }
 
-.form-group input,
-.form-group textarea,
-.form-group select {
+.banner-modal-content .form-group input,
+.banner-modal-content .form-group textarea,
+.banner-modal-content .form-group select {
     width: 100%;
     padding: 0.75rem 1rem;
     border: 1px solid #e2e8f0;
@@ -95,21 +95,21 @@
     background: #f8f9fc;
 }
 
-.form-group input:focus,
-.form-group textarea:focus,
-.form-group select:focus {
+.banner-modal-content .form-group input:focus,
+.banner-modal-content .form-group textarea:focus,
+.banner-modal-content .form-group select:focus {
     outline: none;
     border-color: var(--color-primary);
     background: white;
     box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
 }
 
-.form-row {
+.banner-modal-content .form-row {
     display: flex;
     gap: 1.5rem;
 }
 
-.form-row .form-group {
+.banner-modal-content .form-row .form-group {
     flex: 1;
 }
 
@@ -154,11 +154,11 @@
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
-input:checked+.modal-toggle-slider {
+.banner-modal-content .toggle-switch input:checked+.modal-toggle-slider {
     background-color: #10b981;
 }
 
-input:checked+.modal-toggle-slider:before {
+.banner-modal-content .toggle-switch input:checked+.modal-toggle-slider:before {
     transform: translateX(20px);
 }
 
@@ -190,7 +190,7 @@ input:checked+.modal-toggle-slider:before {
     border: 2px dashed #e2e8f0;
 }
 
-.modal-footer {
+.banner-modal-content .modal-footer {
     padding: 1.5rem 2rem;
     background: #f8f9fc;
     display: flex;
@@ -259,7 +259,7 @@ input:checked+.modal-toggle-slider:before {
     margin-top: 0.5rem;
 }
 
-.form-group .upload-placeholder {
+.banner-modal-content .form-group .upload-placeholder {
     width: 100%;
     height: 200px;
     border: 2px dashed #cbd5e1;
@@ -274,18 +274,18 @@ input:checked+.modal-toggle-slider:before {
     margin: 0;
 }
 
-.form-group .upload-placeholder.banner-image-placeholder {
+.banner-modal-content .form-group .upload-placeholder.banner-image-placeholder {
     height: auto;
     min-height: 200px;
     padding: 0;
     background: #0f172a;
 }
 
-.form-group .upload-placeholder.banner-image-placeholder .upload-content {
+.banner-modal-content .form-group .upload-placeholder.banner-image-placeholder .upload-content {
     padding: 1.5rem;
 }
 
-.form-group .upload-placeholder:hover {
+.banner-modal-content .form-group .upload-placeholder:hover {
     border-color: var(--color-primary);
     background: #f1f5f9;
 }
@@ -340,7 +340,7 @@ input:checked+.modal-toggle-slider:before {
 
 /* Tối ưu cho mobile */
 @media (max-width: 768px) {
-    .modal-content {
+    .banner-modal-content {
         width: 95%;
         height: auto;
         max-height: 90vh;
@@ -351,21 +351,21 @@ input:checked+.modal-toggle-slider:before {
         margin: 1rem;
     }
 
-    .modal-header {
+    .banner-modal-content .modal-header {
         padding: 1rem 1.25rem;
     }
 
-    .modal-body {
+    .banner-modal-content .modal-body {
         padding: 1.25rem;
         padding-bottom: 2rem;
     }
 
-    .form-row {
+    .banner-modal-content .form-row {
         flex-direction: column;
         gap: 1.25rem;
     }
 
-    .modal-footer {
+    .banner-modal-content .modal-footer {
         padding: 1rem 1.25rem;
         background: white;
         border-top: 1px solid #f1f5f9;
@@ -381,54 +381,54 @@ input:checked+.modal-toggle-slider:before {
 }
 
 /* Đồng bộ dark mode cho modal banner */
-[data-theme='dark'] .modal-overlay {
+[data-theme='dark'] .banner-modal-overlay {
     background: rgba(2, 6, 23, 0.74);
 }
 
-[data-theme='dark'] .modal-content {
+[data-theme='dark'] .banner-modal-content {
     background: #101b30;
     border: 1px solid #243753;
     box-shadow: 0 24px 50px rgba(2, 6, 23, 0.56);
 }
 
-[data-theme='dark'] .modal-header,
-[data-theme='dark'] .modal-footer {
+[data-theme='dark'] .banner-modal-content .modal-header,
+[data-theme='dark'] .banner-modal-content .modal-footer {
     background: #14233a;
     border-color: #263a56;
 }
 
-[data-theme='dark'] .modal-header h3,
-[data-theme='dark'] .form-group label,
+[data-theme='dark'] .banner-modal-content .modal-header h3,
+[data-theme='dark'] .banner-modal-content .form-group label,
 [data-theme='dark'] .toggle-status-text,
 [data-theme='dark'] .file-input-preview,
 [data-theme='dark'] .upload-content {
     color: #d9e6f6;
 }
 
-[data-theme='dark'] .close-btn {
+[data-theme='dark'] .banner-modal-content .close-btn {
     color: #9db2cb;
 }
 
-[data-theme='dark'] .close-btn:hover {
+[data-theme='dark'] .banner-modal-content .close-btn:hover {
     color: #edf4ff;
 }
 
-[data-theme='dark'] .form-group input,
-[data-theme='dark'] .form-group textarea,
-[data-theme='dark'] .form-group select {
+[data-theme='dark'] .banner-modal-content .form-group input,
+[data-theme='dark'] .banner-modal-content .form-group textarea,
+[data-theme='dark'] .banner-modal-content .form-group select {
     background: #16253d;
     border-color: #2a3f5f;
     color: #e4eef9;
 }
 
-[data-theme='dark'] .form-group input::placeholder,
-[data-theme='dark'] .form-group textarea::placeholder {
+[data-theme='dark'] .banner-modal-content .form-group input::placeholder,
+[data-theme='dark'] .banner-modal-content .form-group textarea::placeholder {
     color: #97acc5;
 }
 
-[data-theme='dark'] .form-group input:focus,
-[data-theme='dark'] .form-group textarea:focus,
-[data-theme='dark'] .form-group select:focus {
+[data-theme='dark'] .banner-modal-content .form-group input:focus,
+[data-theme='dark'] .banner-modal-content .form-group textarea:focus,
+[data-theme='dark'] .banner-modal-content .form-group select:focus {
     background: #1b2d49;
     border-color: #2e7bc0;
     box-shadow: 0 0 0 3px rgba(46, 123, 192, 0.2);
@@ -438,12 +438,12 @@ input:checked+.modal-toggle-slider:before {
     background-color: #304863;
 }
 
-[data-theme='dark'] .form-group .upload-placeholder {
+[data-theme='dark'] .banner-modal-content .form-group .upload-placeholder {
     background: #16253d;
     border-color: #355072;
 }
 
-[data-theme='dark'] .form-group .upload-placeholder:hover {
+[data-theme='dark'] .banner-modal-content .form-group .upload-placeholder:hover {
     background: #1d3150;
     border-color: #2e7bc0;
 }

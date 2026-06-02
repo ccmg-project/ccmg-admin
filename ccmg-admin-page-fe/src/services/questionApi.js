@@ -162,6 +162,59 @@ const commitQuestionVoiceTtsJob = async ({
     };
 };
 
+// Upload file audio thủ công lên S3 để dùng thay cho luồng TTS tự động.
+export const uploadQuestionVoiceFile = async ({
+    file,
+    questionId,
+    targetType = 'question',
+    optionId = '',
+} = {}) => {
+    if (!file) {
+        throw new Error('Vui lòng chọn file audio để tải lên.');
+    }
+
+    const normalizedQuestionId = String(questionId || '').trim();
+    if (!normalizedQuestionId) {
+        throw new Error('Thiếu ID câu hỏi để upload audio.');
+    }
+
+    const normalizedTargetType = String(targetType || 'question').trim().toLowerCase() === 'option'
+        ? 'option'
+        : 'question';
+    const normalizedOptionId = String(optionId || '').trim();
+    if (normalizedTargetType === 'option' && !normalizedOptionId) {
+        throw new Error('Thiếu ID đáp án để upload audio.');
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('questionId', normalizedQuestionId);
+    formData.append('targetType', normalizedTargetType);
+    if (normalizedTargetType === 'option') {
+        formData.append('optionId', normalizedOptionId);
+    }
+
+    const response = await apiFetch('/api/questions/voice/upload', {
+        method: 'POST',
+        body: formData,
+    });
+    const payload = await handleResponse(response);
+    const data = payload?.data || payload;
+    const audioKey = normalizeAudioKey(data?.audioKey);
+    if (!audioKey) {
+        throw new Error('Upload audio thất bại: không nhận được audio key.');
+    }
+
+    return {
+        ...data,
+        audioKey,
+        audioUrl: String(data?.audioUrl || '').trim() || buildAudioUrlFromKey(audioKey),
+        questionId: normalizedQuestionId,
+        targetType: normalizedTargetType,
+        optionId: normalizedTargetType === 'option' ? normalizedOptionId : '',
+    };
+};
+
 const normalizeAnnotationField = (value) => {
     if (value === ANNOTATION_FIELD.OPTION) return ANNOTATION_FIELD.OPTION;
     if (value === ANNOTATION_FIELD.EXPLANATION) return ANNOTATION_FIELD.EXPLANATION;
@@ -633,7 +686,7 @@ export const createOrUpdateQuestion = async (question) => {
 
         if (optionAudioKeyMap.size > 0) {
             body.options = body.options.map((option) => {
-                const optionId = String(option?._id || '').trim();
+                const optionId = String(option?._id || option?.id || option?.optionId || '').trim();
                 if (!optionId) return option;
                 const committedAudioKey = optionAudioKeyMap.get(optionId);
                 if (!committedAudioKey) return option;
@@ -983,6 +1036,7 @@ export default {
     deleteQuestion,
     checkDuplicate,
     checkBatchExistence,
+    uploadQuestionVoiceFile,
     bulkUpdateQuestionTopicNumber,
     bulkUpdateQuestionStatus,
     bulkDeleteMultipleChoiceQuestions,
