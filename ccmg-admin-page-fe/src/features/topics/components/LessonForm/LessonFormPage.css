@@ -99,6 +99,27 @@
     box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
 }
 
+/* Khối cấu hình bên phải dùng class riêng để chủ động đồng bộ theme. */
+.lesson-config-panel {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+}
+
+/* Ô thứ tự tự động khóa ở màn tạo mới cần hiển thị trạng thái readonly rõ ràng. */
+.lesson-order-input[readonly] {
+    background: #e9ecef;
+    cursor: not-allowed;
+}
+
+/* Icon trong ô URL ảnh tách class riêng để tránh phụ thuộc utility của Bootstrap. */
+.lesson-image-input-addon {
+    background: #ffffff;
+}
+
+.lesson-editor-badge {
+    background: #f8fafc;
+}
+
 .markdown-editor {
     font-family: 'JetBrains Mono', 'Consolas', monospace;
     font-size: 0.9rem;
@@ -214,6 +235,32 @@
     background: #1b2d49;
     border-color: #2e7bc0;
     box-shadow: 0 0 0 4px rgba(46, 123, 192, 0.2);
+}
+
+[data-theme='dark'] .lesson-form-page .lesson-config-panel {
+    background: #14233a !important;
+    border-color: #2a3f5f;
+}
+
+[data-theme='dark'] .lesson-form-page .lesson-order-input[readonly] {
+    background: #1a2b46 !important;
+    color: #b7c9de;
+    border-color: #2a3f5f;
+}
+
+[data-theme='dark'] .lesson-form-page .lesson-image-input-addon {
+    background: #16253d !important;
+    border-color: #2a3f5f !important;
+}
+
+[data-theme='dark'] .lesson-form-page .form-text {
+    color: #9fb4cc !important;
+}
+
+[data-theme='dark'] .lesson-form-page .lesson-editor-badge {
+    background: #1a2b46 !important;
+    border-color: #2a3f5f !important;
+    color: #8ec2f0 !important;
 }
 
 [data-theme='dark'] .lesson-form-page .btn-cancel {

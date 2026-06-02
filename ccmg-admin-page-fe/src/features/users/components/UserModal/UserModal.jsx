@@ -119,8 +119,8 @@ const UserModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode = false 
     if (!isOpen) return null;
 
     return (
-        <div className="modal-overlay" onClick={onClose}>
-            <div className="modal-content user-modal" onClick={(event) => event.stopPropagation()}>
+        <div className="user-modal-overlay" onClick={onClose}>
+            <div className="user-modal-content user-modal" onClick={(event) => event.stopPropagation()}>
                 <div className="modal-header">
                     <h2>{isViewMode ? 'Chi tiết người dùng' : 'Chỉnh sửa người dùng'}</h2>
                     <button className="close-btn" onClick={onClose}>

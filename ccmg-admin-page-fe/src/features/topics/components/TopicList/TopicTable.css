@@ -93,7 +93,7 @@
     text-align: right;
 }
 
-.empty-state {
+.topic-empty-state {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -102,12 +102,58 @@
     color: #94a3b8;
 }
 
-.empty-cell {
+.topic-empty-cell {
     padding: 0 !important;
 }
 
-.empty-icon {
+.topic-empty-icon {
     font-size: 3rem;
     margin-bottom: 1rem;
     opacity: 0.5;
+}
+
+.topic-name-link {
+    color: #0f172a;
+}
+
+.topic-description-text {
+    color: #64748b;
+}
+
+/* Đồng bộ dark mode riêng cho bảng chủ đề để tránh xung đột class dùng chung. */
+[data-theme='dark'] .topic-table-container {
+    background: #101b30;
+    border-color: #233753;
+    box-shadow: 0 14px 28px rgba(2, 6, 23, 0.35);
+}
+
+[data-theme='dark'] .topic-data-table th {
+    background: #1a2740;
+    color: #d7e2f0;
+    border-bottom-color: #2a3a55;
+}
+
+[data-theme='dark'] .topic-data-table td {
+    color: #d5e3f4;
+    border-bottom-color: #233753;
+}
+
+[data-theme='dark'] .topic-data-table tr:hover td {
+    background-color: #16253d;
+}
+
+[data-theme='dark'] .topic-empty-state {
+    color: #9fb4cc;
+}
+
+[data-theme='dark'] .topic-empty-cell {
+    background: #16253d;
+}
+
+[data-theme='dark'] .topic-name-link {
+    color: #e7f0fb;
+}
+
+[data-theme='dark'] .topic-description-text {
+    color: #a7bdd6;
 }

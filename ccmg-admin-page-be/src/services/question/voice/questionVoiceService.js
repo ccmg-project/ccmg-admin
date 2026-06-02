@@ -275,6 +275,100 @@ const normalizeCurrencyAmountForSpeech = (text = '') => (
   )
 );
 
+// Tách token số thập phân theo các chuẩn phổ biến (vi-VN/en-US) để đọc thành "phẩy".
+// Hàm trả về null khi token là số nguyên có phân tách hàng nghìn nhằm tránh đọc sai "1,000".
+const parseDecimalTokenForSpeech = (rawToken = '') => {
+  const compactToken = String(rawToken || '').replace(/\s+/g, '');
+  if (!compactToken) return null;
+
+  const hasComma = compactToken.includes(',');
+  const hasDot = compactToken.includes('.');
+  if (!hasComma && !hasDot) return null;
+
+  // Chuẩn vi-VN có cả nghìn và thập phân: 1.234,56
+  if (/^\d{1,3}(?:\.\d{3})+,\d+$/.test(compactToken)) {
+    const [integerPart = '', decimalPart = ''] = compactToken.split(',', 2);
+    return {
+      integerDigits: integerPart.replace(/\./g, ''),
+      decimalDigits: decimalPart,
+    };
+  }
+
+  // Chuẩn en-US có cả nghìn và thập phân: 1,234.56
+  if (/^\d{1,3}(?:,\d{3})+\.\d+$/.test(compactToken)) {
+    const [integerPart = '', decimalPart = ''] = compactToken.split('.', 2);
+    return {
+      integerDigits: integerPart.replace(/,/g, ''),
+      decimalDigits: decimalPart,
+    };
+  }
+
+  if (hasComma && !hasDot) {
+    // Dạng nghìn theo en-US: 1,000 -> không coi là thập phân.
+    if (/^\d{1,3}(?:,\d{3})+$/.test(compactToken)) return null;
+    // Dạng thập phân theo vi-VN: 1,75
+    if (/^\d+,\d+$/.test(compactToken)) {
+      const [integerPart = '', decimalPart = ''] = compactToken.split(',', 2);
+      return {
+        integerDigits: integerPart,
+        decimalDigits: decimalPart,
+      };
+    }
+    return null;
+  }
+
+  if (!hasComma && hasDot) {
+    // Dạng nghìn theo vi-VN: 1.000 -> không coi là thập phân.
+    if (/^\d{1,3}(?:\.\d{3})+$/.test(compactToken)) return null;
+    // Dạng thập phân theo en-US: 1.75
+    if (/^\d+\.\d+$/.test(compactToken)) {
+      const [integerPart = '', decimalPart = ''] = compactToken.split('.', 2);
+      return {
+        integerDigits: integerPart,
+        decimalDigits: decimalPart,
+      };
+    }
+    return null;
+  }
+
+  return null;
+};
+
+// Chuẩn hóa số thập phân tổng quát về dạng đọc "x phẩy y", áp dụng cho cả câu hỏi và đáp án.
+const normalizeDecimalNumberForSpeech = (text = '') => (
+  String(text || '').replace(
+    /(^|[^\p{L}\p{N}_])(\d[\d.,]*[.,]\d+)(?=$|[^\p{L}\p{N}_])/gu,
+    (match, prefix, numericToken) => {
+      const decimalToken = parseDecimalTokenForSpeech(numericToken);
+      if (!decimalToken) return match;
+
+      const spokenIntegerPart = toViIntegerWord(decimalToken.integerDigits);
+      const spokenDecimalPart = String(decimalToken.decimalDigits || '')
+        .split('')
+        .map((digit) => toViUnitWord(digit))
+        .filter(Boolean)
+        .join(' ');
+      if (!spokenIntegerPart || !spokenDecimalPart) return match;
+
+      return `${prefix}${spokenIntegerPart} phẩy ${spokenDecimalPart}`;
+    }
+  )
+);
+
+// Chuẩn hóa số nguyên có dấu phân tách nghìn (1.000 | 1,000 | 1.000.000) thành chữ đọc.
+// Rule này xử lý các token số nguyên có nhóm 3 chữ số, không đụng vào số thập phân.
+const normalizeGroupedIntegerForSpeech = (text = '') => (
+  String(text || '').replace(
+    /(^|[^\p{L}\p{N}_])(\d{1,3}(?:[.,]\d{3})+)(?=$|[^\p{L}\p{N}_])/gu,
+    (match, prefix, numericToken) => {
+      const normalizedIntegerDigits = String(numericToken || '').replace(/[.,]/g, '');
+      const spokenInteger = toViIntegerWord(normalizedIntegerDigits);
+      if (!spokenInteger) return match;
+      return `${prefix}${spokenInteger}`;
+    }
+  )
+);
+
 const isNumericToken = (value = '') => /^\d[\d.,]*$/.test(String(value || '').trim());
 
 const normalizePlusForSpeech = (text = '') => (
@@ -432,6 +526,10 @@ const normalizeTextForSpeechDelivery = (text = '', targetType = VOICE_TARGET_TYP
   // Đưa cụm điền khuyết về token nghỉ trước khi chuẩn hóa dấu câu.
   normalized = normalizeBlankPlaceholderForSpeech(normalized);
   normalized = normalizePercentForSpeech(normalized);
+  // Chuẩn hóa số thập phân thường (ví dụ: 1,75 | 2.45 | 1.234,56) để TTS đọc rõ "phẩy".
+  normalized = normalizeDecimalNumberForSpeech(normalized);
+  // Chuẩn hóa số nguyên có tách nghìn để đọc đúng đơn vị lớn (nghìn/triệu/tỷ...).
+  normalized = normalizeGroupedIntegerForSpeech(normalized);
   // Chuyển cú pháp lãi suất kiểu "%/ngày" thành lời đọc tự nhiên "phần trăm mỗi ngày".
   normalized = normalizePercentPeriodForSpeech(normalized);
   // Chuẩn hóa "/" còn lại giữa hai cụm chữ thành "hoặc" để tránh đọc thành "trên".
@@ -447,10 +545,21 @@ const normalizeTextForSpeechDelivery = (text = '', targetType = VOICE_TARGET_TYP
   // Đáp án ngắn dạng số/% cần thêm ngữ cảnh để đọc tự nhiên và ổn định hơn.
   normalized = normalizeCompactOptionTextForSpeech(normalized);
 
+  // Chỉ mở rộng nhãn đáp án A-D khi đó là token độc lập.
+  // Không dùng \b vì biên từ ASCII có thể bắt nhầm chữ cái nằm trong từ tiếng Việt.
   normalized = normalized
-    .replace(/\b([A-D])\s*,\s*([A-D])\s*,\s*và\s*([A-D])\b/giu, 'phương án $1, phương án $2 và phương án $3')
-    .replace(/\b([A-D])\s*,\s*([A-D])\s*và\s*([A-D])\b/giu, 'phương án $1, phương án $2 và phương án $3')
-    .replace(/\b([A-D])\s*và\s*([A-D])\b/giu, 'phương án $1 và phương án $2');
+    .replace(
+      /(?<![\p{L}\p{N}_])([A-D])\s*,\s*([A-D])\s*,\s*và\s*([A-D])(?![\p{L}\p{N}_])/gu,
+      'phương án $1, phương án $2 và phương án $3'
+    )
+    .replace(
+      /(?<![\p{L}\p{N}_])([A-D])\s*,\s*([A-D])\s*và\s*([A-D])(?![\p{L}\p{N}_])/gu,
+      'phương án $1, phương án $2 và phương án $3'
+    )
+    .replace(
+      /(?<![\p{L}\p{N}_])([A-D])\s*và\s*([A-D])(?![\p{L}\p{N}_])/gu,
+      'phương án $1 và phương án $2'
+    );
 
   return normalized.replace(/\s+/g, ' ').trim();
 };
@@ -789,6 +898,62 @@ const questionVoiceService = {
       optionId: normalizedTargetType === VOICE_TARGET_TYPE.OPTION ? normalizedOptionId : '',
       providerRequestId: String(result?.providerRequestId || '').trim(),
       committedAt,
+    };
+  },
+
+  // Upload file audio thủ công lên S3 để gắn vào câu hỏi/đáp án thay cho luồng TTS tự động.
+  async uploadQuestionVoiceFile({
+    questionId = '',
+    targetType = VOICE_TARGET_TYPE.QUESTION,
+    optionId = '',
+    file = null,
+    requestedBy = '',
+  } = {}) {
+    const normalizedQuestionId = normalizeQuestionIdForFileName(questionId);
+    if (!normalizedQuestionId) {
+      throw buildError('Thiếu ID câu hỏi để upload audio.', 400);
+    }
+
+    const normalizedTargetType = normalizeVoiceTargetType(targetType);
+    const normalizedOptionId = normalizeOptionIdForFileName(optionId);
+    if (normalizedTargetType === VOICE_TARGET_TYPE.OPTION && !normalizedOptionId) {
+      throw buildError('Thiếu ID đáp án để upload audio.', 400);
+    }
+
+    const fileBuffer = file?.buffer || null;
+    if (!fileBuffer || !Buffer.isBuffer(fileBuffer) || fileBuffer.length === 0) {
+      throw buildError('File audio tải lên đang rỗng hoặc không hợp lệ.', 400);
+    }
+
+    const uploadFolder = normalizedTargetType === VOICE_TARGET_TYPE.OPTION
+      ? `voices/questions/${normalizedQuestionId}/options`
+      : `voices/questions/${normalizedQuestionId}`;
+    const uploadBaseName = normalizedTargetType === VOICE_TARGET_TYPE.OPTION
+      ? normalizedOptionId
+      : normalizedQuestionId;
+    const originalName = String(file?.originalname || `${uploadBaseName}.mp3`).trim() || `${uploadBaseName}.mp3`;
+    const uploadedAudio = await uploadBufferToS3({
+      buffer: fileBuffer,
+      contentType: String(file?.mimetype || DEFAULT_AUDIO_CONTENT_TYPE).trim() || DEFAULT_AUDIO_CONTENT_TYPE,
+      folder: uploadFolder,
+      baseName: uploadBaseName,
+      originalName,
+      appendUuid: true,
+      metadata: {
+        provider: 'manual_upload',
+        uploadedBy: String(requestedBy || '').trim(),
+        targetType: normalizedTargetType,
+        optionId: normalizedTargetType === VOICE_TARGET_TYPE.OPTION ? normalizedOptionId : '',
+      },
+    });
+
+    return {
+      audioKey: uploadedAudio.key,
+      audioUrl: uploadedAudio.url,
+      questionId: normalizedQuestionId,
+      targetType: normalizedTargetType,
+      optionId: normalizedTargetType === VOICE_TARGET_TYPE.OPTION ? normalizedOptionId : '',
+      uploadedAt: Date.now(),
     };
   },
 

@@ -19,7 +19,7 @@ const LessonItem = ({ lesson, index, handleDelete, courseId, topicId }) => {
     return (
         <tr>
             <td className="text-center" style={{ width: '60px' }} data-label="#">
-                <span className="fw-bold text-muted">{index + 1}</span>
+                <span className="lesson-index">{index + 1}</span>
             </td>
             <td data-label="Tên Bài học">
                 <div className="d-flex align-items-center">
@@ -28,20 +28,20 @@ const LessonItem = ({ lesson, index, handleDelete, courseId, topicId }) => {
                         <img
                             src={lesson.imageUrl}
                             alt={lesson.lessonName}
-                            style={{ width: '40px', height: '40px', borderRadius: '8px', objectFit: 'cover', marginRight: '12px' }}
+                            className="lesson-thumb"
                         />
                     ) : (
-                        <div style={{ width: '40px', height: '40px', borderRadius: '8px', background: '#e2e8f0', marginRight: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8' }}>
+                        <div className="lesson-thumb-placeholder">
                             <FiImage />
                         </div>
                     )}
                     <div>
-                        <div className="fw-bold text-dark text-truncate" title={lesson.lessonName}>{lesson.lessonName}</div>
+                        <div className="lesson-name text-truncate" title={lesson.lessonName}>{lesson.lessonName}</div>
                     </div>
                 </div>
             </td>
             <td data-label="Mô tả">
-                <div className="text-muted text-truncate" style={{ maxWidth: '100%' }} title={lesson.description}>
+                <div className="lesson-description text-truncate" style={{ maxWidth: '100%' }} title={lesson.description}>
                     {lesson.description || 'Không có mô tả'}
                 </div>
             </td>
@@ -50,9 +50,8 @@ const LessonItem = ({ lesson, index, handleDelete, courseId, topicId }) => {
                 <div className="actions-cell">
                     <Link
                         to={`/topics/${topicId}/lessons/${lesson.id}?courseId=${courseId}`}
-                        className="action-btn view"
+                        className="action-btn view lesson-view-btn"
                         title="Xem chi tiết"
-                        style={{ background: '#eff6ff', color: 'var(--color-primary)' }}
                     >
                         <FiEye />
                     </Link>
@@ -216,9 +215,9 @@ const LessonListPage = () => {
                             </tr>
                         ) : filteredLessons.length === 0 ? (
                             <tr>
-                                <td colSpan="4" className="text-center empty-cell">
-                                    <div className="empty-state">
-                                        <FiFileText className="empty-icon" />
+                                <td colSpan="4" className="text-center lesson-empty-cell">
+                                    <div className="lesson-empty-state">
+                                        <FiFileText className="lesson-empty-icon" />
                                         <p>{searchTerm ? 'Không tìm thấy bài học nào phù hợp.' : 'Chưa có bài học nào trong chủ đề này.'}</p>
                                     </div>
                                 </td>

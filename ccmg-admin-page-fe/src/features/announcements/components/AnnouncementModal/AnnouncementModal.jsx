@@ -203,8 +203,8 @@ const AnnouncementModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode 
     if (!isOpen) return null;
 
     return (
-        <div className="modal-overlay" onClick={onClose}>
-            <div className="modal-content announcement-modal" onClick={e => e.stopPropagation()}>
+        <div className="announcement-modal-overlay" onClick={onClose}>
+            <div className="announcement-modal-content announcement-modal" onClick={e => e.stopPropagation()}>
                 <div className="modal-header">
                     <h2>
                         {isViewMode ? 'Chi Tiết Thông Báo' : (initialData ? 'Chỉnh Sửa Thông Báo' : 'Thêm Thông Báo Mới')}

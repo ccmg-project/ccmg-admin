@@ -2,12 +2,32 @@
 import { toast } from 'react-toastify';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';
+const LOGIN_PATH = '/login';
+const AUTH_LOGIN_PATH = '/api/auth/login';
+const AUTH_REFRESH_PATH = '/api/auth/refresh';
 
 // Cờ tránh nhiều toast khi session hết hạn
 let isRedirecting = false;
 
 // Kiểm tra path login linh hoạt để tránh false-negative khi có dấu "/" cuối.
 const isLoginPath = () => /^\/login\/?$/.test(window.location.pathname);
+
+// Chuẩn hóa URL request về pathname để kiểm tra đúng endpoint auth.
+const toRequestPathname = (url = '') => {
+  const rawUrl = String(url || '').trim();
+  if (!rawUrl) return '';
+  try {
+    return new URL(rawUrl, API_BASE_URL).pathname;
+  } catch (_) {
+    return rawUrl;
+  }
+};
+
+// Xác định request đăng nhập để không refresh đệ quy trên chính luồng auth ban đầu.
+const isLoginRequest = (url = '') => toRequestPathname(url) === AUTH_LOGIN_PATH;
+
+// Xác định request refresh token để xử lý phiên hết hạn dứt điểm khi refresh trả 401.
+const isRefreshRequest = (url = '') => toRequestPathname(url) === AUTH_REFRESH_PATH;
 
 // Promise dùng chung để tránh spam refresh khi nhiều request bị 401 cùng lúc
 let refreshPromise = null;
@@ -18,21 +38,25 @@ const handleSessionExpired = () => {
   if (isRedirecting || isLoginPath()) return;
   isRedirecting = true;
 
+  // Phát sự kiện để các context có thể xóa trạng thái đăng nhập cục bộ nếu cần.
+  window.dispatchEvent(new CustomEvent('auth:session-expired'));
+
   toast.error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', {
-    autoClose: 2000,
-    onClose: () => {
-      // Dùng replace để không tạo thêm lịch sử và tránh cảm giác "back rồi forward".
-      if (!isLoginPath()) {
-        window.location.replace('/login');
-      }
-    },
+    autoClose: 1200,
   });
+
+  // Điều hướng ngay để chặn chuỗi request 401 tiếp tục phát sinh trên trang hiện tại.
+  setTimeout(() => {
+    if (!isLoginPath()) {
+      window.location.replace(LOGIN_PATH);
+    }
+  }, 50);
 };
 
 // Refresh token dùng chung để tránh nhiều request trùng lúc
 const refreshToken = async () => {
   if (!refreshPromise) {
-    refreshPromise = fetch(`${API_BASE_URL}/api/auth/refresh`, {
+    refreshPromise = fetch(`${API_BASE_URL}${AUTH_REFRESH_PATH}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -67,22 +91,32 @@ export const apiFetch = async (url, options = {}) => {
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(`${API_BASE_URL}${url}`, {
+  const requestOptions = {
     ...options,
     headers,
     credentials: 'include', // Gửi kèm cookie
-  });
+  };
+
+  const response = await fetch(`${API_BASE_URL}${url}`, requestOptions);
+
+  // Nếu refresh endpoint trả 401 thì phiên đã hết hạn hoàn toàn -> chuyển login ngay.
+  if (response.status === 401 && isRefreshRequest(url)) {
+    handleSessionExpired();
+    return response;
+  }
 
   // Nếu bị 401 (hết token) thì thử refresh token
-  if (response.status === 401 && !options._retry && !url.includes('/auth/login') && !url.includes('/auth/refresh')) {
-    options._retry = true;
+  if (response.status === 401 && !options._retry && !isLoginRequest(url) && !isRefreshRequest(url)) {
     try {
       await refreshToken();
-      return apiFetch(url, options);
+      // Chỉ retry đúng 1 lần để tránh lặp vô hạn khi backend từ chối phiên.
+      return apiFetch(url, { ...options, _retry: true });
     } catch (error) {
       console.error('Refresh token thất bại:', error);
-      // Refresh thất bại -> phiên hết hạn
-      handleSessionExpired();
+      // Khi refresh bị từ chối xác thực thì kết thúc phiên và điều hướng đăng nhập.
+      if (error?.status === 401 || error?.status === 403) {
+        handleSessionExpired();
+      }
       return response;
     }
   }

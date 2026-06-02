@@ -20,6 +20,7 @@ const DraggableOption = ({
     annotations,
     dictionaryDefinitions,
     onAnnotationClick,
+    onLiveTextChange,
 }) => {
     const ref = useRef(null);
 
@@ -57,7 +58,7 @@ const DraggableOption = ({
     const [{ isDragging }, drag] = useDrag({
         type: 'OPTION_ROW',
         item: () => {
-            return { id: field.id, index };
+            return { id: field.fieldKey || field.id, index };
         },
         collect: (monitor) => ({
             isDragging: monitor.isDragging(),
@@ -98,9 +99,16 @@ const DraggableOption = ({
                             annotations={annotations}
                             dictionaryDefinitions={dictionaryDefinitions}
                             className={`modern-text-input option-annotation-editor annotation-content-editable ${optionError ? 'is-invalid' : ''}`.trim()}
+                            // Truyền index để editor tự gắn data-attribute phục vụ đồng bộ chính xác theo từng đáp án.
+                            dataOptionIndex={index}
                             placeholder={`Nhập nội dung đáp án ${getOptionLabel(index)}...`}
                             isInvalid={Boolean(optionError)}
                             onChange={inputField.onChange}
+                            onLiveTextChange={(nextValue) => {
+                                if (typeof onLiveTextChange === 'function') {
+                                    onLiveTextChange(index, nextValue);
+                                }
+                            }}
                             onClick={(e) => e.stopPropagation()}
                             onSelect={(event) => {
                                 event.stopPropagation();

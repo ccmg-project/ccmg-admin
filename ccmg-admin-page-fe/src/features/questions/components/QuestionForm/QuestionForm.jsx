@@ -3,13 +3,13 @@ import React, { useState } from 'react';
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import 'bootstrap/dist/css/bootstrap.min.css';
-import { FiSave, FiCheck, FiBook, FiZap, FiAlertCircle, FiPlus, FiBookOpen, FiVolume2 } from 'react-icons/fi';
+import { FiSave, FiCheck, FiBook, FiZap, FiAlertCircle, FiPlus, FiBookOpen, FiVolume2, FiUpload } from 'react-icons/fi';
 import './QuestionForm.css';
 
 import QuestionPreviewModal from '../QuestionList/QuestionPreviewModal';
 import TagInput from '../../../../components/common/TagInput';
 import EditModeBadge from '../../../../components/common/EditModeBadge';
-import { checkDuplicate, generateQuestionVoiceFromText } from '../../../../services/questionApi';
+import { checkDuplicate, generateQuestionVoiceFromText, uploadQuestionVoiceFile } from '../../../../services/questionApi';
 import { createDictionary, fetchDictionaries, getDictionary } from '../../../../services/dictionaryApi';
 import useDebounce from '../../../../hooks/useDebounce';
 import DraggableOption from './DraggableOption';
@@ -39,6 +39,12 @@ const normalizeAudioKey = (value) => {
 
   return rawValue.replace(/^\/+/, '');
 };
+
+// Chuẩn hóa fingerprint phục vụ so khớp trạng thái voice giữa các lần render.
+// Mục tiêu: bỏ khác biệt dấu câu kết thúc câu để tránh báo "đã cũ" giả.
+const normalizeVoiceSyncFingerprint = (value) => normalizeQuestionContent(value || '')
+  .replace(/[.!?…]+$/u, '')
+  .trim();
 
 const buildAudioUrlFromKey = (audioKey) => {
   const normalizedAudioKey = normalizeAudioKey(audioKey);
@@ -450,7 +456,7 @@ const QuestionForm = ({
     };
   }, [draft]);
 
-  const { control, handleSubmit, watch, getValues, setValue, setError, clearErrors, reset, formState: { errors, isDirty } } = useForm({
+  const { control, handleSubmit, watch, setValue, setError, clearErrors, reset, formState: { errors, isDirty } } = useForm({
     defaultValues: initialValues,
     mode: 'onSubmit',
     reValidateMode: 'onChange'
@@ -466,17 +472,21 @@ const QuestionForm = ({
   // Field array cho đáp án
   const { fields, move, append, remove } = useFieldArray({
     control,
-    name: 'options'
+    name: 'options',
+    // Giữ nguyên trường `id` nghiệp vụ của đáp án, tránh bị react-hook-form ghi đè.
+    keyName: 'fieldKey',
   });
 
   // Di chuyển đáp án khi kéo thả
   const moveOption = (dragIndex, hoverIndex) => {
+    // Xóa cache text live theo index trước khi reorder để tránh lệch text sau khi đổi vị trí đáp án.
+    setLiveOptionTextByIndex({});
     move(dragIndex, hoverIndex);
   };
 
   // Thêm đáp án mới
   const handleAddOption = () => {
-    append({ text: '', isCorrect: false });
+    append({ _id: '', id: '', text: '', isCorrect: false, audioKey: '', audioUrl: '' });
   };
 
   // Xóa đáp án
@@ -485,6 +495,8 @@ const QuestionForm = ({
       // Ngăn chặn xóa nếu chỉ còn 2 đáp án
       return;
     }
+    // Xóa cache text live theo index để tránh giữ text của đáp án vừa xóa đè lên đáp án dịch chuyển.
+    setLiveOptionTextByIndex({});
     remove(index);
   };
 
@@ -672,8 +684,14 @@ const QuestionForm = ({
   const [contentError, setContentError] = useState('');
   const [isGeneratingVoice, setIsGeneratingVoice] = useState(false);
   const [isGeneratingOptionVoiceById, setIsGeneratingOptionVoiceById] = useState({});
+  const [isUploadingQuestionVoice, setIsUploadingQuestionVoice] = useState(false);
+  const [isUploadingOptionVoiceById, setIsUploadingOptionVoiceById] = useState({});
   const [lastGeneratedVoiceContent, setLastGeneratedVoiceContent] = useState('');
   const [lastGeneratedOptionVoiceContentById, setLastGeneratedOptionVoiceContentById] = useState({});
+  // Lưu thêm baseline theo optionIndex để cảnh báo bám trực tiếp theo đáp án đang hiển thị trên UI.
+  const [lastGeneratedOptionVoiceContentByIndex, setLastGeneratedOptionVoiceContentByIndex] = useState({});
+  // Lưu text live của editor đáp án để cảnh báo cập nhật ngay cả khi người dùng chưa blur ô nhập.
+  const [liveOptionTextByIndex, setLiveOptionTextByIndex] = useState({});
   const [audioPreviewState, setAudioPreviewState] = useState({ audioKey: '', audioUrl: '' });
   // Lưu tốc độ đọc người dùng chọn để áp dụng thống nhất cho toàn bộ thao tác TTS.
   const [ttsSpeedRate, setTtsSpeedRate] = useState(DEFAULT_TTS_SPEED_RATE);
@@ -760,17 +778,25 @@ const QuestionForm = ({
     setPendingVoiceContent('');
     setPendingOptionVoiceById({});
     setIsGeneratingOptionVoiceById({});
+    setIsUploadingOptionVoiceById({});
+    setIsUploadingQuestionVoice(false);
+    setLiveOptionTextByIndex({});
 
-    // Ghi nhận fingerprint nội dung đáp án đang gắn audio để theo dõi trạng thái "đã cũ".
+    // Ghi nhận baseline nội dung đáp án đang gắn audio để theo dõi trạng thái "đã cũ".
     const nextLastGeneratedOptionVoiceById = {};
+    const nextLastGeneratedOptionVoiceByIndex = {};
     (Array.isArray(draft?.options) ? draft.options : []).forEach((option, index) => {
       const optionId = extractPersistedOptionId(option);
-      if (!optionId) return;
       const hasAudioKey = Boolean(normalizeAudioKey(option?.audioKey));
       if (!hasAudioKey) return;
-      nextLastGeneratedOptionVoiceById[optionId] = normalizeOptionTextForVoice(option?.text || '', index);
+      const normalizedOptionText = normalizeOptionTextForVoice(option?.text || '', index);
+      nextLastGeneratedOptionVoiceByIndex[index] = normalizedOptionText;
+      if (optionId) {
+        nextLastGeneratedOptionVoiceById[optionId] = normalizedOptionText;
+      }
     });
     setLastGeneratedOptionVoiceContentById(nextLastGeneratedOptionVoiceById);
+    setLastGeneratedOptionVoiceContentByIndex(nextLastGeneratedOptionVoiceByIndex);
   }, [draft?.id, draft?.audioKey, draft?.audioUrl, draft?.options, normalizeOptionTextForVoice]);
 
   // Nếu câu hỏi đã có audio thì xem như đã đồng bộ với nội dung ban đầu khi mở form.
@@ -827,10 +853,15 @@ const QuestionForm = ({
       ? sourceOptions.map((option, optionIndex) => ({
         optionIndex,
         optionId: extractPersistedOptionId(option),
-        normalizedText: normalizeOptionTextForVoice(option?.text || '', optionIndex),
+        normalizedText: normalizeOptionTextForVoice(
+          Object.prototype.hasOwnProperty.call(liveOptionTextByIndex, optionIndex)
+            ? liveOptionTextByIndex[optionIndex]
+            : (option?.text || ''),
+          optionIndex
+        ),
       }))
       : []
-  ), [normalizeOptionTextForVoice]);
+  ), [liveOptionTextByIndex, normalizeOptionTextForVoice]);
 
   // Dữ liệu hiển thị theo render hiện tại, phục vụ badge trạng thái và preview.
   const normalizedOptionVoiceTargets = React.useMemo(
@@ -838,29 +869,84 @@ const QuestionForm = ({
     [watchedOptions, buildNormalizedOptionVoiceTargets]
   );
 
-  // Đọc snapshot mới nhất của form ngay tại thời điểm thao tác để tránh lấy state cũ.
-  const getLatestNormalizedOptionVoiceTargets = React.useCallback(() => (
-    buildNormalizedOptionVoiceTargets(getValues('options'))
-  ), [getValues, buildNormalizedOptionVoiceTargets]);
+  React.useEffect(() => {
+    // Chỉ giữ text live cho các option còn tồn tại để tránh mang dữ liệu cũ sau khi xóa/reorder.
+    const optionCount = Array.isArray(watchedOptions) ? watchedOptions.length : 0;
+    if (optionCount <= 0) {
+      setLiveOptionTextByIndex({});
+      return;
+    }
+
+    setLiveOptionTextByIndex((prev = {}) => {
+      const next = {};
+      Object.entries(prev).forEach(([key, value]) => {
+        const optionIndex = Number.parseInt(String(key || '').trim(), 10);
+        if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex >= optionCount) return;
+        next[optionIndex] = value;
+      });
+      return Object.keys(next).length === Object.keys(prev || {}).length ? prev : next;
+    });
+  }, [watchedOptions]);
+
+  const handleOptionLiveTextChange = React.useCallback((optionIndex, nextValue) => {
+    const resolvedIndex = Number.parseInt(String(optionIndex ?? '').trim(), 10);
+    if (!Number.isInteger(resolvedIndex) || resolvedIndex < 0) return;
+
+    const normalizedLiveText = normalizeEditorText(nextValue || '');
+    setLiveOptionTextByIndex((prev = {}) => {
+      const currentValue = String(prev[resolvedIndex] || '');
+      if (currentValue === normalizedLiveText) return prev;
+      return {
+        ...prev,
+        [resolvedIndex]: normalizedLiveText,
+      };
+    });
+  }, []);
 
   React.useEffect(() => {
+    // Khi form vừa hydrate hoặc reorder, optionId có thể rỗng tạm thời trong 1-2 nhịp render.
+    // Không prune ở thời điểm này để tránh làm mất trạng thái pending voice vừa tạo.
+    const hasTransientMissingOptionId = normalizedOptionVoiceTargets.some((item) => (
+      !item.optionId && String(item.normalizedText || '').trim()
+    ));
+    if (hasTransientMissingOptionId) {
+      return;
+    }
+
     const aliveOptionIds = new Set(
       normalizedOptionVoiceTargets.map((item) => item.optionId).filter(Boolean)
     );
+    // Nếu chưa xác định được bất kỳ optionId nào thì chưa đủ điều kiện prune an toàn.
+    if (aliveOptionIds.size === 0) {
+      return;
+    }
+
     const pruneByAliveIds = (prevMap = {}) => Object.fromEntries(
       Object.entries(prevMap).filter(([optionId]) => aliveOptionIds.has(optionId))
     );
-    setPendingOptionVoiceById((prev) => pruneByAliveIds(prev));
+
+    // Chỉ prune các map trạng thái loading để UI không giữ spinner của option đã xóa.
+    // Không prune các map baseline/pending tại đây vì render trung gian có thể làm mất optionId tạm thời.
+    // Nếu xóa nhầm state voice ở nhịp này sẽ gây cảnh báo giả ngay sau khi vừa generate thành công.
     setIsGeneratingOptionVoiceById((prev) => pruneByAliveIds(prev));
-    setLastGeneratedOptionVoiceContentById((prev) => pruneByAliveIds(prev));
+    setIsUploadingOptionVoiceById((prev) => pruneByAliveIds(prev));
   }, [normalizedOptionVoiceTargets]);
 
-  // Xác định các job voice còn hợp lệ để commit khi submit.
-  const pendingVoiceCommitsReady = React.useMemo(() => {
+  // Xây dựng danh sách commit voice từ snapshot dữ liệu hiện tại.
+  // Hàm này dùng chung cho cả UI-state (render) và snapshot submit để tránh lệch trạng thái.
+  const buildPendingVoiceCommitsBySnapshot = React.useCallback(({
+    questionVoiceText = '',
+    optionVoiceTargets = [],
+  } = {}) => {
     const commits = [];
     if (questionType !== 'multiple-choice') return commits;
 
-    if (pendingVoiceJobId && pendingVoiceContent && pendingVoiceContent === normalizedQuestionVoiceText) {
+    // Với voice câu hỏi: chỉ commit khi fingerprint text hiện tại khớp fingerprint text đã tạo preview.
+    if (
+      pendingVoiceJobId
+      && pendingVoiceContent
+      && normalizeVoiceSyncFingerprint(pendingVoiceContent) === normalizeVoiceSyncFingerprint(questionVoiceText)
+    ) {
       commits.push({
         jobId: pendingVoiceJobId,
         targetType: 'question',
@@ -868,11 +954,17 @@ const QuestionForm = ({
       });
     }
 
-    normalizedOptionVoiceTargets.forEach((target) => {
+    optionVoiceTargets.forEach((target) => {
       if (!target.optionId) return;
       const pendingOptionVoice = pendingOptionVoiceById[target.optionId];
       if (!pendingOptionVoice?.jobId) return;
-      if (pendingOptionVoice.normalizedText !== target.normalizedText) return;
+      // Với voice đáp án: so khớp theo fingerprint để bỏ khác biệt dấu câu cuối câu.
+      if (
+        normalizeVoiceSyncFingerprint(pendingOptionVoice.normalizedText)
+        !== normalizeVoiceSyncFingerprint(target.normalizedText)
+      ) {
+        return;
+      }
       commits.push({
         jobId: pendingOptionVoice.jobId,
         targetType: 'option',
@@ -885,15 +977,29 @@ const QuestionForm = ({
     questionType,
     pendingVoiceJobId,
     pendingVoiceContent,
+    pendingOptionVoiceById,
+  ]);
+
+  // Danh sách commit theo state render hiện tại, phục vụ hiển thị trạng thái nút/lưu ý trên UI.
+  const pendingVoiceCommitsReady = React.useMemo(() => (
+    buildPendingVoiceCommitsBySnapshot({
+      questionVoiceText: normalizedQuestionVoiceText,
+      optionVoiceTargets: normalizedOptionVoiceTargets,
+    })
+  ), [
+    buildPendingVoiceCommitsBySnapshot,
     normalizedQuestionVoiceText,
     normalizedOptionVoiceTargets,
-    pendingOptionVoiceById,
   ]);
 
   const hasPendingVoiceReadyToCommit = pendingVoiceCommitsReady.length > 0;
   const isGeneratingAnyOptionVoice = React.useMemo(
     () => Object.values(isGeneratingOptionVoiceById).some(Boolean),
     [isGeneratingOptionVoiceById]
+  );
+  const isUploadingAnyOptionVoice = React.useMemo(
+    () => Object.values(isUploadingOptionVoiceById).some(Boolean),
+    [isUploadingOptionVoiceById]
   );
 
   const getSourceByScope = React.useCallback((field, optionIndex = null) => {
@@ -1005,6 +1111,94 @@ const QuestionForm = ({
     }
   }, [canGenerateVoiceByQuestionId, content, draft?.id, normalizeQuestionTextForVoice, ttsSpeedRate]);
 
+  // Upload audio thủ công cho nội dung câu hỏi, dùng khi có file ghi âm sẵn thay vì tạo TTS.
+  const handleUploadVoiceForQuestion = React.useCallback(async (event) => {
+    const pickedFile = event?.target?.files?.[0] || null;
+    if (!pickedFile) return;
+
+    if (!canGenerateVoiceByQuestionId) {
+      toast.error('Vui lòng lưu câu hỏi trước để có ID ổn định khi upload audio.');
+      if (event?.target) event.target.value = '';
+      return;
+    }
+
+    setIsUploadingQuestionVoice(true);
+    try {
+      const uploaded = await uploadQuestionVoiceFile({
+        file: pickedFile,
+        questionId: String(draft?.id || '').trim(),
+        targetType: 'question',
+      });
+      setValue('audioKey', uploaded.audioKey, { shouldDirty: true, shouldValidate: false });
+      setAudioPreviewState({ audioKey: uploaded.audioKey, audioUrl: uploaded.audioUrl || '' });
+      setPendingVoiceJobId('');
+      setPendingVoicePreviewUrl('');
+      setPendingVoiceContent('');
+      setLastGeneratedVoiceContent(normalizedQuestionVoiceText);
+      toast.success('Đã upload audio câu hỏi thành công. Hệ thống sẽ lưu audio key khi bấm Lưu câu hỏi.');
+    } catch (error) {
+      toast.error(error?.message || 'Không thể upload audio câu hỏi.');
+    } finally {
+      setIsUploadingQuestionVoice(false);
+      if (event?.target) event.target.value = '';
+    }
+  }, [canGenerateVoiceByQuestionId, draft?.id, normalizedQuestionVoiceText, setValue]);
+
+  // Upload audio thủ công cho một đáp án theo optionId để lưu đúng vào trường audioKey của đáp án đó.
+  const handleUploadVoiceForOption = React.useCallback(async (optionIndex, event) => {
+    const pickedFile = event?.target?.files?.[0] || null;
+    if (!pickedFile) return;
+
+    if (!canGenerateVoiceByQuestionId) {
+      toast.error('Vui lòng lưu câu hỏi trước để có ID ổn định khi upload audio đáp án.');
+      if (event?.target) event.target.value = '';
+      return;
+    }
+
+    // Dùng snapshot đã chuẩn hóa theo text live hiện tại để tránh lệch khi người dùng vừa chỉnh sửa.
+    const latestTargets = normalizedOptionVoiceTargets;
+    const target = latestTargets.find((item) => item.optionIndex === optionIndex);
+    if (!target?.optionId) {
+      toast.error('Không tìm thấy ID đáp án để upload audio.');
+      if (event?.target) event.target.value = '';
+      return;
+    }
+
+    setIsUploadingOptionVoiceById((prev) => ({ ...prev, [target.optionId]: true }));
+    try {
+      const uploaded = await uploadQuestionVoiceFile({
+        file: pickedFile,
+        questionId: String(draft?.id || '').trim(),
+        targetType: 'option',
+        optionId: target.optionId,
+      });
+      setValue(`options.${optionIndex}.audioKey`, uploaded.audioKey, { shouldDirty: true, shouldValidate: false });
+      setValue(`options.${optionIndex}.audioUrl`, uploaded.audioUrl || '', { shouldDirty: false, shouldValidate: false });
+      setPendingOptionVoiceById((prev = {}) => {
+        const next = { ...prev };
+        delete next[target.optionId];
+        return next;
+      });
+      setLastGeneratedOptionVoiceContentById((prev = {}) => ({
+        ...prev,
+        [target.optionId]: target.normalizedText,
+      }));
+      setLastGeneratedOptionVoiceContentByIndex((prev = {}) => ({
+        ...prev,
+        [optionIndex]: target.normalizedText,
+      }));
+      toast.success(`Đã upload audio cho đáp án ${String.fromCharCode(65 + optionIndex)}.`);
+    } catch (error) {
+      toast.error(error?.message || 'Không thể upload audio đáp án.');
+    } finally {
+      setIsUploadingOptionVoiceById((prev = {}) => ({
+        ...prev,
+        [target.optionId]: false,
+      }));
+      if (event?.target) event.target.value = '';
+    }
+  }, [canGenerateVoiceByQuestionId, draft?.id, normalizedOptionVoiceTargets, setValue]);
+
   // Trả về URL preview phù hợp cho từng đáp án (ưu tiên preview chưa commit).
   // Gắn tham số phiên bản vào URL để buộc browser tải đúng bản audio mới nhất.
   const appendVersionToAudioUrl = React.useCallback((rawUrl, versionToken) => {
@@ -1038,15 +1232,29 @@ const QuestionForm = ({
   const isOptionVoiceOutdatedByIndex = React.useCallback((optionIndex) => {
     const target = normalizedOptionVoiceTargets.find((item) => item.optionIndex === optionIndex);
     if (!target?.optionId) return false;
+    const normalizedCurrentText = normalizeVoiceSyncFingerprint(target.normalizedText);
+    if (!normalizedCurrentText) return false;
     // Nếu đã có preview pending và text pending khớp text hiện tại, coi như bản mới nhất.
     const pendingVoice = pendingOptionVoiceById[target.optionId];
-    if (pendingVoice?.jobId && pendingVoice.normalizedText === target.normalizedText) {
+    if (
+      pendingVoice?.jobId
+      && normalizeVoiceSyncFingerprint(pendingVoice.normalizedText) === normalizedCurrentText
+    ) {
       return false;
     }
-    const lastGeneratedText = String(lastGeneratedOptionVoiceContentById[target.optionId] || '').trim();
-    if (!lastGeneratedText) return false;
-    return target.normalizedText !== lastGeneratedText;
-  }, [normalizedOptionVoiceTargets, lastGeneratedOptionVoiceContentById, pendingOptionVoiceById]);
+    // Ưu tiên baseline theo optionId, fallback sang optionIndex để tránh lệch khi ID tạm thời chưa đồng bộ.
+    const lastGeneratedTextById = String(lastGeneratedOptionVoiceContentById[target.optionId] || '').trim();
+    const lastGeneratedTextByIndex = String(lastGeneratedOptionVoiceContentByIndex[optionIndex] || '').trim();
+    const resolvedLastGeneratedText = lastGeneratedTextById || lastGeneratedTextByIndex;
+    if (!resolvedLastGeneratedText) return false;
+    // So sánh theo fingerprint để tránh cảnh báo giả do khác biệt dấu câu cuối câu.
+    return normalizedCurrentText !== normalizeVoiceSyncFingerprint(resolvedLastGeneratedText);
+  }, [
+    normalizedOptionVoiceTargets,
+    lastGeneratedOptionVoiceContentById,
+    lastGeneratedOptionVoiceContentByIndex,
+    pendingOptionVoiceById,
+  ]);
 
   // Tạo preview voice cho toàn bộ đáp án hiện có, mỗi đáp án một job riêng theo optionId.
   const handleGenerateVoiceFromAllOptions = React.useCallback(async () => {
@@ -1056,7 +1264,8 @@ const QuestionForm = ({
     }
 
     // Chỉ xử lý đáp án có optionId bền vững để bảo đảm key S3 đúng cấu trúc.
-    const latestTargets = getLatestNormalizedOptionVoiceTargets();
+    // Dùng snapshot đã chuẩn hóa theo text live hiện tại để tránh lệch 1 nhịp trạng thái.
+    const latestTargets = normalizedOptionVoiceTargets;
     const optionTargets = latestTargets.filter((item) => item.optionId);
     if (optionTargets.length === 0) {
       toast.error('Không tìm thấy đáp án hợp lệ để tạo giọng đọc.');
@@ -1082,7 +1291,8 @@ const QuestionForm = ({
     ));
 
     const nextPendingVoices = {};
-    const nextVoiceFingerprints = {};
+    const generatedOptionIds = [];
+    const generatedOptionIndexes = [];
     const failedLabels = [];
 
     // Xử lý tuần tự để hạn chế dồn request TTS trong cùng một thời điểm.
@@ -1109,14 +1319,39 @@ const QuestionForm = ({
           previewAudioUrl: nextPreviewAudioUrl,
           normalizedText: target.normalizedText,
         };
-        nextVoiceFingerprints[target.optionId] = target.normalizedText;
+        generatedOptionIds.push(target.optionId);
+        generatedOptionIndexes.push(target.optionIndex);
       } catch (_) {
         failedLabels.push(String.fromCharCode(65 + target.optionIndex));
       }
     }
 
-    setPendingOptionVoiceById((prev) => ({ ...prev, ...nextPendingVoices }));
-    setLastGeneratedOptionVoiceContentById((prev) => ({ ...prev, ...nextVoiceFingerprints }));
+    // Chốt baseline theo đúng text đã gửi đi tạo voice ở lần bấm hiện tại.
+    // Cách này giúp trạng thái cảnh báo bám chặt theo thao tác người dùng, không lệch do nhịp render trung gian.
+    const requestedTextByOptionId = validTargets.reduce((acc, item) => {
+      acc[item.optionId] = String(item.normalizedText || '').trim();
+      return acc;
+    }, {});
+    const requestedTextByOptionIndex = validTargets.reduce((acc, item) => {
+      acc[item.optionIndex] = String(item.normalizedText || '').trim();
+      return acc;
+    }, {});
+
+    setPendingOptionVoiceById((prev = {}) => ({ ...prev, ...nextPendingVoices }));
+    setLastGeneratedOptionVoiceContentById((prev) => {
+      const next = { ...prev };
+      generatedOptionIds.forEach((optionId) => {
+        next[optionId] = String(requestedTextByOptionId[optionId] || '').trim();
+      });
+      return next;
+    });
+    setLastGeneratedOptionVoiceContentByIndex((prev = {}) => {
+      const next = { ...prev };
+      generatedOptionIndexes.forEach((currentOptionIndex) => {
+        next[currentOptionIndex] = String(requestedTextByOptionIndex[currentOptionIndex] || '').trim();
+      });
+      return next;
+    });
     setIsGeneratingOptionVoiceById((prev) => {
       const nextState = { ...prev };
       validTargets.forEach((item) => {
@@ -1134,7 +1369,7 @@ const QuestionForm = ({
     if (failedLabels.length > 0) {
       toast.error(`Không thể tạo giọng đọc cho đáp án: ${failedLabels.join(', ')}.`);
     }
-  }, [canGenerateVoiceByQuestionId, getLatestNormalizedOptionVoiceTargets, draft?.id, ttsSpeedRate]);
+  }, [canGenerateVoiceByQuestionId, normalizedOptionVoiceTargets, draft?.id, ttsSpeedRate]);
 
   // Tổng hợp preview đáp án để hiển thị thành một khối riêng ngoài từng hàng đáp án.
   const optionVoicePreviewEntries = React.useMemo(() => (
@@ -1395,7 +1630,19 @@ const QuestionForm = ({
   const onSubmit = (data) => {
     // Chuẩn hóa giống backend để dữ liệu hiển thị nhất quán ngay sau khi lưu.
     const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(data.content));
-    const canCommitPendingVoice = data.type === 'multiple-choice' && pendingVoiceCommitsReady.length > 0;
+    // Dựng lại snapshot text tại đúng thời điểm submit để tránh lệch 1 nhịp state từ contentEditable.
+    const normalizedQuestionVoiceTextForSubmit = normalizeQuestionContent(
+      normalizeQuestionTextForVoice(data.content || '')
+    );
+    // Dùng trực tiếp data.options từ submit để xác định commit audio đáp án, không phụ thuộc watch hiện tại.
+    const normalizedOptionVoiceTargetsForSubmit = buildNormalizedOptionVoiceTargets(data.options || []);
+    const pendingVoiceCommitsForSubmit = data.type === 'multiple-choice'
+      ? buildPendingVoiceCommitsBySnapshot({
+        questionVoiceText: normalizedQuestionVoiceTextForSubmit,
+        optionVoiceTargets: normalizedOptionVoiceTargetsForSubmit,
+      })
+      : [];
+    const canCommitPendingVoice = data.type === 'multiple-choice' && pendingVoiceCommitsForSubmit.length > 0;
 
     if (isEditing && !hasBusinessChanges && !canCommitPendingVoice) {
       toast.info('Không phát hiện thay đổi để lưu.');
@@ -1513,7 +1760,7 @@ const QuestionForm = ({
       ...optionAnnotationsForSave,
     ];
     const shouldCommitPendingVoice = data.type === 'multiple-choice' && canCommitPendingVoice;
-    const pendingVoiceCommits = shouldCommitPendingVoice ? pendingVoiceCommitsReady : [];
+    const pendingVoiceCommits = shouldCommitPendingVoice ? pendingVoiceCommitsForSubmit : [];
     // Marker nghiệp vụ cho lần commit voice: dùng để backend nhận biết đây là lần tái tạo audio hợp lệ.
     // Marker không phục vụ hiển thị UI, chỉ truyền kèm payload submit để vượt qua guard "không thay đổi".
     const voiceCommitMarker = shouldCommitPendingVoice
@@ -1567,9 +1814,13 @@ const QuestionForm = ({
         setPendingVoiceContent('');
         setPendingOptionVoiceById({});
         setIsGeneratingOptionVoiceById({});
+        setIsUploadingOptionVoiceById({});
+        setIsUploadingQuestionVoice(false);
         setAudioPreviewState({ audioKey: '', audioUrl: '' });
         setLastGeneratedVoiceContent('');
         setLastGeneratedOptionVoiceContentById({});
+        setLastGeneratedOptionVoiceContentByIndex({});
+        setLiveOptionTextByIndex({});
       }
     });
   };
@@ -2322,7 +2573,7 @@ const QuestionForm = ({
                 className="form-select form-select-sm question-tts-speed-select"
                 value={ttsSpeedRate}
                 onChange={handleChangeTtsSpeedRate}
-                disabled={isGeneratingVoice || isGeneratingAnyOptionVoice}
+                disabled={isGeneratingVoice || isGeneratingAnyOptionVoice || isUploadingQuestionVoice || isUploadingAnyOptionVoice}
               >
                 {TTS_SPEED_OPTIONS.map((speedValue) => (
                   <option key={`tts-speed-${speedValue}`} value={speedValue}>
@@ -2334,11 +2585,22 @@ const QuestionForm = ({
                 type="button"
                 className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-2"
                 onClick={handleGenerateVoiceFromContent}
-                disabled={isGeneratingVoice}
+                disabled={isGeneratingVoice || isUploadingQuestionVoice}
               >
                 <FiVolume2 />
                 {isGeneratingVoice ? 'Đang tạo giọng đọc...' : 'Tạo giọng đọc tự động'}
               </button>
+              <label className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2 mb-0">
+                <FiUpload />
+                {isUploadingQuestionVoice ? 'Đang upload audio...' : 'Import file voice'}
+                <input
+                  type="file"
+                  accept=".mp3,.wav,.aac,.m4a,.ogg,.webm,audio/*"
+                  className="d-none"
+                  onChange={handleUploadVoiceForQuestion}
+                  disabled={!canGenerateVoiceByQuestionId || isUploadingQuestionVoice}
+                />
+              </label>
             </div>
           )}
         </div>
@@ -2462,7 +2724,7 @@ const QuestionForm = ({
                   type="button"
                   className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-2"
                   onClick={handleGenerateVoiceFromAllOptions}
-                  disabled={!canGenerateVoiceByQuestionId || isGeneratingAnyOptionVoice}
+                  disabled={!canGenerateVoiceByQuestionId || isGeneratingAnyOptionVoice || isUploadingAnyOptionVoice}
                   title={canGenerateVoiceByQuestionId
                     ? 'Tạo preview giọng đọc cho tất cả đáp án hiện có'
                     : 'Vui lòng lưu câu hỏi trước để có ID ổn định cho file audio đáp án'}
@@ -2481,29 +2743,89 @@ const QuestionForm = ({
             {/* Danh sách đáp án có thể kéo thả */}
             <div className="question-options-stack">
               {fields.map((field, index) => (
-                <DraggableOption
-                  key={field.id}
-                  field={field}
-                  index={index}
-                  moveOption={moveOption}
-                  control={control}
-                  errors={errors}
-                  watchedOptions={watchedOptions}
-                  handleMarkCorrect={handleMarkCorrect}
-                  getOptionLabel={getOptionLabel}
-                  onRemove={handleRemoveOption}
-                  canRemove={fields.length > 2}
-                  onTextSelection={handleOptionSelection}
-                  annotations={optionAnnotatedTerms[index]}
-                  dictionaryDefinitions={dictionaryDefinitionMap}
-                  onAnnotationClick={(payload, optionIndex) => handleAnnotationTermClick(payload, ANNOTATION_FIELD.OPTION, optionIndex)}
-                />
+                <React.Fragment key={field.fieldKey || field.id}>
+                  <Controller
+                    name={`options.${index}._id`}
+                    control={control}
+                    render={({ field: hiddenField }) => (
+                      <input {...hiddenField} type="hidden" />
+                    )}
+                  />
+                  <Controller
+                    name={`options.${index}.id`}
+                    control={control}
+                    render={({ field: hiddenField }) => (
+                      <input {...hiddenField} type="hidden" />
+                    )}
+                  />
+                  <Controller
+                    name={`options.${index}.audioKey`}
+                    control={control}
+                    render={({ field: hiddenField }) => (
+                      <input {...hiddenField} type="hidden" />
+                    )}
+                  />
+                  <Controller
+                    name={`options.${index}.audioUrl`}
+                    control={control}
+                    render={({ field: hiddenField }) => (
+                      <input {...hiddenField} type="hidden" />
+                    )}
+                  />
+                  <DraggableOption
+                    field={field}
+                    index={index}
+                    moveOption={moveOption}
+                    control={control}
+                    errors={errors}
+                    watchedOptions={watchedOptions}
+                    handleMarkCorrect={handleMarkCorrect}
+                    getOptionLabel={getOptionLabel}
+                    onRemove={handleRemoveOption}
+                    canRemove={fields.length > 2}
+                    onTextSelection={handleOptionSelection}
+                    annotations={optionAnnotatedTerms[index]}
+                    dictionaryDefinitions={dictionaryDefinitionMap}
+                    onLiveTextChange={handleOptionLiveTextChange}
+                    onAnnotationClick={(payload, optionIndex) => handleAnnotationTermClick(payload, ANNOTATION_FIELD.OPTION, optionIndex)}
+                  />
+                </React.Fragment>
               ))}
             </div>
 
             {!canGenerateVoiceByQuestionId && (
               <div className="form-text small mt-2">
                 Hãy lưu câu hỏi trước để hệ thống cấp ID, sau đó mới có thể tạo audio đáp án theo ID từng đáp án.
+              </div>
+            )}
+
+            {canGenerateVoiceByQuestionId && normalizedOptionVoiceTargets.some((item) => item.optionId) && (
+              <div className="option-voice-preview-panel mt-3">
+                <div className="option-voice-preview-title">Import file voice đáp án</div>
+                <div className="option-voice-preview-list">
+                  {normalizedOptionVoiceTargets.map((target) => {
+                    if (!target?.optionId) return null;
+                    const isUploading = Boolean(isUploadingOptionVoiceById[target.optionId]);
+                    return (
+                      <div key={`option-upload-${target.optionId}`} className="option-voice-preview-item">
+                        <div className="option-voice-preview-item-label">
+                          Đáp án {String.fromCharCode(65 + target.optionIndex)}
+                        </div>
+                        <label className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2 mb-0">
+                          <FiUpload />
+                          {isUploading ? 'Đang upload audio...' : 'Import file voice'}
+                          <input
+                            type="file"
+                            accept=".mp3,.wav,.aac,.m4a,.ogg,.webm,audio/*"
+                            className="d-none"
+                            onChange={(event) => handleUploadVoiceForOption(target.optionIndex, event)}
+                            disabled={isUploading}
+                          />
+                        </label>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
 

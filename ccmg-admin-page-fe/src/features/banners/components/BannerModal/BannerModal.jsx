@@ -217,8 +217,8 @@ const BannerModal = ({ banner, onClose, onSubmit, isLoading, mode = 'create' }) 
     const modalTitle = isViewMode ? 'Chi Tiết Banner' : (banner ? 'Chỉnh Sửa Banner' : 'Thêm Banner Mới');
 
     return (
-        <div className="modal-overlay" onClick={onClose}>
-            <div className="modal-content" onClick={e => e.stopPropagation()}>
+        <div className="banner-modal-overlay" onClick={onClose}>
+            <div className="banner-modal-content" onClick={e => e.stopPropagation()}>
                 <div className="modal-header">
                     <h3>{modalTitle}</h3>
                     <button className="close-btn" onClick={onClose}>

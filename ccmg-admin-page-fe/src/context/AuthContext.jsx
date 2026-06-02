@@ -115,6 +115,17 @@ export const AuthProvider = ({ children }) => {
         }
     }, [isAuthenticated]);
 
+    useEffect(() => {
+        // Đồng bộ trạng thái auth khi interceptor phát hiện phiên hết hạn.
+        const handleSessionExpired = () => {
+            setUser(null);
+            setIsAuthenticated(false);
+        };
+
+        window.addEventListener('auth:session-expired', handleSessionExpired);
+        return () => window.removeEventListener('auth:session-expired', handleSessionExpired);
+    }, []);
+
     // Kiểm tra trạng thái đăng nhập
     const checkAuth = useCallback(async () => {
         setIsLoading(true);

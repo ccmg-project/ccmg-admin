@@ -167,13 +167,13 @@ const LessonFormPage = () => {
                                     <FaListOl className="text-secondary" /> Cấu hình & Media
                                 </div>
 
-                                <div className="bg-light p-4 rounded-4 mb-4">
+                                <div className="lesson-config-panel p-4 rounded-4 mb-4">
                                     {/* Thứ tự */}
                                     <div className="mb-4">
                                         <label className="form-label">Thứ tự hiển thị</label>
                                         <input
                                             type="number"
-                                            className={`form-control ${errors.order ? 'is-invalid' : ''}`}
+                                            className={`form-control lesson-order-input ${errors.order ? 'is-invalid' : ''}`}
                                             {...register('order', {
                                                 validate: (value) => {
                                                     const newOrder = parseInt(value);
@@ -183,7 +183,6 @@ const LessonFormPage = () => {
                                                 }
                                             })}
                                             readOnly={!isEditMode}
-                                            style={!isEditMode ? { backgroundColor: '#e9ecef', cursor: 'not-allowed' } : {}}
                                         />
                                         {errors.order && <div className="invalid-feedback">{errors.order.message}</div>}
                                         <div className="form-text">
@@ -197,7 +196,7 @@ const LessonFormPage = () => {
                                     <div className="mb-3">
                                         <label className="form-label">URL Hình ảnh <span className="text-danger">*</span></label>
                                         <div className="input-group">
-                                            <span className={`input-group-text bg-white border-end-0 ${errors.imageUrl ? 'border-danger' : ''}`}>
+                                            <span className={`input-group-text lesson-image-input-addon border-end-0 ${errors.imageUrl ? 'border-danger' : ''}`}>
                                                 <FaImage className={errors.imageUrl ? 'text-danger' : 'text-muted'} />
                                             </span>
                                             <input
@@ -229,7 +228,7 @@ const LessonFormPage = () => {
                                 <div className="mb-3">
                                     <div className="d-flex justify-content-between align-items-center mb-2">
                                         <label className="form-label mb-0">Nội dung chi tiết <span className="text-danger">*</span></label>
-                                        <span className="badge bg-light text-primary border">Rich Text Editor</span>
+                                        <span className="badge lesson-editor-badge text-primary border">Rich Text Editor</span>
                                     </div>
 
                                     <div className={`editor-container ${errors.content ? 'border border-danger rounded' : ''}`}>

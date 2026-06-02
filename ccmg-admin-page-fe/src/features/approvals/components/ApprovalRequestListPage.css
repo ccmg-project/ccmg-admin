@@ -357,3 +357,97 @@
         align-items: stretch;
     }
 }
+
+/* Đồng bộ dark mode cho trang duyệt thay đổi dữ liệu (lọc, bảng, badge, hành động). */
+[data-theme='dark'] .approval-page .approval-toolbar {
+    background: #14233a;
+    border-color: #263a56;
+    box-shadow: 0 12px 28px rgba(2, 6, 23, 0.35);
+}
+
+[data-theme='dark'] .approval-page .view-btn,
+[data-theme='dark'] .approval-page .status-btn {
+    background: #1a2b46;
+    border-color: #304a6e;
+    color: #b8cbe0;
+}
+
+[data-theme='dark'] .approval-page .view-btn.active,
+[data-theme='dark'] .approval-page .status-btn.active {
+    background: #1f6fb5;
+    border-color: #1f6fb5;
+    color: #eef5ff;
+}
+
+[data-theme='dark'] .approval-page .approval-module-select {
+    background: #16253d;
+    border-color: #2a3f5f;
+    color: #dce8f7;
+}
+
+[data-theme='dark'] .approval-page .approval-table-wrap {
+    background: #101b30;
+    border-color: #233753;
+    box-shadow: 0 14px 28px rgba(2, 6, 23, 0.35);
+}
+
+[data-theme='dark'] .approval-page .approval-table th {
+    background: #1a2740;
+    color: #d7e2f0;
+    border-bottom-color: #2a3a55;
+}
+
+[data-theme='dark'] .approval-page .approval-table td {
+    color: #d5e3f4;
+    border-bottom-color: #233753;
+}
+
+[data-theme='dark'] .approval-page .approval-table tbody tr:hover td {
+    background: #16253d;
+}
+
+[data-theme='dark'] .approval-page .request-code,
+[data-theme='dark'] .approval-page .request-summary {
+    color: #e5eefb;
+}
+
+[data-theme='dark'] .approval-page .request-target,
+[data-theme='dark'] .approval-page .batch-summary-line {
+    color: #abc0d8;
+}
+
+[data-theme='dark'] .approval-page .action-btn.detail {
+    background: #1f3452;
+    color: #9ec3e9;
+}
+
+[data-theme='dark'] .approval-page .status-done {
+    color: #9ab0c8;
+}
+
+[data-theme='dark'] .approval-page .approval-header {
+    background: linear-gradient(180deg, #111c32 0%, #0f1a2e 100%) !important;
+    box-shadow: 0 14px 30px rgba(2, 6, 23, 0.42);
+}
+
+[data-theme='dark'] .approval-page .approval-module-select,
+[data-theme='dark'] .approval-page .approval-search-box .global-search-box,
+[data-theme='dark'] .approval-page .approval-search-box input {
+    background: #16253d !important;
+    border-color: #2a3f5f !important;
+    color: #dce8f7 !important;
+}
+
+[data-theme='dark'] .approval-page .approval-bulk-approve-btn:disabled {
+    background: #2d6a51;
+    border-color: #2d6a51;
+    color: #b8dcca;
+    opacity: 1;
+}
+
+[data-theme='dark'] .approval-page .status-btn:not(.active),
+[data-theme='dark'] .approval-page .view-btn:not(.active) {
+    background: #1a2b46;
+    color: #b8cbe0;
+    border-color: #304a6e;
+}

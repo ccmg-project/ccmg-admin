@@ -219,14 +219,15 @@
 }
 
 [data-theme='dark'] .question-import-modal {
-    background: #101b30;
-    border: 1px solid #243753;
-    box-shadow: 0 24px 60px rgba(2, 6, 23, 0.55);
+    background: #101b30 !important;
+    border: 1px solid #243753 !important;
+    box-shadow: 0 24px 60px rgba(2, 6, 23, 0.55) !important;
 }
 
 [data-theme='dark'] .question-import-modal__header,
 [data-theme='dark'] .question-import-modal__footer {
-    border-color: #263a56;
+    border-color: #263a56 !important;
+    background: #14233a !important;
 }
 
 [data-theme='dark'] .question-import-modal__header h3 {
@@ -240,8 +241,8 @@
 }
 
 [data-theme='dark'] .file-input-wrapper {
-    background: #16253d;
-    border-color: #345072;
+    background: #16253d !important;
+    border-color: #345072 !important;
 }
 
 [data-theme='dark'] .file-input-preview {
@@ -257,8 +258,8 @@
 }
 
 [data-theme='dark'] .import-result-list {
-    background: #16253d;
-    border-color: #2b4060;
+    background: #16253d !important;
+    border-color: #2b4060 !important;
 }
 
 [data-theme='dark'] .import-result-item {
@@ -270,8 +271,8 @@
 }
 
 [data-theme='dark'] .import-confirm-box {
-    background: #16253d;
-    border-color: #2a3f5f;
+    background: #16253d !important;
+    border-color: #2a3f5f !important;
 }
 
 [data-theme='dark'] .import-confirm-box__text {

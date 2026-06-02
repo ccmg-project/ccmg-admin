@@ -473,6 +473,27 @@ export const commitQuestionVoiceTtsJobSchema = Joi.object({
   }),
 });
 
+// Schema upload audio thủ công để gắn vào câu hỏi hoặc đáp án.
+export const uploadQuestionVoiceFileSchema = Joi.object({
+  questionId: Joi.string().trim().min(1).max(120).required().messages({
+    'string.empty': 'Thiếu ID câu hỏi để upload audio.',
+    'string.min': 'ID câu hỏi không hợp lệ.',
+    'string.max': 'ID câu hỏi vượt quá độ dài cho phép.',
+    'any.required': 'Thiếu ID câu hỏi để upload audio.',
+  }),
+  targetType: Joi.string().trim().valid('question', 'option').default('question').optional(),
+  optionId: Joi.when('targetType', {
+    is: 'option',
+    then: Joi.string().trim().min(1).max(120).required().messages({
+      'string.empty': 'Thiếu ID đáp án để upload audio.',
+      'string.min': 'ID đáp án không hợp lệ.',
+      'string.max': 'ID đáp án vượt quá độ dài cho phép.',
+      'any.required': 'Thiếu ID đáp án để upload audio.',
+    }),
+    otherwise: Joi.string().trim().allow('').optional(),
+  }),
+});
+
 export default {
   createQuestionSchema,
   bulkUpdateQuestionTopicSchema,
@@ -481,4 +502,5 @@ export default {
   syncQuestionExamHistorySchema,
   createQuestionVoiceTtsJobSchema,
   commitQuestionVoiceTtsJobSchema,
+  uploadQuestionVoiceFileSchema,
 };

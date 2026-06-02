@@ -205,9 +205,8 @@ code {
 [data-theme='dark'] .modern-input,
 [data-theme='dark'] .topic-select,
 [data-theme='dark'] .modern-text-input,
-[data-theme='dark'] textarea,
-[data-theme='dark'] input,
-[data-theme='dark'] select,
+[data-theme='dark'] .form-control,
+[data-theme='dark'] .form-select,
 [data-theme='dark'] .topic-number-filter__select,
 [data-theme='dark'] .question-data-actions-menu__trigger,
 [data-theme='dark'] .question-refresh-btn,
@@ -591,4 +590,55 @@ code {
 [data-theme='dark'] .badge-type.essay {
   color: #cfdbeb !important;
   background: #243751 !important;
+}
+
+/* Global dark fallback for modal surfaces */
+[data-theme='dark'] .modal-content,
+[data-theme='dark'] .modal-body,
+[data-theme='dark'] .modal-content .card,
+[data-theme='dark'] .modal-content .table-responsive {
+  background: #101b30 !important;
+  color: #dce8f7 !important;
+  border-color: #243753 !important;
+}
+
+[data-theme='dark'] .modal-header,
+[data-theme='dark'] .modal-footer {
+  background: #14233a !important;
+  border-color: #263a56 !important;
+}
+
+[data-theme='dark'] .modal-content .form-control,
+[data-theme='dark'] .modal-content .form-select,
+[data-theme='dark'] .modal-content .input-group-text {
+  background: #16253d !important;
+  color: #e4eef9 !important;
+  border-color: #2a3f5f !important;
+}
+
+[data-theme='dark'] .modal-content .form-control::placeholder {
+  color: #96abc4 !important;
+}
+
+/* Global dark fallback for generic empty/loading states */
+[data-theme='dark'] .empty-state,
+[data-theme='dark'] .empty-state-container,
+[data-theme='dark'] .lesson-empty-cell,
+[data-theme='dark'] .exam-empty-state {
+  background: #16253d !important;
+  border-color: #2a3f5f !important;
+  color: #9fb4cc !important;
+}
+
+[data-theme='dark'] .empty-state p,
+[data-theme='dark'] .empty-state-container p,
+[data-theme='dark'] .exam-empty-state p {
+  color: #b7cce1 !important;
+}
+
+/* Disabled button readability in dark mode */
+[data-theme='dark'] .btn:disabled,
+[data-theme='dark'] button:disabled {
+  opacity: 1;
+  filter: none;
 }
