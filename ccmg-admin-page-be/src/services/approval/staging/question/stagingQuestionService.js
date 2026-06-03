@@ -26,6 +26,8 @@ export const createApprovalStagingQuestionService = (deps = {}) => {
         QUESTION_SYNC_EXAM_HISTORY_ACTION,
         parseQuestionSyncExamHistoryPayload,
         getStagingExamHistoryModel,
+        mergeMissingQuestionAudioKeys,
+        extractS3KeyFromUrl,
         debugLog,
     } = deps;
 
@@ -252,7 +254,18 @@ export const createApprovalStagingQuestionService = (deps = {}) => {
             throw error;
         }
 
-        const sanitizedPayload = normalizeQuestionPayloadForSave(payload);
+        const beforeDoc = await QuestionModel.findById(resolvedTestTargetId).lean();
+        if (!beforeDoc) {
+            const error = new Error('Không tìm thấy question trên server test để cập nhật.');
+            error.status = 404;
+            throw error;
+        }
+
+        // Giữ audio hiện có khi payload duyệt không mang đủ audioKey của câu hỏi hoặc đáp án.
+        const payloadWithPreservedAudio = typeof mergeMissingQuestionAudioKeys === 'function'
+            ? mergeMissingQuestionAudioKeys(payload, beforeDoc, { extractS3KeyFromUrl })
+            : payload;
+        const sanitizedPayload = normalizeQuestionPayloadForSave(payloadWithPreservedAudio);
         if (!options?.skipDuplicateValidation) {
             const duplicateDecision = await classifyQuestionDuplicateOnStaging({
                 category: normalizedCategory,
@@ -282,7 +295,6 @@ export const createApprovalStagingQuestionService = (deps = {}) => {
             updateData.category = normalizedCategory;
         }
 
-        const beforeDoc = await QuestionModel.findById(resolvedTestTargetId).lean();
         const updatedDoc = await QuestionModel.findByIdAndUpdate(resolvedTestTargetId, updateData, { returnDocument: 'after' });
         if (!updatedDoc) {
             const error = new Error('Không tìm thấy question trên server test để cập nhật.');

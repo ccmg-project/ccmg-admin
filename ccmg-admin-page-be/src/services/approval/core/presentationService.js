@@ -87,6 +87,8 @@ export const mapQuestionDoc = (doc) => {
                 key: sanitizeId(option?.key || String.fromCharCode(65 + index)).toUpperCase(),
                 text: decodeTextWithAnnotationMarkup(option?.text || '').text,
                 isCorrect: Boolean(option?.isCorrect),
+                // Giữ audioKey của từng đáp án trong preview để rollback và hiển thị không mất voice.
+                audioKey: sanitizeId(option?.audioKey) || extractS3KeyFromUrl(option?.voiceUrl),
             }))
             : [],
         explanation: decodeTextWithAnnotationMarkup(plainDoc.explanation || '').text,

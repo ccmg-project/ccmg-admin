@@ -116,6 +116,7 @@ import {
     normalizeQuestionContent,
 } from '../../utils/textSanitizer.js';
 import { buildStoredEssayPayloadWithMarkup, buildStoredQuestionPayloadWithMarkup } from '../../utils/questionAnnotationStorage.js';
+import { mergeMissingQuestionAudioKeys } from '../../utils/questionAudioPayload.js';
 import { decodeTextWithAnnotationMarkup } from '../../utils/annotationMarkup.js';
 import { deleteS3ObjectByKey, listS3ObjectKeysByPrefix, extractS3KeyFromUrl } from '../storage/s3StorageService.js';
 import {
@@ -437,6 +438,7 @@ const approvalApplyQuestionEssayDeps = {
     deleteS3ObjectByKey,
     listS3ObjectKeysByPrefix,
     extractS3KeyFromUrl,
+    mergeMissingQuestionAudioKeys,
     normalizeEssayPayloadForSave,
     buildStoredEssayPayloadWithMarkup,
 };
