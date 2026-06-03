@@ -21,6 +21,8 @@ import {
     normalizeQuestionContent,
 } from '../../utils/textSanitizer.js';
 import { buildStoredEssayPayloadWithMarkup, buildStoredQuestionPayloadWithMarkup } from '../../utils/questionAnnotationStorage.js';
+import { mergeMissingQuestionAudioKeys } from '../../utils/questionAudioPayload.js';
+import { extractS3KeyFromUrl } from '../storage/s3StorageService.js';
 import {
     buildMultipleChoiceContentKey,
     buildMultipleChoiceOptionState,
@@ -151,6 +153,8 @@ const approvalStagingQuestionEssayDeps = {
     parseQuestionBulkDeletePayload,
     QUESTION_SYNC_EXAM_HISTORY_ACTION,
     parseQuestionSyncExamHistoryPayload,
+    mergeMissingQuestionAudioKeys,
+    extractS3KeyFromUrl,
     debugLog,
     getStagingExamHistoryModel,
 };

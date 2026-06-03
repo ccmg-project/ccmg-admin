@@ -69,6 +69,7 @@ import {
   buildImportTemplateWorkbookBuffer,
   buildMultipleChoiceExportWorkbookBuffer,
 } from './export/questionSpreadsheetExportService.js';
+import { mergeMissingQuestionAudioKeys } from '../../utils/questionAudioPayload.js';
 import {
   sanitizeAnnotations,
   mapFirestoreDoc,
@@ -286,7 +287,13 @@ const prepareMultipleChoiceUpdatePayloadWithChangeGuard = async ({
     defaultValue: QUESTION_STATUS.ACTIVE,
   }) || QUESTION_STATUS.ACTIVE;
 
-  const preparedPayload = await prepareMultipleChoiceQuestionPayload(payload, {
+  // Giữ lại audioKey hiện có nếu client chỉ gửi phần nội dung cần cập nhật.
+  const payloadWithPreservedAudio = mergeMissingQuestionAudioKeys(
+    payload,
+    existingQuestionDoc,
+    { extractS3KeyFromUrl }
+  );
+  const preparedPayload = await prepareMultipleChoiceQuestionPayload(payloadWithPreservedAudio, {
     dictionarySnapshot,
     fallbackStatus,
     category: sanitizedCategory,
@@ -294,7 +301,7 @@ const prepareMultipleChoiceUpdatePayloadWithChangeGuard = async ({
   });
   const normalizedPayload = buildNormalizedMultipleChoicePayload({
     preparedPayload,
-    payload,
+    payload: payloadWithPreservedAudio,
     sanitizedCategory,
   });
 
@@ -317,6 +324,7 @@ const prepareMultipleChoiceUpdatePayloadWithChangeGuard = async ({
     preparedPayload,
     normalizedPayload,
     changedFields,
+    payloadWithPreservedAudio,
   };
 };
 
@@ -920,7 +928,7 @@ const questionService = {
 
     const mutationPayload = buildMultipleChoiceQuestionMutation({
       preparedPayload,
-      payload,
+      payload: preparedUpdate.payloadWithPreservedAudio,
       sanitizedCategory,
       editorInfo,
     });

@@ -75,6 +75,8 @@ export const buildRollbackQuestionUpdateData = (snapshot = {}, fallbackCategory 
             key: sanitizeId(option?.key || String.fromCharCode(65 + index)).toUpperCase(),
             text: decodeTextWithAnnotationMarkup(option?.text || '').text,
             isCorrect: Boolean(option?.isCorrect),
+            // Khôi phục audioKey theo từng đáp án để rollback không làm mất voice đã có.
+            audioKey: sanitizeId(option?.audioKey) || extractS3KeyFromUrl(option?.voiceUrl),
         }))
         : [];
     const annotations = normalizeAnnotationItems(snapshot?.annotations || []);

@@ -27,6 +27,7 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
         deleteS3ObjectByKey,
         listS3ObjectKeysByPrefix,
         extractS3KeyFromUrl,
+        mergeMissingQuestionAudioKeys,
     } = deps;
     const QUESTION_BULK_UPDATE_TARGET_ID = 'BULK_TOPIC_UPDATE';
     const QUESTION_BULK_STATUS_UPDATE_TARGET_ID = 'BULK_STATUS_UPDATE';
@@ -743,11 +744,32 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
             if (productionTargetId) {
                 changeRequest.targetId = productionTargetId;
             }
+            const targetObjectId = toObjectIdIfValid(productionTargetId);
+            const beforeUpdateDoc = await ProductionQuestionModel.findById(
+                targetObjectId,
+                '_id audioKey voiceUrl options._id options.audioKey options.voiceUrl'
+            ).lean();
+            if (!beforeUpdateDoc) {
+                const error = new Error('Không tìm thấy câu hỏi trên production để cập nhật.');
+                error.status = 404;
+                throw error;
+            }
+
+            // Giữ audio hiện có khi request duyệt cũ hoặc payload thiếu audioKey.
+            const payloadForUpdate = typeof mergeMissingQuestionAudioKeys === 'function'
+                ? mergeMissingQuestionAudioKeys(payload, beforeUpdateDoc, { extractS3KeyFromUrl })
+                : payload;
+            const storedPayloadForUpdate = buildStoredQuestionPayloadWithMarkup({
+                content: payloadForUpdate.content,
+                explanation: payloadForUpdate.explanation,
+                options: payloadForUpdate.options,
+                annotations: payloadForUpdate.annotations,
+            });
             const duplicateDecision = await checkDuplicateQuestionOnProduction(
                 ProductionQuestionModel,
                 category,
-                payload.content,
-                payload.options,
+                payloadForUpdate.content,
+                payloadForUpdate.options,
                 productionTargetId,
                 { ignoreInactiveStatus: true }
             );
@@ -758,20 +780,14 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
             }
 
             const updateData = {
-                ...payload,
-                ...storedPayload,
+                ...payloadForUpdate,
+                ...storedPayloadForUpdate,
                 category,
                 ...(requesterInfo ? { lastEditedBy: requesterInfo } : {}),
             };
             delete updateData.id;
             delete updateData._id;
 
-            const targetObjectId = toObjectIdIfValid(productionTargetId);
-            // Chụp dữ liệu audio trước khi cập nhật để dọn key cũ sau khi update thành công.
-            const beforeUpdateDoc = await ProductionQuestionModel.findById(
-                targetObjectId,
-                '_id audioKey voiceUrl options.audioKey options.voiceUrl'
-            ).lean();
             const updatedDoc = await ProductionQuestionModel.findByIdAndUpdate(
                 targetObjectId,
                 updateData,
