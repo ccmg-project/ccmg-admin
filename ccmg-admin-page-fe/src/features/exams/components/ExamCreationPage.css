@@ -193,6 +193,49 @@
     flex-wrap: wrap;
 }
 
+.exam-creation-page .question-pool .column-header {
+    display: grid;
+    grid-template-columns: minmax(150px, max-content) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 1rem;
+    row-gap: 0.75rem;
+}
+
+.exam-creation-page .question-pool .header-actions {
+    display: grid;
+    grid-template-columns: 44px 44px minmax(190px, 240px) minmax(260px, 1fr);
+    grid-auto-rows: minmax(44px, auto);
+    align-items: center;
+    justify-content: end;
+    gap: 0.75rem;
+    width: 100%;
+}
+
+.exam-creation-page .question-pool .random-btn {
+    grid-column: 3;
+    grid-row: 1;
+    width: 100%;
+    max-width: none;
+    min-height: 44px;
+}
+
+.exam-creation-page .question-pool .exam-search-box {
+    grid-column: 4;
+    grid-row: 1;
+    width: 100%;
+    margin-left: 0;
+    flex: none;
+}
+
+.exam-creation-page .question-pool .pool-topic-filter-select {
+    grid-column: 4;
+    grid-row: 2;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    flex: none;
+}
+
 .exam-creation-page .icon-btn {
     display: flex;
     align-items: center;
@@ -843,10 +886,18 @@
         height: auto;
     }
 
+    .exam-creation-page .question-pool .column-header {
+        display: flex;
+    }
+
     .exam-creation-page .column-header {
         flex-direction: column;
         align-items: flex-start;
         gap: 0.75rem;
+    }
+
+    .exam-creation-page .question-pool .header-actions {
+        display: flex;
     }
 
     .exam-creation-page .column-header .header-actions {
@@ -888,6 +939,11 @@
         width: auto;
         padding-left: 1rem;
         padding-right: 1rem;
+    }
+
+    .exam-creation-page .question-pool .pool-topic-filter-select {
+        width: auto;
+        flex: 1 1 220px;
     }
 
 
@@ -1090,10 +1146,18 @@
 
 @media (max-width: 768px) {
 
+    .exam-creation-page .question-pool .column-header {
+        display: flex;
+    }
+
     .exam-creation-page .column-header {
         flex-direction: column;
         align-items: stretch;
         gap: 1rem;
+    }
+
+    .exam-creation-page .question-pool .header-actions {
+        display: flex;
     }
 
     .exam-creation-page .header-actions {
@@ -1118,6 +1182,11 @@
         width: 100%;
         margin-top: 0.25rem;
         justify-content: center;
+    }
+
+    .exam-creation-page .question-pool .pool-topic-filter-select {
+        width: 100%;
+        flex: 1 1 100%;
     }
 }
 

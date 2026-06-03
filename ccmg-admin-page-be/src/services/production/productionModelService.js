@@ -8,6 +8,7 @@ import Exam from '../../models/Exam.js';
 import Banner from '../../models/Banner.js';
 import VideoAd from '../../models/VideoAd.js';
 import ExamHistory from '../../models/ExamHistory.js';
+import User from '../../models/User.js';
 import { getProductionConnection } from '../../config/productionDatabase.js';
 
 let ProductionQuestionModel = null;
@@ -20,6 +21,7 @@ let ProductionExamModel = null;
 let ProductionBannerModel = null;
 let ProductionVideoAdModel = null;
 let ProductionExamHistoryModel = null;
+let ProductionUserModel = null;
 
 export const getProductionQuestionModel = () => {
     if (ProductionQuestionModel) return ProductionQuestionModel;
@@ -95,6 +97,14 @@ export const getProductionExamHistoryModel = () => {
     return ProductionExamHistoryModel;
 };
 
+export const getProductionUserModel = () => {
+    if (ProductionUserModel) return ProductionUserModel;
+    const connection = getProductionConnection();
+    // User không đi qua approval/staging nên luôn đọc ghi trực tiếp trên collection production.
+    ProductionUserModel = connection.model('ProductionUser', User.schema, 'users');
+    return ProductionUserModel;
+};
+
 export default {
     getProductionQuestionModel,
     getProductionEssayModel,
@@ -106,4 +116,5 @@ export default {
     getProductionBannerModel,
     getProductionVideoAdModel,
     getProductionExamHistoryModel,
+    getProductionUserModel,
 };

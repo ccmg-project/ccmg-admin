@@ -4,7 +4,7 @@ export const USER_GENDER_VALUES = ['male', 'female', 'other'];
 export const USER_PROVIDER_VALUES = ['email', 'zalo', 'google', 'facebook', 'apple'];
 export const USER_STATUS_VALUES = ['active', 'inactive'];
 export const USER_PHONE_SANITIZE_PATTERN = /[\s()-]/g;
-export const USER_PHONE_LOCAL_PATTERN = /^0\d{9,10}$/;
+export const USER_PHONE_LOCAL_PATTERN = /^0\d{9}$/;
 
 /**
  * Chuẩn hóa số điện thoại về dạng nội bộ để kiểm tra:
@@ -34,7 +34,7 @@ export const normalizeVietnamPhoneNumber = (value) => {
 /**
  * Kiểm tra số điện thoại hợp lệ theo chuẩn nội bộ:
  * - Chỉ nhận dạng nội địa bắt đầu bằng `0`.
- * - Độ dài cho phép: 10 hoặc 11 chữ số (mobile và một số đầu số cố định).
+ * - Độ dài hợp lệ: đúng 10 chữ số theo chuẩn số điện thoại hiện hành.
  */
 export const isValidVietnamPhoneNumber = (value) => {
     const normalizedValue = normalizeVietnamPhoneNumber(value);
