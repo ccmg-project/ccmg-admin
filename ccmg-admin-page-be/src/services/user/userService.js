@@ -1,4 +1,12 @@
-﻿import User, { isValidVietnamPhoneNumber, normalizeVietnamPhoneNumber } from '../../models/User.js';
+import User, { isValidVietnamPhoneNumber, normalizeVietnamPhoneNumber } from '../../models/User.js';
+import { isApprovalEnabled } from '../approval/approvalConfig.js';
+import { getProductionUserModel } from '../production/productionModelService.js';
+
+const getUserModel = () => {
+    // Khi bật approval, DB chính là staging nên user phải đọc/ghi qua kết nối production.
+    if (isApprovalEnabled()) return getProductionUserModel();
+    return User;
+};
 
 const resolveGender = (doc) => {
     const rawGender = doc?.gender;
@@ -67,9 +75,9 @@ export const listUsers = async ({ page = 1, limit = 10, search = '', platform = 
     }
 
     const [users, total, inactive] = await Promise.all([
-        User.find(query).sort({ createdAt: -1 }).skip(skip).limit(limitNum),
-        User.countDocuments(query),
-        User.countDocuments({ ...query, status: 'inactive' }),
+        getUserModel().find(query).sort({ createdAt: -1 }).skip(skip).limit(limitNum),
+        getUserModel().countDocuments(query),
+        getUserModel().countDocuments({ ...query, status: 'inactive' }),
     ]);
     const active = total - inactive;
 
@@ -91,7 +99,7 @@ export const listUsers = async ({ page = 1, limit = 10, search = '', platform = 
 };
 
 export const getUserById = async (id) => {
-    const user = await User.findById(id);
+    const user = await getUserModel().findById(id);
     return mapUserDoc(user);
 };
 
@@ -128,7 +136,7 @@ export const updateUser = async (id, data) => {
         throw new Error('Không có dữ liệu hợp lệ để cập nhật.');
     }
 
-    const user = await User.findByIdAndUpdate(id, updateQuery, {
+    const user = await getUserModel().findByIdAndUpdate(id, updateQuery, {
         new: true,
         runValidators: true,
     });
@@ -141,7 +149,7 @@ export const updateUser = async (id, data) => {
 };
 
 export const deleteUser = async (id) => {
-    await User.findByIdAndDelete(id);
+    await getUserModel().findByIdAndDelete(id);
     return true;
 };
 
@@ -151,4 +159,3 @@ export default {
     updateUser,
     deleteUser,
 };
-

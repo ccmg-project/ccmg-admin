@@ -10,7 +10,7 @@ const GENDER_OPTIONS = [
     { value: 'other', label: 'Khác' },
 ];
 const USER_PHONE_SANITIZE_PATTERN = /[\s()-]/g;
-const USER_PHONE_LOCAL_PATTERN = /^0\d{9,10}$/;
+const USER_PHONE_LOCAL_PATTERN = /^0\d{9}$/;
 
 // Chuẩn hóa đầu vào số điện thoại để kiểm tra nhất quán với backend.
 const normalizeVietnamPhoneNumber = (value) => {
@@ -99,7 +99,7 @@ const UserModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode = false 
 
         // Kiểm tra sớm tại form để người dùng nhận phản hồi ngay, trước khi gửi lên API.
         if (normalizedPhoneNumber && !isValidVietnamPhoneNumber(normalizedPhoneNumber)) {
-            toast.warning('Số điện thoại không hợp lệ. Vui lòng dùng định dạng 0xxxxxxxxx hoặc +84xxxxxxxxx.');
+            toast.warning('Số điện thoại không hợp lệ. Vui lòng nhập số điện thoại đúng 10 chữ số theo dạng 0xxxxxxxxx hoặc +84xxxxxxxxx.');
             return;
         }
 
@@ -172,9 +172,9 @@ const UserModal = ({ isOpen, onClose, onSubmit, initialData, isViewMode = false 
                                         value={formData.phoneNumber}
                                         onChange={handleChange}
                                         placeholder="0xxxxxxxxx"
-                                        pattern="(0[0-9]{9,10})|(\\+84[0-9]{9,10})"
-                                        title="Số điện thoại hợp lệ theo định dạng 0xxxxxxxxx hoặc +84xxxxxxxxx."
-                                        maxLength={14}
+                                        pattern="(0[0-9]{9})|(\\+84[0-9]{9})"
+                                        title="Số điện thoại hợp lệ đúng 10 chữ số, theo dạng 0xxxxxxxxx hoặc +84xxxxxxxxx."
+                                        maxLength={12}
                                         disabled={isViewMode}
                                     />
                                 </div>
