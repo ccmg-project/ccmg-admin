@@ -117,6 +117,13 @@ const extractPersistedOptionId = (option = {}) => {
   return normalizedId;
 };
 
+// Lấy nhãn các đáp án đã có nội dung nhưng chưa có ID thật để tránh tạo audio sai khóa S3.
+const buildMissingOptionVoiceIdLabels = (targets = []) => (
+  (Array.isArray(targets) ? targets : [])
+    .filter((item) => !item?.optionId && String(item?.normalizedText || '').trim())
+    .map((item) => String.fromCharCode(65 + item.optionIndex))
+);
+
 const isValidAnnotationRange = (startIndex, endIndex, textLength) => {
   if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex)) return false;
   if (startIndex < 0 || endIndex <= startIndex) return false;
@@ -869,6 +876,12 @@ const QuestionForm = ({
     [watchedOptions, buildNormalizedOptionVoiceTargets]
   );
 
+  // Theo dõi các đáp án mới/chưa lưu để nhắc người dùng lưu trước khi tạo audio.
+  const optionVoiceTargetsMissingIdLabels = React.useMemo(
+    () => buildMissingOptionVoiceIdLabels(normalizedOptionVoiceTargets),
+    [normalizedOptionVoiceTargets]
+  );
+
   React.useEffect(() => {
     // Chỉ giữ text live cho các option còn tồn tại để tránh mang dữ liệu cũ sau khi xóa/reorder.
     const optionCount = Array.isArray(watchedOptions) ? watchedOptions.length : 0;
@@ -1266,6 +1279,12 @@ const QuestionForm = ({
     // Chỉ xử lý đáp án có optionId bền vững để bảo đảm key S3 đúng cấu trúc.
     // Dùng snapshot đã chuẩn hóa theo text live hiện tại để tránh lệch 1 nhịp trạng thái.
     const latestTargets = normalizedOptionVoiceTargets;
+    const missingOptionIdLabels = buildMissingOptionVoiceIdLabels(latestTargets);
+    if (missingOptionIdLabels.length > 0) {
+      toast.error(`Đáp án ${missingOptionIdLabels.join(', ')} mới thêm hoặc chưa lưu nên chưa có ID để tạo audio. Vui lòng lưu câu hỏi trước rồi tạo giọng đọc lại.`);
+      return;
+    }
+
     const optionTargets = latestTargets.filter((item) => item.optionId);
     if (optionTargets.length === 0) {
       toast.error('Không tìm thấy đáp án hợp lệ để tạo giọng đọc.');
@@ -2796,6 +2815,12 @@ const QuestionForm = ({
             {!canGenerateVoiceByQuestionId && (
               <div className="form-text small mt-2">
                 Hãy lưu câu hỏi trước để hệ thống cấp ID, sau đó mới có thể tạo audio đáp án theo ID từng đáp án.
+              </div>
+            )}
+
+            {canGenerateVoiceByQuestionId && optionVoiceTargetsMissingIdLabels.length > 0 && (
+              <div className="form-text small text-warning mt-2">
+                Đáp án {optionVoiceTargetsMissingIdLabels.join(', ')} mới thêm hoặc chưa lưu nên chưa thể tạo/import audio. Hãy lưu câu hỏi trước để hệ thống cấp ID cho đáp án.
               </div>
             )}
 
