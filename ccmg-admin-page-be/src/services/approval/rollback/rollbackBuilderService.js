@@ -72,6 +72,8 @@ export const buildRollbackQuestionUpdateData = (snapshot = {}, fallbackCategory 
     const explanation = decodeTextWithAnnotationMarkup(snapshot?.explanation || '').text;
     const options = Array.isArray(snapshot?.options)
         ? snapshot.options.map((option, index) => ({
+            // Giữ _id đáp án để rollback không tạo subdocument mới và không làm lệch audioKey.
+            ...(sanitizeId(option?._id || option?.id) ? { _id: sanitizeId(option?._id || option?.id) } : {}),
             key: sanitizeId(option?.key || String.fromCharCode(65 + index)).toUpperCase(),
             text: decodeTextWithAnnotationMarkup(option?.text || '').text,
             isCorrect: Boolean(option?.isCorrect),

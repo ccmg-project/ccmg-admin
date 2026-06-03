@@ -432,21 +432,37 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
             );
 
             if (duplicateDecision.action !== DUPLICATE_ACTION.CREATE) {
+                const targetObjectId = toObjectIdIfValid(duplicateDecision.targetId);
+                const beforeUpdateDoc = await ProductionQuestionModel.findById(
+                    targetObjectId,
+                    '_id audioKey voiceUrl options._id options.key options.text options.audioKey options.voiceUrl'
+                ).lean();
+                if (!beforeUpdateDoc) {
+                    const error = new Error('Không tìm thấy câu hỏi trên production để cập nhật.');
+                    error.status = 404;
+                    throw error;
+                }
+
+                // Request CREATE có thể chuyển thành UPDATE khi production đã có bản tương đương.
+                // Khi đó cần giữ lại audio cũ giống nhánh UPDATE thông thường.
+                const payloadForCreateAsUpdate = typeof mergeMissingQuestionAudioKeys === 'function'
+                    ? mergeMissingQuestionAudioKeys(payload, beforeUpdateDoc, { extractS3KeyFromUrl })
+                    : payload;
+                const storedPayloadForCreateAsUpdate = buildStoredQuestionPayloadWithMarkup({
+                    content: payloadForCreateAsUpdate.content,
+                    explanation: payloadForCreateAsUpdate.explanation,
+                    options: payloadForCreateAsUpdate.options,
+                    annotations: payloadForCreateAsUpdate.annotations,
+                });
                 const updateData = {
-                    ...payload,
-                    ...storedPayload,
+                    ...payloadForCreateAsUpdate,
+                    ...storedPayloadForCreateAsUpdate,
                     category,
                     ...(requesterInfo ? { lastEditedBy: requesterInfo } : {}),
                 };
                 delete updateData.id;
                 delete updateData._id;
 
-                const targetObjectId = toObjectIdIfValid(duplicateDecision.targetId);
-                // Chụp dữ liệu audio trước khi cập nhật để dọn key cũ sau khi update thành công.
-                const beforeUpdateDoc = await ProductionQuestionModel.findById(
-                    targetObjectId,
-                    '_id audioKey voiceUrl options.audioKey options.voiceUrl'
-                ).lean();
                 const updatedDoc = await ProductionQuestionModel.findByIdAndUpdate(
                     targetObjectId,
                     updateData,
@@ -747,7 +763,7 @@ export const createApprovalApplyQuestionService = (deps = {}) => {
             const targetObjectId = toObjectIdIfValid(productionTargetId);
             const beforeUpdateDoc = await ProductionQuestionModel.findById(
                 targetObjectId,
-                '_id audioKey voiceUrl options._id options.audioKey options.voiceUrl'
+                '_id audioKey voiceUrl options._id options.key options.text options.audioKey options.voiceUrl'
             ).lean();
             if (!beforeUpdateDoc) {
                 const error = new Error('Không tìm thấy câu hỏi trên production để cập nhật.');

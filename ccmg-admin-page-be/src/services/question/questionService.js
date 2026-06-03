@@ -928,7 +928,7 @@ const questionService = {
 
     const mutationPayload = buildMultipleChoiceQuestionMutation({
       preparedPayload,
-      payload: preparedUpdate.payloadWithPreservedAudio,
+      payload,
       sanitizedCategory,
       editorInfo,
     });

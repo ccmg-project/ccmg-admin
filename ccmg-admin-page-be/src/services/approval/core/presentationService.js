@@ -84,6 +84,8 @@ export const mapQuestionDoc = (doc) => {
         content: decodeTextWithAnnotationMarkup(plainDoc.content || '').text,
         options: Array.isArray(plainDoc.options)
             ? plainDoc.options.map((option, index) => ({
+                // Giữ _id đáp án để rollback khôi phục đúng subdocument và audio key liên quan.
+                _id: sanitizeId(option?._id || option?.id),
                 key: sanitizeId(option?.key || String.fromCharCode(65 + index)).toUpperCase(),
                 text: decodeTextWithAnnotationMarkup(option?.text || '').text,
                 isCorrect: Boolean(option?.isCorrect),
