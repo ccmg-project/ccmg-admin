@@ -1,16 +1,16 @@
-/* Tùy chỉnh khung xem trước video để giữ đúng tỉ lệ */
-.form-group .upload-placeholder.video-ads-placeholder {
+/* Giới hạn kiểu preview trong modal video để không ảnh hưởng các form upload khác. */
+.video-ad-modal-content .form-group .upload-placeholder.video-ads-placeholder {
     height: auto;
     min-height: 240px;
     padding: 0;
     background: #0f172a;
 }
 
-.form-group .upload-placeholder.video-ads-placeholder .upload-content {
+.video-ad-modal-content .form-group .upload-placeholder.video-ads-placeholder .upload-content {
     padding: 1.5rem;
 }
 
-.video-ads-preview {
+.video-ad-modal-content .video-ads-preview {
     width: 100%;
     height: auto;
     max-height: 60vh;

@@ -1,4 +1,4 @@
-﻿// Modal thêm/sửa video ads
+// Modal thêm/sửa video ads
 import React, { useEffect, useRef, useState } from 'react';
 import { FiX, FiUploadCloud } from 'react-icons/fi';
 import useDebounce from '../../../../hooks/useDebounce';
@@ -201,8 +201,8 @@ const VideoAdModal = ({ videoAd, onClose, onSubmit, isLoading, mode = 'create' }
     const modalTitle = isViewMode ? 'Chi tiết video ads' : (videoAd ? 'Chỉnh sửa video ads' : 'Thêm video ads mới');
 
     return (
-        <div className="modal-overlay" onClick={onClose}>
-            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+        <div className="banner-modal-overlay" onClick={onClose}>
+            <div className="banner-modal-content video-ad-modal-content" onClick={(e) => e.stopPropagation()}>
                 <div className="modal-header">
                     <h3>{modalTitle}</h3>
                     <button className="close-btn" onClick={onClose}>

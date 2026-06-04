@@ -129,6 +129,8 @@ const ExamListPage = () => {
     const categoryLabel = (cat) => cat === 'CO_SO' ? 'Kiến thức Cơ sở' : (cat === 'CHUYEN_MON' ? 'Kiến thức Chuyên môn' : cat);
     const typeLabel = (type) => type === 'multiple-choice' ? 'Trắc nghiệm' : 'Tự luận';
     const statusLabel = (status) => EXAM_STATUS_LABEL_MAP[normalizeExamStatus(status)] || 'Active';
+    // Tạo class trạng thái riêng để dark theme giữ được màu xanh/vàng/xám theo ngữ nghĩa.
+    const statusClassName = (status) => normalizeExamStatus(status).replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
     const quickStatusCandidateExams = filteredExams.map((exam) => ({
         id: String(exam?.id || '').trim(),
         name: exam?.name || '',
@@ -406,7 +408,9 @@ const ExamListPage = () => {
                                         </span>
                                     </td>
                                     <td className="text-center">
-                                        <span className="badge-type">{statusLabel(exam.status)}</span>
+                                        <span className={`status-badge status-${statusClassName(exam.status)}`}>
+                                            {statusLabel(exam.status)}
+                                        </span>
                                     </td>
                                     <td className="text-center">
                                         <div className="d-flex align-items-center justify-content-center gap-1">
