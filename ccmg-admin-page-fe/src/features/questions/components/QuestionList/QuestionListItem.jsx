@@ -1,4 +1,4 @@
-﻿// Component hiển thị 1 câu hỏi trong danh sách
+// Component hiển thị 1 câu hỏi trong danh sách
 import React from 'react';
 import PropTypes from 'prop-types';
 import { FiEye, FiEdit2, FiTrash2 } from 'react-icons/fi';
@@ -292,6 +292,8 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
     const lastEditedName = question.lastEditedBy?.displayName || question.lastEditedBy?.username || '';
     const topicNumber = question.topicNumber ? `Chuyên đề ${question.topicNumber}` : '';
     const questionStatus = String(question?.status || 'active').trim() || 'active';
+    // Chuẩn hóa class trạng thái để CSS có thể áp màu ngữ nghĩa ổn định.
+    const questionStatusClass = questionStatus.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
 
     return (
         <div className="question-list-item">
@@ -315,7 +317,7 @@ const QuestionListItem = ({ question, index, onEdit, onDelete, onPreview, isBusy
                                 {topicNumber}
                             </span>
                         )}
-                        <span className="badge badge-group">
+                        <span className={`badge status-badge status-${questionStatusClass}`}>
                             {getStatusLabel(questionStatus)}
                         </span>
                         {question.isVerified && (

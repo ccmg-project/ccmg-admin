@@ -1,0 +1,450 @@
+[data-theme='dark'] {
+  --form-control-bg: #14233a;
+  --form-control-bg-hover: #192b46;
+  --form-control-bg-disabled: #101a2c;
+  --form-control-text: #e6eef9;
+  --form-control-placeholder: #8fa6c0;
+  --form-label-text: #d7e2f0;
+  --form-border-color: #2a3f60;
+  --pill-bg: #17263d;
+  --pill-bg-soft: #1b2d49;
+  --pill-text: #dbeafe;
+  --pill-border: #2e4566;
+  --pill-success-bg: rgba(16, 185, 129, 0.16);
+  --pill-success-text: #86efac;
+  --pill-success-border: rgba(52, 211, 153, 0.36);
+  --semantic-success-bg: rgba(16, 185, 129, 0.16);
+  --semantic-success-text: #86efac;
+  --semantic-success-border: rgba(52, 211, 153, 0.36);
+  --semantic-warning-bg: rgba(245, 158, 11, 0.16);
+  --semantic-warning-text: #fcd34d;
+  --semantic-warning-border: rgba(251, 191, 36, 0.38);
+  --semantic-danger-bg: rgba(239, 68, 68, 0.16);
+  --semantic-danger-text: #fca5a5;
+  --semantic-danger-border: rgba(248, 113, 113, 0.36);
+  --semantic-info-bg: rgba(59, 130, 246, 0.16);
+  --semantic-info-text: #93c5fd;
+  --semantic-info-border: rgba(96, 165, 250, 0.36);
+}
+
+/* Badge trạng thái dùng chung để component chỉ cần truyền status-* là có màu đúng. */
+.status-badge {
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0.45rem 0.9rem;
+  white-space: nowrap;
+}
+
+.status-badge.status-active,
+.status-badge.status-approved,
+.status-badge.status-applied,
+.status-badge.status-applied_all {
+  background: #dcfce7;
+  border-color: #bbf7d0;
+  color: #166534;
+}
+
+.status-badge.status-pending,
+.status-badge.status-pending_all,
+.status-badge.status-pending_partial,
+.status-badge.status-out-date,
+.status-badge.status-outdate {
+  background: #fef3c7;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.status-badge.status-failed,
+.status-badge.status-rejected,
+.status-badge.status-rejected_all {
+  background: #fee2e2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.status-badge.status-inactive {
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+  color: #64748b;
+}
+
+/* Chuẩn hóa màu form trong dark theme để các trang mới không cần override lặp lại. */
+[data-theme='dark'] label,
+[data-theme='dark'] .form-label,
+[data-theme='dark'] .form-group label,
+[data-theme='dark'] .form-group-custom label,
+[data-theme='dark'] .drawer-section label,
+[data-theme='dark'] .modal-content label,
+[data-theme='dark'] .field-label,
+[data-theme='dark'] .input-label,
+[data-theme='dark'] .control-label {
+  color: var(--form-label-text) !important;
+}
+
+/* Đồng bộ input/select/textarea thật và các wrapper input dùng chung. */
+[data-theme='dark'] input:not([type='checkbox']):not([type='radio']):not([type='range']),
+[data-theme='dark'] select,
+[data-theme='dark'] textarea,
+[data-theme='dark'] .form-control,
+[data-theme='dark'] .form-select,
+[data-theme='dark'] .form-input-custom,
+[data-theme='dark'] .modern-input,
+[data-theme='dark'] .modern-text-input,
+[data-theme='dark'] .no-border-input,
+[data-theme='dark'] .tag-input-container,
+[data-theme='dark'] .tag-input-field,
+[data-theme='dark'] .input-wrapper input,
+[data-theme='dark'] .input-wrapper select,
+[data-theme='dark'] .modern-input-group,
+[data-theme='dark'] .input-group-text,
+[data-theme='dark'] .input-group-addon {
+  background-color: var(--form-control-bg) !important;
+  color: var(--form-control-text) !important;
+  border-color: var(--form-border-color) !important;
+}
+
+/* Placeholder cần nhạt hơn text chính để vẫn đọc rõ trên nền tối. */
+[data-theme='dark'] input::placeholder,
+[data-theme='dark'] textarea::placeholder,
+[data-theme='dark'] .form-control::placeholder,
+[data-theme='dark'] .form-input-custom::placeholder,
+[data-theme='dark'] .tag-input-field::placeholder {
+  color: var(--form-control-placeholder) !important;
+}
+
+/* Trạng thái focus giữ cùng tông tối, chỉ dùng viền xanh để báo tương tác. */
+[data-theme='dark'] input:not([type='checkbox']):not([type='radio']):not([type='range']):focus,
+[data-theme='dark'] select:focus,
+[data-theme='dark'] textarea:focus,
+[data-theme='dark'] .form-control:focus,
+[data-theme='dark'] .form-select:focus,
+[data-theme='dark'] .form-input-custom:focus,
+[data-theme='dark'] .modern-input:focus,
+[data-theme='dark'] .modern-text-input:focus,
+[data-theme='dark'] .modern-input-group:focus-within {
+  background-color: var(--form-control-bg-hover) !important;
+  border-color: var(--color-primary) !important;
+  box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.22) !important;
+  color: var(--form-control-text) !important;
+  outline: none !important;
+}
+
+/* Field không cho sửa vẫn phải tối để không tạo mảng trắng trong modal/form. */
+[data-theme='dark'] input:disabled,
+[data-theme='dark'] input[readonly],
+[data-theme='dark'] select:disabled,
+[data-theme='dark'] textarea:disabled,
+[data-theme='dark'] textarea[readonly],
+[data-theme='dark'] .form-control:disabled,
+[data-theme='dark'] .form-control[readonly],
+[data-theme='dark'] .form-select:disabled {
+  background-color: var(--form-control-bg-disabled) !important;
+  color: #8fa6c0 !important;
+  border-color: #223653 !important;
+}
+
+/* Option trong select cần nền tối riêng vì trình duyệt thường không kế thừa đủ. */
+[data-theme='dark'] select option {
+  background: var(--form-control-bg) !important;
+  color: var(--form-control-text) !important;
+}
+
+/* Các nút trung tính trong form/modal dùng nền tối, không đụng nút primary/action chính. */
+[data-theme='dark'] .btn-light,
+[data-theme='dark'] .btn-secondary,
+[data-theme='dark'] .btn-outline-secondary,
+[data-theme='dark'] .btn-cancel,
+[data-theme='dark'] .cancel-btn,
+[data-theme='dark'] .close-btn,
+[data-theme='dark'] .modal-close-btn,
+[data-theme='dark'] .clear-btn,
+[data-theme='dark'] .icon-btn,
+[data-theme='dark'] .action-btn,
+[data-theme='dark'] .refresh-btn,
+[data-theme='dark'] .btn-refresh,
+[data-theme='dark'] .config-clear-btn,
+[data-theme='dark'] .mobile-menu-btn,
+[data-theme='dark'] .mobile-theme-btn,
+[data-theme='dark'] button.neutral,
+[data-theme='dark'] button.secondary {
+  background: var(--form-control-bg) !important;
+  color: var(--form-control-text) !important;
+  border-color: var(--form-border-color) !important;
+}
+
+/* Hover cho nút trung tính chỉ nâng sáng nhẹ để không phá bố cục dark mode. */
+[data-theme='dark'] .btn-light:hover:not(:disabled),
+[data-theme='dark'] .btn-secondary:hover:not(:disabled),
+[data-theme='dark'] .btn-outline-secondary:hover:not(:disabled),
+[data-theme='dark'] .btn-cancel:hover:not(:disabled),
+[data-theme='dark'] .cancel-btn:hover:not(:disabled),
+[data-theme='dark'] .close-btn:hover:not(:disabled),
+[data-theme='dark'] .modal-close-btn:hover:not(:disabled),
+[data-theme='dark'] .clear-btn:hover:not(:disabled),
+[data-theme='dark'] .icon-btn:hover:not(:disabled),
+[data-theme='dark'] .action-btn:hover:not(:disabled),
+[data-theme='dark'] .refresh-btn:hover:not(:disabled),
+[data-theme='dark'] .btn-refresh:hover:not(:disabled),
+[data-theme='dark'] .config-clear-btn:hover:not(:disabled),
+[data-theme='dark'] .mobile-menu-btn:hover:not(:disabled),
+[data-theme='dark'] .mobile-theme-btn:hover:not(:disabled),
+[data-theme='dark'] button.neutral:hover:not(:disabled),
+[data-theme='dark'] button.secondary:hover:not(:disabled) {
+  background: var(--form-control-bg-hover) !important;
+  color: #ffffff !important;
+  border-color: #3b5f8f !important;
+}
+
+/* Phân trang dùng class page-btn riêng nên cần phủ trực tiếp, không chỉ dựa vào .pagination button. */
+[data-theme='dark'] .pagination-container,
+[data-theme='dark'] .pagination,
+[data-theme='dark'] .pagination-controls {
+  background: transparent !important;
+  color: var(--text-secondary) !important;
+}
+
+[data-theme='dark'] .page-btn,
+[data-theme='dark'] .pagination .page-btn,
+[data-theme='dark'] .pagination-controls .page-btn {
+  background: var(--form-control-bg) !important;
+  color: var(--form-control-text) !important;
+  border-color: var(--form-border-color) !important;
+  box-shadow: none !important;
+}
+
+[data-theme='dark'] .page-btn:not(.active):hover:not(:disabled),
+[data-theme='dark'] .pagination .page-btn:not(.active):hover:not(:disabled),
+[data-theme='dark'] .pagination-controls .page-btn:not(.active):hover:not(:disabled) {
+  background: var(--form-control-bg-hover) !important;
+  color: #ffffff !important;
+  border-color: #3b5f8f !important;
+}
+
+[data-theme='dark'] .page-btn.active,
+[data-theme='dark'] .pagination .page-btn.active,
+[data-theme='dark'] .pagination-controls .page-btn.active {
+  background: linear-gradient(135deg, var(--color-primary) 0%, #2e7bc0 100%) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+  box-shadow: 0 8px 18px rgba(var(--color-primary-rgb), 0.32) !important;
+}
+
+[data-theme='dark'] .page-btn:disabled,
+[data-theme='dark'] .pagination .page-btn:disabled,
+[data-theme='dark'] .pagination-controls .page-btn:disabled {
+  background: var(--form-control-bg-disabled) !important;
+  color: #6f839c !important;
+  border-color: #223653 !important;
+}
+
+/* Badge/pill chung phải tối để không xuất hiện mảng trắng trên danh sách và bảng. */
+[data-theme='dark'] .badge,
+[data-theme='dark'] .badge-type,
+[data-theme='dark'] .badge-group,
+[data-theme='dark'] .badge-topic,
+[data-theme='dark'] .badge-count,
+[data-theme='dark'] .badge-keyword,
+[data-theme='dark'] .question-count-label,
+[data-theme='dark'] .count-badge,
+[data-theme='dark'] .status-badge,
+[data-theme='dark'] .usage-badge,
+[data-theme='dark'] .request-status,
+[data-theme='dark'] .import-result-status,
+[data-theme='dark'] .date-tag {
+  background: var(--pill-bg) !important;
+  color: var(--pill-text) !important;
+  border-color: var(--pill-border) !important;
+}
+
+/* Badge danh mục/trạng thái thành công giữ sắc xanh nhưng vẫn dùng nền tối. */
+[data-theme='dark'] .badge-category,
+[data-theme='dark'] .badge-category.co-so,
+[data-theme='dark'] .badge-category.chuyen-mon,
+[data-theme='dark'] .status-badge.status-active,
+[data-theme='dark'] .usage-badge.active,
+[data-theme='dark'] .badge-verified {
+  background: var(--semantic-success-bg) !important;
+  color: var(--semantic-success-text) !important;
+  border-color: var(--semantic-success-border) !important;
+}
+
+/* Các badge cảnh báo/lỗi dùng nền tối theo ngữ nghĩa để tránh nền pastel sáng. */
+[data-theme='dark'] .badge-law-updating,
+[data-theme='dark'] .text-warning.border-warning,
+[data-theme='dark'] .import-result-item.status-warning .import-result-status {
+  background: var(--semantic-warning-bg) !important;
+  color: var(--semantic-warning-text) !important;
+  border-color: var(--semantic-warning-border) !important;
+}
+
+[data-theme='dark'] .import-result-item.status-error .import-result-status {
+  background: var(--semantic-danger-bg) !important;
+  color: var(--semantic-danger-text) !important;
+  border-color: var(--semantic-danger-border) !important;
+}
+
+/* Màu ngữ nghĩa phải được giữ lại trên dark theme để cảnh báo và trạng thái không bị mất ý nghĩa. */
+[data-theme='dark'] .text-success,
+[data-theme='dark'] .status-ok,
+[data-theme='dark'] .status-approved,
+[data-theme='dark'] .status-applied,
+[data-theme='dark'] .status-applied_all,
+[data-theme='dark'] .import-result-item.status-ok .import-result-status {
+  color: var(--semantic-success-text) !important;
+}
+
+[data-theme='dark'] .text-warning,
+[data-theme='dark'] .status-pending,
+[data-theme='dark'] .status-pending_all,
+[data-theme='dark'] .status-pending_partial,
+[data-theme='dark'] .status-out-date,
+[data-theme='dark'] .status-outdate,
+[data-theme='dark'] .status-warning,
+[data-theme='dark'] .import-result-item.status-warning .import-result-status {
+  color: var(--semantic-warning-text) !important;
+}
+
+[data-theme='dark'] .text-danger,
+[data-theme='dark'] .status-failed,
+[data-theme='dark'] .status-rejected,
+[data-theme='dark'] .status-rejected_all,
+[data-theme='dark'] .status-error,
+[data-theme='dark'] .import-result-item.status-error .import-result-status {
+  color: var(--semantic-danger-text) !important;
+}
+
+[data-theme='dark'] .text-primary,
+[data-theme='dark'] .status-partial_done {
+  color: var(--semantic-info-text) !important;
+}
+
+[data-theme='dark'] .border-success {
+  border-color: var(--semantic-success-border) !important;
+}
+
+[data-theme='dark'] .border-warning {
+  border-color: var(--semantic-warning-border) !important;
+}
+
+[data-theme='dark'] .border-danger {
+  border-color: var(--semantic-danger-border) !important;
+}
+
+[data-theme='dark'] .border-primary {
+  border-color: var(--semantic-info-border) !important;
+}
+
+/* Badge trạng thái dùng nền tối theo ngữ nghĩa thay vì nền sáng pastel. */
+[data-theme='dark'] .status-badge.status-pending,
+[data-theme='dark'] .status-badge.status-pending_all,
+[data-theme='dark'] .status-badge.status-pending_partial,
+[data-theme='dark'] .status-badge.status-out-date,
+[data-theme='dark'] .status-badge.status-outdate {
+  background: var(--semantic-warning-bg) !important;
+  color: var(--semantic-warning-text) !important;
+  border-color: var(--semantic-warning-border) !important;
+}
+
+[data-theme='dark'] .status-badge.status-approved,
+[data-theme='dark'] .status-badge.status-applied,
+[data-theme='dark'] .status-badge.status-applied_all {
+  background: var(--semantic-success-bg) !important;
+  color: var(--semantic-success-text) !important;
+  border-color: var(--semantic-success-border) !important;
+}
+
+[data-theme='dark'] .status-badge.status-failed,
+[data-theme='dark'] .status-badge.status-rejected,
+[data-theme='dark'] .status-badge.status-rejected_all {
+  background: var(--semantic-danger-bg) !important;
+  color: var(--semantic-danger-text) !important;
+  border-color: var(--semantic-danger-border) !important;
+}
+
+[data-theme='dark'] .status-badge.status-partial_done {
+  background: var(--semantic-info-bg) !important;
+  color: var(--semantic-info-text) !important;
+  border-color: var(--semantic-info-border) !important;
+}
+
+/* Trạng thái chưa dùng là trung tính, không đánh đồng với lỗi hoặc từ chối. */
+[data-theme='dark'] .usage-badge.inactive,
+[data-theme='dark'] .status-badge.status-inactive,
+[data-theme='dark'] .import-result-item.status-skip .import-result-status {
+  background: var(--pill-bg) !important;
+  color: var(--text-muted) !important;
+  border-color: var(--pill-border) !important;
+}
+
+/* Nhãn sinh từ data-label trên mobile table cũng cần dùng màu tối phù hợp. */
+[data-theme='dark'] td::before,
+[data-theme='dark'] .data-table td::before,
+[data-theme='dark'] .dictionary-data-table td::before,
+[data-theme='dark'] .user-table td::before,
+[data-theme='dark'] .approval-table td::before {
+  color: var(--form-label-text) !important;
+}
+
+/* Panel trạng thái chỉ đóng vai trò layout, tránh tạo thêm một khung bọc quanh toggle. */
+.status-control-panel {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+
+/* Hàng toggle là vùng tương tác chính nên giữ nền/viền tại đây thay vì bọc thêm bên ngoài. */
+.status-control-panel .status-option {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem !important;
+  border-radius: 12px;
+  background: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+[data-theme='dark'] .status-control-panel {
+  background: transparent !important;
+  border: 0 !important;
+}
+
+[data-theme='dark'] .status-control-panel .status-option,
+[data-theme='dark'] .user-modal-content .status-option,
+[data-theme='dark'] .announcement-modal-content .status-option {
+  background: var(--form-control-bg) !important;
+  border-color: var(--form-border-color) !important;
+}
+
+/* Các nhãn phụ trong form/toggle cần đồng bộ dark theme như label chính. */
+[data-theme='dark'] .toggle-status-text,
+[data-theme='dark'] .status-text,
+[data-theme='dark'] .checkbox-label,
+[data-theme='dark'] .sub-label,
+[data-theme='dark'] .subtitle,
+[data-theme='dark'] .section-title,
+[data-theme='dark'] .approval-detail-field-label {
+  color: var(--form-label-text) !important;
+}
+
+[data-theme='dark'] .toggle-status-text.active,
+[data-theme='dark'] .status-text.active {
+  color: var(--pill-success-text) !important;
+}
+
+/* Toggle switch không được nhận nền/viền của label global, chỉ slider mới hiển thị. */
+[data-theme='dark'] .toggle-switch {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+[data-theme='dark'] .toggle-switch input {
+  background: transparent !important;
+  border: 0 !important;
+}
