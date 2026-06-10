@@ -80,6 +80,36 @@ export const findBulkActionJob = (jobId) => {
   return bulkActionJobStore.get(normalizedJobId) || null;
 };
 
+// Tìm job đang chờ hoặc đang chạy theo module/action và metadata để tránh tạo trùng tác vụ nền.
+export const findActiveBulkActionJob = ({
+  module = '',
+  action = '',
+  metadata = null,
+} = {}) => {
+  cleanupExpiredBulkActionJobs();
+
+  const normalizedModule = String(module || '').trim();
+  const normalizedAction = String(action || '').trim();
+  const metadataEntries = metadata && typeof metadata === 'object'
+    ? Object.entries(metadata)
+    : [];
+
+  for (const job of bulkActionJobStore.values()) {
+    if (!job) continue;
+    if (![BULK_ACTION_JOB_STATUS.PENDING, BULK_ACTION_JOB_STATUS.RUNNING].includes(job.status)) continue;
+    if (normalizedModule && job.module !== normalizedModule) continue;
+    if (normalizedAction && job.action !== normalizedAction) continue;
+
+    // Metadata được so theo các khóa truyền vào để dùng chung cho nhiều loại job khác nhau.
+    const isMatchedMetadata = metadataEntries.every(([key, value]) => (
+      String(job.metadata?.[key] || '').trim() === String(value || '').trim()
+    ));
+    if (isMatchedMetadata) return job;
+  }
+
+  return null;
+};
+
 export const markBulkActionJobRunning = (jobId) => {
   const job = findBulkActionJob(jobId);
   if (!job) return null;
@@ -171,6 +201,7 @@ export default {
   BULK_ACTION_JOB_STATUS,
   createBulkActionJob,
   findBulkActionJob,
+  findActiveBulkActionJob,
   markBulkActionJobRunning,
   updateBulkActionJobProgress,
   markBulkActionJobCompleted,

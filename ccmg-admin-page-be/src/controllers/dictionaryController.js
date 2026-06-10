@@ -16,6 +16,9 @@ import {
   generateDictionaryImportTemplate,
   previewDictionaryImportFromSpreadsheet,
   getDictionaryImportPreviewInfo,
+  getActiveDictionaryImportConfirmJobByPreviewId,
+  startDictionaryImportConfirmJob,
+  getDictionaryImportConfirmJobStatus,
   confirmDictionaryImportFromSpreadsheet,
 } from '../services/dictionary/dictionaryService.js';
 
@@ -314,15 +317,29 @@ export const importDictionariesFromSpreadsheetController = async (req, res, next
 export const confirmImportDictionariesFromSpreadsheetController = async (req, res, next) => {
   try {
     const previewId = typeof req.body?.previewId === 'string' ? req.body.previewId.trim() : '';
+    const shouldRunAsync = parseBooleanFlag(req.body?.async, false);
     if (!previewId) {
       const error = new Error('Thiếu mã phiên quét import.');
       error.status = 400;
       throw error;
     }
 
+    if (shouldRunAsync) {
+      const existingJob = getActiveDictionaryImportConfirmJobByPreviewId(previewId);
+      if (existingJob) {
+        return res.status(httpStatus.ACCEPTED).json({
+          message: 'Đã nhận yêu cầu xác nhận import. Hệ thống đang xử lý nền.',
+          data: {
+            mode: 'async',
+            ...existingJob,
+          },
+        });
+      }
+    }
+
     const isDictionaryApprovalEnabled = approvalService.shouldQueueOperation(CHANGE_MODULE.DICTIONARY);
 
-    let result = null;
+    let confirmOptions = null;
     let message = 'Lưu import từ điển thành công.';
     let batch = null;
 
@@ -361,7 +378,7 @@ export const confirmImportDictionariesFromSpreadsheetController = async (req, re
         summary: previewInfo.summary,
       });
 
-      const confirmResult = await confirmDictionaryImportFromSpreadsheet(previewId, {
+      confirmOptions = {
         mode: 'approval_queue',
         // Lưu thông tin lô + STT để màn hình duyệt theo lô hiển thị đúng thứ tự file import.
         persistHandler: async ({ operation, targetId, payload, rowIndex, stt }) => {
@@ -377,12 +394,28 @@ export const confirmImportDictionariesFromSpreadsheetController = async (req, re
             batchStt: stt || '',
           });
         },
-      });
+        onCompleted: attachBatchSummary,
+      };
 
-      result = await attachBatchSummary(confirmResult);
       message = 'Đã gửi yêu cầu duyệt cho các thuật ngữ import hợp lệ.';
     } else {
-      result = await confirmDictionaryImportFromSpreadsheet(previewId);
+      confirmOptions = {};
+    }
+
+    if (shouldRunAsync) {
+      const job = await startDictionaryImportConfirmJob(previewId, confirmOptions);
+      return res.status(httpStatus.ACCEPTED).json({
+        message: 'Đã nhận yêu cầu xác nhận import. Hệ thống đang xử lý nền.',
+        data: {
+          mode: 'async',
+          ...job,
+        },
+      });
+    }
+
+    let result = await confirmDictionaryImportFromSpreadsheet(previewId, confirmOptions);
+    if (typeof confirmOptions?.onCompleted === 'function') {
+      result = await confirmOptions.onCompleted(result);
     }
 
     return res.status(httpStatus.OK).json({
@@ -391,6 +424,19 @@ export const confirmImportDictionariesFromSpreadsheetController = async (req, re
     });
   } catch (error) {
     next(error);
+  }
+};
+
+// Trả về trạng thái job xác nhận import từ điển để frontend polling.
+export const getImportDictionariesConfirmJobStatusController = async (req, res, next) => {
+  try {
+    const data = getDictionaryImportConfirmJobStatus(req.params.jobId);
+    return res.status(httpStatus.OK).json({
+      message: 'Lấy trạng thái xác nhận import từ điển thành công.',
+      data,
+    });
+  } catch (error) {
+    return next(error);
   }
 };
 
@@ -406,5 +452,6 @@ export default {
   downloadDictionaryImportTemplateController,
   importDictionariesFromSpreadsheetController,
   confirmImportDictionariesFromSpreadsheetController,
+  getImportDictionariesConfirmJobStatusController,
 };
 

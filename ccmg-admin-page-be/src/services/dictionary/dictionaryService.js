@@ -17,6 +17,7 @@ import {
   BULK_ACTION_JOB_STATUS,
   buildBulkActionJobResponse,
   createBulkActionJob,
+  findActiveBulkActionJob,
   findBulkActionJob,
   markBulkActionJobCompleted,
   markBulkActionJobFailed,
@@ -28,6 +29,8 @@ const IMPORT_TEMPLATE_FILE_NAME = 'import_dictionary_template.xlsx';
 const IMPORT_TEMPLATE_SHEET_NAME = 'Mau_Import_Tu_Dien';
 const DICTIONARY_SPREADSHEET_HEADERS = ['Thuật ngữ', 'Nội dung thuật ngữ'];
 const DICTIONARY_BULK_AUTO_ANNOTATE_ACTION = 'bulk_auto_annotate';
+const DICTIONARY_IMPORT_CONFIRM_ACTION = 'import_confirm';
+const DICTIONARY_JOB_MODULE = 'dictionary';
 
 // Chuẩn hóa ID, hỗ trợ cả ObjectId để tránh mất targetId khi import/update theo lô.
 const sanitizeId = (value) => {
@@ -694,6 +697,41 @@ export const getDictionaryBulkAutoAnnotateJobStatus = (jobId = '') => {
   return buildBulkActionJobResponse(job);
 };
 
+// Chuẩn hóa options confirm để controller và job nền dùng cùng một hợp đồng dữ liệu.
+const normalizeDictionaryImportConfirmOptions = (
+  confirmOptions,
+  {
+    includeCallbacks = false,
+  } = {}
+) => {
+  const normalized = confirmOptions && typeof confirmOptions === 'object' ? confirmOptions : {};
+  const mode = normalized?.mode === 'approval_queue' ? 'approval_queue' : 'direct';
+  const persistHandler = typeof normalized?.persistHandler === 'function'
+    ? normalized.persistHandler
+    : null;
+  const onProgress = typeof normalized?.onProgress === 'function'
+    ? normalized.onProgress
+    : null;
+  const onCompleted = includeCallbacks && typeof normalized?.onCompleted === 'function'
+    ? normalized.onCompleted
+    : null;
+  const onFailed = includeCallbacks && typeof normalized?.onFailed === 'function'
+    ? normalized.onFailed
+    : null;
+
+  return {
+    mode,
+    persistHandler,
+    onProgress,
+    onCompleted,
+    onFailed,
+    executionOptions: {
+      mode,
+      persistHandler,
+    },
+  };
+};
+
 export const deleteDictionary = async (dictionaryId) => {
   const sanitizedId = sanitizeId(dictionaryId);
   if (!sanitizedId) throw createHttpError('Thiếu ID từ điển.', 400);
@@ -778,6 +816,120 @@ export const getDictionaryImportPreviewInfo = async (previewId) => {
   };
 };
 
+// Tìm job xác nhận import đang chạy theo previewId để tránh xử lý trùng khi người dùng bấm nhiều lần.
+export const getActiveDictionaryImportConfirmJobByPreviewId = (previewId = '') => {
+  const normalizedPreviewId = sanitizeId(previewId);
+  if (!normalizedPreviewId) return null;
+
+  const job = findActiveBulkActionJob({
+    module: DICTIONARY_JOB_MODULE,
+    action: DICTIONARY_IMPORT_CONFIRM_ACTION,
+    metadata: {
+      previewId: normalizedPreviewId,
+    },
+  });
+
+  return buildBulkActionJobResponse(job);
+};
+
+// Khởi tạo job nền cho bước xác nhận import để request HTTP không bị giữ quá lâu.
+export const startDictionaryImportConfirmJob = async (previewId, confirmOptions = null) => {
+  const normalizedPreviewId = sanitizeId(previewId);
+  if (!normalizedPreviewId) {
+    throw createHttpError('Thiếu mã phiên quét import.', 400);
+  }
+
+  const previewData = getImportPreview(normalizedPreviewId);
+  if (!previewData) {
+    throw createHttpError('Phiên quét import không còn hiệu lực. Vui lòng quét lại file.', 404);
+  }
+
+  const existingJob = getActiveDictionaryImportConfirmJobByPreviewId(normalizedPreviewId);
+  if (existingJob) return existingJob;
+
+  const {
+    onCompleted,
+    onFailed,
+    executionOptions,
+  } = normalizeDictionaryImportConfirmOptions(confirmOptions, {
+    includeCallbacks: true,
+  });
+
+  const totalRows = Array.isArray(previewData.importQueue) ? previewData.importQueue.length : 0;
+  const job = createBulkActionJob({
+    module: DICTIONARY_JOB_MODULE,
+    action: DICTIONARY_IMPORT_CONFIRM_ACTION,
+    metadata: {
+      previewId: normalizedPreviewId,
+      totalRows,
+    },
+  });
+
+  setImmediate(async () => {
+    markBulkActionJobRunning(job.jobId);
+    updateBulkActionJobProgress(job.jobId, {
+      stage: 'confirming',
+      processed: 0,
+      total: totalRows,
+      percent: totalRows > 0 ? 0 : 100,
+      detail: {
+        previewId: normalizedPreviewId,
+      },
+    });
+
+    try {
+      const confirmResult = await confirmDictionaryImportFromSpreadsheet(normalizedPreviewId, {
+        ...executionOptions,
+        // Job nhận tiến độ từ service confirm để frontend polling theo dõi được trạng thái xử lý.
+        onProgress: (progress) => updateBulkActionJobProgress(job.jobId, progress),
+      });
+
+      const finalResult = onCompleted
+        ? (await onCompleted(confirmResult)) || confirmResult
+        : confirmResult;
+      markBulkActionJobCompleted(job.jobId, finalResult);
+    } catch (error) {
+      if (onFailed) {
+        try {
+          await onFailed(error);
+        } catch {
+          // Callback lỗi không được làm mất trạng thái failed gốc của job import.
+        }
+      }
+
+      markBulkActionJobFailed(job.jobId, {
+        message: error?.message || 'Xác nhận import từ điển thất bại.',
+        status: Number.isInteger(error?.status) ? error.status : 500,
+      });
+    }
+  });
+
+  return buildBulkActionJobResponse(job);
+};
+
+// Lấy trạng thái job xác nhận import để frontend polling đến khi hoàn tất hoặc thất bại.
+export const getDictionaryImportConfirmJobStatus = (jobId = '') => {
+  const normalizedJobId = sanitizeId(jobId);
+  if (!normalizedJobId) {
+    throw createHttpError('Thiếu mã job xác nhận import từ điển.', 400);
+  }
+
+  const job = findBulkActionJob(normalizedJobId);
+  if (!job) {
+    throw createHttpError('Không tìm thấy job xác nhận import từ điển hoặc job đã hết hạn.', 404);
+  }
+
+  if (
+    job.module !== DICTIONARY_JOB_MODULE
+    || job.action !== DICTIONARY_IMPORT_CONFIRM_ACTION
+    || !Object.values(BULK_ACTION_JOB_STATUS).includes(job.status)
+  ) {
+    throw createHttpError('Job xử lý không hợp lệ cho thao tác xác nhận import từ điển.', 404);
+  }
+
+  return buildBulkActionJobResponse(job);
+};
+
 export const confirmDictionaryImportFromSpreadsheet = async (previewId, confirmOptions = null) => {
   const normalizedPreviewId = sanitizeId(previewId);
   if (!normalizedPreviewId) {
@@ -789,21 +941,11 @@ export const confirmDictionaryImportFromSpreadsheet = async (previewId, confirmO
     throw createHttpError('Phiên quét import không còn hiệu lực. Vui lòng quét lại file.', 404);
   }
 
-  const normalizedConfirmOptions =
-    confirmOptions &&
-    typeof confirmOptions === 'object' &&
-    (
-      Object.prototype.hasOwnProperty.call(confirmOptions, 'mode') ||
-      Object.prototype.hasOwnProperty.call(confirmOptions, 'persistHandler')
-    )
-      ? confirmOptions
-      : {};
-
-  const mode = normalizedConfirmOptions.mode === 'approval_queue' ? 'approval_queue' : 'direct';
-  const persistHandler =
-    typeof normalizedConfirmOptions.persistHandler === 'function'
-      ? normalizedConfirmOptions.persistHandler
-      : null;
+  const {
+    mode,
+    persistHandler,
+    onProgress,
+  } = normalizeDictionaryImportConfirmOptions(confirmOptions);
 
   if (mode === 'approval_queue' && !persistHandler) {
     throw createHttpError('Thiếu hàm xử lý lưu hàng chờ duyệt import.', 500);
@@ -818,8 +960,26 @@ export const confirmDictionaryImportFromSpreadsheet = async (previewId, confirmO
   let queued = 0;
   let created = 0;
   let updated = 0;
+  let processed = 0;
+  const totalRows = Array.isArray(previewData.importQueue) ? previewData.importQueue.length : 0;
+  const reportConfirmProgress = (item) => {
+    if (!onProgress) return;
+
+    // Báo tiến độ theo từng dòng import để job status phản ánh đúng lượng dữ liệu đã xử lý.
+    onProgress({
+      stage: 'confirming',
+      processed,
+      total: totalRows,
+      percent: totalRows > 0 ? Math.round((processed / totalRows) * 100) : 100,
+      detail: {
+        rowIndex: item?.rowIndex || null,
+        stt: item?.stt || '',
+      },
+    });
+  };
 
   for (const item of previewData.importQueue || []) {
+    processed += 1;
     const resultItem = resultByRowIndex.get(item.rowIndex);
     const action = item?.action === 'update' ? 'update' : 'create';
     const payload = {
@@ -833,6 +993,7 @@ export const confirmDictionaryImportFromSpreadsheet = async (previewId, confirmO
         resultItem.status = 'error';
         resultItem.message = 'Dữ liệu thuật ngữ không hợp lệ khi xác nhận import.';
       }
+      reportConfirmProgress(item);
       continue;
     }
 
@@ -841,6 +1002,7 @@ export const confirmDictionaryImportFromSpreadsheet = async (previewId, confirmO
         resultItem.status = 'error';
         resultItem.message = 'Thuật ngữ bị trùng trong phiên xác nhận import.';
       }
+      reportConfirmProgress(item);
       continue;
     }
     seenTerms.add(termKey);
@@ -916,6 +1078,8 @@ export const confirmDictionaryImportFromSpreadsheet = async (previewId, confirmO
         resultItem.status = 'error';
         resultItem.message = error.message || 'Không thể xử lý thuật ngữ import.';
       }
+    } finally {
+      reportConfirmProgress(item);
     }
   }
 
@@ -950,6 +1114,9 @@ export default {
   generateDictionaryImportTemplate,
   previewDictionaryImportFromSpreadsheet,
   getDictionaryImportPreviewInfo,
+  getActiveDictionaryImportConfirmJobByPreviewId,
+  startDictionaryImportConfirmJob,
+  getDictionaryImportConfirmJobStatus,
   confirmDictionaryImportFromSpreadsheet,
 };
 
