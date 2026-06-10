@@ -14,6 +14,7 @@ import {
   downloadDictionaryImportTemplateController,
   importDictionariesFromSpreadsheetController,
   confirmImportDictionariesFromSpreadsheetController,
+  getImportDictionariesConfirmJobStatusController,
 } from '../controllers/dictionaryController.js';
 import {
   createDictionarySchema,
@@ -28,6 +29,7 @@ router.use(authorize(['admin', 'law']));
 router.get('/dictionaries/import/template', downloadDictionaryImportTemplateController);
 router.post('/dictionaries/import', uploadExcel.single('file'), importDictionariesFromSpreadsheetController);
 router.post('/dictionaries/import/confirm', confirmImportDictionariesFromSpreadsheetController);
+router.get('/dictionaries/import/confirm/jobs/:jobId', getImportDictionariesConfirmJobStatusController);
 router.get('/dictionaries/check-duplicate', checkDuplicateDictionaryController);
 router.post(
   '/dictionaries/auto-annotate/bulk',

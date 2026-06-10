@@ -2,6 +2,8 @@ import { apiFetch, handleResponse } from './apiClient';
 
 const BASE_URL = '/api/dictionaries';
 const FALLBACK_TEMPLATE_FILE_NAME = 'import_dictionary_template.xlsx';
+const IMPORT_CONFIRM_POLL_INTERVAL_MS = 1500;
+const IMPORT_CONFIRM_POLL_TIMEOUT_MS = 10 * 60 * 1000;
 const BULK_ACTION_POLL_INTERVAL_MS = 2000;
 const BULK_ACTION_POLL_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -203,12 +205,45 @@ export const confirmDictionariesImport = async (previewId) => {
     throw new Error('Thiếu mã phiên quét import.');
   }
 
+  // Gửi xác nhận theo chế độ async để tránh timeout khi file import có nhiều thuật ngữ.
   const response = await apiFetch(`${BASE_URL}/import/confirm`, {
     method: 'POST',
-    body: JSON.stringify({ previewId }),
+    body: JSON.stringify({ previewId, async: true }),
   });
 
-  return handleResponse(response);
+  const payload = await handleResponse(response);
+  const data = payload?.data || payload;
+  const mode = typeof data?.mode === 'string' ? data.mode.trim().toLowerCase() : '';
+  const jobId = typeof data?.jobId === 'string' ? data.jobId.trim() : '';
+
+  // Tương thích ngược với backend sync: nếu không có jobId thì dùng kết quả trả về trực tiếp.
+  if (mode !== 'async' || !jobId) {
+    return payload;
+  }
+
+  const startedAt = Date.now();
+  while (Date.now() - startedAt <= IMPORT_CONFIRM_POLL_TIMEOUT_MS) {
+    const jobResponse = await apiFetch(`${BASE_URL}/import/confirm/jobs/${jobId}`);
+    const jobPayload = await handleResponse(jobResponse);
+    const jobData = jobPayload?.data || jobPayload;
+    const status = typeof jobData?.status === 'string' ? jobData.status.trim().toLowerCase() : '';
+
+    if (status === 'completed') {
+      return {
+        ...payload,
+        message: jobPayload?.message || payload?.message || 'Lưu import từ điển thành công.',
+        data: jobData?.result || null,
+      };
+    }
+
+    if (status === 'failed') {
+      throw new Error(jobData?.error?.message || 'Xác nhận import từ điển thất bại.');
+    }
+
+    await wait(IMPORT_CONFIRM_POLL_INTERVAL_MS);
+  }
+
+  throw new Error('Hệ thống đang xử lý import từ điển nhưng vượt thời gian chờ. Vui lòng kiểm tra lại sau ít phút.');
 };
 
 // Tải file Excel mẫu import từ điển.
