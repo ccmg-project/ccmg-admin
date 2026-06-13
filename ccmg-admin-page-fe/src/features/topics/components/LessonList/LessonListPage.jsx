@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
@@ -8,6 +8,9 @@ import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 import SearchInput from '../../../../components/common/SearchInput';
 import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
+import PageHeader from '../../../../components/common/PageHeader';
+import { PageAddLink, PageRefreshButton } from '../../../../components/common/PageActionButton';
+import RowActionButton, { RowActionLink } from '../../../../components/common/RowActionButton';
 import useSearch from '../../../../hooks/useSearch';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
@@ -48,27 +51,25 @@ const LessonItem = ({ lesson, index, handleDelete, courseId, topicId }) => {
             <td data-label="Thao tác">
                 {/* Các nút hành động */}
                 <div className="actions-cell">
-                    <Link
+                    <RowActionLink
                         to={`/topics/${topicId}/lessons/${lesson.id}?courseId=${courseId}`}
-                        className="action-btn view lesson-view-btn"
+                        variant="view"
+                        className="lesson-view-btn"
+                        icon={<FiEye />}
                         title="Xem chi tiết"
-                    >
-                        <FiEye />
-                    </Link>
-                    <Link
+                    />
+                    <RowActionLink
                         to={`/topics/${topicId}/lessons/${lesson.id}/edit?courseId=${courseId}`}
-                        className="action-btn edit"
+                        variant="edit"
+                        icon={<FiEdit2 />}
                         title="Chỉnh sửa"
-                    >
-                        <FiEdit2 />
-                    </Link>
-                    <button
-                        className="action-btn delete"
-                        onClick={() => handleDelete(lesson.id)}
+                    />
+                    <RowActionButton
+                        variant="delete"
+                        icon={<FiTrash2 />}
                         title="Xóa"
-                    >
-                        <FiTrash2 />
-                    </button>
+                        onClick={() => handleDelete(lesson.id)}
+                    />
                 </div>
             </td>
         </tr>
@@ -158,8 +159,9 @@ const LessonListPage = () => {
     return (
         <div className="lesson-list-page">
             {/* Header */}
-            <div className="lesson-header">
-                <div className="header-info">
+            <PageHeader
+                className="lesson-header"
+                content={(
                     <div className="header-content">
                         <Link to="/topics" className="back-link">
                             <FiArrowLeft /> Quay lại danh sách Chủ đề
@@ -167,8 +169,8 @@ const LessonListPage = () => {
                         <h2>{topicName}</h2>
                         <p style={{ maxWidth: '600px', opacity: 0.9 }}>{topicDesc}</p>
                     </div>
-
-                    {/* Search Box */}
+                )}
+                search={(
                     <div className="lesson-search-box" style={{ marginTop: '1rem' }}>
                         <SearchInput
                             value={searchTerm}
@@ -176,22 +178,26 @@ const LessonListPage = () => {
                             placeholder="Tìm kiếm bài học..."
                         />
                     </div>
-                </div>
-
-                <div className="header-actions">
-                    <button
-                        className={`refresh-btn desktop-only ${isRefetching ? 'spinning' : ''}`}
-                        onClick={handleRefresh}
-                        disabled={isRefetching}
-                        title="Làm mới danh sách"
-                    >
-                        <FiRefreshCw />
-                    </button>
-                    <Link to={`/topics/${topicId}/lessons/new?courseId=${courseId}`} className="add-btn text-decoration-none">
-                        <FiPlus /> Thêm Bài học
-                    </Link>
-                </div>
-            </div>
+                )}
+                actions={(
+                    <>
+                        <PageRefreshButton
+                            className="desktop-only"
+                            icon={<FiRefreshCw />}
+                            onClick={handleRefresh}
+                            isLoading={isRefetching}
+                            title="Làm mới danh sách"
+                        />
+                        <PageAddLink
+                            to={`/topics/${topicId}/lessons/new?courseId=${courseId}`}
+                            className="text-decoration-none"
+                            icon={<FiPlus />}
+                        >
+                            Thêm Bài học
+                        </PageAddLink>
+                    </>
+                )}
+            />
 
             {/* Bảng danh sách */}
             <div className="table-container">

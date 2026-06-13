@@ -1,7 +1,7 @@
 // Bảng hiển thị danh sách chủ đề
 import React from 'react';
-import { Link } from 'react-router-dom';
 import { FiBookOpen, FiEdit2, FiTrash2, FiEye, FiFileText } from 'react-icons/fi';
+import RowActionButton, { RowActionLink } from '../../../../components/common/RowActionButton';
 import './TopicTable.css';
 
 const TopicTable = ({ topics, isLoading, courseId, onView, onEdit, onDelete }) => {
@@ -61,34 +61,30 @@ const TopicTable = ({ topics, isLoading, courseId, onView, onEdit, onDelete }) =
                                 <td>
                                     {/* Các nút hành động */}
                                     <div className="actions-cell">
-                                        <button
-                                            className="action-btn view"
-                                            onClick={() => onView(topic)}
+                                        <RowActionButton
+                                            variant="view"
+                                            icon={<FiEye />}
                                             title="Xem chi tiết"
-                                        >
-                                            <FiEye />
-                                        </button>
-                                        <Link
+                                            onClick={() => onView(topic)}
+                                        />
+                                        <RowActionLink
                                             to={`/topics/${topic.id}/lessons?courseId=${courseId}`}
-                                            className="action-btn view"
+                                            variant="view"
+                                            icon={<FiBookOpen />}
                                             title="Xem bài học"
-                                        >
-                                            <FiBookOpen />
-                                        </Link>
-                                        <button
-                                            className="action-btn edit"
-                                            onClick={() => onEdit(topic)}
+                                        />
+                                        <RowActionButton
+                                            variant="edit"
+                                            icon={<FiEdit2 />}
                                             title="Sửa"
-                                        >
-                                            <FiEdit2 />
-                                        </button>
-                                        <button
-                                            className="action-btn delete"
-                                            onClick={() => onDelete(topic.id)}
+                                            onClick={() => onEdit(topic)}
+                                        />
+                                        <RowActionButton
+                                            variant="delete"
+                                            icon={<FiTrash2 />}
                                             title="Xóa"
-                                        >
-                                            <FiTrash2 />
-                                        </button>
+                                            onClick={() => onDelete(topic.id)}
+                                        />
                                     </div>
                                 </td>
                             </tr>

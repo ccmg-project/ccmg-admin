@@ -1,5 +1,5 @@
 // Trang danh sách bộ đề thi
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
@@ -10,11 +10,15 @@ import Pagination from '../../../components/common/Pagination';
 import SearchInput from '../../../components/common/SearchInput';
 import useSearch from '../../../hooks/useSearch';
 import useAppRefresh from '../../../hooks/useAppRefresh';
+import useClampedPagination from '../../../hooks/useClampedPagination';
 import { QUERY_KEYS } from '../../../constants/queryKeys';
 import { normalizeSpaces } from '../../../utils/stringUtils';
 import MobileDrawer from '../../../components/common/MobileDrawer';
 import MobileFab from '../../../components/common/MobileFab';
 import DataActionsMenu from '../../../components/common/DataActionsMenu';
+import PageHeader from '../../../components/common/PageHeader';
+import { PageAddButton, PageRefreshButton } from '../../../components/common/PageActionButton';
+import RowActionButton from '../../../components/common/RowActionButton';
 import QuickStatusUpdateExamModal from './QuickStatusUpdateExamModal';
 import { EXAM_STATUS_LABEL_MAP, EXAM_STATUS_OPTIONS } from '../constants';
 import './ExamListPage.css';
@@ -28,8 +32,6 @@ const ExamListPage = () => {
     const [filterStatus, setFilterStatus] = useState('active');
     const [isRefreshing, setIsRefreshing] = useState(false);
 
-    // Phân trang
-    const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 10;
 
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, exam: null });
@@ -114,16 +116,15 @@ const ExamListPage = () => {
         return matchesSearch && matchesType && matchesCategory && matchesStatus;
     });
 
-    // Phân trang
-    const paginatedExams = filteredExams.slice(
-        (currentPage - 1) * itemsPerPage,
-        currentPage * itemsPerPage
-    );
-
-    // Reset trang khi filter thay đổi
-    useEffect(() => {
-        setCurrentPage(1);
-    }, [searchTerm, filterType, filterCategory, filterStatus]);
+    // Phân trang dùng chung giúp reset khi filter đổi và tránh trang rỗng sau khi dữ liệu bị xóa.
+    const {
+        currentPage,
+        setCurrentPage,
+        paginatedItems: paginatedExams,
+    } = useClampedPagination(filteredExams, {
+        pageSize: itemsPerPage,
+        resetKey: `${debouncedSearchTerm}|${filterType}|${filterCategory}|${filterStatus}`,
+    });
 
     // Label hiển thị
     const categoryLabel = (cat) => cat === 'CO_SO' ? 'Kiến thức Cơ sở' : (cat === 'CHUYEN_MON' ? 'Kiến thức Chuyên môn' : cat);
@@ -178,9 +179,10 @@ const ExamListPage = () => {
     return (
         <div className="exam-list-page">
             {/* Header */}
-            {/* Header */}
-            <div className="exam-header">
-                <div className="header-info">
+            <PageHeader
+                className="exam-header"
+                content={(
+                    <>
                     <div className="header-content-wrapper">
                         <h2>Quản Lý Bộ Đề</h2>
                         <p>Danh sách các bộ đề thi đã tạo trong hệ thống</p>
@@ -242,8 +244,9 @@ const ExamListPage = () => {
                             ))}
                         </div>
                     </div>
-
-                    {/* Search Box - Desktop Only */}
+                    </>
+                )}
+                search={(
                     <div className="desktop-only" style={{ marginTop: '1rem' }}>
                         <SearchInput
                             value={searchTerm}
@@ -251,16 +254,16 @@ const ExamListPage = () => {
                             placeholder="Tìm kiếm bộ đề..."
                         />
                     </div>
-                </div>
-
-                <div className="header-actions">
-                    <button
-                        className={`refresh-btn desktop-only ${isRefreshing ? 'spinning' : ''}`}
+                )}
+                actions={(
+                    <>
+                    <PageRefreshButton
+                        className="desktop-only"
+                        icon={<FiRefreshCw />}
                         onClick={handleRefresh}
+                        isLoading={isRefreshing}
                         title="Làm mới danh sách"
-                    >
-                        <FiRefreshCw />
-                    </button>
+                    />
                     <DataActionsMenu
                         className="exam-data-actions-menu desktop-only"
                         triggerClassName="exam-data-actions-menu__trigger"
@@ -270,11 +273,12 @@ const ExamListPage = () => {
                         triggerLabel="Công cụ dữ liệu"
                         actions={examDataActions}
                     />
-                    <button className="add-btn" onClick={() => navigate('/exams/create')}>
-                        <FiPlus /> Tạo Bộ Đề Mới
-                    </button>
-                </div>
-            </div>
+                    <PageAddButton icon={<FiPlus />} onClick={() => navigate('/exams/create')}>
+                        Tạo Bộ Đề Mới
+                    </PageAddButton>
+                    </>
+                )}
+            />
 
             {/* Mobile Actions FAB */}
             <MobileFab
@@ -423,27 +427,24 @@ const ExamListPage = () => {
                                     </td>
                                     <td>
                                         <div className="actions-cell">
-                                            <button
-                                                className="action-btn view"
-                                                onClick={() => navigate(`/exams/${exam.id}`)}
+                                            <RowActionButton
+                                                variant="view"
+                                                icon={<FiEye />}
                                                 title="Xem chi tiết"
-                                            >
-                                                <FiEye />
-                                            </button>
-                                            <button
-                                                className="action-btn edit"
-                                                onClick={() => handleEdit(exam)}
+                                                onClick={() => navigate(`/exams/${exam.id}`)}
+                                            />
+                                            <RowActionButton
+                                                variant="edit"
+                                                icon={<FiEdit2 />}
                                                 title="Chỉnh sửa"
-                                            >
-                                                <FiEdit2 />
-                                            </button>
-                                            <button
-                                                className="action-btn delete"
-                                                onClick={() => handleDelete(exam)}
+                                                onClick={() => handleEdit(exam)}
+                                            />
+                                            <RowActionButton
+                                                variant="delete"
+                                                icon={<FiTrash2 />}
                                                 title="Xóa bộ đề"
-                                            >
-                                                <FiTrash2 />
-                                            </button>
+                                                onClick={() => handleDelete(exam)}
+                                            />
                                         </div>
                                     </td>
                                 </tr>

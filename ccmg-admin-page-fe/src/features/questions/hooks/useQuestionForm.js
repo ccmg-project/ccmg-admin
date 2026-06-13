@@ -1,17 +1,11 @@
-﻿// Hook quản lý form câu hỏi - xử lý chung cho cả trắc nghiệm và tự luận
+// Hook quản lý form câu hỏi - xử lý chung cho cả trắc nghiệm và tự luận
 import { useCallback, useEffect, useRef } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
+import { createEmptyQuestionOption, ensureMinimumQuestionOptions } from '../utils/questionOptionUtils';
 
 const useQuestionForm = (draft, onDraftChange) => {
-    // Tạo 1 option trống
-    const createEmptyOption = useCallback(() => {
-        return {
-            id: `opt-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-            text: '',
-            isCorrect: false,
-            label: null,
-        };
-    }, []);
+    // Tạo option rỗng từ helper chung để đồng nhất shape đáp án trong toàn module câu hỏi.
+    const createEmptyOption = useCallback(createEmptyQuestionOption, []);
 
     // Chuyển draft thành giá trị form
     const buildFormValuesFromDraft = useCallback(
@@ -20,7 +14,7 @@ const useQuestionForm = (draft, onDraftChange) => {
                 return {
                     type: 'multiple-choice',
                     content: '',
-                    options: [createEmptyOption(), createEmptyOption(), createEmptyOption(), createEmptyOption()],
+                    options: ensureMinimumQuestionOptions([]),
                     group: '',
                     category: '',
                     topicNumber: '',
@@ -39,19 +33,7 @@ const useQuestionForm = (draft, onDraftChange) => {
                 category: isMultipleChoice ? '' : (sourceDraft.category || ''),
                 topicNumber: sourceDraft.topicNumber ?? '',
                 options: isMultipleChoice
-                    ? (() => {
-                        const existing = sourceDraft.options && sourceDraft.options.length > 0 ? sourceDraft.options : [];
-                        const padded = [...existing];
-                        while (padded.length < 4) {
-                            padded.push(createEmptyOption());
-                        }
-                        return padded.slice(0, 4).map((option) => ({
-                            id: option.id || createEmptyOption().id,
-                            label: option.label ?? null,
-                            text: option.text ?? '',
-                            isCorrect: Boolean(option.isCorrect),
-                        }));
-                    })()
+                    ? ensureMinimumQuestionOptions(sourceDraft.options && sourceDraft.options.length > 0 ? sourceDraft.options : [])
                     : [],
                 keywords: Array.isArray(sourceDraft.keywords)
                     ? sourceDraft.keywords.filter((keyword) => typeof keyword === 'string')
@@ -123,10 +105,8 @@ const useQuestionForm = (draft, onDraftChange) => {
             const currentOptions = currentValues.options ?? [];
             const nextOptions =
                 currentOptions && currentOptions.length > 0
-                    ? currentOptions.length < 4
-                        ? [...currentOptions, ...Array(4 - currentOptions.length).fill(null).map(() => createEmptyOption())]
-                        : currentOptions.slice(0, 4)
-                    : [createEmptyOption(), createEmptyOption(), createEmptyOption(), createEmptyOption()];
+                    ? ensureMinimumQuestionOptions(currentOptions)
+                    : ensureMinimumQuestionOptions([]);
 
             // Chuyển đổi group
             let convertedGroup = '';

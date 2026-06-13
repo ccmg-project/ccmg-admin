@@ -1,0 +1,125 @@
+import React from 'react';
+import { BookOutlined, DeleteOutlined, EditOutlined, EyeOutlined } from '@ant-design/icons';
+import { Button, Empty, Space, Switch, Table, Tooltip, Typography, type TableColumnsType } from 'antd';
+import type { DictionaryItem } from '../../types';
+import './DictionaryAntdTable.css';
+
+type DictionaryTableProps = {
+  dictionaries: DictionaryItem[];
+  isLoading: boolean;
+  onView: (item: DictionaryItem) => void;
+  onEdit: (item: DictionaryItem) => void;
+  onDelete: (itemId: string) => void;
+  onToggleAutoAnnotate: (item: DictionaryItem) => void;
+  togglingId?: string;
+};
+
+const formatDateTime = (value?: string) => {
+  if (!value) return '--';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '--';
+
+  return date.toLocaleString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+};
+
+const DictionaryTable = ({
+  dictionaries,
+  isLoading,
+  onView,
+  onEdit,
+  onDelete,
+  onToggleAutoAnnotate,
+  togglingId = '',
+}: DictionaryTableProps) => {
+  const columns = React.useMemo<TableColumnsType<DictionaryItem>>(() => [
+    {
+      title: 'Thuật ngữ',
+      dataIndex: 'term',
+      width: '25%',
+      render: (_, item) => (
+        <Tooltip title={item.term}>
+          <span className="dictionary-antd-table__term">
+            <BookOutlined className="dictionary-antd-table__icon" />
+            <span>{item.term}</span>
+          </span>
+        </Tooltip>
+      ),
+    },
+    {
+      title: 'Định nghĩa',
+      dataIndex: 'definition',
+      render: (_, item) => (
+        <Typography.Paragraph
+          className="dictionary-antd-table__definition"
+          title={item.definition}
+          ellipsis={{ rows: 2, expandable: false }}
+          style={{ marginBottom: 0 }}
+        >
+          {item.definition}
+        </Typography.Paragraph>
+      ),
+    },
+    {
+      title: 'Tự động chú thích',
+      dataIndex: 'autoAnnotateEnabled',
+      align: 'center',
+      width: 170,
+      render: (_, item) => (
+        <Switch
+          checked={Boolean(item.autoAnnotateEnabled)}
+          loading={togglingId === item.id}
+          disabled={Boolean(togglingId && togglingId !== item.id)}
+          onChange={() => onToggleAutoAnnotate(item)}
+        />
+      ),
+    },
+    {
+      title: 'Cập nhật',
+      dataIndex: 'updatedAt',
+      align: 'center',
+      width: 180,
+      render: (_, item) => formatDateTime(item.updatedAt || item.createdAt),
+    },
+    {
+      title: 'Thao tác',
+      key: 'actions',
+      align: 'center',
+      width: 160,
+      render: (_, item) => (
+        <Space size={8}>
+          <Tooltip title="Xem chi tiết">
+            <Button type="text" icon={<EyeOutlined />} onClick={() => onView(item)} />
+          </Tooltip>
+          <Tooltip title="Chỉnh sửa">
+            <Button type="text" icon={<EditOutlined />} onClick={() => onEdit(item)} />
+          </Tooltip>
+          <Tooltip title="Xóa">
+            <Button danger type="text" icon={<DeleteOutlined />} onClick={() => onDelete(item.id)} />
+          </Tooltip>
+        </Space>
+      ),
+    },
+  ], [onDelete, onEdit, onToggleAutoAnnotate, onView, togglingId]);
+
+  return (
+    <div className="dictionary-antd-table">
+      <Table<DictionaryItem>
+        rowKey="id"
+        columns={columns}
+        dataSource={dictionaries}
+        loading={isLoading}
+        pagination={false}
+        locale={{ emptyText: <Empty description="Chưa có mục từ nào phù hợp" /> }}
+        scroll={{ x: 920 }}
+      />
+    </div>
+  );
+};
+
+export default DictionaryTable;

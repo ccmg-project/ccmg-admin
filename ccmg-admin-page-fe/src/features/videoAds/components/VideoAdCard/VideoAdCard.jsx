@@ -1,6 +1,7 @@
-﻿// Card hiển thị 1 video ads trong danh sách
+// Card hiển thị 1 video ads trong danh sách
 import React from 'react';
 import { FiCalendar, FiEdit2, FiTrash2, FiEye, FiArrowUp, FiArrowDown } from 'react-icons/fi';
+import RowActionButton from '../../../../components/common/RowActionButton';
 import '../../../banners/components/BannerCard/BannerCard.css';
 import './VideoAdCard.css';
 
@@ -64,33 +65,25 @@ const VideoAdCard = ({ videoAd, onEdit, onDelete, onView, onToggle, onMoveUp, on
                     <div className="card-actions">
                         {/* Nút di chuyển (mobile) */}
                         <div className="mobile-move-btns">
-                            <button
-                                className="action-btn move"
+                            <RowActionButton
+                                variant="move"
+                                icon={<FiArrowUp size={16} />}
+                                title="Lên trên"
                                 onClick={onMoveUp}
                                 disabled={isFirst}
-                                title="Lên trên"
-                            >
-                                <FiArrowUp size={16} />
-                            </button>
-                            <button
-                                className="action-btn move"
+                            />
+                            <RowActionButton
+                                variant="move"
+                                icon={<FiArrowDown size={16} />}
+                                title="Xuống dưới"
                                 onClick={onMoveDown}
                                 disabled={isLast}
-                                title="Xuống dưới"
-                            >
-                                <FiArrowDown size={16} />
-                            </button>
+                            />
                         </div>
 
-                        <button className="action-btn view" onClick={() => onView(videoAd)} title="Xem chi tiết">
-                            <FiEye size={16} />
-                        </button>
-                        <button className="action-btn edit" onClick={() => onEdit(videoAd)} title="Chỉnh sửa">
-                            <FiEdit2 size={16} />
-                        </button>
-                        <button className="action-btn delete" onClick={() => onDelete(videoAd.id)} title="Xóa">
-                            <FiTrash2 size={16} />
-                        </button>
+                        <RowActionButton variant="view" icon={<FiEye size={16} />} title="Xem chi tiết" onClick={() => onView(videoAd)} />
+                        <RowActionButton variant="edit" icon={<FiEdit2 size={16} />} title="Chỉnh sửa" onClick={() => onEdit(videoAd)} />
+                        <RowActionButton variant="delete" icon={<FiTrash2 size={16} />} title="Xóa" onClick={() => onDelete(videoAd.id)} />
                     </div>
                 </div>
             </div>

@@ -5,6 +5,9 @@ import { FiCheck, FiClock, FiEye, FiRefreshCw, FiRotateCw, FiX } from 'react-ico
 import SearchInput from '../../../components/common/SearchInput';
 import Pagination from '../../../components/common/Pagination';
 import ConfirmationModal from '../../../components/common/ConfirmationModal';
+import PageHeader from '../../../components/common/PageHeader';
+import { PageRefreshButton } from '../../../components/common/PageActionButton';
+import RowActionButton from '../../../components/common/RowActionButton';
 import ApprovalRequestDetailModal from './ApprovalRequestDetailModal';
 import ApprovalBatchDetailModal from './ApprovalBatchDetailModal';
 import useAppRefresh from '../../../hooks/useAppRefresh';
@@ -369,20 +372,20 @@ const ApprovalRequestListPage = () => {
 
     return (
         <div className="approval-page">
-            <div className="approval-header">
-                <div>
-                    <h2>Quản lý duyệt thay đổi dữ liệu</h2>
-                    <p>Danh sách request/lô import cần duyệt.</p>
-                </div>
-                <button
-                    type="button"
-                    className={`refresh-btn ${activeQuery.isFetching ? 'spinning' : ''}`}
-                    onClick={() => invalidate([viewMode === 'batch' ? QUERY_KEYS.APPROVAL_BATCHES : QUERY_KEYS.APPROVAL_REQUESTS])}
-                    title="Làm mới danh sách"
-                >
-                    <FiRefreshCw />
-                </button>
-            </div>
+            <PageHeader
+                className="approval-header"
+                infoClassName=""
+                title="Quản lý duyệt thay đổi dữ liệu"
+                description="Danh sách request/lô import cần duyệt."
+                actions={(
+                    <PageRefreshButton
+                        icon={<FiRefreshCw />}
+                        onClick={() => invalidate([viewMode === 'batch' ? QUERY_KEYS.APPROVAL_BATCHES : QUERY_KEYS.APPROVAL_REQUESTS])}
+                        isLoading={activeQuery.isFetching}
+                        title="Làm mới danh sách"
+                    />
+                )}
+            />
 
             <div className="approval-view-toggle">
                 {VIEW_OPTIONS.map((item) => (
@@ -508,14 +511,12 @@ const ApprovalRequestListPage = () => {
                                     <td>{formatDateTime(item.createdAt)}</td>
                                     <td>
                                         <div className="action-group">
-                                            <button
-                                                type="button"
-                                                className="action-btn detail"
+                                            <RowActionButton
+                                                variant="detail"
+                                                icon={<FiEye />}
                                                 title="Xem chi tiết lô"
                                                 onClick={() => openBatchDetail(item)}
-                                            >
-                                                <FiEye />
-                                            </button>
+                                            />
                                         </div>
                                     </td>
                                 </tr>
@@ -603,50 +604,42 @@ const ApprovalRequestListPage = () => {
                                         <td>{reviewedAt}</td>
                                         <td>
                                             <div className="action-group">
-                                                <button
-                                                    type="button"
-                                                    className="action-btn detail"
+                                                <RowActionButton
+                                                    variant="detail"
+                                                    icon={<FiEye />}
                                                     title="Xem chi tiết"
                                                     disabled={isBusy}
                                                     onClick={() => openDetail(item)}
-                                                >
-                                                    <FiEye />
-                                                </button>
+                                                />
 
                                                 {actionState.canApprove && (
-                                                    <button
-                                                        type="button"
-                                                        className="action-btn approve"
+                                                    <RowActionButton
+                                                        variant="approve"
+                                                        icon={<FiCheck />}
                                                         title="Duyệt"
                                                         disabled={isBusy}
                                                         onClick={() => setConfirmState({ isOpen: true, type: 'approve', item })}
-                                                    >
-                                                        <FiCheck />
-                                                    </button>
+                                                    />
                                                 )}
 
                                                 {actionState.canReject && (
-                                                    <button
-                                                        type="button"
-                                                        className="action-btn reject"
+                                                    <RowActionButton
+                                                        variant="reject"
+                                                        icon={<FiX />}
                                                         title="Từ chối"
                                                         disabled={isBusy}
                                                         onClick={() => setConfirmState({ isOpen: true, type: 'reject', item })}
-                                                    >
-                                                        <FiX />
-                                                    </button>
+                                                    />
                                                 )}
 
                                                 {actionState.canRetry && (
-                                                    <button
-                                                        type="button"
-                                                        className="action-btn retry"
+                                                    <RowActionButton
+                                                        variant="retry"
+                                                        icon={<FiRotateCw />}
                                                         title="Thử lại"
                                                         disabled={isBusy}
                                                         onClick={() => setConfirmState({ isOpen: true, type: 'retry', item })}
-                                                    >
-                                                        <FiRotateCw />
-                                                    </button>
+                                                    />
                                                 )}
 
                                                 {!actionState.canApprove && !actionState.canReject && !actionState.canRetry && (
