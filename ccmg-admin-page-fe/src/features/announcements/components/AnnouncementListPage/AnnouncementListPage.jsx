@@ -19,8 +19,12 @@ import Pagination from '../../../../components/common/Pagination';
 import SearchInput from '../../../../components/common/SearchInput';
 import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
+import PageHeader from '../../../../components/common/PageHeader';
+import { PageAddButton, PageRefreshButton } from '../../../../components/common/PageActionButton';
+import RowActionButton from '../../../../components/common/RowActionButton';
 import useSearch from '../../../../hooks/useSearch';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
+import useClampedPagination from '../../../../hooks/useClampedPagination';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
 import { normalizeSpaces } from '../../../../utils/stringUtils';
 import './AnnouncementListPage.css';
@@ -101,8 +105,6 @@ const AnnouncementListPage = () => {
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, item: null });
     const [isDeleting, setIsDeleting] = useState(false);
 
-    // Phân trang
-    const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 10;
 
     // Lọc dữ liệu
@@ -114,16 +116,15 @@ const AnnouncementListPage = () => {
         return matchesSearch && matchesFilter;
     });
 
-    // Phân trang
-    const paginatedAnnouncements = filteredAnnouncements.slice(
-        (currentPage - 1) * itemsPerPage,
-        currentPage * itemsPerPage
-    );
-
-    // Reset trang khi filter thay đổi
-    useEffect(() => {
-        setCurrentPage(1);
-    }, [filter, debouncedSearchTerm]);
+    // Phân trang dùng chung theo danh sách đã lọc, tự reset khi filter/tìm kiếm đổi.
+    const {
+        currentPage,
+        setCurrentPage,
+        paginatedItems: paginatedAnnouncements,
+    } = useClampedPagination(filteredAnnouncements, {
+        pageSize: itemsPerPage,
+        resetKey: `${filter}|${debouncedSearchTerm}`,
+    });
 
     // Khi danh sách được đồng bộ lại từ server thì reset cờ thay đổi cục bộ.
     useEffect(() => {
@@ -369,15 +370,20 @@ const AnnouncementListPage = () => {
     return (
         <div className="announcement-page">
             {/* Header */}
-            <div className="announcement-header">
-                <div className="header-content">
-                    <h2>Quản Lý Tin Tức & Thông Báo</h2>
-                    <p>Tạo và quản lý các thông báo hiển thị trên ứng dụng</p>
-                </div>
-                <button className="add-btn" onClick={() => { setSelectedItem(null); setIsViewMode(false); setIsModalOpen(true); }}>
-                    <FiPlus /> Thêm Thông Báo
-                </button>
-            </div>
+            <PageHeader
+                className="announcement-header"
+                infoClassName="header-content"
+                title="Quản Lý Tin Tức & Thông Báo"
+                description="Tạo và quản lý các thông báo hiển thị trên ứng dụng"
+                actions={(
+                    <PageAddButton
+                        icon={<FiPlus />}
+                        onClick={() => { setSelectedItem(null); setIsViewMode(false); setIsModalOpen(true); }}
+                    >
+                        Thêm Thông Báo
+                    </PageAddButton>
+                )}
+            />
 
 
             {/* Thanh điều khiển */}
@@ -421,13 +427,12 @@ const AnnouncementListPage = () => {
                     {isSavingReorder ? 'Đang lưu...' : 'Lưu thứ tự'}
                 </button>
 
-                <button
-                    className={`refresh-btn ${isRefreshing ? 'spinning' : ''}`}
+                <PageRefreshButton
+                    icon={<FiRefreshCw />}
                     onClick={handleRefresh}
+                    isLoading={isRefreshing}
                     title="Làm mới danh sách"
-                >
-                    <FiRefreshCw />
-                </button>
+                />
             </div>
 
             {/* Mobile Fab */}
@@ -564,33 +569,25 @@ const AnnouncementListPage = () => {
                                                 <div className="actions-cell">
                                                     {/* Mobile Move Buttons */}
                                                     <div className="mobile-move-btns">
-                                                        <button
-                                                            className="action-btn move"
+                                                        <RowActionButton
+                                                            variant="move"
+                                                            icon={<FiArrowUp />}
+                                                            title="Lên trên"
                                                             onClick={() => handleMoveRow(realIndex, -1)}
                                                             disabled={realIndex === 0}
-                                                            title="Lên trên"
-                                                        >
-                                                            <FiArrowUp />
-                                                        </button>
-                                                        <button
-                                                            className="action-btn move"
+                                                        />
+                                                        <RowActionButton
+                                                            variant="move"
+                                                            icon={<FiArrowDown />}
+                                                            title="Xuống dưới"
                                                             onClick={() => handleMoveRow(realIndex, 1)}
                                                             disabled={realIndex === filteredAnnouncements.length - 1}
-                                                            title="Xuống dưới"
-                                                        >
-                                                            <FiArrowDown />
-                                                        </button>
+                                                        />
                                                     </div>
 
-                                                    <button className="action-btn view" title="Xem chi tiết" onClick={() => handleView(item)}>
-                                                        <FiEye />
-                                                    </button>
-                                                    <button className="action-btn edit" title="Chỉnh sửa" onClick={() => handleEdit(item)}>
-                                                        <FiEdit2 />
-                                                    </button>
-                                                    <button className="action-btn delete" title="Xóa" onClick={() => handleDelete(item.id)}>
-                                                        <FiTrash2 />
-                                                    </button>
+                                                    <RowActionButton variant="view" icon={<FiEye />} title="Xem chi tiết" onClick={() => handleView(item)} />
+                                                    <RowActionButton variant="edit" icon={<FiEdit2 />} title="Chỉnh sửa" onClick={() => handleEdit(item)} />
+                                                    <RowActionButton variant="delete" icon={<FiTrash2 />} title="Xóa" onClick={() => handleDelete(item.id)} />
                                                 </div>
                                             </td>
                                         </>

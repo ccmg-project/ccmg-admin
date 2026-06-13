@@ -7,6 +7,7 @@ import { FiSearch, FiRefreshCw, FiUploadCloud, FiDownload, FiEdit2, FiTrash2 } f
 import { toast } from 'react-toastify';
 import SearchInput from '../../../../components/common/SearchInput';
 import useSearch from '../../../../hooks/useSearch';
+import useClampedPagination from '../../../../hooks/useClampedPagination';
 import {
     buildQuestionDuplicateKey,
     matchesQuestionContentByKeyword,
@@ -20,6 +21,7 @@ import Pagination from '../../../../components/common/Pagination';
 import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
 import DataActionsMenu from '../../../../components/common/DataActionsMenu';
+import PageActionButton from '../../../../components/common/PageActionButton';
 import QuestionImportModal from '../QuestionImportModal/QuestionImportModal';
 import { confirmQuestionsImport, downloadAllQuestionsExport, importQuestionsFromSpreadsheet } from '../../../../services/questionApi';
 import { QUESTION_CATEGORY_OPTIONS, QUESTION_STATUS_OPTIONS } from '../../constants';
@@ -86,7 +88,6 @@ const QuestionList = ({
     const [sortBy, setSortBy] = useState('newest');
     const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
     const [selectedQuestion, setSelectedQuestion] = useState(null);
-    const [currentPage, setCurrentPage] = useState(1);
     const [isImportOpen, setIsImportOpen] = useState(false);
     const [importPreviewResult, setImportPreviewResult] = useState(null);
     const [importCommitResult, setImportCommitResult] = useState(null);
@@ -304,25 +305,21 @@ const QuestionList = ({
         ));
     }, [filteredQuestions, selectedTopicNumber]);
 
-    // Reset trang khi filter thay đổi
-    useEffect(() => {
-        setCurrentPage(1);
-    }, [filterType, filterCategory, filterTopicNumber, filterStatus, sortBy, debouncedSearchTerm, questions]);
-
-    // Phân trang
-    const totalPages = Math.ceil(filteredQuestions.length / ITEMS_PER_PAGE);
-    const paginatedQuestions = filteredQuestions.slice(
-        (currentPage - 1) * ITEMS_PER_PAGE,
-        currentPage * ITEMS_PER_PAGE
-    );
+    // Phân trang dùng chung tự reset khi filter đổi và tự chặn page vượt quá tổng trang.
+    const {
+        currentPage,
+        setCurrentPage,
+        paginatedItems: paginatedQuestions,
+    } = useClampedPagination(filteredQuestions, {
+        pageSize: ITEMS_PER_PAGE,
+        resetKey: `${filterType}|${filterCategory}|${filterTopicNumber}|${filterStatus}|${sortBy}|${debouncedSearchTerm}`,
+    });
     const totalQuestionsCount = Array.isArray(questions) ? questions.length : 0;
     const filteredQuestionsCount = filteredQuestions.length;
 
     const handlePageChange = (page) => {
-        if (page >= 1 && page <= totalPages) {
-            setCurrentPage(page);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
+        setCurrentPage(page);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     const handleCloseModal = () => setSelectedQuestion(null);
@@ -619,15 +616,13 @@ const QuestionList = ({
                                 onChange={(e) => setSearchTerm(e.target.value)}
                                 placeholder="Tìm kiếm nội dung câu hỏi..."
                             />
-                            <button
-                                type="button"
-                                className={`question-refresh-btn ${isRefreshing ? 'spinning' : ''}`}
+                            <PageActionButton
+                                className="question-refresh-btn"
+                                icon={<FiRefreshCw />}
                                 onClick={handleRefreshClick}
-                                disabled={isRefreshing}
+                                isLoading={isRefreshing}
                                 title="Làm mới danh sách"
-                            >
-                                <FiRefreshCw />
-                            </button>
+                            />
                         </div>
                     </div>
 

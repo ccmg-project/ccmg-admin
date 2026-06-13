@@ -1,4 +1,4 @@
-﻿// Trang quản lý danh sách câu hỏi - wrapper cho QuestionList
+// Trang quản lý danh sách câu hỏi - wrapper cho QuestionList
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,6 +16,7 @@ import {
     bulkDeleteMultipleChoiceQuestions,
 } from '../../../../services/questionApi';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
+import RouteLoading from '../../../../components/common/RouteLoading';
 
 const QuestionListPage = () => {
     const navigate = useNavigate();
@@ -261,13 +262,7 @@ const QuestionListPage = () => {
     };
 
     if (isLoading) {
-        return (
-            <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '400px' }}>
-                <div className="spinner-border text-primary" role="status">
-                    <span className="visually-hidden">Đang tải...</span>
-                </div>
-            </div>
-        );
+        return <RouteLoading label="Đang tải..." fullPage={false} style={{ minHeight: '400px' }} />;
     }
 
     return (

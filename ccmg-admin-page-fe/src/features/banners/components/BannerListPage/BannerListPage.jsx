@@ -1,4 +1,4 @@
-﻿// Trang quản lý banner quảng cáo - hỗ trợ kéo thả
+// Trang quản lý banner quảng cáo - hỗ trợ kéo thả
 import React, { useState } from 'react';
 import { FiPlus, FiRefreshCw, FiSearch } from 'react-icons/fi';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -6,6 +6,7 @@ import { toast } from 'react-toastify';
 import { DndProvider, useDrag, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
+import useClampedPagination from '../../../../hooks/useClampedPagination';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
 import './BannerListPage.css';
 
@@ -16,6 +17,8 @@ import Pagination from '../../../../components/common/Pagination';
 import SearchInput from '../../../../components/common/SearchInput';
 import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
+import PageHeader from '../../../../components/common/PageHeader';
+import PageActionButton, { PageRefreshButton } from '../../../../components/common/PageActionButton';
 import * as bannerApi from '../../../../services/bannerApi';
 
 // Component wrapper để kéo thả
@@ -77,8 +80,6 @@ const BannerListPage = () => {
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, banner: null });
     const [modalMode, setModalMode] = useState('create'); // 'create', 'edit', 'view'
 
-    // Phân trang
-    const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 6;
 
     // Search State
@@ -246,10 +247,15 @@ const BannerListPage = () => {
         }
     };
 
-    const paginatedBanners = filteredBanners.slice( // Use filteredBanners
-        (currentPage - 1) * itemsPerPage,
-        currentPage * itemsPerPage
-    );
+    // Phân trang dùng chung để đồng bộ hành vi với các màn danh sách khác.
+    const {
+        currentPage,
+        setCurrentPage,
+        paginatedItems: paginatedBanners,
+    } = useClampedPagination(filteredBanners, {
+        pageSize: itemsPerPage,
+        resetKey: searchTerm,
+    });
 
     // Mở modal
     const handleOpenModal = (banner = null, mode = 'create') => {
@@ -301,12 +307,11 @@ const BannerListPage = () => {
         <DndProvider backend={HTML5Backend}>
             <div className="banner-management-page">
                 {/* Tiêu đề trang */}
-                <div className="banner-header">
-                    <div className="header-info">
-                        <h2>Quản lý Ads</h2>
-                        <p className="description">Kéo thả để thay đổi thứ tự ưu tiên hiển thị</p>
-
-                        {/* Search Box */}
+                <PageHeader
+                    className="banner-header"
+                    title="Quản lý Ads"
+                    description={<span className="description">Kéo thả để thay đổi thứ tự ưu tiên hiển thị</span>}
+                    search={(
                         <div className="banner-desktop-only" style={{ marginTop: '1rem' }}>
                             <SearchInput
                                 value={searchTerm}
@@ -314,23 +319,25 @@ const BannerListPage = () => {
                                 placeholder="Tìm kiếm banner..."
                             />
                         </div>
-                    </div>
-
-                    <div className="header-actions">
-                        <button
-                            className={`refresh-btn ${isRefetching ? 'spinning' : ''}`}
-                            onClick={handleRefresh}
-                            disabled={isRefetching}
-                            title="Làm mới danh sách"
-                        >
-                            <FiRefreshCw />
-                        </button>
-                        <button className="add-banner-btn" onClick={() => handleOpenModal(null, 'create')}>
-                            <FiPlus size={20} />
-                            <span>Thêm Banner Quảng Cáo</span>
-                        </button>
-                    </div>
-                </div>
+                    )}
+                    actions={(
+                        <>
+                            <PageRefreshButton
+                                icon={<FiRefreshCw />}
+                                onClick={handleRefresh}
+                                isLoading={isRefetching}
+                                title="Làm mới danh sách"
+                            />
+                            <PageActionButton
+                                className="add-banner-btn"
+                                icon={<FiPlus size={20} />}
+                                onClick={() => handleOpenModal(null, 'create')}
+                            >
+                                <span>Thêm Banner Quảng Cáo</span>
+                            </PageActionButton>
+                        </>
+                    )}
+                />
 
                 {/* Mobile Actions FAB */}
                 <MobileFab

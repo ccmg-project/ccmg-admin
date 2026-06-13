@@ -1,0 +1,49 @@
+.dictionary-antd-table {
+  background: #fff;
+  border: 1px solid rgba(226, 232, 240, 0.6);
+  border-radius: 20px;
+  box-shadow: 0 10px 15px -3px rgba(15, 23, 42, 0.05);
+  overflow: hidden;
+}
+
+.dictionary-antd-table .ant-table-wrapper {
+  width: 100%;
+}
+
+.dictionary-antd-table__term {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  max-width: 100%;
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.dictionary-antd-table__term span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dictionary-antd-table__icon {
+  color: var(--color-primary);
+  flex: 0 0 auto;
+}
+
+.dictionary-antd-table__definition {
+  color: #475569;
+  line-height: 1.45;
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+[data-theme='dark'] .dictionary-antd-table {
+  background: #101b30;
+  border-color: #233753;
+  box-shadow: 0 14px 28px rgba(2, 6, 23, 0.35);
+}
+
+[data-theme='dark'] .dictionary-antd-table__term,
+[data-theme='dark'] .dictionary-antd-table__definition {
+  color: #dbe5f3;
+}

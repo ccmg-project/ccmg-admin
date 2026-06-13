@@ -487,20 +487,23 @@ const normalizePercentPeriodForSpeech = (text = '') => (
   )
 );
 
-// Chuẩn hóa đáp án quá ngắn thành cụm tự nhiên hơn để giảm lỗi provider từ chối text ngắn.
+// Nhận diện đáp án chỉ chứa giá trị số để giữ đúng nội dung người dùng nhập.
+const isNumericOnlyOptionText = (text = '') => /^[+-]?\d+(?:[.,]\d+)?$/.test(String(text || '').trim());
+
+// Chuẩn hóa đáp án quá ngắn thành cụm tự nhiên hơn, nhưng không suy diễn ngữ cảnh khi chỉ có số.
 const normalizeCompactOptionTextForSpeech = (text = '') => {
   const source = String(text || '').trim();
   if (!source) return '';
 
-  const compactValue = source.replace(/[.?!]+$/g, '').trim();
+  // Bỏ dấu kết câu ở cuối để kiểm tra kiểu dữ liệu mà không làm mất nội dung gốc gửi TTS.
+  const compactValue = source.replace(/[.,?!…]+$/g, '').trim();
+  if (isNumericOnlyOptionText(compactValue)) {
+    return source;
+  }
+
   // Trường hợp đáp án chỉ là phần trăm: thêm ngữ cảnh "mức ...".
   if (/^\d+(?:[.,]\d+)?\s*phần trăm$/i.test(compactValue)) {
     return `mức ${compactValue}`;
-  }
-
-  // Trường hợp đáp án chỉ là số: thêm ngữ cảnh "giá trị ...".
-  if (/^\d+(?:[.,]\d+)?$/.test(compactValue)) {
-    return `giá trị ${compactValue}`;
   }
 
   return source;
@@ -542,7 +545,7 @@ const normalizeTextForSpeechDelivery = (text = '', targetType = VOICE_TARGET_TYP
     return normalized;
   }
 
-  // Đáp án ngắn dạng số/% cần thêm ngữ cảnh để đọc tự nhiên và ổn định hơn.
+  // Đáp án ngắn cần xử lý riêng để giữ đúng nghĩa và tránh provider đọc sai ngữ cảnh.
   normalized = normalizeCompactOptionTextForSpeech(normalized);
 
   // Chỉ mở rộng nhãn đáp án A-D khi đó là token độc lập.

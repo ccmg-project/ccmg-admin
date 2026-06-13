@@ -1,4 +1,4 @@
-﻿// Trang quản lý danh sách chủ đề - phân theo Cơ sở và Chuyên môn
+// Trang quản lý danh sách chủ đề - phân theo Cơ sở và Chuyên môn
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import SearchInput from '../../../../components/common/SearchInput';
 import topicApi from '../../../../services/topicApi';
 import useSearch from '../../../../hooks/useSearch';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
+import useClampedPagination from '../../../../hooks/useClampedPagination';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
 import { normalizeSpaces } from '../../../../utils/stringUtils';
 import TopicTable from './TopicTable';
@@ -16,6 +17,8 @@ import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 import Pagination from '../../../../components/common/Pagination';
 import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
+import PageHeader from '../../../../components/common/PageHeader';
+import { PageAddButton, PageRefreshButton } from '../../../../components/common/PageActionButton';
 import './TopicListPage.css';
 
 const TopicListPage = () => {
@@ -27,8 +30,6 @@ const TopicListPage = () => {
 
     const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
 
-    // Phân trang
-    const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 8;
 
     const navigate = useNavigate();
@@ -36,7 +37,6 @@ const TopicListPage = () => {
 
     // Load danh sách khi category thay đổi (reset page & search)
     useEffect(() => {
-        setCurrentPage(1);
         setSearchTerm('');
     }, [selectedCategory]);
 
@@ -61,11 +61,15 @@ const TopicListPage = () => {
         );
     }, [topics, debouncedSearchTerm]);
 
-    // Lấy danh sách hiển thị theo trang (dựa trên filteredTopics)
-    const paginatedTopics = filteredTopics.slice(
-        (currentPage - 1) * itemsPerPage,
-        currentPage * itemsPerPage
-    );
+    // Phân trang dùng chung theo danh sách đã lọc, tự đưa page về vùng hợp lệ.
+    const {
+        currentPage,
+        setCurrentPage,
+        paginatedItems: paginatedTopics,
+    } = useClampedPagination(filteredTopics, {
+        pageSize: itemsPerPage,
+        resetKey: `${selectedCategory}|${debouncedSearchTerm}`,
+    });
 
     // State cho modal
     const [showModal, setShowModal] = useState(false);
@@ -179,32 +183,35 @@ const TopicListPage = () => {
     return (
         <div className="topic-list-page">
             {/* Header */}
-            <div className="topic-header">
-                <div className="header-info">
-                    <div className="header-content-wrapper">
-                        <h2>Quản Lý Chủ Đề</h2>
-                        <p>Danh sách các chủ đề và bài học trong hệ thống</p>
-                    </div>
-
-                    {/* Toggle chọn lĩnh vực */}
-                    <div className="topic-toggles">
-                        <div className="toggle-group">
-                            <button
-                                className={`toggle-btn ${selectedCategory === 'CO_SO' ? 'active' : ''}`}
-                                onClick={() => setSelectedCategory('CO_SO')}
-                            >
-                                <FiBook /> Kiến thức Cơ sở
-                            </button>
-                            <button
-                                className={`toggle-btn ${selectedCategory === 'CHUYEN_MON' ? 'active' : ''}`}
-                                onClick={() => setSelectedCategory('CHUYEN_MON')}
-                            >
-                                <FiZap /> Kiến thức Chuyên môn
-                            </button>
+            <PageHeader
+                className="topic-header"
+                content={(
+                    <>
+                        <div className="header-content-wrapper">
+                            <h2>Quản Lý Chủ Đề</h2>
+                            <p>Danh sách các chủ đề và bài học trong hệ thống</p>
                         </div>
-                    </div>
 
-                    {/* Search Box */}
+                        {/* Toggle chọn lĩnh vực */}
+                        <div className="topic-toggles">
+                            <div className="toggle-group">
+                                <button
+                                    className={`toggle-btn ${selectedCategory === 'CO_SO' ? 'active' : ''}`}
+                                    onClick={() => setSelectedCategory('CO_SO')}
+                                >
+                                    <FiBook /> Kiến thức Cơ sở
+                                </button>
+                                <button
+                                    className={`toggle-btn ${selectedCategory === 'CHUYEN_MON' ? 'active' : ''}`}
+                                    onClick={() => setSelectedCategory('CHUYEN_MON')}
+                                >
+                                    <FiZap /> Kiến thức Chuyên môn
+                                </button>
+                            </div>
+                        </div>
+                    </>
+                )}
+                search={(
                     <div className="topic-search-box" style={{ marginTop: '1rem' }}>
                         <SearchInput
                             value={searchTerm}
@@ -212,22 +219,23 @@ const TopicListPage = () => {
                             placeholder="Tìm kiếm chủ đề..."
                         />
                     </div>
-                </div>
-
-                <div className="header-actions">
-                    <button
-                        className={`refresh-btn desktop-only ${isRefetching ? 'spinning' : ''}`}
-                        onClick={handleRefresh}
-                        disabled={isRefetching}
-                        title="Làm mới danh sách"
-                    >
-                        <FiRefreshCw />
-                    </button>
-                    <button className="add-btn" onClick={() => handleOpenModal()}>
-                        <FiPlus /> Thêm Chủ đề Mới
-                    </button>
-                </div>
-            </div>
+                )}
+                actions={(
+                    <>
+                        <PageRefreshButton
+                            className="desktop-only"
+                            icon={<FiRefreshCw />}
+                            onClick={handleRefresh}
+                            disabled={isRefetching}
+                            isLoading={isRefetching}
+                            title="Làm mới danh sách"
+                        />
+                        <PageAddButton icon={<FiPlus />} onClick={() => handleOpenModal()}>
+                            Thêm Chủ đề Mới
+                        </PageAddButton>
+                    </>
+                )}
+            />
 
             {/* Mobile Actions FAB */}
             <MobileFab

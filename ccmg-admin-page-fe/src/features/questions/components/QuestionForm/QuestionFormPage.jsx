@@ -5,6 +5,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
+import RouteLoading from '../../../../components/common/RouteLoading';
 import QuestionForm from './QuestionForm';
 import useQuestionState from '../../../../hooks/useQuestionState';
 import {
@@ -245,13 +246,7 @@ const QuestionFormPage = () => {
     };
 
     if (isLoading) {
-        return (
-            <div className="d-flex justify-content-center align-items-center py-5">
-                <div className="spinner-border text-primary" role="status">
-                    <span className="visually-hidden">Đang tải...</span>
-                </div>
-            </div>
-        );
+        return <RouteLoading label="Đang tải..." fullPage={false} className="py-5" />;
     }
 
     return (

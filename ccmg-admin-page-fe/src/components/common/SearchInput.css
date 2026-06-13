@@ -1,64 +1,14 @@
-/* Global Search Box Styles */
 .global-search-box {
-    display: flex;
-    align-items: center;
-    background: white;
-    border: 1px solid #c7d2fe;
-    border-radius: 12px;
-    padding: 0.6rem 1rem;
-    width: 400px;
-    /* Default width */
-    max-width: 100%;
-    transition: all 0.2s;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
-    gap: 0.5rem;
+  width: 400px;
+  max-width: 100%;
+  border-radius: 12px;
 }
 
-.global-search-box:focus-within {
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.1);
+.global-search-box .ant-input-prefix {
+  color: var(--color-primary);
 }
 
-.global-search-box .search-icon {
-    color: var(--color-primary);
-    font-size: 1.1rem;
-    flex-shrink: 0;
-}
-
-.global-search-box input {
-    border: none;
-    background: transparent;
-    flex: 1;
-    width: auto;
-    min-width: 0;
-    outline: none;
-    color: #1e293b;
-    font-size: 0.95rem;
-    font-weight: 500;
-    padding: 0;
-    margin: 0;
-    box-shadow: none !important;
-    appearance: none !important;
-    border-radius: 0 !important;
-}
-
-.global-search-box .clear-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    border: none;
-    background: #e2e8f0;
-    color: #64748b;
-    font-size: 0.7rem;
-    cursor: pointer;
-    transition: all 0.2s;
-    padding: 0;
-}
-
-.global-search-box .clear-btn:hover {
-    background: #ef4444;
-    color: white;
+.global-search-box.ant-input-affix-wrapper-focused {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.1);
 }
