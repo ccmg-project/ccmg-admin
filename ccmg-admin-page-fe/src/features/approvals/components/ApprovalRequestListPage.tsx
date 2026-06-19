@@ -537,7 +537,12 @@ const ApprovalRequestListPage = () => {
     {
       title: 'Batch',
       dataIndex: 'batchId',
-      render: (value?: string) => <Typography.Text code>{value || '--'}</Typography.Text>,
+      width: 120,
+      render: (value?: string) => (
+        <Tooltip title={value}>
+          <Typography.Text code>{value ? `${value.split('-')[0]}...` : '--'}</Typography.Text>
+        </Tooltip>
+      ),
     },
     {
       title: 'Module',
@@ -547,15 +552,19 @@ const ApprovalRequestListPage = () => {
     },
     {
       title: 'File import',
+      width: 250,
       render: (_, item) => (
         <Space direction="vertical" size={2}>
-          <Typography.Text>{item.fileName || '--'}</Typography.Text>
+          <Typography.Text ellipsis style={{ maxWidth: 220 }} title={item.fileName}>
+            {item.fileName || '--'}
+          </Typography.Text>
           <Typography.Text type="secondary">Sheet: {item.sheetName || '--'}</Typography.Text>
         </Space>
       ),
     },
     {
       title: 'Tóm tắt lô',
+      width: 350,
       render: (_, item) => (
         <Space direction="vertical" size={2}>
           <Typography.Text>
@@ -610,7 +619,12 @@ const ApprovalRequestListPage = () => {
     {
       title: 'Request',
       dataIndex: 'requestId',
-      render: (value?: string) => <Typography.Text code>{value || '--'}</Typography.Text>,
+      width: 120,
+      render: (value?: string) => (
+        <Tooltip title={value}>
+          <Typography.Text code>{value ? `${value.split('-')[0]}...` : '--'}</Typography.Text>
+        </Tooltip>
+      ),
     },
     {
       title: 'Module',
@@ -626,6 +640,7 @@ const ApprovalRequestListPage = () => {
     },
     {
       title: 'Tóm tắt',
+      width: 350,
       render: (_, item) => {
         const actionState = getActionState(item);
         const targetLabel = buildTargetLabel(item);
@@ -829,7 +844,7 @@ const ApprovalRequestListPage = () => {
           }
           dataSource={items}
           pagination={false}
-          scroll={{ x: viewMode === 'batch' ? 1100 : 1400 }}
+          scroll={{ x: viewMode === 'batch' ? 1400 : 1700 }}
           locale={{
             emptyText: (
               <Empty
