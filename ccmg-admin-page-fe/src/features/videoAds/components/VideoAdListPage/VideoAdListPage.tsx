@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState, type ReactNode } from 'react';
 import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
-import { Alert, Empty, Spin } from 'antd';
+import { Alert, Empty, Spin, Button } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { DndProvider, useDrag, useDrop } from 'react-dnd';
@@ -18,7 +18,7 @@ import SearchInput from '../../../../components/common/SearchInput';
 import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
 import PageHeader from '../../../../components/common/PageHeader';
-import PageActionButton, { PageRefreshButton } from '../../../../components/common/PageActionButton';
+
 import * as videoAdApi from '../../../../services/videoAdApi';
 import type { VideoAdApprovalResponse, VideoAdItem, VideoAdSavePayload } from '../../types';
 
@@ -328,21 +328,18 @@ const VideoAdListPage = () => {
                 </div>
               )}
               actions={(
-                <>
-                  <PageRefreshButton
-                    icon={<ReloadOutlined />}
+                <div style={{ display: 'flex', gap: '12px' }}>
+                  <Button
+                    icon={<ReloadOutlined spin={isRefetching} />}
                     onClick={handleRefresh}
-                    isLoading={isRefetching}
-                    title="Làm mới danh sách"
-                  />
-                  <PageActionButton
-                    className="add-banner-btn"
-                    icon={<PlusOutlined />}
-                    onClick={() => handleOpenModal(null, 'create')}
+                    disabled={isRefetching}
                   >
-                    <span>Thêm Video Quảng Cáo</span>
-                  </PageActionButton>
-                </>
+                    Làm mới
+                  </Button>
+                  <Button type="primary" icon={<PlusOutlined />} onClick={() => handleOpenModal(null, 'create')}>
+                    Thêm Video Quảng Cáo
+                  </Button>
+                </div>
               )}
             />
 
