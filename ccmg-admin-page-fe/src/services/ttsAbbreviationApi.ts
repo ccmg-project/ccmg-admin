@@ -2,7 +2,7 @@ import { apiFetch, handleResponse } from './apiClient';
 import type { ApiResponse } from '../shared/types/api';
 import type { TtsAbbreviationItem, TtsAbbreviationPayload } from '../features/dictionaries/types';
 
-const BASE_URL = '/api/tts-abbreviations';
+const BASE_URL = '/v1/tts-abbreviations';
 
 type FetchTtsAbbreviationParams = {
   includeInactive?: boolean;

@@ -1,0 +1,352 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { Typography, Tag, Space, Flex, Button, Tooltip, Divider, Card } from 'antd';
+import { EyeOutlined, EditOutlined, DeleteOutlined, CheckCircleOutlined, WarningOutlined, StarOutlined } from '@ant-design/icons';
+import BaseAnnotatedText, { ANNOTATION_FIELD } from './AnnotatedText';
+import { getQuestionById } from '../../../../services/questionApi';
+import { getDictionary } from '../../../../services/dictionaryApi';
+import type { QuestionListItemModel } from '../../hooks/useQuestionListState';
+
+const { Text, Paragraph } = Typography;
+const AnnotatedText = BaseAnnotatedText as React.ElementType;
+
+const QUESTION_CATEGORY_VALUES = ['CO_SO', 'CHUYEN_MON'];
+const dictionaryDefinitionCache = new Map<string, string>();
+const dictionaryDefinitionPending = new Map<string, Promise<string>>();
+
+type QuestionOptionPreview = {
+  id: string | number;
+  text: string;
+  label: string;
+  isCorrect: boolean;
+  optionIndex: number;
+};
+
+type QuestionListItemProps = {
+  question: QuestionListItemModel;
+  index?: number;
+  onEdit: (question: QuestionListItemModel) => void;
+  onDelete: (questionId: string) => void | Promise<void>;
+  onPreview?: (question: QuestionListItemModel) => void;
+  isBusy?: boolean;
+};
+
+const getCategoryCandidates = (question: any) => {
+  const category = String(question?.category || '').trim();
+  if (QUESTION_CATEGORY_VALUES.includes(category)) return [category];
+  return QUESTION_CATEGORY_VALUES;
+};
+
+const getDictionaryDefinitionById = async (dictionaryId: string) => {
+  const normalizedId = String(dictionaryId || '').trim();
+  if (!normalizedId) return '';
+
+  if (dictionaryDefinitionCache.has(normalizedId)) {
+    return dictionaryDefinitionCache.get(normalizedId) || '';
+  }
+
+  if (dictionaryDefinitionPending.has(normalizedId)) {
+    return dictionaryDefinitionPending.get(normalizedId);
+  }
+
+  const pendingPromise = (async () => {
+    try {
+      const payload = await getDictionary(normalizedId);
+      const definition = String(payload?.data?.definition || '').trim();
+      dictionaryDefinitionCache.set(normalizedId, definition);
+      return definition;
+    } catch {
+      dictionaryDefinitionCache.set(normalizedId, '');
+      return '';
+    } finally {
+      dictionaryDefinitionPending.delete(normalizedId);
+    }
+  })();
+
+  dictionaryDefinitionPending.set(normalizedId, pendingPromise as Promise<string>);
+  return pendingPromise;
+};
+
+const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, onEdit, onDelete, onPreview, isBusy = false }) => {
+  const [resolvedAnnotations, setResolvedAnnotations] = useState<any[]>(() =>
+    Array.isArray(question?.annotations) ? question.annotations : []
+  );
+
+  const questionType = question?.type || 'multiple-choice';
+  const categoryCandidates = useMemo(() => getCategoryCandidates(question), [question]);
+  const questionId = question?.id || '';
+
+  useEffect(() => {
+    const incomingAnnotations = Array.isArray(question?.annotations) ? question.annotations : [];
+    if (incomingAnnotations.length > 0) {
+      setResolvedAnnotations(incomingAnnotations);
+      return;
+    }
+
+    if (!questionId) {
+      setResolvedAnnotations([]);
+      return;
+    }
+
+    let isMounted = true;
+    const fetchQuestionDetails = async () => {
+      let fetchedAnnotations: any[] = [];
+      for (const category of categoryCandidates) {
+        try {
+          const detail = await getQuestionById(questionId, category, questionType);
+          const candidateAnnotations = Array.isArray(detail?.annotations) ? detail.annotations : [];
+          fetchedAnnotations = candidateAnnotations;
+          if (candidateAnnotations.length > 0) break;
+        } catch {}
+      }
+      if (isMounted) setResolvedAnnotations(fetchedAnnotations);
+    };
+
+    fetchQuestionDetails();
+    return () => { isMounted = false; };
+  }, [question?.annotations, questionId, questionType, categoryCandidates]);
+
+  useEffect(() => {
+    const missingDefinitionIds = Array.from(
+      new Set(
+        resolvedAnnotations
+          .filter((item) => !String(item?.definition || '').trim())
+          .map((item) => String(item?.dictionaryId || '').trim())
+          .filter(Boolean)
+      )
+    );
+
+    if (missingDefinitionIds.length === 0) return;
+
+    let isMounted = true;
+    const fillDefinitions = async () => {
+      const definitionEntries = await Promise.all(
+        missingDefinitionIds.map(async (dictId) => {
+          const definition = await getDictionaryDefinitionById(dictId);
+          return [dictId, definition];
+        })
+      );
+
+      if (!isMounted) return;
+      const definitionMap = Object.fromEntries(definitionEntries);
+
+      setResolvedAnnotations((prev) => {
+        if (!Array.isArray(prev) || prev.length === 0) return prev;
+        let changed = false;
+        const next = prev.map((item) => {
+          const dictId = String(item?.dictionaryId || '').trim();
+          const nextDef = String(definitionMap[dictId] || '').trim();
+          if (!item.definition && nextDef) {
+            changed = true;
+            return { ...item, definition: nextDef };
+          }
+          return item;
+        });
+        return changed ? next : prev;
+      });
+    };
+
+    fillDefinitions();
+    return () => { isMounted = false; };
+  }, [resolvedAnnotations]);
+
+  const formatDate = (date: any) => {
+    if (!date) return null;
+    try {
+      let d;
+      if (date?.seconds) d = new Date(date.seconds * 1000);
+      else d = new Date(date);
+      if (!Number.isNaN(d.getTime())) {
+        return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')} ${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}/${d.getFullYear()}`;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  const getOptionsFromData = (q: QuestionListItemModel): QuestionOptionPreview[] => {
+    if (Array.isArray(q.options) && q.options.length > 0) {
+      return q.options.map((opt, idx) => ({
+        id: String(opt.id || idx),
+        text: String(opt.text || opt.label || opt),
+        label: String.fromCharCode(65 + idx),
+        isCorrect: Boolean(opt.isCorrect),
+        optionIndex: idx,
+      }));
+    }
+    if (Array.isArray(q.answers) && q.answers.length > 0) {
+      return q.answers.map((ans, idx) => ({
+        id: idx,
+        text: typeof ans === 'string' ? ans : (ans.text || ans.label || ''),
+        label: String.fromCharCode(65 + idx),
+        isCorrect: Boolean(ans.isCorrect),
+        optionIndex: idx,
+      }));
+    }
+    if (q.answers && typeof q.answers === 'object' && !Array.isArray(q.answers)) {
+      const keys = ['A', 'B', 'C', 'D', 'E', 'F'];
+      let correctKey = null;
+      if (q.correctIndex !== undefined) {
+        const idxStr = String(q.correctIndex);
+        if (['0', '1', '2', '3', '4', '5'].includes(idxStr)) correctKey = keys[parseInt(idxStr, 10)];
+        else correctKey = idxStr;
+      }
+      return keys.map((key, idx) => {
+        const val = q.answers[key];
+        if (!val) return null;
+        return {
+          id: key,
+          text: val,
+          label: key,
+          isCorrect: key === correctKey,
+          optionIndex: idx,
+        };
+      }).filter(Boolean) as QuestionOptionPreview[];
+    }
+    return [];
+  };
+
+  const options = getOptionsFromData(question);
+  const explanationText = typeof question.explanation === 'string' ? question.explanation.trim() : '';
+  const lastEditedBy = typeof question.lastEditedBy === 'object' ? question.lastEditedBy as any : null;
+  const lastEditedName = lastEditedBy?.displayName || lastEditedBy?.username || '';
+  const isUsed = Array.isArray(question.usedInExams) && question.usedInExams.length > 0;
+
+  return (
+    <Card
+      hoverable
+      style={{ marginBottom: 16, borderRadius: 12, overflow: 'hidden', border: '1px solid #e2e8f0' }}
+      bodyStyle={{ padding: '20px 24px' }}
+    >
+      <Flex justify="space-between" align="flex-start" wrap="wrap" gap={16}>
+        {/* Header Tags */}
+        <Space wrap size={[8, 8]}>
+          {typeof index === 'number' && <Text strong type="secondary">#{index + 1}</Text>}
+          
+          <Tag color={questionType === 'multiple-choice' ? 'blue' : 'purple'}>
+            {questionType === 'multiple-choice' ? 'Trắc nghiệm' : 'Tự luận'}
+          </Tag>
+          
+          {question.category && (
+            <Tag color="cyan">
+              {question.category === 'CO_SO' ? 'Cơ sở' : question.category === 'CHUYEN_MON' ? 'Chuyên môn' : question.category}
+            </Tag>
+          )}
+          
+          {question.topicNumber && <Tag color="geekblue">Chuyên đề {question.topicNumber}</Tag>}
+          
+          <Tag color={question.status === 'inactive' ? 'default' : question.status === 'outDate' ? 'error' : 'success'}>
+            {question.status === 'inactive' ? 'Inactive' : question.status === 'outDate' ? 'OutDate' : 'Active'}
+          </Tag>
+
+          {question.isVerified && <Tag icon={<CheckCircleOutlined />} color="success">Đã duyệt</Tag>}
+          {question.isLawUpdating && <Tag icon={<WarningOutlined />} color="warning">Sắp cập nhật</Tag>}
+          {question.isPriority && <Tag icon={<StarOutlined />} color="gold">Ưu tiên</Tag>}
+        </Space>
+
+        {/* Action Buttons */}
+        <Space>
+          {onPreview && (
+            <Tooltip title="Xem chi tiết">
+              <Button type="text" icon={<EyeOutlined />} disabled={isBusy} onClick={() => onPreview({ ...question, annotations: resolvedAnnotations })} />
+            </Tooltip>
+          )}
+          <Tooltip title="Chỉnh sửa">
+            <Button type="text" icon={<EditOutlined />} disabled={isBusy} onClick={() => onEdit(question)} />
+          </Tooltip>
+          <Tooltip title="Xóa">
+            <Button type="text" danger icon={<DeleteOutlined />} disabled={isBusy} onClick={() => onDelete(String(question.id || ''))} />
+          </Tooltip>
+        </Space>
+      </Flex>
+
+      {/* Content */}
+      <div style={{ margin: '16px 0', fontSize: 16 }}>
+        <Paragraph>
+          <AnnotatedText
+            text={question.content}
+            annotations={resolvedAnnotations}
+            field={ANNOTATION_FIELD.CONTENT}
+            termClassName="ant-typography" // using antd typography class for uniform font
+            style={{ fontWeight: 500 }}
+          />
+        </Paragraph>
+        
+        {questionType === 'essay' && Array.isArray(question.keywords) && question.keywords.length > 0 && (
+          <Space wrap size={[0, 8]} style={{ marginTop: 8 }}>
+            {question.keywords.slice(0, 5).map((kw, idx) => <Tag key={idx} color="default">{kw}</Tag>)}
+            {question.keywords.length > 5 && <Tag color="default">+{question.keywords.length - 5}</Tag>}
+          </Space>
+        )}
+      </div>
+
+      {/* Options Preview for Multiple Choice */}
+      {questionType === 'multiple-choice' && options.length > 0 && (
+        <Flex vertical gap={12} style={{ marginBottom: 16 }}>
+          {options.map((opt) => (
+            <Flex 
+              key={opt.id} 
+              gap={12} 
+              align="flex-start" 
+              style={{ 
+                border: opt.isCorrect ? '1px solid #b7eb8f' : '1px solid #f0f0f0',
+                backgroundColor: opt.isCorrect ? '#f6ffed' : '#ffffff',
+                padding: '12px 16px',
+                borderRadius: '8px',
+                color: opt.isCorrect ? '#389e0d' : 'inherit', 
+                fontWeight: opt.isCorrect ? 600 : 400,
+                transition: 'all 0.2s'
+              }}
+            >
+              <Text strong style={{ color: opt.isCorrect ? '#389e0d' : 'inherit' }}>{opt.label}.</Text>
+              <div style={{ flex: 1 }}>
+                <AnnotatedText
+                  text={opt.text}
+                  annotations={resolvedAnnotations}
+                  field={ANNOTATION_FIELD.OPTION}
+                  optionIndex={opt.optionIndex}
+                />
+              </div>
+              {opt.isCorrect && <CheckCircleOutlined style={{ color: '#52c41a', fontSize: '16px' }} />}
+            </Flex>
+          ))}
+        </Flex>
+      )}
+
+      {/* Explanation */}
+      {explanationText && (
+        <div style={{ backgroundColor: '#f0f5ff', padding: '12px 16px', borderRadius: 8, marginBottom: 16 }}>
+          <Text strong style={{ color: '#2f54eb', display: 'block', marginBottom: 4 }}>Giải thích:</Text>
+          <div style={{ whiteSpace: 'pre-wrap', color: 'inherit' }}>
+            <AnnotatedText
+              text={explanationText}
+              annotations={resolvedAnnotations}
+              field={ANNOTATION_FIELD.EXPLANATION}
+            />
+          </div>
+        </div>
+      )}
+
+      <Divider style={{ margin: '16px 0' }} />
+
+      {/* Meta Footer */}
+      <Flex justify="space-between" align="center" wrap="wrap" gap={16}>
+        <Space size="large" wrap>
+          {formatDate(question.createdAt) && <Text type="secondary" style={{ fontSize: 13 }}>Tạo: {formatDate(question.createdAt)}</Text>}
+          {formatDate(question.updatedAt) && <Text type="secondary" style={{ fontSize: 13 }}>Cập nhật: {formatDate(question.updatedAt)}</Text>}
+          {lastEditedName && <Text type="secondary" style={{ fontSize: 13 }}>Bởi: {lastEditedName}</Text>}
+        </Space>
+        
+        {isUsed ? (
+          <Tooltip title={`Sử dụng trong: ${question.usedInExams?.join(', ')}`}>
+            <Tag color="processing">Đã dùng trong {question.usedInExams?.length} đề</Tag>
+          </Tooltip>
+        ) : (
+          <Tag>Chưa sử dụng</Tag>
+        )}
+      </Flex>
+    </Card>
+  );
+};
+
+export default QuestionListItem;

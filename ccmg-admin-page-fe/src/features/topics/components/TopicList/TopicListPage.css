@@ -1,223 +1,45 @@
-/* Topic List Page Styles */
 .topic-list-page {
-    animation: fadeIn 0.4s ease-out;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
 }
 
 .topic-header {
-    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-light) 100%);
-    color: white;
-    margin: -32px -40px 2rem -40px;
-    padding: 2.5rem 40px 2rem;
-    box-shadow: 0 10px 30px -10px rgba(99, 102, 241, 0.4);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+  margin-bottom: 0;
 }
 
-.topic-header h2 {
-    font-size: 1.85rem;
-    font-weight: 800;
-    margin: 0 0 0.5rem 0;
+.topic-header-info {
+  min-width: 280px;
 }
 
-.topic-header p {
-    margin: 0;
-    opacity: 0.95;
-    font-size: 0.95rem;
+.topic-toolbar,
+.topic-table-card {
+  border-radius: 24px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
 }
 
-/* Toggle Groups */
-.topic-list-page .topic-toggles {
-    display: flex;
-    gap: 1rem;
-    margin-top: 1.5rem;
-    flex-wrap: wrap;
+.topic-toolbar-content {
+  width: 100%;
 }
 
-.topic-list-page .toggle-group {
-    display: flex;
-    background: rgba(255, 255, 255, 0.15);
-    border-radius: 12px;
-    padding: 4px;
-    backdrop-filter: blur(10px);
+.topic-search-box {
+  min-width: 280px;
+  max-width: 420px;
 }
 
-.topic-list-page .toggle-btn {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 1rem;
-    border: none;
-    background: transparent;
-    color: rgba(255, 255, 255, 0.8);
-    font-size: 0.85rem;
-    font-weight: 500;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: all 0.2s ease;
+.topic-table-card .ant-table-wrapper {
+  margin-bottom: 16px;
 }
 
-.topic-list-page .toggle-btn:hover {
-    color: white;
-    background: rgba(255, 255, 255, 0.1);
-}
+@media (max-width: 768px) {
+  .topic-toolbar,
+  .topic-table-card {
+    border-radius: 18px;
+  }
 
-.topic-list-page .toggle-btn.active {
-    background: white;
-    color: var(--color-primary);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-    font-weight: 600;
-}
-
-.add-btn {
-    background: white;
-    color: var(--color-primary-dark);
-    border: none;
-    padding: 0.85rem 1.75rem;
-    border-radius: 14px;
-    font-weight: 700;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    transition: all 0.2s;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
-}
-
-.add-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
-}
-
-@keyframes fadeIn {
-    from {
-        opacity: 0;
-        transform: translateY(10px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-@media (max-width: 1024px) {
-
-    .topic-list-page .topic-toggles,
-    .topic-list-page .topic-search-box,
-    .desktop-only {
-        display: none !important;
-    }
-
-    .topic-header {
-        flex-direction: column;
-        align-items: stretch;
-        padding: 1.5rem;
-        margin: 0 0 1.5rem 0;
-        gap: 1.5rem;
-    }
-
-    .topic-header .header-content-wrapper {
-        width: 100%;
-    }
-
-    .topic-header .header-actions {
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        position: static;
-        margin-top: 0;
-    }
-
-    .topic-list-page .add-btn {
-        width: 100%;
-        justify-content: center;
-        padding: 1rem;
-        font-size: 1rem;
-        display: flex !important;
-    }
-
-    .topic-list-page .data-table {
-        display: block;
-        width: 100%;
-        min-width: 0 !important;
-        border: none;
-        background: transparent;
-        box-shadow: none;
-    }
-
-    .topic-list-page .data-table thead {
-        display: none;
-    }
-
-    .topic-list-page .data-table tbody {
-        display: block;
-        width: 100%;
-        gap: 1rem;
-        display: flex;
-        flex-direction: column;
-    }
-
-    .topic-list-page .data-table tr {
-        display: block;
-        background: white;
-        border-radius: 16px;
-        padding: 1.5rem;
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-        border: 1px solid rgba(226, 232, 240, 0.8);
-        margin-bottom: 0;
-    }
-
-    .topic-list-page .data-table td {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 0.75rem 0;
-        border-bottom: 1px solid #f1f5f9;
-        text-align: right;
-        font-size: 0.95rem;
-    }
-
-    .topic-list-page .data-table td:last-child {
-        border-bottom: none;
-    }
-
-    .topic-list-page .data-table td::before {
-        content: attr(data-label);
-        font-weight: 600;
-        color: #64748b;
-        font-size: 0.9rem;
-        text-align: left;
-        margin-right: 1rem;
-    }
-
-    .topic-list-page .data-table td:nth-child(1) {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.5rem;
-        border-bottom: 2px solid #e2e8f0;
-        padding-bottom: 1rem;
-        margin-bottom: 0.5rem;
-    }
-
-    .topic-list-page .data-table td:nth-child(1)::before {
-        display: none;
-    }
-
-    .topic-list-page .data-table td:nth-child(2)::before {
-        content: "Mô tả:";
-    }
-
-    .topic-list-page .data-table td:nth-child(3) {
-        margin-top: 1rem;
-        padding-top: 1rem;
-        border-top: 1px dashed #e2e8f0;
-        justify-content: center;
-    }
-
-    .topic-list-page .data-table td:nth-child(3)::before {
-        content: "Thao tác:";
-        display: none;
-    }
+  .topic-toolbar-content,
+  .topic-search-box {
+    width: 100%;
+    max-width: none;
+  }
 }

@@ -12,6 +12,7 @@ type ConfirmationModalProps = {
   cancelLabel?: React.ReactNode;
   isDanger?: boolean;
   isLoading?: boolean;
+  showCancel?: boolean;
 };
 
 const ConfirmationModal = ({
@@ -24,6 +25,7 @@ const ConfirmationModal = ({
   cancelLabel = 'Hủy bỏ',
   isDanger = false,
   isLoading = false,
+  showCancel = true,
 }: ConfirmationModalProps) => (
   <Modal
     open={isOpen}
@@ -55,9 +57,11 @@ const ConfirmationModal = ({
 
       {/* Footer tự quản lý để giữ API cũ của component và hỗ trợ trạng thái loading rõ ràng. */}
       <Space wrap style={{ justifyContent: 'center', width: '100%' }}>
-        <Button onClick={onClose} disabled={isLoading}>
-          {cancelLabel}
-        </Button>
+        {showCancel && (
+          <Button onClick={onClose} disabled={isLoading}>
+            {cancelLabel}
+          </Button>
+        )}
         <Button
           type="primary"
           danger={isDanger}

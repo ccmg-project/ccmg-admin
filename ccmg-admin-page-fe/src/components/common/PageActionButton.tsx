@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { Button } from 'antd';
 
 type PageActionButtonProps = {
   children?: React.ReactNode;
@@ -19,7 +20,7 @@ const joinClassNames = (...classNames: Array<string | false | undefined>) => (
   classNames.filter(Boolean).join(' ')
 );
 
-// Nút action chung ở header, giữ class CSS hiện hữu để các trang không bị đổi giao diện.
+// Nút action chung ở header dùng AntD Button, đồng thời giữ class cũ để không phá layout từng module.
 const PageActionButton = ({
   children,
   icon,
@@ -29,16 +30,16 @@ const PageActionButton = ({
   isLoading = false,
   onClick,
 }: PageActionButtonProps) => (
-  <button
-    type="button"
+  <Button
     className={joinClassNames(className, isLoading && 'spinning')}
     title={title}
     disabled={disabled || isLoading}
+    icon={icon}
+    loading={isLoading}
     onClick={onClick}
   >
-    {icon}
     {children}
-  </button>
+  </Button>
 );
 
 export const PageRefreshButton = (props: Omit<PageActionButtonProps, 'className'> & { className?: string }) => (

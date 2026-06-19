@@ -448,3 +448,19 @@
   background: transparent !important;
   border: 0 !important;
 }
+
+
+/* S?a l?i ch? dropdown b? tàng hình trong Select c?a Ant Design V5 ? ch? d? Dark Mode */
+[data-theme='dark'] .ant-select-selection-item,
+[data-theme='dark'] .ant-select-item-option-content {
+  color: var(--form-control-text) !important;
+}
+
+[data-theme='dark'] .ant-select-selection-placeholder {
+  color: var(--form-control-placeholder) !important;
+}
+
+[data-theme='dark'] .ant-select-arrow,
+[data-theme='dark'] .ant-select-clear {
+  color: var(--form-control-placeholder) !important;
+}

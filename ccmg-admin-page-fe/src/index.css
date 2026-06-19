@@ -642,3 +642,11 @@ code {
   opacity: 1;
   filter: none;
 }
+
+/* CSS for contentEditable placeholder */
+[contenteditable=true]:empty:before {
+  content: attr(data-placeholder);
+  color: #bfbfbf;
+  pointer-events: none;
+  display: block; /* For Firefox */
+}

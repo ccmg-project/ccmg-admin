@@ -5,3 +5,20 @@
     height: 100%;
     object-fit: contain;
 }
+
+.video-ad-card {
+    overflow: hidden;
+}
+
+.video-ad-position {
+    display: block;
+    margin-top: 6px;
+    font-size: 12px;
+    opacity: 0.75;
+}
+
+.video-ad-date-range {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}

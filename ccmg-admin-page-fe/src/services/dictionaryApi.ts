@@ -1,5 +1,13 @@
 import { apiFetch, handleResponse } from './apiClient';
 import type { ApiResponse, AsyncJobResult } from '../shared/types/api';
+import {
+  downloadFileFromApi,
+  getErrorMessage,
+  normalizeAsyncJobStatus,
+  toQueryString,
+  unwrapResponseData,
+  wait,
+} from '../shared/api';
 import type {
   DictionaryBulkAutoAnnotateProgressHandler,
   DictionaryBulkAutoAnnotateResult,
@@ -9,7 +17,7 @@ import type {
   DictionaryPayload,
 } from '../features/dictionaries/types';
 
-const BASE_URL = '/api/dictionaries';
+const BASE_URL = '/v1/dictionaries';
 const FALLBACK_TEMPLATE_FILE_NAME = 'import_dictionary_template.xlsx';
 const IMPORT_CONFIRM_POLL_INTERVAL_MS = 1500;
 const IMPORT_CONFIRM_POLL_TIMEOUT_MS = 10 * 60 * 1000;
@@ -18,63 +26,15 @@ const BULK_ACTION_POLL_TIMEOUT_MS = 10 * 60 * 1000;
 
 type DictionaryQueryParams = {
   search?: string;
+  page?: number;
+  limit?: number;
 };
 
 type BulkToggleDictionaryAutoAnnotateInput = {
   dictionaryIds?: string[];
   enabled?: boolean;
-  async?: boolean;
   onProgress?: DictionaryBulkAutoAnnotateProgressHandler | null;
 };
-
-const wait = (ms: number) => new Promise((resolve) => {
-  setTimeout(resolve, ms);
-});
-
-const unwrapResponseData = <T>(payload: ApiResponse<T> | T): T => (
-  (payload as ApiResponse<T>)?.data ?? (payload as T)
-);
-
-const getErrorMessage = (error: unknown, fallbackMessage: string) => (
-  error instanceof Error ? error.message : fallbackMessage
-);
-
-const getFileNameFromContentDisposition = (value: string | null) => {
-  if (!value) return '';
-
-  const utf8Match = value.match(/filename\*=UTF-8''([^;]+)/i);
-  if (utf8Match?.[1]) {
-    return decodeURIComponent(utf8Match[1]);
-  }
-
-  const plainMatch = value.match(/filename="?([^";]+)"?/i);
-  return plainMatch?.[1] || '';
-};
-
-const downloadExcelFromApi = async (url: string, fallbackFileName: string) => {
-  const response = await apiFetch(url);
-  if (!response.ok) {
-    await handleResponse(response);
-  }
-
-  // Tên file ưu tiên lấy từ header backend, fallback giữ tên ổn định cho trình duyệt.
-  const fileName =
-    getFileNameFromContentDisposition(response.headers.get('content-disposition')) ||
-    fallbackFileName;
-  const blob = await response.blob();
-
-  // Tải file bằng object URL để không cần điều hướng khỏi trang hiện tại.
-  const objectUrl = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = objectUrl;
-  anchor.download = fileName;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  URL.revokeObjectURL(objectUrl);
-};
-
-const normalizeAsyncJobStatus = (value: unknown) => String(value || '').trim().toLowerCase();
 
 const resolveDictionaryBulkAsyncResponse = async (
   payload: ApiResponse<AsyncJobResult<DictionaryBulkAutoAnnotateResult>>,
@@ -119,15 +79,46 @@ const resolveDictionaryBulkAsyncResponse = async (
   throw new Error('Hệ thống đang xử lý dữ liệu nhưng vượt thời gian chờ. Vui lòng kiểm tra lại sau ít phút.');
 };
 
+const DICTIONARY_FETCH_PAGE_SIZE = 100;
+
 export const fetchDictionaries = async (params: DictionaryQueryParams = {}) => {
-  const queryString = new URLSearchParams(params).toString();
-  const url = queryString ? `${BASE_URL}?${queryString}` : BASE_URL;
+  const url = `${BASE_URL}${toQueryString(params)}`;
 
   const response = await apiFetch(url, {
     method: 'GET',
   });
 
   return handleResponse(response) as Promise<ApiResponse<DictionaryItem[]>>;
+};
+
+export const fetchAllDictionaries = async (params: DictionaryQueryParams = {}) => {
+  const firstPage = await fetchDictionaries({
+    ...params,
+    page: 1,
+    limit: DICTIONARY_FETCH_PAGE_SIZE,
+  });
+  const firstItems = Array.isArray(firstPage.data) ? firstPage.data : [];
+  const pagination = firstPage.meta || firstPage.pagination || {};
+  const totalPages = Math.max(1, Number(pagination.totalPages || 1));
+
+  // API trả phân trang trong meta, nên màn client-side cần gom đủ các trang trước khi tự phân trang.
+  if (totalPages <= 1) {
+    return firstItems;
+  }
+
+  const remainingPages = Array.from({ length: totalPages - 1 }, (_, index) => index + 2);
+  const responses = await Promise.all(
+    remainingPages.map((page) => fetchDictionaries({
+      ...params,
+      page,
+      limit: DICTIONARY_FETCH_PAGE_SIZE,
+    }))
+  );
+
+  return responses.reduce<DictionaryItem[]>(
+    (items, response) => items.concat(Array.isArray(response.data) ? response.data : []),
+    firstItems
+  );
 };
 
 export const getDictionary = async (id: string) => {
@@ -163,7 +154,6 @@ export const toggleDictionaryAutoAnnotate = async (id: string, enabled: boolean)
 export const bulkToggleDictionaryAutoAnnotate = async ({
   dictionaryIds = [],
   enabled = true,
-  async = true,
   onProgress = null,
 }: BulkToggleDictionaryAutoAnnotateInput = {}) => {
   const response = await apiFetch(`${BASE_URL}/auto-annotate/bulk`, {
@@ -171,7 +161,6 @@ export const bulkToggleDictionaryAutoAnnotate = async ({
     body: JSON.stringify({
       dictionaryIds: Array.isArray(dictionaryIds) ? dictionaryIds : [],
       enabled: Boolean(enabled),
-      async: Boolean(async),
     }),
   });
 
@@ -195,12 +184,12 @@ export const deleteDictionary = async (id: string) => {
 };
 
 export const checkDuplicateDictionary = async (term: string, excludeId: string | null = null) => {
-  const query = new URLSearchParams({
+  const query = toQueryString({
     term,
     ...(excludeId && { excludeId }),
   });
 
-  const response = await apiFetch(`${BASE_URL}/check-duplicate?${query.toString()}`);
+  const response = await apiFetch(`${BASE_URL}/check-duplicate${query}`);
   return handleResponse(response) as Promise<{ exists: boolean }>;
 };
 
@@ -271,7 +260,9 @@ export const confirmDictionariesImport = async (previewId: string) => {
 
 export const downloadDictionaryImportTemplate = async () => {
   try {
-    await downloadExcelFromApi(`${BASE_URL}/import/template`, FALLBACK_TEMPLATE_FILE_NAME);
+    await downloadFileFromApi(`${BASE_URL}/import/template`, {
+      fallbackFileName: FALLBACK_TEMPLATE_FILE_NAME,
+    });
   } catch (error) {
     throw new Error(getErrorMessage(error, 'Không thể tải file Excel mẫu.'));
   }
@@ -279,6 +270,7 @@ export const downloadDictionaryImportTemplate = async () => {
 
 export default {
   fetchDictionaries,
+  fetchAllDictionaries,
   getDictionary,
   createDictionary,
   updateDictionary,

@@ -2,7 +2,8 @@ import React from 'react';
 import { BookOutlined, DeleteOutlined, EditOutlined, EyeOutlined } from '@ant-design/icons';
 import { Button, Empty, Space, Switch, Table, Tooltip, Typography, type TableColumnsType } from 'antd';
 import type { DictionaryItem } from '../../types';
-import './DictionaryAntdTable.css';
+
+const { Text, Paragraph } = Typography;
 
 type DictionaryTableProps = {
   dictionaries: DictionaryItem[];
@@ -44,10 +45,12 @@ const DictionaryTable = ({
       width: '25%',
       render: (_, item) => (
         <Tooltip title={item.term}>
-          <span className="dictionary-antd-table__term">
-            <BookOutlined className="dictionary-antd-table__icon" />
-            <span>{item.term}</span>
-          </span>
+          <Space>
+            <BookOutlined style={{ color: '#1890ff' }} />
+            <Text strong style={{ color: '#1890ff', cursor: 'pointer' }}>
+              {item.term}
+            </Text>
+          </Space>
         </Tooltip>
       ),
     },
@@ -55,14 +58,13 @@ const DictionaryTable = ({
       title: 'Định nghĩa',
       dataIndex: 'definition',
       render: (_, item) => (
-        <Typography.Paragraph
-          className="dictionary-antd-table__definition"
+        <Paragraph
           title={item.definition}
           ellipsis={{ rows: 2, expandable: false }}
-          style={{ marginBottom: 0 }}
+          style={{ marginBottom: 0, color: '#595959' }}
         >
           {item.definition}
-        </Typography.Paragraph>
+        </Paragraph>
       ),
     },
     {
@@ -84,7 +86,11 @@ const DictionaryTable = ({
       dataIndex: 'updatedAt',
       align: 'center',
       width: 180,
-      render: (_, item) => formatDateTime(item.updatedAt || item.createdAt),
+      render: (_, item) => (
+        <Text type="secondary">
+          {formatDateTime(item.updatedAt || item.createdAt)}
+        </Text>
+      ),
     },
     {
       title: 'Thao tác',
@@ -108,17 +114,16 @@ const DictionaryTable = ({
   ], [onDelete, onEdit, onToggleAutoAnnotate, onView, togglingId]);
 
   return (
-    <div className="dictionary-antd-table">
-      <Table<DictionaryItem>
-        rowKey="id"
-        columns={columns}
-        dataSource={dictionaries}
-        loading={isLoading}
-        pagination={false}
-        locale={{ emptyText: <Empty description="Chưa có mục từ nào phù hợp" /> }}
-        scroll={{ x: 920 }}
-      />
-    </div>
+    <Table<DictionaryItem>
+      rowKey="id"
+      columns={columns}
+      dataSource={dictionaries}
+      loading={isLoading}
+      pagination={false}
+      locale={{ emptyText: <Empty description="Chưa có mục từ nào phù hợp" /> }}
+      scroll={{ x: 920 }}
+      rowClassName={() => 'dictionary-table-row'}
+    />
   );
 };
 
