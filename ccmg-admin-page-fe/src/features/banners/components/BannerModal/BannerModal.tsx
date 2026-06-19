@@ -207,6 +207,7 @@ const BannerModal = ({
   return (
     <Modal
       open
+      centered
       title={modalTitle}
       onCancel={onClose}
       width={820}

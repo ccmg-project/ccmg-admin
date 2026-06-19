@@ -132,34 +132,6 @@
     gap: 0.5rem;
 }
 
-.action-btn {
-    background: transparent;
-    border: none;
-    padding: 0.4rem;
-    border-radius: 8px;
-    cursor: pointer;
-    color: #64748b;
-    transition: all 0.2s;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.action-btn.view:hover {
-    background: #e0e7ff;
-    color: var(--color-primary-darker);
-}
-
-.action-btn.edit:hover {
-    background: #eff6ff;
-    color: var(--color-primary);
-}
-
-.action-btn.delete:hover {
-    background: #fef2f2;
-    color: #ef4444;
-}
-
 .status-badge-container {
     position: absolute;
     top: 1rem;
@@ -229,20 +201,7 @@ input:checked+.slider:before {
         margin-left: -0.5rem;
     }
 
-    .action-btn.move {
-        background: #f1f5f9;
-        color: #64748b;
-    }
-
-    .action-btn.move:hover {
-        background: #e2e8f0;
-        color: #475569;
-    }
-
-    .action-btn.move:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-    }
+    /* Removed action-btn.move CSS overrides */
 
     .banner-meta {
         flex-direction: column;
