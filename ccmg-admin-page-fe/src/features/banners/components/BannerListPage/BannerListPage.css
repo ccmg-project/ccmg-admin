@@ -2,31 +2,26 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin: -32px -40px 2rem -40px;
-    padding: 2.5rem 40px 2rem;
-    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-light) 100%);
-    color: white;
-    box-shadow: 0 10px 30px -10px rgba(99, 102, 241, 0.4);
-}
-
-@media (max-width: 768px) {
-    .banner-header {
-        margin: -20px -20px 2rem -20px;
-        padding: 2rem 20px;
-    }
+    margin-bottom: 24px;
+    gap: 16px;
+    flex-wrap: wrap;
 }
 
 .banner-header h2 {
-    font-size: 1.75rem;
-    font-weight: 700;
-    color: white;
     margin: 0;
+    font-weight: 700;
+    color: #1f1f1f;
+    font-size: 24px;
 }
 
 .banner-header .description {
-    color: rgba(255, 255, 255, 0.9);
-    margin-top: 0.5rem;
+    color: #595959;
+    font-size: 16px;
+    margin-top: 4px;
+    display: block;
 }
+
+/* Old styles removed */
 
 .add-banner-btn {
     display: flex;

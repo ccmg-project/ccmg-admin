@@ -1,7 +1,7 @@
 import { apiFetch, handleResponse } from './apiClient';
 import type { UserGender, UserItem, UserListResponse, UserStatus } from '../features/users/types';
 
-const BASE_URL = '/api/users';
+const BASE_URL = '/v1/admin/users';
 
 const GENDER_LABELS: Record<UserGender, string> = {
   male: 'Nam',
@@ -58,18 +58,24 @@ export const fetchUsers = async (params: UserQueryParams = {}): Promise<UserList
   const url = queryString ? `${BASE_URL}?${queryString}` : BASE_URL;
 
   const response = await apiFetch(url, { method: 'GET' });
-  const payload = await handleResponse(response) as UserListResponse;
+  const payload = await handleResponse(response) as UserListResponse & {
+    meta?: {
+      pagination?: UserListResponse['pagination'];
+      summary?: UserListResponse['summary'];
+    };
+  };
 
   return {
-    ...payload,
+    pagination: payload?.pagination || payload?.meta?.pagination,
+    summary: payload?.summary || payload?.meta?.summary,
     data: Array.isArray(payload?.data) ? payload.data.map(normalizeUserData) : [],
   };
 };
 
 export const getUser = async (id: string): Promise<UserItem> => {
   const response = await apiFetch(`${BASE_URL}/${id}`, { method: 'GET' });
-  const payload = await handleResponse(response) as Partial<UserItem>;
-  return normalizeUserData(payload);
+  const payload = await handleResponse(response) as { data?: Partial<UserItem> } & Partial<UserItem>;
+  return normalizeUserData(payload?.data || payload);
 };
 
 export const updateUser = async (id: string, data: Partial<UserItem>): Promise<UserItem> => {
@@ -77,8 +83,8 @@ export const updateUser = async (id: string, data: Partial<UserItem>): Promise<U
     method: 'PUT',
     body: JSON.stringify(data),
   });
-  const payload = await handleResponse(response) as Partial<UserItem>;
-  return normalizeUserData(payload);
+  const payload = await handleResponse(response) as { data?: Partial<UserItem> } & Partial<UserItem>;
+  return normalizeUserData(payload?.data || payload);
 };
 
 export const deleteUser = async (id: string): Promise<boolean | unknown> => {

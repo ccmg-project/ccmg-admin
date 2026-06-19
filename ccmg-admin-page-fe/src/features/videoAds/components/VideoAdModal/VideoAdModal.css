@@ -1,20 +1,55 @@
-/* Giới hạn kiểu preview trong modal video để không ảnh hưởng các form upload khác. */
-.video-ad-modal-content .form-group .upload-placeholder.video-ads-placeholder {
-    height: auto;
-    min-height: 240px;
-    padding: 0;
+.video-ad-modal-form {
+    max-height: 72vh;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.video-ad-modal__date-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.video-ad-modal__alert {
+    margin-bottom: 16px;
+}
+
+.video-ad-upload.is-invalid .ant-upload-drag {
+    border-color: #ef4444;
+}
+
+.video-ad-upload .ant-upload-drag {
     background: #0f172a;
 }
 
-.video-ad-modal-content .form-group .upload-placeholder.video-ads-placeholder .upload-content {
-    padding: 1.5rem;
+.video-ad-upload .ant-upload-drag-container {
+    color: #ffffff;
 }
 
-.video-ad-modal-content .video-ads-preview {
+.video-ad-upload .upload-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 220px;
+    color: #ffffff;
+}
+
+.video-ad-upload .upload-content .anticon {
+    font-size: 32px;
+}
+
+.video-ads-preview {
+    display: block;
     width: 100%;
-    height: auto;
     max-height: 60vh;
     object-fit: contain;
     background: #0f172a;
-    display: block;
+}
+
+@media (max-width: 768px) {
+    .video-ad-modal__date-row {
+        grid-template-columns: 1fr;
+    }
 }

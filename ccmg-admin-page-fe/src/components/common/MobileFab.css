@@ -1,37 +1,27 @@
-/* Mobile FAB Styles */
 .mobile-fab-btn {
-    display: none;
-    /* Hidden on desktop */
+  display: none;
 }
 
 @media (max-width: 1024px) {
-    .mobile-fab-btn {
-        display: flex;
-        position: fixed;
-        bottom: 24px;
-        right: 24px;
-        width: 56px;
-        height: 56px;
-        border-radius: 50%;
-        background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
-        color: white;
-        border: none;
-        align-items: center;
-        justify-content: center;
-        font-size: 24px;
-        box-shadow: 0 4px 14px rgba(var(--color-primary-rgb), 0.4);
-        z-index: 1000;
-        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-        cursor: pointer;
-    }
+  .mobile-fab-btn {
+    display: flex;
+    width: 56px;
+    height: 56px;
+    right: 24px;
+    bottom: 24px;
+  }
 
-    .mobile-fab-btn:active {
-        transform: scale(0.95);
-        box-shadow: 0 2px 8px rgba(var(--color-primary-rgb), 0.3);
-    }
+  .mobile-fab-btn .ant-float-btn-body {
+    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
+    box-shadow: 0 4px 14px rgba(var(--color-primary-rgb), 0.4);
+  }
 
-    .mobile-fab-btn svg {
-        width: 24px;
-        height: 24px;
-    }
+  .mobile-fab-btn .ant-float-btn-icon {
+    color: #ffffff;
+    font-size: 22px;
+  }
+
+  .mobile-fab-btn:active {
+    transform: scale(0.95);
+  }
 }

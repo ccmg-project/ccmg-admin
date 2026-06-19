@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { Button } from 'antd';
 
 type RowActionButtonVariant = 'view' | 'edit' | 'delete' | 'move' | 'detail' | 'approve' | 'reject' | 'retry' | 'purple';
 
@@ -16,7 +17,7 @@ type RowActionLinkProps = Omit<RowActionButtonProps, 'onClick' | 'disabled'> & {
   to: string;
 };
 
-// Nút thao tác trong từng dòng bảng/card, gom convention class `action-btn` đang dùng ở nhiều module.
+// Nút thao tác trong từng dòng bảng/card dùng AntD Button và gom convention class `action-btn`.
 const RowActionButton = ({
   variant,
   icon,
@@ -25,15 +26,15 @@ const RowActionButton = ({
   className = '',
   onClick,
 }: RowActionButtonProps) => (
-  <button
-    type="button"
+  <Button
+    type="text"
     className={['action-btn', variant, className].filter(Boolean).join(' ')}
     title={title}
+    aria-label={title}
     disabled={disabled}
+    icon={icon}
     onClick={onClick}
-  >
-    {icon}
-  </button>
+  />
 );
 
 // Link thao tác trong từng dòng, dùng cùng class với button để giữ giao diện nhất quán.

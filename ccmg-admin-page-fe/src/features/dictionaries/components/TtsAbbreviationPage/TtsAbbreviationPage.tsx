@@ -9,13 +9,9 @@ import {
   ReloadOutlined,
   SoundOutlined,
 } from '@ant-design/icons';
-import { Button, Empty, Form, Input, Modal, Space, Table, Tooltip, Typography, type TableProps } from 'antd';
+import { Button, Empty, Form, Input, Modal, Space, Table, Tooltip, Typography, type TableProps, Card, Flex } from 'antd';
 import { toast } from 'react-toastify';
-import SearchInput from '../../../../components/common/SearchInput';
-import Pagination from '../../../../components/common/Pagination';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
-import PageHeader from '../../../../components/common/PageHeader';
-import { PageAddButton, PageRefreshButton } from '../../../../components/common/PageActionButton';
 import useSearch from '../../../../hooks/useSearch';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
 import useClampedPagination from '../../../../hooks/useClampedPagination';
@@ -27,10 +23,9 @@ import type {
   TtsAbbreviationPayload,
   TtsAbbreviationViewRow,
 } from '../../types';
-import '../DictionaryList/DictionaryListPage.css';
-import './TtsAbbreviationPage.css';
+import { Pagination } from 'antd';
 
-const { Text, Paragraph } = Typography;
+const { Text, Paragraph, Title } = Typography;
 
 const DEFAULT_FORM_DATA = {
   abbreviation: '',
@@ -99,7 +94,6 @@ const TtsAbbreviationModal = ({
   const isViewing = mode === 'view';
   const isEditing = mode === 'edit';
 
-  // Đồng bộ form theo dữ liệu đang chọn mỗi khi mở modal.
   useEffect(() => {
     if (!open) {
       form.resetFields();
@@ -112,7 +106,6 @@ const TtsAbbreviationModal = ({
     });
   }, [form, initialData, open]);
 
-  // Validate và chuẩn hóa payload trước khi đẩy ra ngoài modal.
   const handleSubmit = async () => {
     const values = await form.validateFields();
     const abbreviation = normalizeQuestionContent(values.abbreviation);
@@ -149,7 +142,6 @@ const TtsAbbreviationModal = ({
         ),
       ].filter(Boolean)}
     >
-      {/* Form chỉ quản lý dữ liệu nhập, footer submit đặt ngoài để modal kiểm soát trạng thái loading rõ ràng. */}
       <Form<TtsAbbreviationFormData>
         form={form}
         layout="vertical"
@@ -211,7 +203,6 @@ const TtsAbbreviationPage = () => {
     },
   });
 
-  // Thông báo lỗi tải dữ liệu theo trạng thái query để phù hợp React Query v5.
   useEffect(() => {
     if (isError) {
       toast.error('Không thể tải danh sách từ viết tắt.');
@@ -220,7 +211,6 @@ const TtsAbbreviationPage = () => {
 
   const viewRows = useMemo(() => ttsAbbreviations.map(toViewRow), [ttsAbbreviations]);
 
-  // Tìm kiếm trên cả từ viết tắt và định nghĩa để đồng nhất trải nghiệm với trang từ điển.
   const filteredRows = useMemo(() => {
     const keyword = normalizeQuestionContent(debouncedSearchTerm).toLowerCase();
     if (!keyword) return viewRows;
@@ -241,7 +231,6 @@ const TtsAbbreviationPage = () => {
     resetKey: debouncedSearchTerm,
   });
 
-  // Làm mới dữ liệu qua hook dùng chung để đồng bộ cache với các màn hình khác.
   const handleRefresh = async () => {
     await refresh([QUERY_KEYS.TTS_ABBREVIATIONS]);
   };
@@ -258,7 +247,6 @@ const TtsAbbreviationPage = () => {
     setModalMode('create');
   };
 
-  // Payload gửi backend dùng field `expansion`, còn UI giữ nhãn nghiệp vụ là `definition`.
   const handleSubmit = async (formPayload: TtsAbbreviationFormData) => {
     setIsSubmitting(true);
 
@@ -312,9 +300,9 @@ const TtsAbbreviationPage = () => {
       dataIndex: 'abbreviation',
       width: '28%',
       render: (value: string) => (
-        <Space className="tts-abbreviation-page__term" title={value || '--'}>
-          <SoundOutlined className="tts-abbreviation-page__term-icon" />
-          <Text strong>{value || '--'}</Text>
+        <Space title={value || '--'}>
+          <SoundOutlined style={{ color: '#1890ff' }} />
+          <Text strong style={{ color: '#1890ff' }}>{value || '--'}</Text>
         </Space>
       ),
     },
@@ -322,7 +310,7 @@ const TtsAbbreviationPage = () => {
       title: 'Định nghĩa',
       dataIndex: 'definition',
       render: (value: string) => (
-        <Paragraph className="tts-abbreviation-page__definition" ellipsis={{ rows: 2 }} title={value || '--'}>
+        <Paragraph ellipsis={{ rows: 2 }} title={value || '--'} style={{ marginBottom: 0 }}>
           {value || '--'}
         </Paragraph>
       ),
@@ -332,7 +320,7 @@ const TtsAbbreviationPage = () => {
       dataIndex: 'updatedAt',
       align: 'center',
       width: 180,
-      render: (value?: string | null) => formatDateTime(value),
+      render: (value?: string | null) => <Text type="secondary">{formatDateTime(value)}</Text>,
     },
     {
       title: 'Thao tác',
@@ -342,13 +330,13 @@ const TtsAbbreviationPage = () => {
       render: (_, item) => (
         <Space size={8}>
           <Tooltip title="Xem chi tiết">
-            <Button icon={<EyeOutlined />} onClick={() => openModal('view', item)} />
+            <Button type="text" icon={<EyeOutlined />} onClick={() => openModal('view', item)} />
           </Tooltip>
           <Tooltip title="Chỉnh sửa">
-            <Button icon={<EditOutlined />} onClick={() => openModal('edit', item)} />
+            <Button type="text" icon={<EditOutlined />} onClick={() => openModal('edit', item)} />
           </Tooltip>
           <Tooltip title="Xóa">
-            <Button danger icon={<DeleteOutlined />} onClick={() => handleDelete(item)} />
+            <Button danger type="text" icon={<DeleteOutlined />} onClick={() => handleDelete(item)} />
           </Tooltip>
         </Space>
       ),
@@ -356,42 +344,51 @@ const TtsAbbreviationPage = () => {
   ];
 
   return (
-    <div className="dictionary-list-page tts-abbreviation-page">
-      <PageHeader
-        className="dictionary-header"
-        title="Quản Lý Từ Viết Tắt"
-        description="Quản lý từ viết tắt và định nghĩa dùng cho tạo giọng đọc tự động."
-        search={(
-          <div className="dictionary-search-box">
-            <SearchInput
-              value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Tìm kiếm từ viết tắt hoặc định nghĩa..."
-            />
-          </div>
-        )}
-        summary={(
-          <div className="dictionary-summary">
-            <span>Tổng: {filteredRows.length} mục từ</span>
-          </div>
-        )}
-        actions={(
-          <>
-            <PageRefreshButton
-              icon={<ReloadOutlined />}
-              onClick={handleRefresh}
-              disabled={isRefetching}
-              isLoading={isRefetching}
-              title="Làm mới danh sách"
-            />
-            <PageAddButton icon={<PlusOutlined />} onClick={() => openModal('create')}>
-              Thêm mục từ
-            </PageAddButton>
-          </>
-        )}
-      />
+    <div style={{ maxWidth: 1200, margin: '0 auto', padding: '24px 16px' }}>
+      <Card 
+        bordered={false} 
+        style={{ marginBottom: 24, borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}
+        bodyStyle={{ padding: '20px 24px' }}
+      >
+        <Flex vertical gap={20}>
+          <Flex justify="space-between" align="flex-start" wrap="wrap" gap={16}>
+            <div>
+              <Title level={3} style={{ margin: 0 }}>Quản Lý Từ Viết Tắt</Title>
+              <Text type="secondary">Quản lý từ viết tắt và định nghĩa dùng cho tạo giọng đọc tự động</Text>
+            </div>
+            
+            <Space wrap>
+              <Button 
+                type="primary" 
+                icon={<PlusOutlined />} 
+                onClick={() => openModal('create')}
+              >
+                Thêm mục từ
+              </Button>
 
-      <div className="dictionary-table-container">
+              <Button 
+                icon={<ReloadOutlined />} 
+                onClick={handleRefresh} 
+                loading={isRefetching}
+                title="Làm mới danh sách"
+              />
+            </Space>
+          </Flex>
+
+          <Flex justify="space-between" align="center" wrap="wrap" gap={16} style={{ backgroundColor: '#fafafa', padding: 16, borderRadius: 8 }}>
+            <Input.Search
+              placeholder="Tìm kiếm từ viết tắt hoặc định nghĩa..."
+              allowClear
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              style={{ width: 350 }}
+            />
+            <Text type="secondary">Tổng: <Text strong>{filteredRows.length}</Text> mục từ</Text>
+          </Flex>
+        </Flex>
+      </Card>
+
+      <Card bordered={false} style={{ borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }} bodyStyle={{ padding: 0 }}>
         <Table<TtsAbbreviationViewRow>
           rowKey="id"
           columns={columns}
@@ -401,20 +398,27 @@ const TtsAbbreviationPage = () => {
           locale={{
             emptyText: (
               <Empty
-                image={<FileTextOutlined className="tts-abbreviation-page__empty-icon" />}
+                image={<FileTextOutlined style={{ fontSize: 40, color: '#d9d9d9' }} />}
                 description="Chưa có mục từ viết tắt phù hợp"
               />
             ),
           }}
+          scroll={{ x: 800 }}
         />
-      </div>
-
-      <Pagination
-        total={filteredRows.length}
-        page={currentPage}
-        limit={ITEMS_PER_PAGE}
-        onPageChange={(page) => setCurrentPage(page)}
-      />
+        
+        {filteredRows.length > 0 && (
+          <Flex justify="center" style={{ padding: '24px 0' }}>
+            <Pagination
+              current={currentPage}
+              pageSize={ITEMS_PER_PAGE}
+              total={filteredRows.length}
+              onChange={setCurrentPage}
+              showSizeChanger={false}
+              showTotal={(total) => `Tổng số ${total} mục`}
+            />
+          </Flex>
+        )}
+      </Card>
 
       <TtsAbbreviationModal
         open={isModalOpen}

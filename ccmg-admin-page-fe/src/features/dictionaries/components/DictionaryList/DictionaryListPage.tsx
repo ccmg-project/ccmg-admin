@@ -1,16 +1,13 @@
-import React from 'react';
-import { FileSearchOutlined, PlusOutlined, ReloadOutlined, RetweetOutlined, UploadOutlined } from '@ant-design/icons';
-import { Space } from 'antd';
+import React, { useState, useMemo, useEffect } from 'react';
+import { 
+  FileSearchOutlined, PlusOutlined, ReloadOutlined, 
+  RetweetOutlined, UploadOutlined, ToolOutlined 
+} from '@ant-design/icons';
+import { Card, Flex, Space, Typography, Button, Input, Dropdown, MenuProps, Drawer, Pagination } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
-import SearchInput from '../../../../components/common/SearchInput';
-import Pagination from '../../../../components/common/Pagination';
+
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
-import MobileDrawer from '../../../../components/common/MobileDrawer';
-import MobileFab from '../../../../components/common/MobileFab';
-import DataActionsMenu from '../../../../components/common/DataActionsMenu';
-import PageHeader from '../../../../components/common/PageHeader';
-import { PageAddButton, PageRefreshButton } from '../../../../components/common/PageActionButton';
 import useSearch from '../../../../hooks/useSearch';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
 import useClampedPagination from '../../../../hooks/useClampedPagination';
@@ -28,61 +25,59 @@ import type {
   DictionaryItem,
   DictionaryPayload,
 } from '../../types';
-import './DictionaryListPage.css';
 
-type DeleteModalState = {
-  isOpen: boolean;
-  item: DictionaryItem | null;
-};
-
-type BulkAutoAnnotateModalState = {
-  isOpen: boolean;
-  enabled: boolean;
-};
-
+const { Title, Text } = Typography;
 const ITEMS_PER_PAGE = 10;
 
+// Tiện ích lấy thông báo lỗi an toàn
 const getErrorMessage = (error: unknown, fallbackMessage: string) => (
   error instanceof Error ? error.message : fallbackMessage
 );
 
+// Kiểm tra xem phản hồi có phải là yêu cầu cần duyệt (approval request) không
 const hasApprovalRequest = (response: unknown): response is ApiResponse<unknown> => (
   Boolean((response as ApiResponse<unknown>)?.approvalRequest?.requestId)
 );
 
+// Lấy tin nhắn từ phản hồi API
 const getResponseMessage = (response: unknown) => (
   typeof (response as ApiResponse<unknown>)?.message === 'string'
     ? (response as ApiResponse<unknown>).message
     : ''
 );
 
+// Bóc tách dữ liệu thực tế từ phản hồi API
 const unwrapResponseData = <T,>(response: ApiResponse<T> | T): T => (
   (response as ApiResponse<T>)?.data ?? (response as T)
 );
 
-const DictionaryListPage = () => {
+const DictionaryListPage: React.FC = () => {
   const { refresh, invalidate } = useAppRefresh();
   const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
-  const [isMobileFilterOpen, setIsMobileFilterOpen] = React.useState(false);
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
-  const [showModal, setShowModal] = React.useState(false);
-  const [isEditing, setIsEditing] = React.useState(false);
-  const [isViewing, setIsViewing] = React.useState(false);
-  const [currentDictionary, setCurrentDictionary] = React.useState<Partial<DictionaryItem> | null>(null);
-  const [deleteModal, setDeleteModal] = React.useState<DeleteModalState>({ isOpen: false, item: null });
-  const [isDeleting, setIsDeleting] = React.useState(false);
-  const [togglingId, setTogglingId] = React.useState('');
-  const [bulkAutoAnnotateModal, setBulkAutoAnnotateModal] = React.useState<BulkAutoAnnotateModalState>({
-    isOpen: false,
-    enabled: true,
-  });
-  const [isBulkAutoAnnotating, setIsBulkAutoAnnotating] = React.useState(false);
+  // State quản lý Modal thêm/sửa từ điển
+  const [showModal, setShowModal] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [isViewing, setIsViewing] = useState(false);
+  const [currentDictionary, setCurrentDictionary] = useState<Partial<DictionaryItem> | null>(null);
+  
+  // State quản lý xóa
+  const [deleteModal, setDeleteModal] = useState<{ isOpen: boolean; item: DictionaryItem | null }>({ isOpen: false, item: null });
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [togglingId, setTogglingId] = useState('');
+  
+  // State quản lý chú thích hàng loạt
+  const [bulkAutoAnnotateModal, setBulkAutoAnnotateModal] = useState<{ isOpen: boolean; enabled: boolean }>({ isOpen: false, enabled: true });
+  const [isBulkAutoAnnotating, setIsBulkAutoAnnotating] = useState(false);
 
-  const [isImportOpen, setIsImportOpen] = React.useState(false);
-  const [importPreviewResult, setImportPreviewResult] = React.useState<DictionaryImportPreviewResult | null>(null);
-  const [importCommitResult, setImportCommitResult] = React.useState<DictionaryImportConfirmResult | null>(null);
-  const [isImporting, setIsImporting] = React.useState(false);
+  // State quản lý import Excel
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [importPreviewResult, setImportPreviewResult] = useState<DictionaryImportPreviewResult | null>(null);
+  const [importCommitResult, setImportCommitResult] = useState<DictionaryImportConfirmResult | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
 
+  // Lấy dữ liệu danh sách từ điển
   const {
     data: dictionaries = [],
     isLoading,
@@ -91,19 +86,19 @@ const DictionaryListPage = () => {
   } = useQuery<DictionaryItem[]>({
     queryKey: [QUERY_KEYS.DICTIONARIES, debouncedSearchTerm],
     queryFn: async () => {
-      const response = await dictionaryApi.fetchDictionaries({
+      return dictionaryApi.fetchAllDictionaries({
         ...(debouncedSearchTerm ? { search: debouncedSearchTerm } : {}),
       });
-      return Array.isArray(response.data) ? response.data : [];
     },
   });
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (isError) {
       toast.error('Không thể tải danh sách từ điển.');
     }
   }, [isError]);
 
+  // Hook phân trang an toàn
   const {
     currentPage,
     setCurrentPage,
@@ -113,23 +108,18 @@ const DictionaryListPage = () => {
     resetKey: debouncedSearchTerm,
   });
 
-  const bulkEnableCandidateIds = React.useMemo(
-    () => dictionaries
-      .filter((item) => !Boolean(item?.autoAnnotateEnabled))
-      .map((item) => item?.id)
-      .filter(Boolean),
+  // Tìm các mục đang tắt/bật chú thích để làm cơ sở cho tính năng hàng loạt
+  const bulkEnableCandidateIds = useMemo(
+    () => dictionaries.filter((item) => !Boolean(item?.autoAnnotateEnabled)).map((item) => item?.id).filter(Boolean),
     [dictionaries]
   );
 
-  const bulkDisableCandidateIds = React.useMemo(
-    () => dictionaries
-      .filter((item) => Boolean(item?.autoAnnotateEnabled))
-      .map((item) => item?.id)
-      .filter(Boolean),
+  const bulkDisableCandidateIds = useMemo(
+    () => dictionaries.filter((item) => Boolean(item?.autoAnnotateEnabled)).map((item) => item?.id).filter(Boolean),
     [dictionaries]
   );
 
-  // Ưu tiên bật cho các mục chưa bật; khi tất cả đã bật thì chuyển sang thao tác tắt hàng loạt.
+  // Logic hiển thị nút cập nhật hàng loạt: Ưu tiên bật nếu có mục đang tắt
   const isBulkActionEnableMode = bulkEnableCandidateIds.length > 0;
   const bulkActionDictionaryIds = isBulkActionEnableMode ? bulkEnableCandidateIds : bulkDisableCandidateIds;
   const bulkActionCount = bulkActionDictionaryIds.length;
@@ -137,13 +127,11 @@ const DictionaryListPage = () => {
     ? `Bật tự động chú thích (${bulkActionCount})`
     : `Tắt tất cả chú thích (${bulkActionCount})`;
 
-  const handleRefresh = async () => {
-    await refresh([QUERY_KEYS.DICTIONARIES]);
-  };
+  // Các handlers xử lý logic
+  const handleRefresh = async () => await refresh([QUERY_KEYS.DICTIONARIES]);
 
   const handleOpenModal = (item: DictionaryItem | null = null) => {
     setIsViewing(false);
-
     if (item) {
       setIsEditing(true);
       setCurrentDictionary(item);
@@ -151,7 +139,6 @@ const DictionaryListPage = () => {
       setIsEditing(false);
       setCurrentDictionary({ term: '', definition: '' });
     }
-
     setShowModal(true);
   };
 
@@ -216,11 +203,7 @@ const DictionaryListPage = () => {
       toast.info('Không có thuật ngữ nào để cập nhật trạng thái tự động chú thích trong danh sách hiện tại.');
       return;
     }
-
-    setBulkAutoAnnotateModal({
-      isOpen: true,
-      enabled: isBulkActionEnableMode,
-    });
+    setBulkAutoAnnotateModal({ isOpen: true, enabled: isBulkActionEnableMode });
   };
 
   const handleConfirmBulkAutoAnnotate = async () => {
@@ -239,38 +222,15 @@ const DictionaryListPage = () => {
       await invalidate([QUERY_KEYS.DICTIONARIES]);
 
       if (hasApprovalRequest(response)) {
-        toast.success(
-          getResponseMessage(response)
-          || (
-            actionEnabled
-              ? 'Đã tạo một request duyệt cho thao tác bật tự động chú thích hàng loạt.'
-              : 'Đã tạo một request duyệt cho thao tác tắt tự động chú thích hàng loạt.'
-          )
-        );
+        toast.success(getResponseMessage(response) || `Đã tạo một request duyệt cho thao tác ${actionEnabled ? 'bật' : 'tắt'} tự động chú thích hàng loạt.`);
       } else {
         const result = unwrapResponseData<DictionaryBulkAutoAnnotateResult>(response as ApiResponse<DictionaryBulkAutoAnnotateResult>);
-        const changedCount = Number(result?.changedCount || 0);
-        toast.success(
-          actionEnabled
-            ? `Đã bật tự động chú thích cho ${changedCount} thuật ngữ.`
-            : `Đã tắt tự động chú thích cho ${changedCount} thuật ngữ.`
-        );
+        toast.success(`Đã ${actionEnabled ? 'bật' : 'tắt'} tự động chú thích cho ${result?.changedCount || 0} thuật ngữ.`);
       }
-
-      setBulkAutoAnnotateModal({
-        isOpen: false,
-        enabled: true,
-      });
+      setBulkAutoAnnotateModal({ isOpen: false, enabled: true });
     } catch (error) {
       console.error(error);
-      toast.error(
-        getErrorMessage(
-          error,
-          actionEnabled
-            ? 'Không thể bật tự động chú thích hàng loạt.'
-            : 'Không thể tắt tự động chú thích hàng loạt.'
-        )
-      );
+      toast.error(getErrorMessage(error, `Không thể ${actionEnabled ? 'bật' : 'tắt'} tự động chú thích hàng loạt.`));
     } finally {
       setIsBulkAutoAnnotating(false);
     }
@@ -278,9 +238,7 @@ const DictionaryListPage = () => {
 
   const handleDelete = (itemId: string) => {
     const item = dictionaries.find((dictionary) => dictionary.id === itemId);
-    if (item) {
-      setDeleteModal({ isOpen: true, item });
-    }
+    if (item) setDeleteModal({ isOpen: true, item });
   };
 
   const onConfirmDelete = async () => {
@@ -307,6 +265,7 @@ const DictionaryListPage = () => {
     }
   };
 
+  // Import Handler
   const handleOpenImport = () => {
     setImportPreviewResult(null);
     setImportCommitResult(null);
@@ -328,8 +287,7 @@ const DictionaryListPage = () => {
 
       const summary = data?.summary || {};
       const savable = Number(summary.savable ?? summary.valid ?? 0);
-      const warnings = Number(summary.warnings || 0);
-      toast.success(`Quét xong: ${savable} có thể lưu, ${warnings} cảnh báo, ${summary.errors || 0} lỗi.`);
+      toast.success(`Quét xong: ${savable} có thể lưu, ${summary.warnings || 0} cảnh báo, ${summary.errors || 0} lỗi.`);
     } catch (error) {
       toast.error(getErrorMessage(error, 'Không thể quét file import từ điển.'));
     } finally {
@@ -382,121 +340,167 @@ const DictionaryListPage = () => {
     },
   ];
 
+  const dropdownMenuOptions: MenuProps = {
+    items: dictionaryDataActions.map((action) => ({
+      key: action.key,
+      label: action.label,
+      icon: action.icon,
+      disabled: action.disabled,
+      onClick: () => {
+        if (!action.disabled && action.onClick) {
+          action.onClick();
+        }
+      },
+    })),
+  };
+
   return (
-    <div className="dictionary-list-page">
-      <PageHeader
-        className="dictionary-header"
-        title="Quản Lý Từ Điển"
-        description="Quản lý thuật ngữ và định nghĩa dùng chung trong hệ thống"
-        search={(
-          <div className="dictionary-search-box">
-            <SearchInput
-              value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Tìm kiếm thuật ngữ hoặc định nghĩa..."
-            />
-          </div>
-        )}
-        summary={(
-          <div className="dictionary-summary">
-            <span>Tổng: {dictionaries.length} mục từ</span>
-          </div>
-        )}
-        actions={(
-          <>
-            <PageRefreshButton
-              className="desktop-only"
-              icon={<ReloadOutlined />}
-              onClick={handleRefresh}
-              disabled={isRefetching}
-              isLoading={isRefetching}
-              title="Làm mới danh sách"
-            />
-            <DataActionsMenu
-              className="dictionary-data-actions-menu desktop-only"
-              triggerClassName="dictionary-data-actions-menu__trigger"
-              dropdownClassName="dictionary-data-actions-menu__dropdown"
-              itemClassName="dictionary-data-actions-menu__item"
-              chevronClassName="dictionary-data-actions-menu__chevron"
-              triggerLabel="Công cụ dữ liệu"
-              actions={dictionaryDataActions}
-            />
-            <PageAddButton icon={<PlusOutlined />} onClick={() => handleOpenModal()}>
-              Thêm mục từ
-            </PageAddButton>
-          </>
-        )}
-      />
-
-      <MobileFab
-        onClick={() => setIsMobileFilterOpen(true)}
-        icon={<FileSearchOutlined />}
-        title="Tìm kiếm & bộ lọc"
-      />
-
-      <MobileDrawer
-        isOpen={isMobileFilterOpen}
-        onClose={() => setIsMobileFilterOpen(false)}
-        title="Từ điển"
+    <div style={{ maxWidth: 1200, margin: '0 auto', padding: '24px 16px' }}>
+      <Card 
+        bordered={false} 
+        style={{ marginBottom: 24, borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}
+        bodyStyle={{ padding: '20px 24px' }}
       >
-        <div className="drawer-section">
-          <label>Tìm kiếm</label>
-          <SearchInput
-            value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
-            placeholder="Tìm kiếm thuật ngữ hoặc định nghĩa..."
-          />
-        </div>
+        <Flex vertical gap={20}>
+          {/* Header */}
+          <Flex justify="space-between" align="flex-start" wrap="wrap" gap={16}>
+            <div>
+              <Title level={3} style={{ margin: 0 }}>Quản Lý Từ Điển</Title>
+              <Text type="secondary">Quản lý thuật ngữ và định nghĩa dùng chung trong hệ thống</Text>
+            </div>
+            
+            <Space wrap>
+              <Dropdown menu={dropdownMenuOptions} trigger={['click']}>
+                <Button icon={<ToolOutlined />} className="d-none d-md-flex">Công cụ dữ liệu</Button>
+              </Dropdown>
+              
+              <Button 
+                type="primary" 
+                icon={<PlusOutlined />} 
+                onClick={() => handleOpenModal()}
+                className="d-none d-md-flex"
+              >
+                Thêm mục từ
+              </Button>
 
-        <button
-          className="drawer-add-btn"
-          onClick={() => {
-            handleOpenImport();
-            setIsMobileFilterOpen(false);
-          }}
-        >
-          <UploadOutlined /> Import Excel
-        </button>
+              <Button 
+                icon={<ReloadOutlined />} 
+                onClick={handleRefresh} 
+                loading={isRefetching}
+                title="Làm mới danh sách"
+                className="d-none d-md-flex"
+              />
+              
+              {/* Nút mở menu filter trên mobile */}
+              <Button 
+                className="d-md-none" 
+                icon={<FileSearchOutlined />} 
+                onClick={() => setIsMobileFilterOpen(true)} 
+              />
+            </Space>
+          </Flex>
 
-        <button
-          className="drawer-add-btn drawer-bulk-btn"
-          disabled={isLoading || isRefetching || !bulkActionCount || isBulkAutoAnnotating}
-          onClick={() => {
-            handleOpenBulkAutoAnnotate();
-            setIsMobileFilterOpen(false);
-          }}
-        >
-          <RetweetOutlined /> {bulkActionLabel}
-        </button>
+          {/* Thanh công cụ tìm kiếm */}
+          <Flex justify="space-between" align="center" wrap="wrap" gap={16} className="d-none d-md-flex" style={{ backgroundColor: '#fafafa', padding: 16, borderRadius: 8 }}>
+            <Input.Search
+              placeholder="Tìm kiếm thuật ngữ hoặc định nghĩa..."
+              allowClear
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              style={{ width: 350 }}
+            />
+            <Text type="secondary">Tổng: <Text strong>{dictionaries.length}</Text> mục từ</Text>
+          </Flex>
+        </Flex>
+      </Card>
 
-        <button
-          className="drawer-add-btn"
-          onClick={() => {
-            handleOpenModal();
-            setIsMobileFilterOpen(false);
-          }}
-        >
-          <PlusOutlined /> Thêm mục từ
-        </button>
-      </MobileDrawer>
+      {/* Drawer điều khiển trên Mobile */}
+      <Drawer
+        title="Công cụ Từ Điển"
+        placement="right"
+        onClose={() => setIsMobileFilterOpen(false)}
+        open={isMobileFilterOpen}
+        width={300}
+      >
+        <Flex vertical gap={16}>
+          <div>
+            <Text strong>Tìm kiếm</Text>
+            <Input.Search
+              placeholder="Thuật ngữ, định nghĩa..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              style={{ marginTop: 8 }}
+            />
+          </div>
 
-      <DictionaryTable
-        dictionaries={paginatedDictionaries}
-        isLoading={isLoading}
-        onView={handleViewModal}
-        onEdit={handleOpenModal}
-        onDelete={handleDelete}
-        onToggleAutoAnnotate={handleToggleAutoAnnotate}
-        togglingId={togglingId}
-      />
+          <Card size="small" title="Công cụ dữ liệu" style={{ marginTop: 16 }}>
+            <Flex vertical gap={8}>
+              {dictionaryDataActions.map((action) => (
+                <Button
+                  key={action.key}
+                  block
+                  disabled={action.disabled}
+                  onClick={() => {
+                    if (action.onClick) action.onClick();
+                    setIsMobileFilterOpen(false);
+                  }}
+                  icon={action.icon}
+                >
+                  {action.label}
+                </Button>
+              ))}
+            </Flex>
+          </Card>
 
-      <Pagination
-        total={dictionaries.length}
-        page={currentPage}
-        limit={ITEMS_PER_PAGE}
-        onPageChange={(page) => setCurrentPage(page)}
-      />
+          <Button 
+            type="primary" 
+            block 
+            icon={<PlusOutlined />} 
+            onClick={() => { handleOpenModal(); setIsMobileFilterOpen(false); }}
+          >
+            Thêm mục từ mới
+          </Button>
 
+          <Button 
+            block 
+            icon={<ReloadOutlined />} 
+            loading={isRefetching} 
+            onClick={() => { handleRefresh(); setIsMobileFilterOpen(false); }}
+            style={{ marginTop: 'auto' }}
+          >
+            Làm mới danh sách
+          </Button>
+        </Flex>
+      </Drawer>
+
+      {/* Bảng Dữ Liệu */}
+      <Card bordered={false} style={{ borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }} bodyStyle={{ padding: 0 }}>
+        <DictionaryTable
+          dictionaries={paginatedDictionaries}
+          isLoading={isLoading}
+          onView={handleViewModal}
+          onEdit={handleOpenModal}
+          onDelete={handleDelete}
+          onToggleAutoAnnotate={handleToggleAutoAnnotate}
+          togglingId={togglingId}
+        />
+        
+        {/* Phân trang */}
+        {dictionaries.length > 0 && (
+          <Flex justify="center" style={{ padding: '24px 0' }}>
+            <Pagination
+              current={currentPage}
+              pageSize={ITEMS_PER_PAGE}
+              total={dictionaries.length}
+              onChange={setCurrentPage}
+              showSizeChanger={false}
+              showTotal={(total) => `Tổng số ${total} mục`}
+            />
+          </Flex>
+        )}
+      </Card>
+
+      {/* Các Modal xử lý dữ liệu */}
       <DictionaryModal
         show={showModal}
         isEditing={isEditing}
@@ -520,18 +524,17 @@ const DictionaryListPage = () => {
         }}
       />
 
+      {/* Modal Xác Nhận */}
       <ConfirmationModal
         isOpen={bulkAutoAnnotateModal.isOpen}
-        onClose={() => {
-          setBulkAutoAnnotateModal({ isOpen: false, enabled: true });
-        }}
+        onClose={() => setBulkAutoAnnotateModal({ isOpen: false, enabled: true })}
         onConfirm={handleConfirmBulkAutoAnnotate}
         title={bulkAutoAnnotateModal.enabled ? 'Bật tự động chú thích hàng loạt' : 'Tắt tự động chú thích hàng loạt'}
         message={(
           <div>
             {bulkAutoAnnotateModal.enabled
-              ? `Bạn có chắc chắn muốn bật tự động chú thích cho ${bulkEnableCandidateIds.length} thuật ngữ trong danh sách hiện tại? Hệ thống sẽ tạo một yêu cầu duyệt duy nhất.`
-              : `Bạn có chắc chắn muốn tắt tự động chú thích cho ${bulkDisableCandidateIds.length} thuật ngữ trong danh sách hiện tại? Hệ thống sẽ tạo một yêu cầu duyệt duy nhất.`}
+              ? `Bạn có chắc chắn muốn bật tự động chú thích cho ${bulkEnableCandidateIds.length} thuật ngữ trong danh sách hiện tại?`
+              : `Bạn có chắc chắn muốn tắt tự động chú thích cho ${bulkDisableCandidateIds.length} thuật ngữ trong danh sách hiện tại?`}
           </div>
         )}
         confirmLabel={bulkAutoAnnotateModal.enabled ? 'Xác nhận bật hàng loạt' : 'Xác nhận tắt hàng loạt'}

@@ -13,21 +13,28 @@ export const createEmptyQuestionOption = (): QuestionOption => ({
   label: null,
 });
 
-// Bổ sung option rỗng để câu hỏi trắc nghiệm luôn có đủ số đáp án tối thiểu.
+// Chuẩn hóa danh sách đáp án, chỉ tạo mặc định 4 đáp án rỗng NẾU mảng ban đầu trống.
 export const ensureMinimumQuestionOptions = (
   options: Partial<QuestionOption>[] = [],
   minimumLength = 4
 ): QuestionOption[] => {
   const normalizedOptions = options.map((option) => ({
+    ...option,
     id: option.id || createQuestionOptionId(),
     label: option.label ?? null,
     text: option.text ?? '',
     isCorrect: Boolean(option.isCorrect),
   }));
 
+  // Nếu đã có dữ liệu đáp án từ backend (khi chỉnh sửa), giữ nguyên số lượng đáp án của data, KHÔNG thêm bớt
+  if (normalizedOptions.length > 0) {
+    return normalizedOptions;
+  }
+
+  // Nếu là câu hỏi mới tinh (mảng rỗng), tạo sẵn 4 đáp án rỗng
   while (normalizedOptions.length < minimumLength) {
     normalizedOptions.push(createEmptyQuestionOption());
   }
 
-  return normalizedOptions.slice(0, minimumLength);
+  return normalizedOptions;
 };
