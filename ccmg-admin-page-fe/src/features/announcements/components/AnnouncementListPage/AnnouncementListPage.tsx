@@ -195,9 +195,7 @@ const AnnouncementListPage = () => {
 
   const isReorderEnabled = filter === 'all' && !debouncedSearchTerm;
 
-  useEffect(() => {
-    setHasPendingReorder(false);
-  }, [announcements]);
+  // Bỏ useEffect reset hasPendingReorder để tránh reset nhầm khi kéo thả
 
   const getCurrentAnnouncements = () =>
     queryClient.getQueryData<Announcement[]>([QUERY_KEYS.ANNOUNCEMENTS]) || [];
@@ -224,6 +222,7 @@ const AnnouncementListPage = () => {
         return nextAnnouncements;
       },
     );
+    setHasPendingReorder(true);
   };
 
   const handleMoveRowByButton = (realIndex: number, direction: -1 | 1) => {
@@ -233,13 +232,13 @@ const AnnouncementListPage = () => {
     if (nextIndex < 0 || nextIndex >= announcements.length) return;
 
     moveRow(realIndex, nextIndex);
-    markPendingReorder();
   };
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
     await refresh([QUERY_KEYS.ANNOUNCEMENTS]);
     setIsRefreshing(false);
+    setHasPendingReorder(false);
   };
 
   const handleSaveReorder = async () => {
@@ -256,12 +255,22 @@ const AnnouncementListPage = () => {
 
     setIsSavingReorder(true);
     try {
-      const response = await reorderAnnouncements(updates);
-      toast[response?.queued ? 'info' : 'success'](
-        response?.message || 'Đã lưu thứ tự ưu tiên thông báo.',
+      const responses = await Promise.all(
+        updates.map((item) => updateAnnouncement(item.id, { order: item.order }))
       );
+
+      const hasQueuedRequest = responses.some((item) => item?.queued);
+      if (hasQueuedRequest) {
+        await Promise.all([
+          invalidate([QUERY_KEYS.ANNOUNCEMENTS]),
+          invalidate([QUERY_KEYS.APPROVAL_REQUESTS]),
+        ]);
+        toast.info('Đã gửi request chờ duyệt thay đổi thứ tự thông báo.');
+      } else {
+        toast.success('Đã lưu thứ tự ưu tiên thông báo.');
+        invalidate([QUERY_KEYS.ANNOUNCEMENTS]);
+      }
       setHasPendingReorder(false);
-      invalidate([QUERY_KEYS.ANNOUNCEMENTS]);
     } catch (error) {
       console.error('Lỗi lưu thứ tự ưu tiên:', error);
       toast.error('Không thể lưu thứ tự mới.');
@@ -501,11 +510,6 @@ const AnnouncementListPage = () => {
         infoClassName="announcement-header-info"
         title="Quản Lý Tin Tức & Thông Báo"
         description="Tạo và quản lý các thông báo hiển thị trên ứng dụng"
-        actions={
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
-            Thêm thông báo
-          </Button>
-        }
       />
 
       <Card className="announcement-toolbar" bordered={false}>
@@ -540,6 +544,9 @@ const AnnouncementListPage = () => {
             disabled={isRefreshing}
           >
             Làm mới
+          </Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
+            Thêm thông báo
           </Button>
         </Space>
       </Card>
