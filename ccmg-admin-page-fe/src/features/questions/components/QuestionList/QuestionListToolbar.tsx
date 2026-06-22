@@ -103,6 +103,15 @@ const QuestionListToolbar: React.FC<QuestionListToolbarProps> = ({
           </div>
           
           <Space wrap>
+            <Button 
+              icon={<ReloadOutlined />} 
+              onClick={onRefresh} 
+              loading={isRefreshing}
+              className="d-none d-md-flex"
+            >
+              Làm mới
+            </Button>
+
             <Dropdown menu={dropdownMenuOptions} trigger={['click']}>
               <Button icon={<ToolOutlined />}>Công cụ dữ liệu</Button>
             </Dropdown>
@@ -173,13 +182,6 @@ const QuestionListToolbar: React.FC<QuestionListToolbarProps> = ({
               options={sortOptions}
               style={{ minWidth: 150 }}
               placeholder="Sắp xếp"
-            />
-
-            <Button 
-              icon={<ReloadOutlined />} 
-              onClick={onRefresh} 
-              loading={isRefreshing}
-              title="Làm mới"
             />
           </Flex>
         </div>

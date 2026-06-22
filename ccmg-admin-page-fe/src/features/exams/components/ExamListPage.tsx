@@ -11,7 +11,7 @@ import {
   Tag,
   Modal,
   Dropdown,
-  Segmented,
+  Select,
   Tooltip,
   Typography,
   Flex,
@@ -327,7 +327,7 @@ const ExamListPage: React.FC = () => {
   return (
     <div style={{ padding: 24, maxWidth: 1600, margin: '0 auto' }}>
       <div style={{ marginBottom: 24 }}>
-        <Title level={2} style={{ margin: 0, fontWeight: 700, color: '#1f1f1f' }}>
+        <Title level={2} style={{ margin: 0, fontWeight: 700 }}>
           Quản Lý Bộ Đề
         </Title>
         <Text type="secondary" style={{ fontSize: 16 }}>
@@ -356,7 +356,7 @@ const ExamListPage: React.FC = () => {
                 style={{ width: 300, borderRadius: 8 }}
                 size="large"
               />
-              <Segmented
+              <Select
                 options={[
                   { label: 'Tất cả loại', value: 'all' },
                   { label: 'Trắc nghiệm', value: 'multiple-choice' },
@@ -365,8 +365,9 @@ const ExamListPage: React.FC = () => {
                 value={filterType}
                 onChange={(val) => setFilterType(val as string)}
                 size="large"
+                style={{ minWidth: 150 }}
               />
-              <Segmented
+              <Select
                 options={[
                   { label: 'Tất cả lĩnh vực', value: 'all' },
                   { label: 'Cơ sở', value: 'CO_SO' },
@@ -375,12 +376,14 @@ const ExamListPage: React.FC = () => {
                 value={filterCategory}
                 onChange={(val) => setFilterCategory(val as string)}
                 size="large"
+                style={{ minWidth: 150 }}
               />
-              <Segmented
+              <Select
                 options={EXAM_STATUS_OPTIONS}
                 value={filterStatus}
                 onChange={(val) => setFilterStatus(val as ExamStatus)}
                 size="large"
+                style={{ minWidth: 150 }}
               />
             </Flex>
             

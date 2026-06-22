@@ -12,6 +12,7 @@ import {
   Tag,
   Tooltip,
   Typography,
+  Flex,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
@@ -786,47 +787,60 @@ const ApprovalRequestListPage = () => {
       />
 
       <Card className="approval-toolbar" bordered={false}>
-        <Space wrap size={12} className="approval-toolbar-content">
-          <Segmented
-            value={viewMode}
-            options={APPROVAL_VIEW_OPTIONS}
-            onChange={(value) => setViewMode(value as ApprovalViewMode)}
-          />
-          <Segmented
-            value={viewMode === 'batch' ? batchStatus : requestStatus}
-            options={viewMode === 'batch' ? BATCH_STATUS_OPTIONS : REQUEST_STATUS_OPTIONS}
-            onChange={(value) => {
-              if (viewMode === 'batch') setBatchStatus(value as ApprovalBatchStatus);
-              else setRequestStatus(value as ApprovalRequestStatus);
-            }}
-          />
-          {viewMode === 'request' && ['PENDING', 'FAILED'].includes(requestStatus) && (
-            <Button
-              type="primary"
-              loading={isApprovingAll}
-              onClick={() => setConfirmState({ isOpen: true, type: 'approve-all', item: null })}
-            >
-              Duyệt tất cả
-            </Button>
-          )}
-          <Select
-            value={moduleName}
-            options={MODULE_OPTIONS}
-            onChange={setModuleName}
-            className="approval-module-select"
-          />
-          <Input.Search
-            allowClear
-            value={searchInput}
-            className="approval-search-box"
-            onChange={(event) => setSearchInput(event.target.value)}
-            placeholder={
-              viewMode === 'batch'
-                ? 'Tìm theo batchId, file import, người tạo...'
-                : 'Tìm theo requestId, targetId, người tạo...'
-            }
-          />
-        </Space>
+        <Flex gap="middle" wrap="wrap" justify="space-between" align="center" className="approval-toolbar-content">
+          <Space wrap size={12}>
+            <Select
+              value={viewMode}
+              options={APPROVAL_VIEW_OPTIONS}
+              onChange={(value) => setViewMode(value as ApprovalViewMode)}
+              style={{ minWidth: 150 }}
+            />
+            {viewMode === 'batch' ? (
+              <Select
+                value={batchStatus}
+                options={BATCH_STATUS_OPTIONS}
+                onChange={(value) => setBatchStatus(value as ApprovalBatchStatus)}
+                style={{ minWidth: 150 }}
+              />
+            ) : (
+              <Select
+                value={requestStatus}
+                options={REQUEST_STATUS_OPTIONS}
+                onChange={(value) => setRequestStatus(value as ApprovalRequestStatus)}
+                style={{ minWidth: 150 }}
+              />
+            )}
+            <Select
+              value={moduleName}
+              options={MODULE_OPTIONS}
+              onChange={setModuleName}
+              className="approval-module-select"
+              style={{ minWidth: 150 }}
+            />
+            <Input.Search
+              allowClear
+              value={searchInput}
+              className="approval-search-box"
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder={
+                viewMode === 'batch'
+                  ? 'Tìm theo batchId, file import, người tạo...'
+                  : 'Tìm theo requestId, targetId, người tạo...'
+              }
+            />
+          </Space>
+          <Space wrap size={12}>
+            {viewMode === 'request' && ['PENDING', 'FAILED'].includes(requestStatus) && (
+              <Button
+                type="primary"
+                loading={isApprovingAll}
+                onClick={() => setConfirmState({ isOpen: true, type: 'approve-all', item: null })}
+              >
+                Duyệt tất cả
+              </Button>
+            )}
+          </Space>
+        </Flex>
       </Card>
 
       <Card className="approval-table-card" bordered={false}>
