@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState, type ReactNode } from 'react';
 import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
-import { Alert, Empty, Spin, Button } from 'antd';
+import { Alert, Empty, Spin, Button, Flex, Card } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { DndProvider, useDrag, useDrop } from 'react-dnd';
@@ -315,16 +315,17 @@ const BannerListPage = () => {
           className="banner-header"
           title="Quản lý Ads"
           description={<span className="description">Kéo thả để thay đổi thứ tự ưu tiên hiển thị</span>}
-          search={(
-            <div className="banner-desktop-only" style={{ marginTop: '1rem' }}>
+        />
+
+        <Card className="banner-toolbar" bordered={false} style={{ marginBottom: 24 }}>
+          <Flex gap="middle" wrap="wrap" justify="space-between" align="center">
+            <div className="banner-desktop-only" style={{ flex: 1 }}>
               <SearchInput
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
                 placeholder="Tìm kiếm banner..."
               />
             </div>
-          )}
-          actions={(
             <div style={{ display: 'flex', gap: '12px' }}>
               <Button
                 icon={<ReloadOutlined spin={isRefetching} />}
@@ -337,8 +338,8 @@ const BannerListPage = () => {
                 Thêm Banner Quảng Cáo
               </Button>
             </div>
-          )}
-        />
+          </Flex>
+        </Card>
 
         <MobileFab onClick={() => setIsMobileFilterOpen(true)} icon={<SearchOutlined />} title="Tìm kiếm & Thêm mới" />
 

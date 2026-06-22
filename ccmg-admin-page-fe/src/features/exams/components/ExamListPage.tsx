@@ -34,6 +34,7 @@ import useAppRefresh from '../../../hooks/useAppRefresh';
 import useClampedPagination from '../../../hooks/useClampedPagination';
 import { QUERY_KEYS } from '../../../constants/queryKeys';
 import { normalizeSpaces } from '../../../utils/stringUtils';
+import RowActionButton from '../../../components/common/RowActionButton';
 import QuickStatusUpdateExamModal from './QuickStatusUpdateExamModal';
 import { EXAM_STATUS_LABEL_MAP, EXAM_STATUS_OPTIONS, ExamStatus } from '../constants';
 
@@ -297,28 +298,24 @@ const ExamListPage: React.FC = () => {
       width: 150,
       render: (_, record) => (
         <Space size="small">
-          <Tooltip title="Xem chi tiết">
-            <Button
-              type="text"
-              icon={<EyeOutlined />}
-              onClick={() => navigate(`/exams/${record.id}`)}
-            />
-          </Tooltip>
-          <Tooltip title="Chỉnh sửa">
-            <Button
-              type="text"
-              icon={<EditOutlined />}
-              onClick={() => handleEdit(record)}
-            />
-          </Tooltip>
-          <Tooltip title="Xóa">
-            <Button
-              type="text"
-              danger
-              icon={<DeleteOutlined />}
-              onClick={() => handleDelete(record)}
-            />
-          </Tooltip>
+          <RowActionButton
+            variant="view"
+            icon={<EyeOutlined />}
+            title="Xem chi tiết"
+            onClick={() => navigate(`/exams/${record.id}`)}
+          />
+          <RowActionButton
+            variant="edit"
+            icon={<EditOutlined />}
+            title="Chỉnh sửa"
+            onClick={() => handleEdit(record)}
+          />
+          <RowActionButton
+            variant="delete"
+            icon={<DeleteOutlined />}
+            title="Xóa"
+            onClick={() => handleDelete(record)}
+          />
         </Space>
       ),
     },

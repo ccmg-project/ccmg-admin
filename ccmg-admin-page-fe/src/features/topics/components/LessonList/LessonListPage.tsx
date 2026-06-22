@@ -21,6 +21,7 @@ import useSearch from '../../../../hooks/useSearch';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
 import { normalizeSpaces } from '../../../../utils/stringUtils';
+import PageHeader from '../../../../components/common/PageHeader';
 import type { Lesson, Topic } from '../../types';
 
 const { Title, Text } = Typography;
@@ -208,76 +209,52 @@ const LessonListPage: React.FC = () => {
 
   return (
     <div style={{ padding: 24, maxWidth: 1600, margin: '0 auto' }}>
-      {/* Tiêu đề & Nút thao tác */}
-      <div style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
-        <div>
-          <Title level={2} style={{ margin: 0, fontWeight: 700, color: '#1f1f1f' }}>
-            {topicData.topicName || 'Đang tải chủ đề...'}
-          </Title>
-          <Text type="secondary" style={{ fontSize: 16 }}>
-            {topicData.description || 'Chưa có mô tả cho chủ đề này'}
-          </Text>
-        </div>
-        <Space wrap size="middle">
+      <PageHeader
+        className="lesson-header"
+        title={topicData.topicName || 'Đang tải chủ đề...'}
+        description={topicData.description || 'Chưa có mô tả cho chủ đề này'}
+        actions={
           <Button 
             icon={<ArrowLeftOutlined />} 
-            size="large" 
-            style={{ borderRadius: 8 }}
             onClick={() => navigate('/topics')}
           >
             Quay lại danh sách Chủ đề
           </Button>
-        </Space>
-      </div>
+        }
+      />
 
-      <Card
-        bordered={false}
-        style={{
-          borderRadius: 16,
-          boxShadow: '0 4px 24px rgba(0,0,0,0.06)',
-          overflow: 'hidden',
-        }}
-        bodyStyle={{ padding: 0 }}
-      >
-        {/* Thanh công cụ / Filters */}
-        <div style={{ padding: '24px 24px 16px', background: 'var(--bg-surface-soft)', borderBottom: '1px solid var(--border-color)' }}>
-          <Flex gap="middle" wrap="wrap" justify="space-between" align="center">
-            <Flex gap="middle" wrap="wrap" style={{ flex: 1 }}>
-              <Input.Search
-                placeholder="Tìm kiếm bài học..."
-                allowClear
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                style={{ width: 320 }}
-                size="large"
-              />
-            </Flex>
-            <Space>
-              <Button
-                icon={<ReloadOutlined />}
-                onClick={handleRefresh}
-                loading={isRefetching}
-                size="large"
-                style={{ borderRadius: 8 }}
-              >
-                Làm mới
-              </Button>
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                size="large"
-                style={{ borderRadius: 8 }}
-                onClick={() => navigate(`/topics/${topicId}/lessons/new?courseId=${courseId}`)}
-              >
-                Thêm Bài học
-              </Button>
-            </Space>
-          </Flex>
-        </div>
+      <Card className="lesson-toolbar" bordered={false} style={{ marginBottom: 24 }}>
+        <Flex gap="middle" wrap="wrap" justify="space-between" align="center" className="lesson-toolbar-content">
+          <Space wrap size={12}>
+            <Input.Search
+              placeholder="Tìm kiếm bài học..."
+              allowClear
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              style={{ width: 320 }}
+            />
+          </Space>
+          <Space wrap size={12}>
+            <Button
+              icon={<ReloadOutlined spin={isRefetching} />}
+              onClick={handleRefresh}
+              disabled={isRefetching}
+            >
+              Làm mới
+            </Button>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => navigate(`/topics/${topicId}/lessons/new?courseId=${courseId}`)}
+            >
+              Thêm Bài học
+            </Button>
+          </Space>
+        </Flex>
+      </Card>
 
-        {/* Table */}
-        <div style={{ padding: 24 }}>
-          <Table
+      <Card className="lesson-table-card" bordered={false}>
+        <Table
             rowKey="id"
             columns={columns}
             dataSource={filteredLessons}
@@ -298,7 +275,6 @@ const LessonListPage: React.FC = () => {
               ),
             }}
           />
-        </div>
       </Card>
 
       <ConfirmationModal
