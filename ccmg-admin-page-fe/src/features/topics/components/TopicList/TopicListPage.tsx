@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, Input, Segmented, Space, Flex } from 'antd';
+import { Button, Card, Input, Select, Space, Flex } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { toast } from 'react-toastify';
 
@@ -174,14 +174,19 @@ const TopicListPage = () => {
       <Card className="topic-toolbar" bordered={false}>
         <Flex gap="middle" wrap="wrap" justify="space-between" align="center" className="topic-toolbar-content">
           <Space wrap size={12}>
-            <Segmented
+            <Select
               value={selectedCategory}
               onChange={(value) => setSelectedCategory(value as TopicCategory)}
               options={TOPIC_CATEGORY_OPTIONS.map((item) => ({
-                label: item.label,
+                label: (
+                  <Space>
+                    <item.icon />
+                    {item.label}
+                  </Space>
+                ),
                 value: item.value,
-                icon: <item.icon />,
               }))}
+              style={{ minWidth: 160 }}
             />
             <Input.Search
               allowClear

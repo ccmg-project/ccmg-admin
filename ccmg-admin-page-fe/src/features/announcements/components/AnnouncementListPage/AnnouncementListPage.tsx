@@ -6,13 +6,14 @@ import {
   Card,
   Empty,
   Input,
-  Segmented,
+  Select,
   Space,
   Switch,
   Table,
   Tag,
   Tooltip,
   Typography,
+  Flex,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
@@ -513,42 +514,47 @@ const AnnouncementListPage = () => {
       />
 
       <Card className="announcement-toolbar" bordered={false}>
-        <Space wrap size={12} className="announcement-toolbar-content">
-          <Segmented
-            value={filter}
-            onChange={(value) => setFilter(value as AnnouncementFilter)}
-            options={[
-              { label: 'Tất cả', value: 'all' },
-              { label: 'Đang hiển thị', value: 'active' },
-              { label: 'Đã ẩn', value: 'hidden' },
-            ]}
-          />
-          <Input.Search
-            allowClear
-            className="announcement-search"
-            value={searchTerm}
-            placeholder="Tìm kiếm thông báo..."
-            onChange={(event) => setSearchTerm(event.target.value)}
-          />
-          <Button
-            icon={<SaveOutlined />}
-            loading={isSavingReorder}
-            disabled={!hasPendingReorder || !isReorderEnabled}
-            onClick={handleSaveReorder}
-          >
-            Lưu thứ tự
-          </Button>
-          <Button
-            icon={<ReloadOutlined spin={isRefreshing} />}
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-          >
-            Làm mới
-          </Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
-            Thêm thông báo
-          </Button>
-        </Space>
+        <Flex gap="middle" wrap="wrap" justify="space-between" align="center" className="announcement-toolbar-content">
+          <Space wrap size={12}>
+            <Select
+              value={filter}
+              onChange={(value) => setFilter(value as AnnouncementFilter)}
+              options={[
+                { label: 'Tất cả', value: 'all' },
+                { label: 'Đang hiển thị', value: 'active' },
+                { label: 'Đã ẩn', value: 'hidden' },
+              ]}
+              style={{ minWidth: 150 }}
+            />
+            <Input.Search
+              allowClear
+              className="announcement-search"
+              value={searchTerm}
+              placeholder="Tìm kiếm thông báo..."
+              onChange={(event) => setSearchTerm(event.target.value)}
+            />
+          </Space>
+          <Space wrap size={12}>
+            <Button
+              icon={<SaveOutlined />}
+              loading={isSavingReorder}
+              disabled={!hasPendingReorder || !isReorderEnabled}
+              onClick={handleSaveReorder}
+            >
+              Lưu thứ tự
+            </Button>
+            <Button
+              icon={<ReloadOutlined spin={isRefreshing} />}
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+            >
+              Làm mới
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
+              Thêm thông báo
+            </Button>
+          </Space>
+        </Flex>
       </Card>
 
       <DndProvider backend={HTML5Backend}>
