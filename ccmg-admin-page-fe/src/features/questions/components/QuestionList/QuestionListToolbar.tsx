@@ -125,7 +125,8 @@ const QuestionListToolbar: React.FC<QuestionListToolbarProps> = ({
 
         {/* Desktop Filters Section */}
         <div className="d-none d-md-block">
-          <Flex wrap="wrap" gap={16} align="center" style={{ backgroundColor: '#fafafa', padding: 16, borderRadius: 8 }}>
+          {/* Cập nhật Dark Theme: Thay vì fix cứng màu xám (#fafafa), dùng biến CSS để tự đổi màu */}
+          <Flex wrap="wrap" gap={16} align="center" style={{ backgroundColor: 'var(--bg-surface-soft)', padding: 16, borderRadius: 8 }}>
             <Input.Search
               placeholder="Tìm nội dung câu hỏi..."
               allowClear

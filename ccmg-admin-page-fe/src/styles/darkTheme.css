@@ -87,7 +87,7 @@
 }
 
 /* Đồng bộ input/select/textarea thật và các wrapper input dùng chung. */
-[data-theme='dark'] input:not([type='checkbox']):not([type='radio']):not([type='range']),
+[data-theme='dark'] input:not([type='checkbox']):not([type='radio']):not([type='range']):not(.ant-select-input):not(.ant-select-selection-search-input),
 [data-theme='dark'] select,
 [data-theme='dark'] textarea,
 [data-theme='dark'] .form-control,
@@ -104,7 +104,7 @@
 [data-theme='dark'] .input-group-text,
 [data-theme='dark'] .input-group-addon {
   background-color: var(--form-control-bg) !important;
-  color: var(--form-control-text) !important;
+  color: #e6eef9 !important;
   border-color: var(--form-border-color) !important;
 }
 
@@ -114,11 +114,11 @@
 [data-theme='dark'] .form-control::placeholder,
 [data-theme='dark'] .form-input-custom::placeholder,
 [data-theme='dark'] .tag-input-field::placeholder {
-  color: var(--form-control-placeholder) !important;
+  color: #bfbfbf !important;
 }
 
 /* Trạng thái focus giữ cùng tông tối, chỉ dùng viền xanh để báo tương tác. */
-[data-theme='dark'] input:not([type='checkbox']):not([type='radio']):not([type='range']):focus,
+[data-theme='dark'] input:not([type='checkbox']):not([type='radio']):not([type='range']):not(.ant-select-input):not(.ant-select-selection-search-input):focus,
 [data-theme='dark'] select:focus,
 [data-theme='dark'] textarea:focus,
 [data-theme='dark'] .form-control:focus,
@@ -130,13 +130,13 @@
   background-color: var(--form-control-bg-hover) !important;
   border-color: var(--color-primary) !important;
   box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.22) !important;
-  color: var(--form-control-text) !important;
+  color: #e6eef9 !important;
   outline: none !important;
 }
 
 /* Field không cho sửa vẫn phải tối để không tạo mảng trắng trong modal/form. */
-[data-theme='dark'] input:disabled,
-[data-theme='dark'] input[readonly],
+[data-theme='dark'] input:disabled:not(.ant-select-input):not(.ant-select-selection-search-input),
+[data-theme='dark'] input[readonly]:not(.ant-select-input):not(.ant-select-selection-search-input),
 [data-theme='dark'] select:disabled,
 [data-theme='dark'] textarea:disabled,
 [data-theme='dark'] textarea[readonly],
@@ -148,10 +148,74 @@
   border-color: #223653 !important;
 }
 
+/* Đồng bộ đầy đủ Ant Design Select vì component này không dùng thẻ select gốc. */
+[data-theme='dark'] .ant-select:not(.ant-select-customize-input) .ant-select-selector {
+  background-color: var(--form-control-bg) !important;
+  border-color: var(--form-border-color) !important;
+  color: #e6eef9 !important;
+}
+
+[data-theme='dark'] .ant-select .ant-select-selection-item,
+[data-theme='dark'] .ant-select .ant-select-content-value,
+[data-theme='dark'] .ant-select .ant-select-selection-placeholder,
+[data-theme='dark'] .ant-select .ant-select-content-placeholder,
+[data-theme='dark'] .ant-select .ant-select-input,
+[data-theme='dark'] .ant-select .ant-select-selection-search-input {
+  color: #e6eef9 !important;
+  -webkit-text-fill-color: #e6eef9 !important;
+}
+
+/* Input tìm kiếm của Select chỉ phục vụ bàn phím, phải trong suốt để không che label đã chọn. */
+[data-theme='dark'] .ant-select .ant-select-input,
+[data-theme='dark'] .ant-select .ant-select-input:focus,
+[data-theme='dark'] .ant-select .ant-select-selection-search-input,
+[data-theme='dark'] .ant-select .ant-select-selection-search-input[readonly] {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+[data-theme='dark'] .ant-select .ant-select-selection-placeholder,
+[data-theme='dark'] .ant-select .ant-select-content-placeholder {
+  color: #9fb0c7 !important;
+  -webkit-text-fill-color: #9fb0c7 !important;
+}
+
+[data-theme='dark'] .ant-select .ant-select-arrow,
+[data-theme='dark'] .ant-select .ant-select-clear {
+  color: #9fb0c7 !important;
+}
+
+[data-theme='dark'] .ant-select-focused:not(.ant-select-disabled) .ant-select-selector,
+[data-theme='dark'] .ant-select-open:not(.ant-select-disabled) .ant-select-selector {
+  background-color: var(--form-control-bg-hover) !important;
+  border-color: var(--color-primary) !important;
+  box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.22) !important;
+}
+
+[data-theme='dark'] .ant-select-dropdown {
+  background-color: #14233a !important;
+  border: 1px solid #2a3f60;
+}
+
+[data-theme='dark'] .ant-select-dropdown .ant-select-item {
+  color: #dbe7f5 !important;
+}
+
+[data-theme='dark'] .ant-select-dropdown .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+  background-color: #1b3150 !important;
+}
+
+[data-theme='dark'] .ant-select-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  background-color: #21466f !important;
+  color: #ffffff !important;
+}
+
 /* Option trong select cần nền tối riêng vì trình duyệt thường không kế thừa đủ. */
 [data-theme='dark'] select option {
   background: var(--form-control-bg) !important;
-  color: var(--form-control-text) !important;
+  color: #e6eef9 !important;
 }
 
 /* Các nút trung tính trong form/modal dùng nền tối, không đụng nút primary/action chính. */
@@ -173,7 +237,7 @@
 [data-theme='dark'] button.neutral,
 [data-theme='dark'] button.secondary {
   background: var(--form-control-bg) !important;
-  color: var(--form-control-text) !important;
+  color: #e6eef9 !important;
   border-color: var(--form-border-color) !important;
 }
 
@@ -212,7 +276,7 @@
 [data-theme='dark'] .pagination .page-btn,
 [data-theme='dark'] .pagination-controls .page-btn {
   background: var(--form-control-bg) !important;
-  color: var(--form-control-text) !important;
+  color: #e6eef9 !important;
   border-color: var(--form-border-color) !important;
   box-shadow: none !important;
 }
@@ -447,20 +511,4 @@
 [data-theme='dark'] .toggle-switch input {
   background: transparent !important;
   border: 0 !important;
-}
-
-
-/* S?a l?i ch? dropdown b? t�ng h�nh trong Select c?a Ant Design V5 ? ch? d? Dark Mode */
-[data-theme='dark'] .ant-select-selection-item,
-[data-theme='dark'] .ant-select-item-option-content {
-  color: var(--form-control-text) !important;
-}
-
-[data-theme='dark'] .ant-select-selection-placeholder {
-  color: var(--form-control-placeholder) !important;
-}
-
-[data-theme='dark'] .ant-select-arrow,
-[data-theme='dark'] .ant-select-clear {
-  color: var(--form-control-placeholder) !important;
 }

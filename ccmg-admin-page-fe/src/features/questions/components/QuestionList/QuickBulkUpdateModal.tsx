@@ -150,7 +150,7 @@ const QuickBulkUpdateModal = <Value extends string | number = string | number>({
             <Flex vertical gap={16}>
                 <Text type="secondary">{description}</Text>
 
-                <Flex justify="space-between" align="center" gap={16} wrap="wrap" style={{ backgroundColor: '#fafafa', padding: 16, borderRadius: 8 }}>
+                <Flex justify="space-between" align="center" gap={16} wrap="wrap" style={{ backgroundColor: 'var(--bg-surface-soft)', padding: 16, borderRadius: 8 }}>
                     <SearchInput
                         value={searchTerm}
                         onChange={(event) => setSearchTerm(event.target.value)}
@@ -188,7 +188,7 @@ const QuickBulkUpdateModal = <Value extends string | number = string | number>({
                     bordered
                     dataSource={paginatedQuestions}
                     locale={{ emptyText: <Empty description="Không có câu hỏi trắc nghiệm phù hợp với điều kiện tìm kiếm." /> }}
-                    style={{ maxHeight: 400, overflowY: 'auto', backgroundColor: '#fff' }}
+                    style={{ maxHeight: 400, overflowY: 'auto', backgroundColor: 'var(--bg-surface)' }}
                     renderItem={(question) => {
                         const normalizedId = String(question?.id || '').trim();
                         const isSelected = selectedIds.has(normalizedId);
@@ -197,7 +197,7 @@ const QuickBulkUpdateModal = <Value extends string | number = string | number>({
                             <List.Item
                                 style={{
                                     cursor: isSubmitting ? 'not-allowed' : 'pointer',
-                                    backgroundColor: isSelected ? '#e6f7ff' : 'transparent',
+                                    backgroundColor: isSelected ? 'rgba(var(--color-primary-rgb), 0.15)' : 'transparent',
                                     transition: 'background-color 0.2s',
                                 }}
                                 onClick={() => !isSubmitting && handleToggleQuestion(normalizedId)}

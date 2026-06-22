@@ -229,7 +229,7 @@ const ExamListPage: React.FC = () => {
         <Space>
           <div style={{
             width: 32, height: 32, borderRadius: 8,
-            background: '#e6f7ff', color: '#1890ff',
+            background: 'rgba(var(--color-primary-rgb), 0.15)', color: 'var(--color-primary)',
             display: 'flex', alignItems: 'center', justifyContent: 'center'
           }}>
             <BookOutlined style={{ fontSize: 16 }} />
@@ -345,7 +345,7 @@ const ExamListPage: React.FC = () => {
         bodyStyle={{ padding: 0 }}
       >
         {/* Thanh công cụ / Filters */}
-        <div style={{ padding: '24px 24px 16px', background: '#fafafa', borderBottom: '1px solid #f0f0f0' }}>
+        <div style={{ padding: '24px 24px 16px', background: 'var(--bg-surface-soft)', borderBottom: '1px solid var(--border-color)' }}>
           <Flex gap="middle" wrap="wrap" justify="space-between" align="center">
             <Flex gap="middle" wrap="wrap" style={{ flex: 1 }}>
               <Input.Search
@@ -456,7 +456,7 @@ const ExamListPage: React.FC = () => {
 
       <style>{`
         .hover-row-effect:hover > td {
-          background-color: #f0f7ff !important;
+          background-color: var(--bg-surface-soft) !important;
           transition: background-color 0.3s ease;
         }
       `}</style>

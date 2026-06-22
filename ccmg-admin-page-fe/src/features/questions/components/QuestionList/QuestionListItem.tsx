@@ -215,7 +215,7 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
   return (
     <Card
       hoverable
-      style={{ marginBottom: 16, borderRadius: 12, overflow: 'hidden', border: '1px solid #e2e8f0' }}
+      style={{ marginBottom: 16, borderRadius: 12, overflow: 'hidden', border: 'none' }}
       bodyStyle={{ padding: '20px 24px' }}
     >
       <Flex justify="space-between" align="flex-start" wrap="wrap" gap={16}>
@@ -289,8 +289,8 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
               gap={12} 
               align="flex-start" 
               style={{ 
-                border: opt.isCorrect ? '1px solid #b7eb8f' : '1px solid #f0f0f0',
-                backgroundColor: opt.isCorrect ? '#f6ffed' : '#ffffff',
+                border: opt.isCorrect ? '1px solid var(--semantic-success-border, #b7eb8f)' : 'none',
+                backgroundColor: opt.isCorrect ? 'var(--semantic-success-bg)' : 'var(--bg-surface)',
                 padding: '12px 16px',
                 borderRadius: '8px',
                 color: opt.isCorrect ? '#389e0d' : 'inherit', 
@@ -315,7 +315,7 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
 
       {/* Explanation */}
       {explanationText && (
-        <div style={{ backgroundColor: '#f0f5ff', padding: '12px 16px', borderRadius: 8, marginBottom: 16 }}>
+        <div style={{ backgroundColor: 'rgba(var(--color-primary-rgb), 0.1)', padding: '12px 16px', borderRadius: 8, marginBottom: 16 }}>
           <Text strong style={{ color: '#2f54eb', display: 'block', marginBottom: 4 }}>Giải thích:</Text>
           <div style={{ whiteSpace: 'pre-wrap', color: 'inherit' }}>
             <AnnotatedText

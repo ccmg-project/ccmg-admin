@@ -295,8 +295,8 @@ const QuestionImportModal = ({
                             size="small" 
                             style={{ 
                                 textAlign: 'center', 
-                                backgroundColor: '#fafafa', 
-                                border: '1px solid #f0f0f0',
+                                backgroundColor: 'var(--bg-surface-soft)', 
+                                border: '1px solid var(--border-color)',
                                 height: '100%',
                             }}
                             bodyStyle={{ padding: '12px 8px' }}
@@ -354,7 +354,8 @@ const QuestionImportModal = ({
             <Flex vertical gap={16}>
                 <Alert type="info" showIcon message={QUESTION_IMPORT_HINT} style={{ marginBottom: 8 }} />
 
-                <Flex vertical gap={16} style={{ backgroundColor: '#fff', padding: 16, borderRadius: 8, border: '1px solid #f0f0f0' }}>
+                {/* Đồng bộ Dark Theme: Sử dụng biến màu nền và viền thay cho màu cứng */}
+                <Flex vertical gap={16} style={{ backgroundColor: 'var(--bg-surface)', padding: 16, borderRadius: 8, border: '1px solid var(--border-color)' }}>
                     <Flex vertical gap={4}>
                         <Text strong>Danh mục câu hỏi</Text>
                         <Select
@@ -421,7 +422,7 @@ const QuestionImportModal = ({
                                 bordered
                                 locale={{ emptyText: 'Chưa có dữ liệu quét.' }}
                                 dataSource={Array.isArray(activeResult.results) ? activeResult.results : []}
-                                style={{ maxHeight: 300, overflowY: 'auto', backgroundColor: '#fff' }}
+                                style={{ maxHeight: 300, overflowY: 'auto', backgroundColor: 'var(--bg-surface)' }}
                                 renderItem={(item, index) => (
                                     <List.Item>
                                         <Space align="start" size={16}>

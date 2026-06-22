@@ -28,7 +28,7 @@ const darkTokens: ThemeConfig['token'] = {
   colorBorder: '#243753',
 };
 
-// Tạo cấu hình theme theo trạng thái hiện tại của ứng dụng.
+// Cấu hình theme mặc định của ứng dụng
 export const buildAntdThemeConfig = (mode: AppThemeMode): ThemeConfig => ({
   algorithm: mode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm,
   token: {

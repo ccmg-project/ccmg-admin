@@ -57,7 +57,7 @@ const SelectedQuestionsCard: React.FC<SelectedQuestionsCardProps> = ({
               style={{
                 width: 32,
                 height: 32,
-                background: '#e6f7ff',
+                background: 'rgba(var(--color-primary-rgb), 0.15)',
                 borderRadius: 8,
                 display: 'flex',
                 alignItems: 'center',
@@ -100,7 +100,7 @@ const SelectedQuestionsCard: React.FC<SelectedQuestionsCardProps> = ({
               <List.Item
                 className="selected-question-item"
                 style={{
-                  background: '#f8f9fa',
+                  background: 'var(--bg-surface-soft)',
                   borderRadius: 12,
                   padding: '12px 16px',
                   marginBottom: 12,
