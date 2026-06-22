@@ -47,3 +47,5 @@ export type AnnouncementMutationResponse<T = unknown> = {
   data?: T;
   request?: unknown;
 };
+
+export type AnnouncementFilter = 'all' | 'active' | 'hidden';

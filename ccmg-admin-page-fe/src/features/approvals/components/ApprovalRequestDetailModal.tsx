@@ -1,4 +1,4 @@
-import React from 'react';
+import { Modal } from 'antd';
 import './ApprovalRequestDetailModal.css';
 
 type PreviewRecord = Record<string, unknown>;
@@ -324,8 +324,6 @@ const ApprovalRequestDetailModal = ({
     fallbackItem = null,
     onClose,
 }: ApprovalRequestDetailModalProps) => {
-    if (!isOpen) return null;
-
     const requestData = data || fallbackItem || {};
     const summary = requestData.summary || '--';
     const targetLabel = requestData.targetLabel || '--';
@@ -342,76 +340,71 @@ const ApprovalRequestDetailModal = ({
         : '--';
 
     return (
-        <div className="approval-detail-overlay" onClick={onClose}>
-            <div className="approval-detail-modal" onClick={(event) => event.stopPropagation()}>
-                <div className="approval-detail-header">
-                    <div>
-                        <h3>Chi tiết request duyệt</h3>
-                        <p>{requestData.requestId || '--'}</p>
-                    </div>
-                    <button type="button" className="approval-detail-close-btn" onClick={onClose} aria-label="Đóng">
-                        ×
-                    </button>
-                </div>
+        <Modal
+            title={`Chi tiết request duyệt - ${requestData.requestId || '--'}`}
+            open={isOpen}
+            onCancel={onClose}
+            footer={null}
+            width={800}
+            className="approval-detail-modal"
+        >
+            <div className="approval-detail-body">
+                {isLoading && <div className="approval-detail-loading">Đang tải chi tiết...</div>}
 
-                <div className="approval-detail-body">
-                    {isLoading && <div className="approval-detail-loading">Đang tải chi tiết...</div>}
-
-                    {!isLoading && (
-                        <>
-                            <div className="approval-detail-meta-grid">
-                                <div>
-                                    <strong>Module:</strong> {MODULE_LABELS[requestData.module || ''] || requestData.module || '--'}
-                                </div>
-                                <div>
-                                    <strong>Thao tác:</strong>{' '}
-                                    {OPERATION_LABELS[requestData.operation || ''] || requestData.operation || '--'}
-                                </div>
-                                <div>
-                                    <strong>Trạng thái:</strong> {STATUS_LABELS[requestData.status || ''] || requestData.status || '--'}
-                                </div>
-                                <div>
-                                    <strong>Mục tiêu:</strong> {targetLabel}
-                                </div>
-                                <div>
-                                    <strong>Người duyệt:</strong> {reviewedBy}
-                                </div>
-                                <div>
-                                    <strong>Thời gian duyệt:</strong> {reviewedAt}
-                                </div>
+                {!isLoading && (
+                    <>
+                        <div className="approval-detail-meta-grid">
+                            <div>
+                                <strong>Module:</strong> {MODULE_LABELS[requestData.module || ''] || requestData.module || '--'}
+                            </div>
+                            <div>
+                                <strong>Thao tác:</strong>{' '}
+                                {OPERATION_LABELS[requestData.operation || ''] || requestData.operation || '--'}
+                            </div>
+                            <div>
+                                <strong>Trạng thái:</strong> {STATUS_LABELS[requestData.status || ''] || requestData.status || '--'}
+                            </div>
+                            <div>
+                                <strong>Mục tiêu:</strong> {targetLabel}
+                            </div>
+                            <div>
+                                <strong>Người duyệt:</strong> {reviewedBy}
+                            </div>
+                            <div>
+                                <strong>Thời gian duyệt:</strong> {reviewedAt}
+                            </div>
+                            <div className="approval-detail-meta-full">
+                                <strong>Tóm tắt:</strong> {summary}
+                            </div>
+                            {requestData.status === 'REJECTED' && rollback.status && (
                                 <div className="approval-detail-meta-full">
-                                    <strong>Tóm tắt:</strong> {summary}
-                                </div>
-                                {requestData.status === 'REJECTED' && rollback.status && (
-                                    <div className="approval-detail-meta-full">
-                                        <strong>Rollback test:</strong> {rollback.status === 'SUCCESS' ? 'Thành công' : 'Thất bại'}
-                                        {rollback.lastError ? ` - ${rollback.lastError}` : ''}
-                                    </div>
-                                )}
-                            </div>
-
-                            {dependencyState?.isBlocked && (
-                                <div className="approval-detail-blocked">
-                                    <strong>Đang bị chặn:</strong>{' '}
-                                    {dependencyState.reason || 'Có quan hệ phụ thuộc chưa xử lý.'}
+                                    <strong>Rollback test:</strong> {rollback.status === 'SUCCESS' ? 'Thành công' : 'Thất bại'}
+                                    {rollback.lastError ? ` - ${rollback.lastError}` : ''}
                                 </div>
                             )}
+                        </div>
 
-                            {changedFields.length > 0 && (
-                                <div className="approval-detail-changed-fields">
-                                    <strong>Field thay đổi:</strong> {changedFields.join(', ')}
-                                </div>
-                            )}
-
-                            <div className="approval-detail-preview-grid">
-                                <PreviewBlock title="Trước thay đổi" record={requestData.preview?.before || null} />
-                                <PreviewBlock title="Sau thay đổi" record={requestData.preview?.after || null} />
+                        {dependencyState?.isBlocked && (
+                            <div className="approval-detail-blocked">
+                                <strong>Đang bị chặn:</strong>{' '}
+                                {dependencyState.reason || 'Có quan hệ phụ thuộc chưa xử lý.'}
                             </div>
-                        </>
-                    )}
-                </div>
+                        )}
+
+                        {changedFields.length > 0 && (
+                            <div className="approval-detail-changed-fields">
+                                <strong>Field thay đổi:</strong> {changedFields.join(', ')}
+                            </div>
+                        )}
+
+                        <div className="approval-detail-preview-grid">
+                            <PreviewBlock title="Trước thay đổi" record={requestData.preview?.before || null} />
+                            <PreviewBlock title="Sau thay đổi" record={requestData.preview?.after || null} />
+                        </div>
+                    </>
+                )}
             </div>
-        </div>
+        </Modal>
     );
 };
 

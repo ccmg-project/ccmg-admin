@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
+import { Button } from 'antd';
 import { useAuth } from '../../context/AuthContext';
 import type { ThemeMode } from '../../shared/types/theme';
 import './Sidebar.css';
@@ -187,9 +188,12 @@ const Sidebar = ({
 
   return (
     <aside className={`sidebar ${isCollapsed ? 'collapsed' : ''} ${isOpen ? 'mobile-open' : ''}`}>
-      <button className="mobile-close-btn" onClick={onClose} type="button">
-        <IconChevron direction="left" />
-      </button>
+      <Button
+        className="mobile-close-btn"
+        onClick={onClose}
+        type="text"
+        icon={<IconChevron direction="left" />}
+      />
 
       <div className="sidebar-header">
         <div className="logo-container">
@@ -215,14 +219,13 @@ const Sidebar = ({
           ))}
       </nav>
 
-      <button
+      <Button
         className="collapse-toggle"
         onClick={() => setIsCollapsed((prev) => !prev)}
         title={isCollapsed ? 'Mở rộng' : 'Thu gọn'}
-        type="button"
-      >
-        <IconChevron direction={isCollapsed ? 'right' : 'left'} />
-      </button>
+        type="text"
+        icon={<IconChevron direction={isCollapsed ? 'right' : 'left'} />}
+      />
 
       <div className="sidebar-footer">
         <div className="user-profile">
@@ -238,17 +241,20 @@ const Sidebar = ({
         </div>
 
         <div className="sidebar-footer-actions">
-          <button
+          <Button
             className="sidebar-theme-btn"
             onClick={onToggleTheme}
             title={isDarkTheme ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
-            type="button"
-          >
-            {isDarkTheme ? <IconSun /> : <IconMoon />}
-          </button>
-          <button className="logout-btn" onClick={handleLogout} title="Đăng xuất" type="button">
-            <IconLogout />
-          </button>
+            type="text"
+            icon={isDarkTheme ? <IconSun /> : <IconMoon />}
+          />
+          <Button
+            className="logout-btn"
+            onClick={handleLogout}
+            title="Đăng xuất"
+            type="text"
+            icon={<IconLogout />}
+          />
         </div>
       </div>
     </aside>

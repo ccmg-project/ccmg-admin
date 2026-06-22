@@ -16,6 +16,8 @@ import AnnouncementListPage from '../../features/announcements/components/Announ
 import BannerListPage from '../../features/banners/components/BannerListPage/BannerListPage';
 import VideoAdListPage from '../../features/videoAds/components/VideoAdListPage/VideoAdListPage';
 import ApprovalRequestListPage from '../../features/approvals/components/ApprovalRequestListPage';
+import { Button } from 'antd';
+import { MenuOutlined } from '@ant-design/icons';
 import RoleBasedRoute from '../RoleBasedRoute';
 import type { ThemeMode } from '../../shared/types/theme';
 import './AdminLayout.css';
@@ -112,29 +114,23 @@ const AdminLayout = () => {
       <main className="main-content">
         <div className="mobile-top-bar">
           <div className="mobile-top-left">
-            <button
+            <Button
               className="mobile-menu-btn"
               onClick={() => setIsMobileSidebarOpen((prev) => !prev)}
               title={isMobileSidebarOpen ? 'Đóng menu' : 'Mở menu'}
-              type="button"
-            >
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="3" y1="12" x2="21" y2="12" />
-                <line x1="3" y1="6" x2="21" y2="6" />
-                <line x1="3" y1="18" x2="21" y2="18" />
-              </svg>
-            </button>
+              type="text"
+              icon={<MenuOutlined />}
+            />
             <span className="mobile-app-title">CCMG Admin</span>
           </div>
 
-          <button
-            type="button"
+          <Button
             className="mobile-theme-btn"
             onClick={handleToggleTheme}
             title={isDarkTheme ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
-          >
-            {isDarkTheme ? <IconSun /> : <IconMoon />}
-          </button>
+            type="text"
+            icon={isDarkTheme ? <IconSun /> : <IconMoon />}
+          />
         </div>
 
         <Routes>
