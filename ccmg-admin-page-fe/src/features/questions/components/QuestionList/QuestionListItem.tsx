@@ -92,7 +92,7 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
       let fetchedAnnotations: any[] = [];
       for (const category of categoryCandidates) {
         try {
-          const detail = await getQuestionById(questionId, category, questionType);
+          const detail = await getQuestionById(String(questionId), category, questionType);
           const candidateAnnotations = Array.isArray(detail?.annotations) ? detail.annotations : [];
           fetchedAnnotations = candidateAnnotations;
           if (candidateAnnotations.length > 0) break;

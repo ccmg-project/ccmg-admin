@@ -353,16 +353,19 @@ const BannerListPage = () => {
             />
           </div>
 
-          <button
-            type="button"
-            className="drawer-add-btn"
+          <Button
+            type="primary"
+            block
+            size="large"
+            icon={<PlusOutlined />}
+            style={{ marginTop: '16px' }}
             onClick={() => {
               handleOpenModal(null, 'create');
               setIsMobileFilterOpen(false);
             }}
           >
-            <PlusOutlined /> Thêm Banner Mới
-          </button>
+            Thêm Banner Mới
+          </Button>
         </MobileDrawer>
 
         <div className="banner-grid">
