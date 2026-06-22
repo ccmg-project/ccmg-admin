@@ -91,7 +91,7 @@ const QuestionMetadataSection: React.FC = () => {
           />
         </Form.Item>
 
-        <div style={{ backgroundColor: '#fafafa', padding: '12px', borderRadius: '8px', border: '1px solid #f0f0f0' }}>
+        <div style={{ backgroundColor: 'var(--bg-surface-soft)', padding: '12px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
           <Space direction="vertical" size="middle" style={{ width: '100%' }}>
             <Controller
               name="isLawUpdating"

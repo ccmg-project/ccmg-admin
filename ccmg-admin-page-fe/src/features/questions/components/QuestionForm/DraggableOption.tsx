@@ -132,8 +132,8 @@ const DraggableOption = ({
         gap: '12px',
         padding: '12px 16px',
         marginBottom: '12px',
-        backgroundColor: isCorrect ? '#f6ffed' : '#ffffff',
-        border: `1px solid ${isCorrect ? '#b7eb8f' : (optionError ? '#ff4d4f' : '#d9d9d9')}`,
+        backgroundColor: isCorrect ? 'var(--semantic-success-bg)' : 'var(--bg-surface)',
+        border: isCorrect ? '1px solid var(--semantic-success-border, #b7eb8f)' : (optionError ? '1px solid #ff4d4f' : '1px solid transparent'),
         borderRadius: '8px',
         cursor: 'pointer',
         transition: 'all 0.3s'

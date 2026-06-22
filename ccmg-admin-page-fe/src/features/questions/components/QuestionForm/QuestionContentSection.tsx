@@ -62,7 +62,8 @@ const QuestionContentSection: React.FC = () => {
       </Form.Item>
 
       {/* Question Audio Player & Upload */}
-      <Flex align="center" gap={12} style={{ marginBottom: 24, padding: '8px 12px', backgroundColor: '#fafafa', borderRadius: '8px', border: '1px solid #f0f0f0' }}>
+      {/* Sử dụng biến Ant Design thay vì màu tĩnh để hỗ trợ Dark Mode */}
+      <Flex align="center" gap={12} style={{ marginBottom: 24, padding: '8px 12px', backgroundColor: 'var(--bg-surface-soft)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
         <Button 
           icon={<UploadOutlined />} 
           size="small" 

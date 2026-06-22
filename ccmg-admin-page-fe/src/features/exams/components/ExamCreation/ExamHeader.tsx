@@ -36,7 +36,8 @@ const ExamHeader: React.FC<ExamHeaderProps> = ({
   return (
     <div
       style={{
-        background: '#fff',
+        // Đồng bộ Dark Theme: Bỏ màu tĩnh #fff
+        background: 'var(--bg-surface)',
         padding: '24px 32px',
         borderRadius: 16,
         boxShadow: '0 4px 24px rgba(0,0,0,0.04)',

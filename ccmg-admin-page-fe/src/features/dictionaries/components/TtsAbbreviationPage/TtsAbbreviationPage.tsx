@@ -375,7 +375,8 @@ const TtsAbbreviationPage = () => {
             </Space>
           </Flex>
 
-          <Flex justify="space-between" align="center" wrap="wrap" gap={16} style={{ backgroundColor: '#fafafa', padding: 16, borderRadius: 8 }}>
+          {/* Đồng bộ Dark Theme: Loại bỏ màu nền cứng #fafafa để hỗ trợ tự đổi màu */}
+          <Flex justify="space-between" align="center" wrap="wrap" gap={16} style={{ backgroundColor: 'var(--bg-surface-soft)', padding: 16, borderRadius: 8 }}>
             <Input.Search
               placeholder="Tìm kiếm từ viết tắt hoặc định nghĩa..."
               allowClear

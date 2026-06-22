@@ -353,9 +353,10 @@ const AnnotatedContentEditor = ({
         outline: 'none',
         whiteSpace: 'pre-wrap',
         wordBreak: 'break-word',
-        backgroundColor: '#fff',
+        // Đã đổi sang biến màu nền tự động của Ant Design để tương thích Dark Mode
+        backgroundColor: 'var(--bg-surface)',
         cursor: 'text',
-        border: isInvalid ? '1px solid #ff4d4f' : '1px solid #d9d9d9',
+        border: isInvalid ? '1px solid var(--semantic-danger-border)' : '1px solid var(--border-color)',
         borderRadius: '6px',
         transition: 'all 0.2s'
       }}

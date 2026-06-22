@@ -14,15 +14,17 @@
 
   .mobile-drawer .ant-drawer-content {
     border-radius: 24px 24px 0 0;
+    background: var(--bg-surface);
   }
 
   .mobile-drawer .ant-drawer-header {
     padding: 20px 24px 12px;
     border-bottom: 0;
+    background: var(--bg-surface);
   }
 
   .mobile-drawer .ant-drawer-title {
-    color: #1e293b;
+    color: var(--text-primary);
     font-size: 1.25rem;
     font-weight: 700;
   }
@@ -30,6 +32,7 @@
   .mobile-drawer .ant-drawer-body {
     padding: 12px 24px max(24px, env(safe-area-inset-bottom));
     overflow-y: auto;
+    background: var(--bg-surface);
   }
 
   .drawer-body {
@@ -43,7 +46,7 @@
   .drawer-section label {
     display: block;
     margin-bottom: 12px;
-    color: #475569;
+    color: var(--text-secondary);
     font-size: 0.9rem;
     font-weight: 600;
   }
@@ -56,19 +59,19 @@
 
   .drawer-toggle {
     padding: 8px 16px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--border-color);
     border-radius: 8px;
-    background: #ffffff;
-    color: #64748b;
+    background: var(--bg-surface);
+    color: var(--text-secondary);
     font-size: 0.9rem;
     font-weight: 500;
     transition: all 0.2s;
   }
 
   .drawer-toggle.active {
-    border-color: var(--color-primary);
-    background: #eef2ff;
-    color: var(--color-primary);
+    border-color: var(--ant-color-primary);
+    background: var(--ant-color-primary-bg);
+    color: var(--ant-color-primary);
     font-weight: 600;
   }
 
@@ -92,28 +95,5 @@
 
   .drawer-add-btn:active {
     transform: scale(0.98);
-  }
-
-  [data-theme='dark'] .mobile-drawer .ant-drawer-content,
-  [data-theme='dark'] .mobile-drawer .ant-drawer-header,
-  [data-theme='dark'] .mobile-drawer .ant-drawer-body {
-    background: #14233a;
-  }
-
-  [data-theme='dark'] .mobile-drawer .ant-drawer-title,
-  [data-theme='dark'] .drawer-section label {
-    color: #e7f0fb;
-  }
-
-  [data-theme='dark'] .drawer-toggle {
-    border-color: #2a3f60;
-    background: #182942;
-    color: #c4d3e6;
-  }
-
-  [data-theme='dark'] .drawer-toggle.active {
-    border-color: var(--color-primary);
-    background: rgba(var(--color-primary-rgb), 0.2);
-    color: #ffffff;
   }
 }

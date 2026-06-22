@@ -1,6 +1,6 @@
 /* Kiểu thẻ banner */
 .banner-card {
-    background: white;
+    
     border-radius: 16px;
     overflow: hidden;
     box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
@@ -173,7 +173,7 @@
     width: 18px;
     left: 2px;
     bottom: 2px;
-    background-color: white;
+    
     transition: .3s cubic-bezier(0.4, 0, 0.2, 1);
     border-radius: 50%;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);

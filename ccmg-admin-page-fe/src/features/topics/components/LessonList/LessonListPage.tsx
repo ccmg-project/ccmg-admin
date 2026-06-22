@@ -119,7 +119,7 @@ const LessonListPage: React.FC = () => {
       width: 72,
       render: (_, __, index) => (
         <div style={{
-          background: '#e6f7ff', color: '#1890ff',
+          background: 'rgba(var(--color-primary-rgb), 0.15)', color: 'var(--color-primary)',
           borderRadius: 8, display: 'inline-flex',
           fontWeight: 600, minWidth: 32, padding: '4px 8px',
           justifyContent: 'center',
@@ -146,9 +146,9 @@ const LessonListPage: React.FC = () => {
           ) : (
             <div style={{
               width: 64, height: 64, borderRadius: 12,
-              background: '#f5f5f5', color: '#8c8c8c',
+              background: 'var(--bg-surface-soft)', color: 'var(--text-secondary)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 24, border: '1px solid #f0f0f0'
+              fontSize: 24, flexShrink: 0
             }}>
               <FileImageOutlined />
             </div>
@@ -240,7 +240,7 @@ const LessonListPage: React.FC = () => {
         bodyStyle={{ padding: 0 }}
       >
         {/* Thanh công cụ / Filters */}
-        <div style={{ padding: '24px 24px 16px', background: '#fafafa', borderBottom: '1px solid #f0f0f0' }}>
+        <div style={{ padding: '24px 24px 16px', background: 'var(--bg-surface-soft)', borderBottom: '1px solid var(--border-color)' }}>
           <Flex gap="middle" wrap="wrap" justify="space-between" align="center">
             <Flex gap="middle" wrap="wrap" style={{ flex: 1 }}>
               <Input.Search

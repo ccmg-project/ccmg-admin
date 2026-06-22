@@ -401,7 +401,8 @@ const DictionaryListPage: React.FC = () => {
           </Flex>
 
           {/* Thanh công cụ tìm kiếm */}
-          <Flex justify="space-between" align="center" wrap="wrap" gap={16} className="d-none d-md-flex" style={{ backgroundColor: '#fafafa', padding: 16, borderRadius: 8 }}>
+          {/* Đồng bộ Dark Theme: Thay vì màu cứng #fafafa, dùng biến CSS để tự đổi màu nền khi sang Dark Mode */}
+          <Flex justify="space-between" align="center" wrap="wrap" gap={16} className="d-none d-md-flex" style={{ backgroundColor: 'var(--bg-surface-soft)', padding: 16, borderRadius: 8 }}>
             <Input.Search
               placeholder="Tìm kiếm thuật ngữ hoặc định nghĩa..."
               allowClear

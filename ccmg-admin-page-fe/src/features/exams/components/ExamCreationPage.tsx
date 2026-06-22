@@ -94,11 +94,11 @@ const ExamCreationPage: React.FC = () => {
           padding: 8px 12px !important;
         }
         .hover-row-effect:hover > td {
-          background-color: #f0f7ff !important;
+          background-color: var(--bg-surface-soft) !important;
           transition: background-color 0.3s ease;
         }
         .selected-question-item:hover {
-          background-color: #fff !important;
+          background-color: var(--bg-surface) !important;
           box-shadow: 0 2px 12px rgba(0,0,0,0.08) !important;
           border-color: #1890ff !important;
         }
