@@ -269,9 +269,9 @@ code {
 [data-theme='dark'] .lesson-detail-header,
 [data-theme='dark'] .form-header,
 [data-theme='dark'] .question-form-header {
-  background: linear-gradient(180deg, #111c32 0%, #0f1a2e 100%) !important;
+  background: transparent !important;
   color: var(--text-primary) !important;
-  box-shadow: 0 12px 30px rgba(2, 6, 23, 0.45) !important;
+  box-shadow: none !important;
 }
 
 [data-theme='dark'] .question-list-title p,
