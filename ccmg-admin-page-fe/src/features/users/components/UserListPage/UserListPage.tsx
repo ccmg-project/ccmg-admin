@@ -1,7 +1,7 @@
 // Trang quản lý người dùng dùng Ant Design để giảm markup/CSS thủ công và giữ logic server-side pagination.
 import React from 'react';
 import { CheckCircleOutlined, ReloadOutlined, StopOutlined, UserOutlined, UsergroupAddOutlined } from '@ant-design/icons';
-import { Button, Drawer, FloatButton, Select, Space } from 'antd';
+import { Button, Drawer, FloatButton, Select, Space, Card } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import './UserListPage.css';
@@ -9,6 +9,7 @@ import './UserListPage.css';
 import UserStats from './UserStats';
 import UserFilter, { PLATFORM_OPTIONS } from './UserFilter';
 import UserTable from './UserTable';
+import EffectivePermissionsModal from './EffectivePermissionsModal';
 import UserModal from '../UserModal/UserModal';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 import SearchInput from '../../../../components/common/SearchInput';
@@ -44,6 +45,10 @@ const UserListPage = () => {
   const [isModalOpen, setIsModalOpen] = React.useState(false);
   const [selectedUser, setSelectedUser] = React.useState<UserItem | null>(null);
   const [isViewMode, setIsViewMode] = React.useState(false);
+  const [permissionsModal, setPermissionsModal] = React.useState<{ isOpen: boolean; user: UserItem | null }>({
+    isOpen: false,
+    user: null,
+  });
   const [deleteModal, setDeleteModal] = React.useState<{ isOpen: boolean; user: UserItem | null }>({
     isOpen: false,
     user: null,
@@ -98,6 +103,10 @@ const UserListPage = () => {
     setIsModalOpen(true);
   };
 
+  const handleViewPermissions = (user: UserItem) => {
+    setPermissionsModal({ isOpen: true, user });
+  };
+
   const handleSaveUser = async (formData: Partial<UserFormValues>) => {
     if (!selectedUser?.id) return;
     try {
@@ -134,83 +143,50 @@ const UserListPage = () => {
   };
 
   return (
-    <div className="user-management-page">
+    <div className="user-management-page" style={{ padding: '24px' }}>
       <PageHeader
-        className="page-header"
-        infoClassName="header-content"
+        className="page-header-minimal"
         title="Quản Lý Người Dùng"
         description="Theo dõi và quản lý tài khoản thành viên hệ thống"
       />
 
       <UserStats stats={stats} />
 
-      <UserFilter
-        onRefresh={handleRefresh}
-        searchTerm={searchTerm}
-        onSearchChange={setSearchTerm}
-        platformFilter={platformFilter}
-        onPlatformFilterChange={setPlatformFilter}
-        isRefreshing={isFetching}
-      />
-
-      <FloatButton
-        className="user-mobile-fab"
-        icon={<UserOutlined />}
-        tooltip="Menu quản lý"
-        onClick={() => setIsMobileFilterOpen(true)}
-      />
-
-      <Drawer
-        open={isMobileFilterOpen}
-        onClose={() => setIsMobileFilterOpen(false)}
-        title="Quản lý người dùng"
-        placement="bottom"
-        height="auto"
+      <Card 
+        className="data-container-card" 
+        bordered={false}
+        styles={{ body: { padding: 0 } }}
+        style={{ borderRadius: 8, boxShadow: '0 2px 8px rgba(0,0,0,0.04)', overflow: 'hidden' }}
       >
-        <Space direction="vertical" size={16} style={{ width: '100%' }}>
-          {/* Mobile dùng cùng state với desktop để không tạo thêm nguồn dữ liệu lọc. */}
-          <SearchInput
-            value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
-            placeholder="Nhập tên, email hoặc số điện thoại..."
+        <div style={{ padding: '16px 24px', borderBottom: '1px solid #f0f0f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <UserFilter
+            onRefresh={handleRefresh}
+            searchTerm={searchTerm}
+            onSearchChange={setSearchTerm}
+            platformFilter={platformFilter}
+            onPlatformFilterChange={setPlatformFilter}
+            isRefreshing={isFetching}
           />
+        </div>
 
-          <Select<UserPlatformFilter>
-            value={platformFilter}
-            options={PLATFORM_OPTIONS}
-            onChange={setPlatformFilter}
-            aria-label="Lọc theo nền tảng trên mobile"
-            style={{ width: '100%' }}
+        <UserTable
+          users={users}
+          loading={isLoading}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          onView={handleView}
+          onViewPermissions={handleViewPermissions}
+        />
+
+        <div style={{ padding: '16px 24px', display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid #f0f0f0' }}>
+          <Pagination
+            total={pagination.total}
+            page={currentPage}
+            limit={ITEMS_PER_PAGE}
+            onPageChange={handlePageChange}
           />
-
-          <Button
-            block
-            icon={<ReloadOutlined />}
-            loading={isFetching}
-            onClick={() => {
-              handleRefresh();
-              setIsMobileFilterOpen(false);
-            }}
-          >
-            Làm mới danh sách
-          </Button>
-        </Space>
-      </Drawer>
-
-      <UserTable
-        users={users}
-        loading={isLoading}
-        onEdit={handleEdit}
-        onDelete={handleDelete}
-        onView={handleView}
-      />
-
-      <Pagination
-        total={pagination.total}
-        page={currentPage}
-        limit={ITEMS_PER_PAGE}
-        onPageChange={handlePageChange}
-      />
+        </div>
+      </Card>
 
       <UserModal
         isOpen={isModalOpen}
@@ -229,6 +205,13 @@ const UserListPage = () => {
         confirmLabel="Xóa người dùng"
         isDanger
         isLoading={isDeleting}
+      />
+
+      <EffectivePermissionsModal
+        isOpen={permissionsModal.isOpen}
+        onClose={() => setPermissionsModal({ isOpen: false, user: null })}
+        userId={permissionsModal.user?.id || null}
+        userName={permissionsModal.user?.name || null}
       />
     </div>
   );

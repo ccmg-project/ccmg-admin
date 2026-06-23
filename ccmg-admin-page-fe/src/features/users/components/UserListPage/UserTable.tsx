@@ -6,8 +6,32 @@ import {
   MailOutlined,
   PhoneOutlined,
 } from '@ant-design/icons';
-import { Avatar, Button, Space, Table, Tag, Tooltip, Typography, type TableColumnsType } from 'antd';
+import { Avatar, Button, Space, Table, Tag, Tooltip, Typography, type TableColumnsType, Skeleton } from 'antd';
+import { useQuery } from '@tanstack/react-query';
+import { getUserRoles } from '../../../../services/adminAccessApi';
 import type { UserItem } from '../../types';
+
+// Component con để fetch và hiển thị role cho từng dòng user mà không làm chậm payload chính.
+const UserRolesCell = ({ userId }: { userId: string }) => {
+  const { data: roles, isLoading } = useQuery({
+    queryKey: ['userRoles', userId],
+    queryFn: () => getUserRoles(userId),
+    staleTime: 60000, // Cache 1 phút để tránh call API liên tục khi pagination
+  });
+
+  if (isLoading) return <Skeleton.Button active size="small" style={{ width: 80 }} />;
+  if (!roles || roles.length === 0) return <Typography.Text type="secondary" style={{ fontSize: 12 }}>Chưa cấp quyền</Typography.Text>;
+
+  return (
+    <Space size={[0, 4]} wrap>
+      {roles.map((role) => (
+        <Tag key={role.id} color="blue" bordered={false} style={{ borderRadius: 4 }}>
+          {role.name.toUpperCase()}
+        </Tag>
+      ))}
+    </Space>
+  );
+};
 
 type UserTableProps = {
   users: UserItem[];
@@ -15,6 +39,7 @@ type UserTableProps = {
   onEdit: (user: UserItem) => void;
   onDelete: (user: UserItem) => void;
   onView: (user: UserItem) => void;
+  onViewPermissions: (user: UserItem) => void;
 };
 
 const getStatusLabel = (status?: string) => (status === 'inactive' ? 'Đã khóa' : 'Hoạt động');
@@ -31,6 +56,7 @@ const UserTable = ({
   onEdit,
   onDelete,
   onView,
+  onViewPermissions,
 }: UserTableProps) => {
   const columns = React.useMemo<TableColumnsType<UserItem>>(() => [
     {
@@ -94,21 +120,28 @@ const UserTable = ({
       align: 'center',
       width: 130,
       render: (status) => (
-        <Tag color={status === 'inactive' ? 'default' : 'success'}>
+        <Tag color={status === 'inactive' ? 'default' : 'success'} bordered={false}>
           {getStatusLabel(status)}
         </Tag>
       ),
     },
     {
+      title: 'Vai trò',
+      key: 'roles',
+      width: 180,
+      render: (_value, user) => <UserRolesCell userId={user.id} />,
+    },
+    {
       title: 'Thao tác',
       key: 'actions',
       align: 'center',
-      width: 140,
+      width: 160,
       render: (_value, user) => (
-        <Space size={8}>
-          {/* Button icon giữ thao tác rõ ràng và tận dụng style/disabled/focus của Ant Design. */}
-          <Tooltip title="Xem chi tiết">
-            <Button type="text" icon={<EyeOutlined />} onClick={() => onView(user)} />
+        <Space size={4}>
+          <Tooltip title="Xem chi tiết quyền">
+            <Button type="text" onClick={() => onViewPermissions(user)} style={{ color: '#1677ff', background: '#e6f4ff' }}>
+              <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg>
+            </Button>
           </Tooltip>
           <Tooltip title="Chỉnh sửa">
             <Button type="text" icon={<EditOutlined />} onClick={() => onEdit(user)} />
@@ -119,7 +152,7 @@ const UserTable = ({
         </Space>
       ),
     },
-  ], [onDelete, onEdit, onView]);
+  ], [onDelete, onEdit, onViewPermissions]);
 
   return (
     <Table<UserItem>
