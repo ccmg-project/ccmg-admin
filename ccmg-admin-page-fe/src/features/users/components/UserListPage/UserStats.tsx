@@ -6,32 +6,52 @@ type UserStatsProps = {
   stats: UserStatsItem[];
 };
 
-const CARD_GRADIENTS: Record<UserStatsItem['color'], string> = {
-  primary: 'linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%)',
-  success: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
-  secondary: 'linear-gradient(135deg, #475569 0%, #64748b 100%)',
+// Định nghĩa màu sắc text/icon tinh tế hơn thay vì mảng màu lớn
+const CARD_THEME: Record<UserStatsItem['color'], { iconBg: string; color: string }> = {
+  primary: { iconBg: '#e6f4ff', color: '#1677ff' },
+  success: { iconBg: '#f6ffed', color: '#52c41a' },
+  secondary: { iconBg: '#f5f5f5', color: '#8c8c8c' },
 };
 
 const UserStats = ({ stats }: UserStatsProps) => (
-  <Row gutter={[16, 16]} className="user-stats-row">
-    {stats.map((stat) => (
-      <Col key={stat.label} xs={24} md={8}>
-        <Card
-          className="user-stats-card"
-          styles={{ body: { padding: 24 } }}
-          style={{ background: CARD_GRADIENTS[stat.color], border: 'none' }}
-        >
-          {/* Statistic dùng chung format số liệu, Typography giữ nhãn thống nhất theo Ant Design. */}
-          <div className="user-stats-content">
-            <div>
-              <Typography.Text className="user-stats-label">{stat.label}</Typography.Text>
-              <Statistic value={stat.value} valueStyle={{ color: '#fff', fontWeight: 800 }} />
+  <Row gutter={[16, 16]} className="user-stats-row" style={{ marginBottom: 24 }}>
+    {stats.map((stat) => {
+      const theme = CARD_THEME[stat.color];
+      return (
+        <Col key={stat.label} xs={24} md={8}>
+          <Card
+            className="user-stats-card-minimal"
+            bordered={false}
+            styles={{ body: { padding: '20px 24px' } }}
+            style={{ borderRadius: 8, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div>
+                <Typography.Text type="secondary" style={{ fontSize: 14, fontWeight: 500, textTransform: 'uppercase' }}>
+                  {stat.label}
+                </Typography.Text>
+                <Statistic value={stat.value} valueStyle={{ color: '#1f2937', fontWeight: 600, fontSize: 28, marginTop: 4 }} />
+              </div>
+              <div
+                style={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: 12,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 24,
+                  backgroundColor: theme.iconBg,
+                  color: theme.color,
+                }}
+              >
+                {stat.icon}
+              </div>
             </div>
-            <div className="user-stats-icon">{stat.icon}</div>
-          </div>
-        </Card>
-      </Col>
-    ))}
+          </Card>
+        </Col>
+      );
+    })}
   </Row>
 );
 

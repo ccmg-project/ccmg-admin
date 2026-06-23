@@ -5,9 +5,14 @@ import {
   PhoneOutlined,
   UserOutlined,
 } from '@ant-design/icons';
-import { Button, Col, Form, Input, Modal, Row, Select, Space, Switch, Typography } from 'antd';
+import { Button, Col, Form, Input, Modal, Row, Select, Space, Switch, Typography, Spin } from 'antd';
+import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
+import { fetchRoles, getUserRoles, replaceUserRoles } from '../../../../services/adminAccessApi';
 import type { UserFormValues, UserGender, UserItem, UserStatus } from '../../types';
+
+// Mở rộng UserFormValues để chứa roleIds
+type ExtendedUserFormValues = UserFormValues & { roleIds: string[] };
 
 type UserModalProps = {
   isOpen: boolean;
@@ -60,7 +65,7 @@ const formatDateForInput = (value?: string | null) => {
   return Number.isNaN(date.getTime()) ? '' : date.toISOString().split('T')[0];
 };
 
-const buildInitialFormValues = (initialData?: UserItem | null): UserFormValues => ({
+const buildInitialFormValues = (initialData?: UserItem | null): ExtendedUserFormValues => ({
   name: initialData?.name || '',
   email: initialData?.email || '',
   phoneNumber: initialData?.phoneNumber || '',
@@ -68,6 +73,7 @@ const buildInitialFormValues = (initialData?: UserItem | null): UserFormValues =
   gender: normalizeGender(initialData?.gender),
   status: normalizeStatus(initialData?.status),
   provider: initialData?.provider || 'email',
+  roleIds: [], // Sẽ được set sau khi call API
 });
 
 const UserModal = ({
@@ -77,16 +83,38 @@ const UserModal = ({
   initialData,
   isViewMode = false,
 }: UserModalProps) => {
-  const [form] = Form.useForm<UserFormValues>();
+  const [form] = Form.useForm<ExtendedUserFormValues>();
+  const [isUpdatingRoles, setIsUpdatingRoles] = React.useState(false);
+
+  // Fetch tất cả Role để chọn
+  const { data: allRoles, isLoading: isLoadingRoles } = useQuery({
+    queryKey: ['roles'],
+    queryFn: fetchRoles,
+    enabled: isOpen,
+  });
+
+  // Fetch Role hiện tại của User
+  const { data: userRoles, isLoading: isLoadingUserRoles } = useQuery({
+    queryKey: ['userRoles', initialData?.id],
+    queryFn: () => getUserRoles(initialData!.id),
+    enabled: isOpen && !!initialData?.id,
+  });
 
   React.useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      form.resetFields();
+      return;
+    }
 
-    // Đồng bộ form mỗi lần mở modal để không giữ dữ liệu của user trước đó.
-    form.setFieldsValue(buildInitialFormValues(initialData));
-  }, [form, initialData, isOpen]);
+    const initialValues = buildInitialFormValues(initialData);
+    if (userRoles) {
+      initialValues.roleIds = userRoles.map(r => r.id);
+    }
+    
+    form.setFieldsValue(initialValues);
+  }, [form, initialData, isOpen, userRoles]);
 
-  const handleFinish = async (values: UserFormValues) => {
+  const handleFinish = async (values: ExtendedUserFormValues) => {
     const phoneNumber = String(values.phoneNumber || '').trim();
 
     if (phoneNumber && !isValidVietnamPhoneNumber(phoneNumber)) {
@@ -94,16 +122,28 @@ const UserModal = ({
       return;
     }
 
-    // Payload chỉ gồm các field được phép cập nhật theo hợp đồng API user.
-    await onSubmit({
-      name: String(values.name || '').trim(),
-      email: String(values.email || '').trim(),
-      phoneNumber,
-      bod: values.bod || null,
-      gender: values.gender,
-      status: values.status,
-    });
+    // Payload cập nhật thông tin cơ bản
+    try {
+      await onSubmit({
+        name: String(values.name || '').trim(),
+        email: String(values.email || '').trim(),
+        phoneNumber,
+        bod: values.bod || null,
+        gender: values.gender,
+        status: values.status,
+      });
+
+      // Cập nhật Role độc lập nếu có id
+      if (initialData?.id) {
+        setIsUpdatingRoles(true);
+        await replaceUserRoles(initialData.id, { roleIds: values.roleIds || [] });
+      }
+    } finally {
+      setIsUpdatingRoles(false);
+    }
   };
+
+  const isSaving = isUpdatingRoles;
 
   return (
     <Modal
@@ -117,13 +157,14 @@ const UserModal = ({
       ) : (
         <Space>
           <Button onClick={onClose}>Hủy bỏ</Button>
-          <Button type="primary" onClick={() => form.submit()}>
+          <Button type="primary" onClick={() => form.submit()} loading={isSaving}>
             Lưu thay đổi
           </Button>
         </Space>
       )}
     >
-      <Form<UserFormValues>
+      <Spin spinning={isLoadingUserRoles && !!initialData}>
+      <Form<ExtendedUserFormValues>
         form={form}
         layout="vertical"
         disabled={isViewMode}
@@ -212,8 +253,21 @@ const UserModal = ({
               </Space>
             </Form.Item>
           </Col>
+
+          <Col xs={24}>
+            <Form.Item name="roleIds" label="Vai trò hệ thống (Roles)">
+              <Select
+                mode="multiple"
+                allowClear
+                placeholder="Chọn vai trò..."
+                loading={isLoadingRoles}
+                options={(allRoles || []).map(r => ({ label: r.name.toUpperCase(), value: r.id }))}
+              />
+            </Form.Item>
+          </Col>
         </Row>
       </Form>
+      </Spin>
     </Modal>
   );
 };

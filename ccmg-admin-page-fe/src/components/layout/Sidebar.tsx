@@ -113,6 +113,14 @@ const IconShieldCheck = () => (
   </svg>
 );
 
+const IconKey = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4" />
+    <path d="m21 2-9.6 9.6" />
+    <circle cx="7.5" cy="15.5" r="5.5" />
+  </svg>
+);
+
 const IconChevron = ({ direction = 'left' }: IconChevronProps) => (
   <svg
     width="20"
@@ -157,6 +165,7 @@ const navItems: NavItem[] = [
   { path: '/video-ads', label: 'Quản lý Video Ads', icon: <IconVideo /> },
   { path: '/announcements', label: 'Tin tức & Thông báo', icon: <IconBell /> },
   { path: '/users', label: 'Quản lý người dùng', icon: <IconUsers /> },
+  { path: '/roles', label: 'Quản lý vai trò', icon: <IconKey /> },
   { path: '/approval-requests', label: 'Duyệt thay đổi', icon: <IconShieldCheck /> },
 ];
 
