@@ -48,9 +48,12 @@ const QuestionDictionaryPanel: React.FC = () => {
   const handleCreateNew = async (values: any) => {
     try {
       const payload = {
-        term: values.term,
-        definition: values.definition,
-        description: values.description,
+        translations: {
+          vi: {
+            term: values.term,
+            definition: values.definition,
+          }
+        }
       };
       await createDictionary(payload);
       toast.success('Đã tạo chú thích mới thành công!');

@@ -12,16 +12,19 @@ export type QuestionListItemModel = {
   type?: string;
   category?: string;
   status?: string;
-  content?: string;
+  translations?: Record<string, {
+    content?: string;
+    explanation?: string;
+    answers?: Array<Record<string, unknown>>;
+    audioKey?: string;
+  }>;
   topicNumber?: string | number;
-  audioKey?: string;
   audioUrl?: string;
   voiceUrl?: string;
   createdAt?: string | number | Date;
   updatedAt?: string | number | Date;
   isLawUpdating?: boolean;
   isPriority?: boolean;
-  options?: Array<Record<string, unknown>>;
   usedInExams?: unknown[];
   [key: string]: unknown;
 };
@@ -74,11 +77,12 @@ const parseTopicNumberFromQuestion = (question: QuestionListItemModel) => {
 const hasAudioValue = (value: unknown) => String(value || '').trim().length > 0;
 
 // Kiểm tra audio cấp câu hỏi.
-const hasQuestionAudio = (question: QuestionListItemModel) => (
-  hasAudioValue(question?.audioKey)
-  || hasAudioValue(question?.audioUrl)
-  || hasAudioValue(question?.voiceUrl)
-);
+const hasQuestionAudio = (question: QuestionListItemModel) => {
+  const viLang = question?.translations?.vi;
+  return hasAudioValue(viLang?.audioKey)
+    || hasAudioValue(question?.audioUrl)
+    || hasAudioValue(question?.voiceUrl);
+};
 
 // Kiểm tra audio của đáp án theo các trường media mà API có thể trả về.
 const hasOptionAudio = (option: Record<string, unknown>) => (
@@ -89,7 +93,8 @@ const hasOptionAudio = (option: Record<string, unknown>) => (
 
 // Câu trắc nghiệm thiếu audio khi thiếu voice câu hỏi hoặc thiếu voice bất kỳ đáp án nào.
 const isMissingAudioQuestion = (question: QuestionListItemModel) => {
-  const options = Array.isArray(question?.options) ? question.options : [];
+  const viLang = question?.translations?.vi;
+  const options = Array.isArray(viLang?.answers) ? viLang.answers : [];
   if (!hasQuestionAudio(question)) return true;
   if (options.length === 0) return true;
   return options.some((option) => !hasOptionAudio(option));
@@ -145,7 +150,8 @@ const useQuestionListState = ({
         if (parseTopicNumberFromQuestion(question) !== selectedTopicNumber) return;
       }
       if (resolveQuestionStatus(question?.status, statusValues) !== filterStatus) return;
-      if (!matchesQuestionContentByKeyword(question?.content || '', normalizedSearch)) return;
+      const contentText = question?.translations?.vi?.content || '';
+      if (!matchesQuestionContentByKeyword(contentText, normalizedSearch)) return;
 
       const scopedKey = getDuplicateScopeKey(question, categoryValues);
       const normalizedId = String(question?.id || '').trim();
@@ -181,7 +187,8 @@ const useQuestionListState = ({
           if (sanitizeQuestionType(question.type) !== MULTIPLE_CHOICE_TYPE) return false;
           if (parseTopicNumberFromQuestion(question) !== selectedTopicNumber) return false;
         }
-        if (!matchesQuestionContentByKeyword(question?.content || '', normalizedSearch)) return false;
+        const contentText = question?.translations?.vi?.content || '';
+        if (!matchesQuestionContentByKeyword(contentText, normalizedSearch)) return false;
         if (resolveQuestionStatus(question?.status, statusValues) !== filterStatus) return false;
         if (sortBy === 'law_updating' && !question.isLawUpdating) return false;
         if (sortBy === 'priority' && !question.isPriority) return false;

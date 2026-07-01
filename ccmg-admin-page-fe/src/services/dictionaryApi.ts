@@ -282,3 +282,37 @@ export default {
   confirmDictionariesImport,
   downloadDictionaryImportTemplate,
 };
+
+const dictionaryDefinitionCache = new Map<string, string>();
+const dictionaryDefinitionPending = new Map<string, Promise<string>>();
+
+export const getDictionaryDefinitionById = async (dictionaryId: string) => {
+  const normalizedId = String(dictionaryId || '').trim();
+  if (!normalizedId) return '';
+
+  if (dictionaryDefinitionCache.has(normalizedId)) {
+    return dictionaryDefinitionCache.get(normalizedId) || '';
+  }
+
+  if (dictionaryDefinitionPending.has(normalizedId)) {
+    return dictionaryDefinitionPending.get(normalizedId);
+  }
+
+  const pendingPromise = (async () => {
+    try {
+      const payload = await getDictionary(normalizedId);
+      const definition = String(payload?.data?.translations?.['vi']?.definition || 
+Object.values(payload?.data?.translations || {})[0]?.definition || '').trim();
+      dictionaryDefinitionCache.set(normalizedId, definition);
+      return definition;
+    } catch {
+      dictionaryDefinitionCache.set(normalizedId, '');
+      return '';
+    } finally {
+      dictionaryDefinitionPending.delete(normalizedId);
+    }
+  })();
+
+  dictionaryDefinitionPending.set(normalizedId, pendingPromise as Promise<string>);
+  return pendingPromise;
+};

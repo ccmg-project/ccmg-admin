@@ -8,9 +8,10 @@ interface DuplicateCheckProps {
   category: string;
   excludeId?: string;
   options?: any[];
+  correctAnswerId?: string;
 }
 
-export const useDuplicateCheck = ({ content, type, category, excludeId, options }: DuplicateCheckProps) => {
+export const useDuplicateCheck = ({ content, type, category, excludeId, options, correctAnswerId }: DuplicateCheckProps) => {
   const [isChecking, setIsChecking] = useState(false);
   const [duplicateError, setDuplicateError] = useState('');
   
@@ -33,16 +34,16 @@ export const useDuplicateCheck = ({ content, type, category, excludeId, options 
           type,
           category,
           excludeId,
-          type === 'multiple-choice' ? options : []
+          type === 'multiple-choice' ? options : [],
+          correctAnswerId
         );
 
         if (!isCurrentCheck) return;
 
-        if (type === 'essay') {
-          setDuplicateError(result?.exists ? (result.message || 'Câu hỏi này đã tồn tại trong hệ thống.') : '');
+        if (result?.exists) {
+          setDuplicateError(result.message || 'Câu hỏi này đã tồn tại trong hệ thống.');
         } else {
-          // Trắc nghiệm chỉ là gợi ý gộp ở client, không chặn submit cứng
-          setDuplicateError(''); 
+          setDuplicateError('');
         }
       } catch (err) {
         console.error('Lỗi kiểm tra trùng lặp:', err);
@@ -56,7 +57,7 @@ export const useDuplicateCheck = ({ content, type, category, excludeId, options 
     return () => {
       isCurrentCheck = false;
     };
-  }, [debouncedContent, type, category, excludeId, options]);
+  }, [debouncedContent, type, category, excludeId, options, correctAnswerId]);
 
   return { isChecking, duplicateError };
 };

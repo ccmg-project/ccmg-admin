@@ -41,31 +41,39 @@ const DictionaryTable = ({
   const columns = React.useMemo<TableColumnsType<DictionaryItem>>(() => [
     {
       title: 'Thuật ngữ',
-      dataIndex: 'term',
+      key: 'term',
       width: '25%',
-      render: (_, item) => (
-        <Tooltip title={item.term}>
-          <Space>
-            <BookOutlined style={{ color: '#1890ff' }} />
-            <Text strong style={{ color: '#1890ff', cursor: 'pointer' }}>
-              {item.term}
-            </Text>
-          </Space>
-        </Tooltip>
-      ),
+      render: (_, item) => {
+        // Ưu tiên hiển thị tiếng Việt, nếu không có thì lấy ngôn ngữ đầu tiên tìm được
+        const term = item.translations?.['vi']?.term || Object.values(item.translations || {})[0]?.term || '--';
+        return (
+          <Tooltip title={term}>
+            <Space>
+              <BookOutlined style={{ color: '#1890ff' }} />
+              <Text strong style={{ color: '#1890ff', cursor: 'pointer' }}>
+                {term}
+              </Text>
+            </Space>
+          </Tooltip>
+        );
+      },
     },
     {
       title: 'Định nghĩa',
-      dataIndex: 'definition',
-      render: (_, item) => (
-        <Paragraph
-          title={item.definition}
-          ellipsis={{ rows: 2, expandable: false }}
-          style={{ marginBottom: 0, color: '#595959' }}
-        >
-          {item.definition}
-        </Paragraph>
-      ),
+      key: 'definition',
+      render: (_, item) => {
+        // Ưu tiên hiển thị định nghĩa tiếng Việt
+        const definition = item.translations?.['vi']?.definition || Object.values(item.translations || {})[0]?.definition || '--';
+        return (
+          <Paragraph
+            title={definition}
+            ellipsis={{ rows: 2, expandable: false }}
+            style={{ marginBottom: 0, color: '#595959' }}
+          >
+            {definition}
+          </Paragraph>
+        );
+      },
     },
     {
       title: 'Tự động chú thích',

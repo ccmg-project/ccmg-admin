@@ -12,6 +12,12 @@ export const QUESTION_CATEGORIES = {
   CHUYEN_MON: 'CHUYEN_MON',
 } as const;
 
+/** Danh sách ngôn ngữ được hỗ trợ cho dữ liệu câu hỏi đa ngôn ngữ. */
+export const SUPPORTED_LANGUAGES = [
+  { code: 'vi', label: 'Tiếng Việt' },
+  { code: 'en', label: 'English' },
+] as const;
+
 /** Option cho Select/Segmented filter lĩnh vực. */
 export interface QuestionCategoryOption {
   value: string;

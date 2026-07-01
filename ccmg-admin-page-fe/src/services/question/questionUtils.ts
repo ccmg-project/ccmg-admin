@@ -16,6 +16,7 @@ export type UploadQuestionVoiceFileParams = {
     questionId?: string | number;
     targetType?: 'question' | 'option' | string;
     optionId?: string | number;
+    language?: string;
 };
 
 export type GenerateQuestionVoiceParams = {
@@ -25,6 +26,7 @@ export type GenerateQuestionVoiceParams = {
     questionId?: string | number;
     targetType?: 'question' | 'option' | string;
     optionId?: string | number;
+    language?: string;
 };
 
 export type ApiRecord = Record<string, any>;
@@ -332,43 +334,19 @@ export const normalizeIncomingAnnotations = (annotations: any = []) => {
         });
 };
 
-export const mapOptionsFromFirestore = (apiQuestion: any) => {
-    if (Array.isArray(apiQuestion.options) && apiQuestion.options.length > 0) {
-        return apiQuestion.options.map((opt: any, idx: number) => ({
-            audioUrl: String(opt.audioPresignedUrl || opt.audioUrl || '').trim() || buildAudioUrlFromKey(opt.audioKey),
-            id: opt._id || opt.id || `opt-${idx}`,
-            _id: opt._id || opt.id || '',
-            text: opt.text || '',
-            label: opt.key || getLabel(idx),
-            isCorrect: Boolean(opt.isCorrect),
-            audioKey: normalizeAudioKey(opt.audioKey),
-        }));
-    }
 
-    return Array(4).fill(null).map((_, idx) => ({
-        id: `new-${idx}`,
-        _id: '',
-        text: '',
-        label: getLabel(idx),
-        isCorrect: false,
-        audioKey: '',
-        audioUrl: '',
-    }));
-};
 
 export const mapQuestionFromApi = (apiQuestion: any, category: string) => {
-    const mappedOptions = mapOptionsFromFirestore(apiQuestion);
     const resolvedCategory = resolveQuestionCategory(apiQuestion, category || 'CO_SO');
     return {
         id: apiQuestion._id || apiQuestion.id,
         type: 'multiple-choice',
-        content: apiQuestion.content || '',
-        options: mappedOptions,
+        translations: apiQuestion.translations || {},
+        correctAnswerId: apiQuestion.correctAnswerId || '',
         keywords: Array.isArray(apiQuestion.keywords) ? apiQuestion.keywords : [],
         category: resolvedCategory,
         annotations: normalizeIncomingAnnotations(apiQuestion.annotations),
         isVerified: Boolean(apiQuestion.isVerified),
-        explanation: apiQuestion.explanation || '',
         youtubeUrl: apiQuestion.youtubeUrl || '',
         audioKey: normalizeAudioKey(apiQuestion.audioKey),
         audioUrl: String(apiQuestion.audioPresignedUrl || apiQuestion.audioUrl || '').trim()
@@ -389,7 +367,7 @@ export const mapEssayFromApi = (apiEssay: any, category: string) => {
     return {
         id: apiEssay._id || apiEssay.id,
         type: 'essay',
-        content: apiEssay.content || '',
+        translations: apiEssay.translations || {},
         category: resolvedCategory,
         topicNumber: apiEssay.topicNumber ? Number(apiEssay.topicNumber) : null,
         annotations: normalizeIncomingAnnotations(apiEssay.annotations),
@@ -405,43 +383,66 @@ export const mapEssayFromApi = (apiEssay: any, category: string) => {
 };
 
 export const buildMultipleChoicePayload = (question: any) => {
-    const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(question.content));
-    const normalizedOptions = question.options.map((opt: any, idx: number) => {
-        const optionKey = opt.key || opt.label || getLabel(idx);
-        const optionId = String(opt?._id || opt?.id || opt?.optionId || '').trim();
+    const translations: Record<string, any> = {};
+    let correctAnswerId = '';
 
-        return {
-            ...(optionId ? { _id: optionId, id: optionId, optionId } : {}),
-            text: normalizeOptionText(opt.text, optionKey),
-            isCorrect: opt.isCorrect,
-            key: optionKey,
-            audioKey: normalizeAudioKey(opt?.audioKey),
-        };
-    });
+    if (question.translations) {
+        Object.keys(question.translations).forEach((lang) => {
+            const trans = question.translations[lang];
+            const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(trans.content));
+            const normalizedOptions = Array.isArray(trans.answers) ? trans.answers.map((opt: any, idx: number) => {
+                const optionKey = opt.key || opt.label || getLabel(idx);
+                const optionId = String(opt?._id || opt?.id || opt?.optionId || '').trim();
+                
+                if (opt.isCorrect) {
+                    correctAnswerId = optionKey;
+                }
+
+                return {
+                    id: optionKey,
+                    text: normalizeOptionText(opt.text, optionKey),
+                    audioKey: normalizeAudioKey(opt?.audioKey),
+                };
+            }) : [];
+
+            const isContentEmpty = !normalizedContent && !trans.explanation && !trans.audioKey;
+            const areAnswersEmpty = normalizedOptions.every((o: any) => !o.text && !o.audioKey);
+
+            if (lang !== 'vi' && isContentEmpty && areAnswersEmpty) {
+                return;
+            }
+
+            translations[lang] = {
+                content: normalizedContent,
+                answers: normalizedOptions,
+                explanation: trans.explanation || '',
+                audioKey: normalizeAudioKey(trans.audioKey),
+                annotations: normalizeIncomingAnnotations(trans.annotations),
+            };
+        });
+    }
 
     return {
-        content: normalizedContent,
-        options: normalizedOptions,
+        correctAnswerId,
+        translations,
         isLawUpdating: Boolean(question.isLawUpdating),
         isPriority: Boolean(question.isPriority),
         status: String(question.status || 'active').trim() || 'active',
-        annotations: sanitizeAnnotationsBySource(question.annotations, {
-            content: normalizedContent,
-            explanation: question.explanation || '',
-            options: normalizedOptions.map((option: any) => option.text || ''),
-        }),
-        explanation: question.explanation || '',
         youtubeUrl: question.youtubeUrl || question.explanationUrl || '',
-        audioKey: normalizeAudioKey(question.audioKey),
         category: getQuestionCategoryParam(question.category, 'CO_SO'),
         topicNumber: question.topicNumber ? Number(question.topicNumber) : null,
     };
 };
 
 export const buildEssayPayload = (question: any) => {
-    const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(question.content));
+    const viContent = question.translations?.vi?.content || '';
+    const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(viContent));
     return {
-        content: normalizedContent,
+        translations: {
+            vi: {
+                content: normalizedContent,
+            },
+        },
         category: getQuestionCategoryParam(question.category, 'CO_SO'),
         keywords: Array.isArray(question.keywords) ? question.keywords : [],
         isVerified: Boolean(question.isVerified),

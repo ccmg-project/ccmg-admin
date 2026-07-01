@@ -197,10 +197,17 @@ export const normalizeOptionsForDuplicate = (options: (RawOption | string)[]): N
  * Lấy ra Text đã chuẩn hóa để làm Key so sánh cho một câu hỏi cụ thể.
  * Hỗ trợ nhận cả string thô lẫn một Question Object.
  */
-export const buildQuestionDuplicateKey = (source: string | { content?: string } | null, optionsArg?: any): string => {
+export const buildQuestionDuplicateKey = (source: string | { content?: string, translations?: any } | null, optionsArg?: any): string => {
     void optionsArg; // Tương thích ngược với lời gọi cũ
     const isSourceObject = source && typeof source === 'object' && !Array.isArray(source);
-    const contentValue = isSourceObject ? (source as { content?: string }).content : (source as string);
+    
+    let contentValue = '';
+    if (isSourceObject) {
+        const obj = source as { content?: string, translations?: any };
+        contentValue = obj.translations?.vi?.content || obj.content || '';
+    } else {
+        contentValue = source as string || '';
+    }
 
     const normalizedContent = normalizeTextForDuplicateCompare(contentValue);
     return normalizedContent || '';
@@ -236,7 +243,8 @@ export const filterQuestionsByTerm = (questions: any[], term?: string | null): a
         const item = q as any;
         if (item.id && String(item.id).toLowerCase().includes(rawTerm)) return true;
 
-        const content = normalizeTextForSearchCompare(item.content || '');
+        const rawContent = item.translations?.vi?.content || item.content || '';
+        const content = normalizeTextForSearchCompare(rawContent);
 
         // Nếu chuỗi người dùng nhập và chuỗi không dấu của họ là giống nhau -> tức là họ gõ không dấu.
         // Thì ta tìm kiếm trên phiên bản không dấu của nội dung.

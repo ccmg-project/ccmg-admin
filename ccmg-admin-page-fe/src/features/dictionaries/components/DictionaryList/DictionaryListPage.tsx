@@ -35,9 +35,11 @@ const getErrorMessage = (error: unknown, fallbackMessage: string) => (
 );
 
 // Kiểm tra xem phản hồi có phải là yêu cầu cần duyệt (approval request) không
-const hasApprovalRequest = (response: unknown): response is ApiResponse<unknown> => (
-  Boolean((response as ApiResponse<unknown>)?.approvalRequest?.requestId)
-);
+const hasApprovalRequest = (response: unknown): response is ApiResponse<unknown> => {
+  const res = response as ApiResponse<any>;
+  // Kiểm tra cả hai cấu trúc: approval nằm ở root hoặc nằm trong data
+  return Boolean(res?.approvalRequest?.requestId) || (res?.data?.mode === 'approval' && Boolean(res?.data?.requestId));
+};
 
 // Lấy tin nhắn từ phản hồi API
 const getResponseMessage = (response: unknown) => (
@@ -108,23 +110,19 @@ const DictionaryListPage: React.FC = () => {
     resetKey: debouncedSearchTerm,
   });
 
-  // Tìm các mục đang tắt/bật chú thích để làm cơ sở cho tính năng hàng loạt
-  const bulkEnableCandidateIds = useMemo(
-    () => dictionaries.filter((item) => !Boolean(item?.autoAnnotateEnabled)).map((item) => item?.id).filter(Boolean),
+  // Áp dụng logic mới (Force Sync): Luôn gửi toàn bộ ID để Backend quét lại toàn bộ, tránh kẹt trạng thái
+  const bulkCandidateIds = useMemo(
+    () => dictionaries.map((item) => item?.id).filter(Boolean),
     [dictionaries]
   );
 
-  const bulkDisableCandidateIds = useMemo(
-    () => dictionaries.filter((item) => Boolean(item?.autoAnnotateEnabled)).map((item) => item?.id).filter(Boolean),
-    [dictionaries]
-  );
-
-  // Logic hiển thị nút cập nhật hàng loạt: Ưu tiên bật nếu có mục đang tắt
-  const isBulkActionEnableMode = bulkEnableCandidateIds.length > 0;
-  const bulkActionDictionaryIds = isBulkActionEnableMode ? bulkEnableCandidateIds : bulkDisableCandidateIds;
-  const bulkActionCount = bulkActionDictionaryIds.length;
+  // Mặc định là Bật (quét lại toàn bộ). Chỉ chuyển sang Tắt nếu 100% từ điển đều đang ở trạng thái đã bật.
+  const allEnabled = dictionaries.length > 0 && dictionaries.every((item) => Boolean(item?.autoAnnotateEnabled));
+  const isBulkActionEnableMode = !allEnabled;
+  
+  const bulkActionCount = bulkCandidateIds.length;
   const bulkActionLabel = isBulkActionEnableMode
-    ? `Bật tự động chú thích (${bulkActionCount})`
+    ? `Đồng bộ chú thích (${bulkActionCount})`
     : `Tắt tất cả chú thích (${bulkActionCount})`;
 
   // Các handlers xử lý logic
@@ -137,7 +135,7 @@ const DictionaryListPage: React.FC = () => {
       setCurrentDictionary(item);
     } else {
       setIsEditing(false);
-      setCurrentDictionary({ term: '', definition: '' });
+      setCurrentDictionary({ translations: {} });
     }
     setShowModal(true);
   };
@@ -210,7 +208,7 @@ const DictionaryListPage: React.FC = () => {
     if (isBulkAutoAnnotating) return;
 
     const actionEnabled = Boolean(bulkAutoAnnotateModal.enabled);
-    const targetDictionaryIds = actionEnabled ? bulkEnableCandidateIds : bulkDisableCandidateIds;
+    const targetDictionaryIds = bulkCandidateIds;
     if (!targetDictionaryIds.length) return;
 
     setIsBulkAutoAnnotating(true);
@@ -221,11 +219,23 @@ const DictionaryListPage: React.FC = () => {
       });
       await invalidate([QUERY_KEYS.DICTIONARIES]);
 
+      // Kiểm tra phản hồi có phải là yêu cầu duyệt không
       if (hasApprovalRequest(response)) {
-        toast.success(getResponseMessage(response) || `Đã tạo một request duyệt cho thao tác ${actionEnabled ? 'bật' : 'tắt'} tự động chú thích hàng loạt.`);
+        const summary = (response as any)?.data?.summary || '';
+        toast.success(summary || getResponseMessage(response) || `Đã gửi yêu cầu duyệt ${actionEnabled ? 'bật' : 'tắt'} tự động chú thích hàng loạt.`);
       } else {
+        // Xử lý kết quả trực tiếp khi không cần duyệt
         const result = unwrapResponseData<DictionaryBulkAutoAnnotateResult>(response as ApiResponse<DictionaryBulkAutoAnnotateResult>);
-        toast.success(`Đã ${actionEnabled ? 'bật' : 'tắt'} tự động chú thích cho ${result?.changedCount || 0} thuật ngữ.`);
+        const syncData = (result as any)?.autoAnnotationSync;
+        const updatedCount = result?.changedCount || 0;
+        const annotatedQuestions = syncData?.updatedQuestions || 0;
+        const addedAnnotations = syncData?.addedAnnotations || 0;
+
+        if (updatedCount > 0 || annotatedQuestions > 0) {
+          toast.success(`Đã ${actionEnabled ? 'bật' : 'tắt'} tự động chú thích cho ${updatedCount} thuật ngữ. Cập nhật ${annotatedQuestions} câu hỏi, thêm ${addedAnnotations} chú thích mới.`);
+        } else {
+          toast.success(`Đã hoàn tất đồng bộ chú thích. Tất cả câu hỏi đã được chú thích đầy đủ, không có thay đổi mới.`);
+        }
       }
       setBulkAutoAnnotateModal({ isOpen: false, enabled: true });
     } catch (error) {
@@ -534,8 +544,8 @@ const DictionaryListPage: React.FC = () => {
         message={(
           <div>
             {bulkAutoAnnotateModal.enabled
-              ? `Bạn có chắc chắn muốn bật tự động chú thích cho ${bulkEnableCandidateIds.length} thuật ngữ trong danh sách hiện tại?`
-              : `Bạn có chắc chắn muốn tắt tự động chú thích cho ${bulkDisableCandidateIds.length} thuật ngữ trong danh sách hiện tại?`}
+              ? `Bạn có chắc chắn muốn đồng bộ tự động chú thích cho ${bulkCandidateIds.length} thuật ngữ trong danh sách hiện tại?`
+              : `Bạn có chắc chắn muốn tắt tự động chú thích cho ${bulkCandidateIds.length} thuật ngữ trong danh sách hiện tại?`}
           </div>
         )}
         confirmLabel={bulkAutoAnnotateModal.enabled ? 'Xác nhận bật hàng loạt' : 'Xác nhận tắt hàng loạt'}
@@ -548,7 +558,7 @@ const DictionaryListPage: React.FC = () => {
         onClose={() => setDeleteModal({ isOpen: false, item: null })}
         onConfirm={onConfirmDelete}
         title="Xóa mục từ"
-        message={`Bạn có chắc chắn muốn xóa thuật ngữ "${deleteModal.item?.term}"? Hành động này không thể hoàn tác.`}
+        message={`Bạn có chắc chắn muốn xóa thuật ngữ "${deleteModal.item?.translations?.['vi']?.term || deleteModal.item?.translations?.['en']?.term || 'không xác định'}"? Hành động này không thể hoàn tác.`}
         confirmLabel="Xóa mục từ"
         isDanger
         isLoading={isDeleting}
