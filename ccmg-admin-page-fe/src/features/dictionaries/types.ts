@@ -5,18 +5,21 @@ export type DictionaryStatus = 'ok' | 'warning' | 'error' | 'skip';
 
 export type { ApiResponse, AsyncJobProgress, AsyncJobResult, DataActionItem };
 
-export type DictionaryItem = {
-  id: string;
+export type DictionaryTranslation = {
   term: string;
   definition: string;
+};
+
+export type DictionaryItem = {
+  id: string;
+  translations?: Record<string, DictionaryTranslation>;
   autoAnnotateEnabled?: boolean;
   createdAt?: string;
   updatedAt?: string;
 };
 
 export type DictionaryPayload = {
-  term: string;
-  definition: string;
+  translations: Record<string, DictionaryTranslation>;
 };
 
 export type DictionaryImportSummary = {

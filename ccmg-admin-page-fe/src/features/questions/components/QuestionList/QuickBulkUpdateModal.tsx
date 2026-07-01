@@ -67,7 +67,8 @@ const QuickBulkUpdateModal = <Value extends string | number = string | number>({
         if (!normalizedSearch) return sourceList;
 
         return sourceList.filter((question) => {
-            const content = normalizeSpaces(question?.content || '').toLowerCase();
+            const viContent = question?.translations?.vi?.content || '';
+            const content = normalizeSpaces(viContent).toLowerCase();
             return content.includes(normalizedSearch);
         });
     }, [normalizedSearch, questions]);
@@ -206,7 +207,7 @@ const QuickBulkUpdateModal = <Value extends string | number = string | number>({
                                     <Checkbox checked={isSelected} disabled={isSubmitting} style={{ marginTop: 2 }} />
                                     <Flex vertical>
                                         <Text strong style={{ color: isSelected ? '#1890ff' : 'inherit' }}>
-                                            {String(question?.content || '')}
+                                            {String(question?.translations?.vi?.content || '')}
                                         </Text>
                                         <Text type="secondary" style={{ fontSize: 12 }}>
                                             ID: {normalizedId} · {getCurrentMeta(question)}

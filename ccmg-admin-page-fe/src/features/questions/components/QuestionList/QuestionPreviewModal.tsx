@@ -1,5 +1,5 @@
 import React from 'react';
-import { Card, Descriptions, List, Modal, Space, Tag, Typography, Flex } from 'antd';
+import { Card, Descriptions, List, Modal, Space, Tag, Typography, Flex, theme, Tabs } from 'antd';
 import { CheckCircleOutlined } from '@ant-design/icons';
 import AnnotatedText, { ANNOTATION_FIELD, type TextAnnotation } from './AnnotatedText';
 
@@ -19,12 +19,7 @@ type QuestionPreviewQuestion = {
   category?: string;
   topicNumber?: string | number;
   type?: string;
-  options?: Array<Record<string, unknown>>;
-  answers?: unknown;
-  correctIndex?: unknown;
-  keywords?: unknown;
-  isVerified?: boolean;
-  explanation?: string;
+  translations?: Record<string, any>;
   [key: string]: unknown;
 };
 
@@ -46,50 +41,26 @@ const getOptionLabel = (option: QuestionPreviewOption, index: number): string =>
   return String.fromCharCode(65 + index);
 };
 
-// Chuẩn hóa cấu trúc options từ nhiều định dạng API cũ/mới về chung một chuẩn
-const getOptionsFromData = (question: QuestionPreviewQuestion): QuestionPreviewOption[] => {
-  if (Array.isArray(question.options) && question.options.length > 0) {
-    return question.options.map((option, index) => ({
-      ...option,
-      text: typeof option.text === 'string' ? option.text : '',
-      optionIndex: index,
-    }));
-  }
+const getOptionsFromData = (question: QuestionPreviewQuestion, langKey: string = 'vi'): QuestionPreviewOption[] => {
+  const langObj = question.translations?.[langKey] || {};
+  const answers = langObj.answers || [];
 
-  if (Array.isArray(question.answers) && question.answers.length > 0) {
-    return question.answers.map((answer, index) => ({
-      ...(isRecord(answer) ? answer : { text: String(answer ?? '') }),
-      text: isRecord(answer) && typeof answer.text === 'string' ? answer.text : String(answer ?? ''),
-      optionIndex: index,
-    }));
-  }
-
-  if (isRecord(question.answers)) {
-    const answerMap = question.answers;
-    let correctKey: string | null = null;
-    
-    // Ánh xạ đáp án đúng nếu API trả về dạng object key-value
-    if (question.correctIndex !== undefined && question.correctIndex !== null) {
-      const correctIndex = String(question.correctIndex);
-      correctKey = ['0', '1', '2', '3'].includes(correctIndex)
-        ? optionLabels[Number(correctIndex)]
-        : correctIndex;
-    }
-
-    return optionLabels.reduce<QuestionPreviewOption[]>((items, key, index) => {
-      const value = answerMap[key];
-      if (!value) return items;
-
-      items.push({
-        id: key,
-        text: String(value),
-        label: key,
-        isCorrect: key === correctKey,
+  if (Array.isArray(answers) && answers.length > 0) {
+    return answers.map((answer, index) => {
+      const isRecordAnswer = isRecord(answer);
+      const ansId = isRecordAnswer ? answer.id : undefined;
+      const ansKey = isRecordAnswer ? answer.key : undefined;
+      const computedCorrect = question.correctAnswerId
+        ? (ansId === question.correctAnswerId) || (ansKey === question.correctAnswerId) || (String.fromCharCode(65 + index) === question.correctAnswerId)
+        : Boolean(isRecordAnswer ? answer.isCorrect : false);
+      
+      return {
+        ...(isRecordAnswer ? answer : { text: String(answer ?? '') }),
+        text: isRecordAnswer && typeof answer.text === 'string' ? answer.text : String(answer ?? ''),
+        isCorrect: computedCorrect,
         optionIndex: index,
-      });
-
-      return items;
-    }, []);
+      };
+    });
   }
 
   return [];
@@ -102,9 +73,103 @@ const getKeywords = (value: unknown): string[] => {
 };
 
 const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({ question, onClose }) => {
-  const options = question ? getOptionsFromData(question) : [];
+  const { token } = theme.useToken();
   const keywords = getKeywords(question?.keywords);
   const topicNumber = question?.topicNumber ? `Chuyên đề ${question.topicNumber}` : '---';
+
+  // Tự động phân tích danh sách ngôn ngữ hiện có trong question
+  const translations = question?.translations || { vi: {} };
+  const languages = Object.keys(translations);
+  if (!languages.includes('vi')) languages.unshift('vi'); // Luôn đảm bảo tab Tiếng Việt có mặt
+
+  const tabItems = languages.map((lang) => {
+    const langData = translations[lang] || {};
+    const contentText = langData.content || '';
+    const explanationText = langData.explanation || '';
+    const options = question ? getOptionsFromData(question, lang) : [];
+
+    let tabLabel = lang.toUpperCase();
+    if (lang === 'vi') tabLabel = 'Tiếng Việt';
+    if (lang === 'en') tabLabel = 'Tiếng Anh';
+
+    const langAnnotations = langData.annotations || [];
+    const annotationsWithDefs = langAnnotations.map((ann: any) => {
+      const matchingDef = question?.annotations?.find((r: any) => r.dictionaryId === ann.dictionaryId)?.definition;
+      return { ...ann, definition: matchingDef || ann.definition };
+    });
+
+    return {
+      key: lang,
+      label: tabLabel,
+      children: (
+        <Space direction="vertical" size={16} style={{ width: '100%', marginTop: 8 }}>
+          {/* Card hiển thị nội dung câu hỏi chính */}
+          <Card size="small" title="Câu hỏi" bordered>
+            <Typography.Paragraph style={{ fontSize: 16, marginBottom: 0, fontWeight: 500 }}>
+              <AnnotatedText
+                text={contentText}
+                annotations={annotationsWithDefs}
+                field={ANNOTATION_FIELD.CONTENT}
+              />
+            </Typography.Paragraph>
+          </Card>
+
+          {/* Render danh sách các đáp án cho câu hỏi trắc nghiệm */}
+          {question?.type === 'multiple-choice' && options.length > 0 && (
+            <Card size="small" title="Các đáp án" bordered>
+              <List
+                dataSource={options}
+                split={false}
+                renderItem={(option, index) => (
+                  <List.Item
+                    style={{
+                      padding: '12px 16px',
+                      marginBottom: 8,
+                      borderRadius: 8,
+                      backgroundColor: option.isCorrect ? token.colorSuccessBg : 'transparent',
+                      border: `1px solid ${option.isCorrect ? token.colorSuccessBorder : token.colorBorderSecondary}`,
+                    }}
+                  >
+                    <Flex justify="space-between" align="flex-start" style={{ width: '100%' }}>
+                      <Space align="start" size="middle">
+                        <Typography.Text strong style={{ color: option.isCorrect ? token.colorSuccessText : 'inherit' }}>
+                          {getOptionLabel(option, index)}.
+                        </Typography.Text>
+                        <Typography.Text style={{ color: option.isCorrect ? token.colorSuccessText : 'inherit' }}>
+                          <AnnotatedText
+                            text={option.text}
+                            annotations={annotationsWithDefs}
+                            field={ANNOTATION_FIELD.OPTION}
+                            optionIndex={option.optionIndex}
+                          />
+                        </Typography.Text>
+                      </Space>
+                      {option.isCorrect && (
+                        <CheckCircleOutlined style={{ color: token.colorSuccess, fontSize: 18, marginTop: 2 }} />
+                      )}
+                    </Flex>
+                  </List.Item>
+                )}
+              />
+            </Card>
+          )}
+
+          {/* Card hiển thị giải thích đáp án (nếu có) */}
+          {explanationText && (
+            <Card size="small" title="Giải thích" bordered>
+              <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
+                <AnnotatedText
+                  text={explanationText}
+                  annotations={annotationsWithDefs}
+                  field={ANNOTATION_FIELD.EXPLANATION}
+                />
+              </Typography.Paragraph>
+            </Card>
+          )}
+        </Space>
+      ),
+    };
+  });
 
   return (
     <Modal
@@ -119,110 +184,51 @@ const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({ question, o
       bodyStyle={{ maxHeight: 'calc(100vh - 120px)', overflowY: 'auto' }}
     >
       {question && (
-        <Space direction="vertical" size={16} style={{ width: '100%', marginTop: 16 }}>
-          {/* Card hiển thị nội dung câu hỏi chính */}
-          <Card size="small" title="Câu hỏi" style={{ backgroundColor: '#f0f5ff', border: '1px solid #d6e4ff' }}>
-            <Typography.Paragraph style={{ fontSize: 16, marginBottom: 0, fontWeight: 500 }}>
-              <AnnotatedText
-                text={question.content}
-                annotations={question.annotations}
-                field={ANNOTATION_FIELD.CONTENT}
-              />
-            </Typography.Paragraph>
-          </Card>
-
-          {/* Phân loại và chuyên đề */}
-          <Card size="small" title="Thông tin chung" bordered>
-            <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
-              <Descriptions.Item label="Lĩnh vực">
-                <Typography.Text strong>{question.category || '---'}</Typography.Text>
-              </Descriptions.Item>
-              <Descriptions.Item label="Chuyên đề">
-                <Typography.Text strong>{topicNumber}</Typography.Text>
-              </Descriptions.Item>
-            </Descriptions>
-          </Card>
-
-          {/* Hiển thị metadata bổ sung nếu là câu hỏi tự luận */}
-          {question.type === 'essay' && (
-            <Card size="small" title="Thông tin chi tiết" bordered>
-              <Descriptions bordered size="small" column={1}>
-                <Descriptions.Item label="Từ khóa">
-                  {keywords.length > 0 ? (
-                    <Space size={[6, 6]} wrap>
-                      {keywords.map((keyword) => (
-                        <Tag key={keyword} color="blue">{keyword}</Tag>
-                      ))}
-                    </Space>
-                  ) : (
-                    <Typography.Text type="secondary">Không có từ khóa</Typography.Text>
-                  )}
+        <Space direction="vertical" size={16} style={{ width: '100%', marginTop: 8 }}>
+          {/* Thông tin metadata chung (áp dụng cho mọi ngôn ngữ) */}
+          <Space direction="vertical" size={16} style={{ width: '100%' }}>
+            <Card size="small" title="Thông tin chung" bordered>
+              <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }}>
+                <Descriptions.Item label="Lĩnh vực">
+                  <Typography.Text strong>{question.category || '---'}</Typography.Text>
                 </Descriptions.Item>
-                <Descriptions.Item label="Trạng thái">
-                  {question.isVerified ? (
-                    <Tag color="success" icon={<CheckCircleOutlined />}>
-                      Đã kiểm duyệt
-                    </Tag>
-                  ) : (
-                    <Tag color="default">Draft / Chưa duyệt</Tag>
-                  )}
+                <Descriptions.Item label="Chuyên đề">
+                  <Typography.Text strong>{topicNumber}</Typography.Text>
                 </Descriptions.Item>
               </Descriptions>
             </Card>
-          )}
 
-          {/* Render danh sách các đáp án cho câu hỏi trắc nghiệm */}
-          {question.type === 'multiple-choice' && options.length > 0 && (
-            <Card size="small" title="Các đáp án" bordered>
-              <List
-                dataSource={options}
-                split={false}
-                renderItem={(option, index) => (
-                  <List.Item
-                    style={{
-                      padding: '12px 16px',
-                      marginBottom: 8,
-                      borderRadius: 8,
-                      backgroundColor: option.isCorrect ? '#f6ffed' : '#fafafa',
-                      border: `1px solid ${option.isCorrect ? '#b7eb8f' : '#f0f0f0'}`,
-                    }}
-                  >
-                    <Flex justify="space-between" align="flex-start" style={{ width: '100%' }}>
-                      <Space align="start" size="middle">
-                        <Typography.Text strong style={{ color: option.isCorrect ? '#52c41a' : 'inherit' }}>
-                          {getOptionLabel(option, index)}.
-                        </Typography.Text>
-                        <Typography.Text style={{ color: option.isCorrect ? '#52c41a' : 'inherit' }}>
-                          <AnnotatedText
-                            text={option.text}
-                            annotations={question.annotations}
-                            field={ANNOTATION_FIELD.OPTION}
-                            optionIndex={option.optionIndex}
-                          />
-                        </Typography.Text>
+            {/* Hiển thị metadata bổ sung nếu là câu hỏi tự luận */}
+            {question.type === 'essay' && (
+              <Card size="small" title="Thông tin chi tiết" bordered>
+                <Descriptions bordered size="small" column={1}>
+                  <Descriptions.Item label="Từ khóa">
+                    {keywords.length > 0 ? (
+                      <Space size={[6, 6]} wrap>
+                        {keywords.map((keyword) => (
+                          <Tag key={keyword} color="blue">{keyword}</Tag>
+                        ))}
                       </Space>
-                      {option.isCorrect && (
-                        <CheckCircleOutlined style={{ color: '#52c41a', fontSize: 18, marginTop: 2 }} />
-                      )}
-                    </Flex>
-                  </List.Item>
-                )}
-              />
-            </Card>
-          )}
+                    ) : (
+                      <Typography.Text type="secondary">Không có từ khóa</Typography.Text>
+                    )}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Trạng thái">
+                    {question.isVerified ? (
+                      <Tag color="success" icon={<CheckCircleOutlined />}>
+                        Đã kiểm duyệt
+                      </Tag>
+                    ) : (
+                      <Tag color="default">Draft / Chưa duyệt</Tag>
+                    )}
+                  </Descriptions.Item>
+                </Descriptions>
+              </Card>
+            )}
+          </Space>
 
-          {/* Card hiển thị giải thích đáp án (nếu có) */}
-          {question.explanation && (
-            <Card size="small" title="Giải thích" bordered style={{ backgroundColor: '#fffbe6', border: '1px solid #ffe58f' }}>
-              <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
-                <AnnotatedText
-                  text={question.explanation}
-                  annotations={question.annotations}
-                  field={ANNOTATION_FIELD.EXPLANATION}
-                />
-              </Typography.Paragraph>
-            </Card>
-          )}
+          {/* Render các Tab phân tách theo từng ngôn ngữ */}
+          <Tabs type="card" items={tabItems} style={{ marginTop: 8 }} />
         </Space>
       )}
     </Modal>

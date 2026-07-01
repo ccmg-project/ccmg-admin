@@ -51,7 +51,7 @@ const getDictionaryDefinitionById = async (dictionaryId: string) => {
   const pendingPromise = (async () => {
     try {
       const payload = await getDictionary(normalizedId);
-      const definition = String(payload?.data?.definition || '').trim();
+      const definition = String(payload?.data?.translations?.['vi']?.definition || Object.values(payload?.data?.translations || {})[0]?.definition || '').trim();
       dictionaryDefinitionCache.set(normalizedId, definition);
       return definition;
     } catch {
@@ -67,8 +67,9 @@ const getDictionaryDefinitionById = async (dictionaryId: string) => {
 };
 
 const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, onEdit, onDelete, onPreview, isBusy = false }) => {
+  const viAnnotations = (question?.translations?.vi as any)?.annotations;
   const [resolvedAnnotations, setResolvedAnnotations] = useState<any[]>(() =>
-    Array.isArray(question?.annotations) ? question.annotations : []
+    Array.isArray(viAnnotations) ? viAnnotations : (Array.isArray(question?.annotations) ? question.annotations : [])
   );
 
   const questionType = question?.type || 'multiple-choice';
@@ -76,7 +77,8 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
   const questionId = question?.id || '';
 
   useEffect(() => {
-    const incomingAnnotations = Array.isArray(question?.annotations) ? question.annotations : [];
+    const viAnns = (question?.translations?.vi as any)?.annotations;
+    const incomingAnnotations = Array.isArray(viAnns) ? viAnns : (Array.isArray(question?.annotations) ? question.annotations : []);
     if (incomingAnnotations.length > 0) {
       setResolvedAnnotations(incomingAnnotations);
       return;
@@ -93,7 +95,8 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
       for (const category of categoryCandidates) {
         try {
           const detail = await getQuestionById(String(questionId), category, questionType);
-          const candidateAnnotations = Array.isArray(detail?.annotations) ? detail.annotations : [];
+          const detailViAnns = (detail?.translations?.vi as any)?.annotations;
+          const candidateAnnotations = Array.isArray(detailViAnns) ? detailViAnns : (Array.isArray(detail?.annotations) ? detail.annotations : []);
           fetchedAnnotations = candidateAnnotations;
           if (candidateAnnotations.length > 0) break;
         } catch {}
@@ -103,7 +106,7 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
 
     fetchQuestionDetails();
     return () => { isMounted = false; };
-  }, [question?.annotations, questionId, questionType, categoryCandidates]);
+  }, [(question?.translations?.vi as any)?.annotations, question?.annotations, questionId, questionType, categoryCandidates]);
 
   useEffect(() => {
     const missingDefinitionIds = Array.from(
@@ -165,21 +168,17 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
   };
 
   const getOptionsFromData = (q: QuestionListItemModel): QuestionOptionPreview[] => {
-    if (Array.isArray(q.options) && q.options.length > 0) {
-      return q.options.map((opt, idx) => ({
-        id: String(opt.id || idx),
-        text: String(opt.text || opt.label || opt),
-        label: String.fromCharCode(65 + idx),
-        isCorrect: Boolean(opt.isCorrect),
-        optionIndex: idx,
-      }));
-    }
-    if (Array.isArray(q.answers) && q.answers.length > 0) {
-      return q.answers.map((ans, idx) => ({
+    const viTranslation = q.translations?.vi;
+    const answers = viTranslation?.answers || [];
+
+    if (Array.isArray(answers) && answers.length > 0) {
+      return answers.map((ans: any, idx) => ({
         id: idx,
-        text: typeof ans === 'string' ? ans : (ans.text || ans.label || ''),
+        text: typeof ans === 'string' ? ans : String(ans?.text || ans?.label || ''),
         label: String.fromCharCode(65 + idx),
-        isCorrect: Boolean(ans.isCorrect),
+        isCorrect: q.correctAnswerId 
+          ? (ans?.id === q.correctAnswerId || ans?.key === q.correctAnswerId || String.fromCharCode(65 + idx) === q.correctAnswerId)
+          : Boolean(ans?.isCorrect),
         optionIndex: idx,
       }));
     }
@@ -207,7 +206,9 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
   };
 
   const options = getOptionsFromData(question);
-  const explanationText = typeof question.explanation === 'string' ? question.explanation.trim() : '';
+  const viTranslation = question.translations?.vi || {};
+  const contentText = typeof viTranslation.content === 'string' ? viTranslation.content.trim() : '';
+  const explanationText = typeof viTranslation.explanation === 'string' ? viTranslation.explanation.trim() : '';
   const lastEditedBy = typeof question.lastEditedBy === 'object' ? question.lastEditedBy as any : null;
   const lastEditedName = lastEditedBy?.displayName || lastEditedBy?.username || '';
   const isUsed = Array.isArray(question.usedInExams) && question.usedInExams.length > 0;
@@ -264,11 +265,9 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
       <div style={{ margin: '16px 0', fontSize: 16 }}>
         <Paragraph>
           <AnnotatedText
-            text={question.content}
+            text={contentText}
             annotations={resolvedAnnotations}
             field={ANNOTATION_FIELD.CONTENT}
-            termClassName="ant-typography" // using antd typography class for uniform font
-            style={{ fontWeight: 500 }}
           />
         </Paragraph>
         

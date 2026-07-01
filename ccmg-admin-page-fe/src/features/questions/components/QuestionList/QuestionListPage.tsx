@@ -23,7 +23,7 @@ type QuestionItem = {
     id: string;
     type?: string;
     category?: string;
-    content?: string;
+    translations?: Record<string, any>;
 };
 
 type DeleteModalState = {
@@ -214,7 +214,7 @@ const QuestionListPage = () => {
                 setWarningModal({
                     isOpen: true,
                     exams: normalizeUsageExamNames(response.data.exams || []),
-                    questionName: question.content,
+                    questionName: question.translations?.vi?.content || '',
                 });
             } else {
                 // An toàn để xóa
@@ -444,7 +444,7 @@ const QuestionListPage = () => {
                 onClose={() => setDeleteModal({ isOpen: false, question: null })}
                 onConfirm={onConfirmDelete}
                 title="Xóa câu hỏi"
-                message={`Bạn có chắc chắn muốn xóa câu hỏi này? "${deleteModal.question?.content?.substring(0, 100)}${deleteModal.question?.content?.length > 100 ? '...' : ''}"`}
+                message={`Bạn có chắc chắn muốn xóa câu hỏi này? "${(deleteModal.question?.translations?.vi?.content || '').substring(0, 100)}${(deleteModal.question?.translations?.vi?.content || '').length > 100 ? '...' : ''}"`}
                 confirmLabel="Xác nhận"
                 isDanger
                 isLoading={isDeleting}

@@ -133,6 +133,7 @@ const buildAnnotatedHtml = (
 ): string => {
   // Dựng HTML highlight từ dữ liệu đã escape để contentEditable không nhận HTML không kiểm soát.
   const segments = buildAnnotatedSegments(text, annotations);
+  console.log('DEBUG Annotated Editor -> text:', text, 'annotations:', annotations, 'segments:', segments);
   return segments
     .map((segment) => {
       const html = escapeHtml(segment.text).replace(/\n/g, '<br/>');
@@ -152,7 +153,7 @@ const buildAnnotatedHtml = (
         : '';
       const endIndexAttr = Number.isInteger(segment.endIndex) ? ` data-end-index="${segment.endIndex}"` : '';
 
-      return `<span class="annotation-content-term"${titleAttr}${termAttr}${definitionAttr}${dictionaryIdAttr}${startIndexAttr}${endIndexAttr}>${html}</span>`;
+      return `<span class="question-annotation-term"${titleAttr}${termAttr}${definitionAttr}${dictionaryIdAttr}${startIndexAttr}${endIndexAttr}>${html}</span>`;
     })
     .join('');
 };
@@ -322,7 +323,7 @@ const AnnotatedContentEditor = ({
 
       const rawTarget = event.target;
       const targetElement = rawTarget instanceof Element ? rawTarget : null;
-      const annotationElement = targetElement?.closest('.annotation-content-term');
+      const annotationElement = targetElement?.closest('.question-annotation-term');
       if (!annotationElement) return;
 
       const rect = annotationElement.getBoundingClientRect();

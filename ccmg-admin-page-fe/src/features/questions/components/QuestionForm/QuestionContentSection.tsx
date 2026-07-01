@@ -7,11 +7,9 @@ import AnnotatedContentEditor from './AnnotatedContentEditor';
 
 const { Text } = Typography;
 
-const QuestionContentSection: React.FC = () => {
+const QuestionContentSection: React.FC<{ langCode: string }> = ({ langCode }) => {
   const { watch, control, formState: { errors } } = useFormContext();
   const { 
-    contentAnnotatedTerms, 
-    explanationAnnotatedTerms,
     dictionaryPanelState,
     handleQuestionContentSelection,
     handleAnnotationTermClick,
@@ -20,11 +18,34 @@ const QuestionContentSection: React.FC = () => {
     isUploadingQuestionVoice,
     audioPreviewState,
     handleTTSGenerate,
-    handleTTSUpload
+    handleTTSUpload,
+    draft,
+    dictionaryDefinitionMap,
   } = useQuestionFormContext();
   
-  const audioUrl = watch('audioUrl') || audioPreviewState.audioUrl;
+  const langAnnotations = draft?.translations?.[langCode]?.annotations || [];
+  const contentAnnotatedTerms = langAnnotations.filter((a: any) => String(a.field).toLowerCase() === 'content');
+  const explanationAnnotatedTerms = langAnnotations.filter((a: any) => String(a.field).toLowerCase() === 'explanation');
+
+  // Lấy audioKey theo ngôn ngữ hiện tại
+  const audioKey = watch(`translations.${langCode}.audioKey`);
+
+  // Ưu tiên: (1) URL vừa tạo/upload từ preview state → (2) URL presigned từ server → (3) Tạo từ audioKey qua CDN
+  const previewUrl = audioPreviewState[langCode]?.audioUrl || '';
+  const serverPresignedUrl = draft?.translations?.[langCode]?.audioPresignedUrl || '';
+  const cdnUrl = audioKey ? `${String(process.env.REACT_APP_AWS_S3_CDN_URL || '').trim().replace(/\/+$/g, '')}/${audioKey}` : '';
+  const audioUrl = previewUrl || serverPresignedUrl || cdnUrl;
+
   const questionType = watch('type');
+
+  // Helper cho field name
+  const contentFieldName = `translations.${langCode}.content`;
+  const explanationFieldName = `translations.${langCode}.explanation`;
+
+  // Kiểm tra lỗi của content hiện tại
+  const fieldErrors = errors.translations as any;
+  const currentLangErrors = fieldErrors?.[langCode] || {};
+  const currentContentErrorText = currentLangErrors.content?.message || (langCode === 'vi' ? contentError : '');
 
   return (
     <Card title="Nội dung và Giải thích">
@@ -40,12 +61,12 @@ const QuestionContentSection: React.FC = () => {
       <Form.Item 
         label="Nội dung câu hỏi" 
         required
-        validateStatus={errors.content || contentError ? 'error' : ''}
-        help={(errors.content?.message as string) || contentError}
+        validateStatus={currentContentErrorText ? 'error' : ''}
+        help={currentContentErrorText as string}
         style={{ marginBottom: 8 }}
       >
         <Controller
-          name="content"
+          name={contentFieldName}
           control={control}
           rules={{ required: 'Vui lòng nhập nội dung câu hỏi' }}
           render={({ field }) => (
@@ -53,9 +74,10 @@ const QuestionContentSection: React.FC = () => {
               value={field.value}
               onChange={field.onChange}
               annotations={contentAnnotatedTerms}
+              dictionaryDefinitions={dictionaryDefinitionMap}
               placeholder="Nhập nội dung câu hỏi..."
               minHeight={100}
-              isInvalid={Boolean(contentError)}
+              isInvalid={Boolean(currentContentErrorText)}
             />
           )}
         />
@@ -81,13 +103,14 @@ const QuestionContentSection: React.FC = () => {
 
       <Form.Item label="Giải thích đáp án">
         <Controller
-          name="explanation"
+          name={explanationFieldName}
           control={control}
           render={({ field }) => (
             <AnnotatedContentEditor
               value={field.value}
               onChange={field.onChange}
               annotations={explanationAnnotatedTerms}
+              dictionaryDefinitions={dictionaryDefinitionMap}
               // onSelect={handleExplanationSelection}
               // onAnnotationClick={(payload) => handleAnnotationTermClick(payload, 'EXPLANATION')}
               placeholder="Nhập giải thích chi tiết cho câu hỏi (tùy chọn)"

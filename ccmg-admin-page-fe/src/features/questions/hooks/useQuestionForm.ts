@@ -1,27 +1,24 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useForm, useFieldArray, UseFormReturn, FieldArrayWithId, UseFieldArrayAppend, UseFieldArrayRemove } from 'react-hook-form';
 import { createEmptyQuestionOption, ensureMinimumQuestionOptions } from '../utils/questionOptionUtils';
-import { QuestionOption } from '../types'; // I'll assume we don't have types yet, I will define a generic FormValues
+import { stripAnnotationMarkup } from '../components/QuestionList/AnnotatedText';
+import { QuestionTranslation } from '../types';
+import { SUPPORTED_LANGUAGES } from '../constants';
 
 export interface QuestionFormValues {
   type: string;
-  content: string;
-  options: any[]; // Or QuestionOption[] if defined
+  translations: Record<string, QuestionTranslation>;
   group: string;
   category: string;
   topicNumber: string;
   keywords: string[];
   isVerified: boolean;
-  explanation: string;
   explanationUrl: string;
   [key: string]: any; // Allow other fields from draft
 }
 
 export interface UseQuestionFormReturn {
   formMethods: UseFormReturn<QuestionFormValues>;
-  fields: FieldArrayWithId<QuestionFormValues, 'options', 'id'>[];
-  append: UseFieldArrayAppend<QuestionFormValues, 'options'>;
-  remove: UseFieldArrayRemove;
   createEmptyOption: () => any;
   questionType: string;
 }
@@ -33,37 +30,70 @@ const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues
   // Chuyển draft thành giá trị form
   const buildFormValuesFromDraft = useCallback(
     (sourceDraft: any): QuestionFormValues => {
+      const isMultipleChoice = (sourceDraft?.type ?? 'multiple-choice') === 'multiple-choice';
+
+      // Khởi tạo các ngôn ngữ mặc định dựa trên cấu hình SUPPORTED_LANGUAGES
+      const defaultTranslations: Record<string, QuestionTranslation> = {};
+      SUPPORTED_LANGUAGES.forEach((lang) => {
+        defaultTranslations[lang.code] = {
+          content: '',
+          explanation: '',
+          answers: isMultipleChoice ? ensureMinimumQuestionOptions([]) : [],
+          audioKey: '',
+        };
+      });
+
       if (!sourceDraft) {
         return {
           type: 'multiple-choice',
-          content: '',
-          options: ensureMinimumQuestionOptions([]),
+          translations: defaultTranslations,
           group: '',
           category: '',
           topicNumber: '',
           keywords: [],
           isVerified: false,
-          explanation: '',
           explanationUrl: '',
         };
       }
 
-      const isMultipleChoice = (sourceDraft.type ?? 'multiple-choice') === 'multiple-choice';
+      // Xây dựng lại translations từ draft truyền vào, nếu thiếu sẽ lấy mặc định
+      const mappedTranslations: Record<string, QuestionTranslation> = {};
+      SUPPORTED_LANGUAGES.forEach((lang) => {
+        const sourceLangData = sourceDraft.translations?.[lang.code] || {};
+        let rawAnswers = sourceLangData.answers && sourceLangData.answers.length > 0 ? sourceLangData.answers : [];
+        
+        // Restore isCorrect from correctAnswerId
+        if (isMultipleChoice && sourceDraft.correctAnswerId && rawAnswers.length > 0) {
+           rawAnswers = rawAnswers.map((ans: any, idx: number) => ({
+             ...ans,
+             isCorrect: (ans.id === sourceDraft.correctAnswerId) || (ans.key === sourceDraft.correctAnswerId) || (String.fromCharCode(65 + idx) === sourceDraft.correctAnswerId)
+           }));
+        }
+
+        mappedTranslations[lang.code] = {
+          content: stripAnnotationMarkup(sourceLangData.content ?? ''),
+          explanation: isMultipleChoice ? stripAnnotationMarkup(sourceLangData.explanation ?? '') : '',
+          answers: isMultipleChoice
+            ? ensureMinimumQuestionOptions(rawAnswers).map((ans: any) => ({
+                ...ans,
+                text: stripAnnotationMarkup(ans.text ?? ''),
+              }))
+            : [],
+          audioKey: sourceLangData.audioKey ?? '',
+        };
+      });
+
       return {
         ...sourceDraft,
         type: sourceDraft.type ?? 'multiple-choice',
-        content: sourceDraft.content ?? '',
+        translations: mappedTranslations,
         group: sourceDraft.group || '',
         category: sourceDraft.category || '',
         topicNumber: sourceDraft.topicNumber ?? '',
-        options: isMultipleChoice
-          ? ensureMinimumQuestionOptions(sourceDraft.options && sourceDraft.options.length > 0 ? sourceDraft.options : [])
-          : [],
         keywords: Array.isArray(sourceDraft.keywords)
           ? sourceDraft.keywords.filter((keyword: any) => typeof keyword === 'string')
           : [],
         isVerified: Boolean(sourceDraft.isVerified),
-        explanation: isMultipleChoice ? sourceDraft.explanation ?? '' : '',
         explanationUrl: isMultipleChoice ? sourceDraft.explanationUrl ?? '' : '',
       };
     },
@@ -85,15 +115,9 @@ const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues
 
   const questionType = watch('type');
 
-  // Field array cho các đáp án
-  const { fields, append, remove } = useFieldArray({
-    control,
-    name: 'options',
-  });
-
-  // Cache để giữ nội dung khi chuyển đổi loại câu hỏi
+  // Cache để giữ nội dung khi chuyển đổi loại câu hỏi (lưu theo JSON string)
   const prevQuestionTypeRef = useRef<string>(questionType);
-  const contentCacheRef = useRef<Record<string, string>>({ 'multiple-choice': '', essay: '' });
+  const translationsCacheRef = useRef<Record<string, Record<string, QuestionTranslation>>>({ 'multiple-choice': {}, essay: {} });
   const categoryCacheRef = useRef<Record<string, string>>({ 'multiple-choice': '', essay: '' });
 
   // Sync form với draft
@@ -117,9 +141,9 @@ const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues
     const currentValues = getValues();
     // Lưu cache nội dung trước khi chuyển
     if (prevType) {
-      contentCacheRef.current = {
-        ...contentCacheRef.current,
-        [prevType]: currentValues.content ?? contentCacheRef.current[prevType] ?? '',
+      translationsCacheRef.current = {
+        ...translationsCacheRef.current,
+        [prevType]: JSON.parse(JSON.stringify(currentValues.translations || {})),
       };
       categoryCacheRef.current = {
         ...categoryCacheRef.current,
@@ -127,16 +151,25 @@ const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues
       };
     }
 
-    const cachedContent = contentCacheRef.current[questionType] ?? '';
+    const cachedTranslations = translationsCacheRef.current[questionType] ?? {};
     const cachedCategory = categoryCacheRef.current[questionType] ?? '';
 
     // Chuyển sang trắc nghiệm
     if (questionType === 'multiple-choice' && prevType !== 'multiple-choice') {
-      const currentOptions = currentValues.options ?? [];
-      const nextOptions =
-        currentOptions && currentOptions.length > 0
-          ? ensureMinimumQuestionOptions(currentOptions)
-          : ensureMinimumQuestionOptions([]);
+      const nextTranslations: Record<string, QuestionTranslation> = {};
+      
+      SUPPORTED_LANGUAGES.forEach(lang => {
+        const currentLangVal = currentValues.translations?.[lang.code] || {} as any;
+        const cachedLangVal = cachedTranslations[lang.code] || {} as any;
+        const currentAnswers = currentLangVal.answers ?? [];
+        
+        nextTranslations[lang.code] = {
+          content: cachedLangVal.content ?? currentLangVal.content ?? '',
+          explanation: currentLangVal.explanation ?? '',
+          answers: currentAnswers.length > 0 ? ensureMinimumQuestionOptions(currentAnswers) : ensureMinimumQuestionOptions([]),
+          audioKey: currentLangVal.audioKey ?? '',
+        };
+      });
 
       // Chuyển đổi group
       let convertedGroup = '';
@@ -153,22 +186,32 @@ const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues
       reset({
         ...currentValues,
         type: 'multiple-choice',
-        options: nextOptions,
-        explanation: currentValues.explanation ?? '',
+        translations: nextTranslations,
         explanationUrl: currentValues.explanationUrl ?? '',
-        content: cachedContent,
         category: cachedCategory,
         group: convertedGroup,
       });
-      clearErrors(['content', 'category']);
+      SUPPORTED_LANGUAGES.forEach(lang => clearErrors(`translations.${lang.code}.content` as any));
+      clearErrors(['category']);
     }
 
     // Chuyển sang tự luận
     if (questionType === 'essay' && prevType !== 'essay') {
-      clearErrors('options');
-      if (currentValues.explanation) {
-        setValue('explanation', '', { shouldDirty: false, shouldValidate: false });
-      }
+      SUPPORTED_LANGUAGES.forEach(lang => clearErrors(`translations.${lang.code}.answers` as any));
+      
+      const nextTranslations: Record<string, QuestionTranslation> = {};
+      SUPPORTED_LANGUAGES.forEach(lang => {
+        const currentLangVal = currentValues.translations?.[lang.code] || {} as any;
+        const cachedLangVal = cachedTranslations[lang.code] || {} as any;
+        
+        nextTranslations[lang.code] = {
+          content: cachedLangVal.content ?? currentLangVal.content ?? '',
+          explanation: '',
+          answers: [],
+          audioKey: currentLangVal.audioKey ?? '',
+        };
+      });
+
       if (currentValues.explanationUrl) {
         setValue('explanationUrl', '', { shouldDirty: false, shouldValidate: false });
       }
@@ -190,9 +233,10 @@ const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues
 
       setValue('group', convertedGroup, { shouldDirty: false, shouldValidate: false });
       clearErrors(['keywords', 'group']);
-      setValue('content', cachedContent, { shouldDirty: false, shouldValidate: false });
+      setValue('translations', nextTranslations, { shouldDirty: false, shouldValidate: false });
       setValue('category', cachedCategory, { shouldDirty: false, shouldValidate: false });
-      clearErrors(['content', 'category']);
+      SUPPORTED_LANGUAGES.forEach(lang => clearErrors(`translations.${lang.code}.content` as any));
+      clearErrors(['category']);
     }
 
     prevQuestionTypeRef.current = questionType;
@@ -200,9 +244,6 @@ const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues
 
   return {
     formMethods,
-    fields,
-    append,
-    remove,
     createEmptyOption,
     questionType,
   };

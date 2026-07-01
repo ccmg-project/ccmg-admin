@@ -54,11 +54,13 @@ export const commitQuestionVoiceTtsJob = async ({
     questionId,
     targetType = 'question',
     optionId = '',
+    language = 'vi',
 }: {
     jobId: string;
     questionId: string;
     targetType?: string;
     optionId?: string;
+    language?: string;
 }) => {
     const normalizedJobId = String(jobId || '').trim();
     const normalizedQuestionId = String(questionId || '').trim();
@@ -76,6 +78,7 @@ export const commitQuestionVoiceTtsJob = async ({
             questionId: normalizedQuestionId,
             targetType: String(targetType || 'question').trim().toLowerCase() === 'option' ? 'option' : 'question',
             optionId: String(optionId || '').trim(),
+            language: String(language || 'vi').trim(),
         }),
     });
     const payload = await handleResponse(response);
@@ -97,6 +100,7 @@ export const uploadQuestionVoiceFile = async ({
     questionId,
     targetType = 'question',
     optionId = '',
+    language = 'vi',
 }: UploadQuestionVoiceFileParams = {}) => {
     if (!file) {
         throw new Error('Vui lòng chọn file audio để tải lên.');
@@ -119,6 +123,7 @@ export const uploadQuestionVoiceFile = async ({
     formData.append('file', file);
     formData.append('questionId', normalizedQuestionId);
     formData.append('targetType', normalizedTargetType);
+    formData.append('language', String(language || 'vi').trim());
     if (normalizedTargetType === 'option') {
         formData.append('optionId', normalizedOptionId);
     }
@@ -151,6 +156,7 @@ export const generateQuestionVoiceFromText = async ({
     questionId = '',
     targetType = 'question',
     optionId = '',
+    language = 'vi',
 }: GenerateQuestionVoiceParams = {}) => {
     const normalizedQuestionId = String(questionId || '').trim();
     if (!normalizedQuestionId) {
@@ -171,6 +177,7 @@ export const generateQuestionVoiceFromText = async ({
             questionId: normalizedQuestionId,
             targetType: String(targetType || 'question').trim().toLowerCase() === 'option' ? 'option' : 'question',
             optionId: String(optionId || '').trim(),
+            language: String(language || 'vi').trim(),
         }),
     });
 

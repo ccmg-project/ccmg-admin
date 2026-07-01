@@ -3,18 +3,24 @@ export type QuestionOption = {
   text: string;
   isCorrect: boolean;
   label: string | null;
+  audioKey?: string;
+};
+
+export type QuestionTranslation = {
+  content: string;
+  explanation: string;
+  answers: QuestionOption[];
+  audioKey?: string;
 };
 
 export type QuestionDraft = {
   id?: string;
   type?: string;
-  content?: string;
-  options?: QuestionOption[];
+  translations?: Record<string, QuestionTranslation>;
   category?: string;
   topicNumber?: string | number;
   keywords?: string[];
   isVerified?: boolean;
-  explanation?: string;
   explanationUrl?: string;
   [key: string]: unknown;
 };

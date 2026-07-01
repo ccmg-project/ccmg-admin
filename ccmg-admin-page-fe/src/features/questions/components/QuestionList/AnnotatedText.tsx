@@ -35,6 +35,20 @@ type AnnotatedTextProps = {
   termClassName?: string;
 };
 
+const MARKUP_REGEX = /(?:\{\{([^{}]+)\}\})|(?:\[\(([^()]+)\)\])/g;
+const MARKUP_SEPARATOR = ' - ';
+
+export const stripAnnotationMarkup = (rawText: string): string => {
+  if (!rawText) return '';
+  return rawText.replace(MARKUP_REGEX, (fullMatch, match1, match2) => {
+    const markerBody = match1 || match2;
+    if (!markerBody) return fullMatch;
+    const separatorIndex = markerBody.lastIndexOf(MARKUP_SEPARATOR);
+    if (separatorIndex <= 0) return fullMatch;
+    return markerBody.slice(0, separatorIndex).trim();
+  });
+};
+
 const normalizeField = (value?: string): AnnotationField => {
   // Chuẩn hóa field để dữ liệu cũ hoặc thiếu field vẫn được gom đúng phạm vi.
   if (value === ANNOTATION_FIELD.OPTION) return ANNOTATION_FIELD.OPTION;
@@ -190,8 +204,9 @@ const AnnotatedText = ({
   optionIndex = null,
   termClassName = 'question-annotation-term',
 }: AnnotatedTextProps): React.ReactElement | null => {
-  // Component chỉ render highlight khi có annotation hợp lệ, còn lại giữ nguyên text gốc.
-  const source = typeof text === 'string' ? text : '';
+  // Component loại bỏ các marker {{...}} từ text gốc và dựa vào mảng annotations để render highlight
+  const rawText = typeof text === 'string' ? text : '';
+  const source = stripAnnotationMarkup(rawText);
   if (!source) return null;
 
   const scoped = getScopedAnnotations(annotations, field, optionIndex, source);

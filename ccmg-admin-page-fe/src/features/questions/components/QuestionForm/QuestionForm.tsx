@@ -1,11 +1,12 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { FormProvider } from 'react-hook-form';
-import { Form, Layout, Button, Flex, Affix } from 'antd';
+import { Form, Layout, Flex, Affix, Tabs } from 'antd';
 import { SaveOutlined } from '@ant-design/icons';
 import { toast } from 'react-toastify';
 import useQuestionForm from '../../hooks/useQuestionForm';
 import { useDuplicateCheck } from '../../hooks/useDuplicateCheck';
 import { QuestionFormContextType, QuestionFormContext } from './QuestionFormContext';
+import { SUPPORTED_LANGUAGES } from '../../constants';
 
 import QuestionFormHeader from './QuestionFormHeader';
 import QuestionContentSection from './QuestionContentSection';
@@ -14,6 +15,8 @@ import QuestionVoiceSection from './QuestionVoiceSection';
 import QuestionMetadataSection from './QuestionMetadataSection';
 import QuestionDictionaryPanel from './QuestionDictionaryPanel';
 import QuestionPreviewModal from '../QuestionList/QuestionPreviewModal';
+import { generateQuestionVoiceFromText, commitQuestionVoiceTtsJob, uploadQuestionVoiceFile } from '../../../../services/question/questionVoiceApi';
+import { getDictionaryDefinitionById } from '../../../../services/dictionaryApi';
 
 const { Content, Sider } = Layout;
 export interface QuestionFormProps {
@@ -39,16 +42,56 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
   onSyncExamHistories,
   isSyncingExamHistories,
 }) => {
-  const { formMethods, fields, append, remove, createEmptyOption, questionType } = useQuestionForm(draft);
+  const { formMethods, createEmptyOption, questionType } = useQuestionForm(draft);
   const { handleSubmit, formState: { isDirty }, watch } = formMethods;
+
+  // Language State
+  const [activeLang, setActiveLang] = useState<string>(SUPPORTED_LANGUAGES[0].code);
 
   // TTS State
   const [ttsSpeedRate, setTtsSpeedRate] = React.useState(1);
   const [isGeneratingVoice, setIsGeneratingVoice] = React.useState(false);
   const [isGeneratingOptionVoiceById, setIsGeneratingOptionVoiceById] = React.useState<Record<string, boolean>>({});
+
+  const [dictionaryDefinitionMap, setDictionaryDefinitionMap] = useState<Record<string, string>>({});
+
+  // Fetch dictionary definitions
+  useEffect(() => {
+    const missingDefinitionIds = new Set<string>();
+    
+    // Extract dictionary IDs from annotations
+    if (draft?.translations) {
+      Object.values(draft.translations).forEach((trans: any) => {
+        const annotations = trans?.annotations || [];
+        annotations.forEach((item: any) => {
+          const dictId = String(item?.dictionaryId || '').trim();
+          if (dictId) missingDefinitionIds.add(dictId);
+        });
+      });
+    }
+
+    if (missingDefinitionIds.size === 0) return;
+
+    let isMounted = true;
+    const fillDefinitions = async () => {
+      const definitionEntries = await Promise.all(
+        Array.from(missingDefinitionIds).map(async (dictId) => {
+          const definition = await getDictionaryDefinitionById(dictId);
+          return [dictId, definition];
+        })
+      );
+
+      if (!isMounted) return;
+      const definitionMap = Object.fromEntries(definitionEntries);
+      setDictionaryDefinitionMap((prev) => ({ ...prev, ...definitionMap }));
+    };
+
+    fillDefinitions();
+    return () => { isMounted = false; };
+  }, [draft]);
   const [isUploadingQuestionVoice, setIsUploadingQuestionVoice] = React.useState(false);
   const [isUploadingOptionVoiceById, setIsUploadingOptionVoiceById] = React.useState<Record<string, boolean>>({});
-  const [audioPreviewState, setAudioPreviewState] = React.useState({ audioKey: '', audioUrl: '' });
+  const [audioPreviewState, setAudioPreviewState] = React.useState<Record<string, { audioKey: string; audioUrl: string }>>({});
 
   // Annotation State
   const [contentAnnotatedTerms, setContentAnnotatedTerms] = React.useState<any[]>([]);
@@ -72,16 +115,25 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
       : outdatedExamHistoryAnswers > 0
   );
 
-  // Xử lý kiểm tra trùng lặp debounce
-  const content = watch('content');
+  // Xử lý kiểm tra trùng lặp debounce (hiện tại dựa vào bản dịch Tiếng Việt)
+  const content = watch('translations.vi.content');
   const category = watch('category');
-  const options = watch('options');
+  const options = watch('translations.vi.answers');
+  const correctAnswerId = React.useMemo(() => {
+    const activeOption = options?.find((opt: any) => opt?.isCorrect);
+    if (!activeOption) return undefined;
+    
+    // In some components the ID is assigned dynamically by index if missing
+    const index = options?.indexOf(activeOption);
+    return activeOption.id || (activeOption as any).key || String.fromCharCode(65 + (index >= 0 ? index : 0));
+  }, [options]);
   const { duplicateError } = useDuplicateCheck({
     content,
     category,
     type: questionType,
     excludeId: draft?.id,
-    options
+    options,
+    correctAnswerId
   });
   
   const contentError = duplicateError || ''; 
@@ -102,6 +154,8 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
   };
 
   const contextValue: QuestionFormContextType = {
+    activeLang, setActiveLang,
+    draft,
     ttsSpeedRate, setTtsSpeedRate,
     isGeneratingVoice, setIsGeneratingVoice,
     isGeneratingOptionVoiceById, setIsGeneratingOptionVoiceById,
@@ -114,12 +168,122 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
     dictionaryPanelState, setDictionaryPanelState,
     selectedDictionaryRange, setSelectedDictionaryRange,
     isDictionaryModalOpen, setIsDictionaryModalOpen,
-    dictionaryDefinitionMap: {}, // To be implemented
+    dictionaryDefinitionMap,
     handleTTSGenerate: async () => {
-      toast.info('Tính năng tạo giọng đọc tự động (TTS) đang được nâng cấp lên kiến trúc mới. Vui lòng thử lại sau.');
+      // Lấy ID câu hỏi hiện tại để làm khoá tạo giọng đọc
+      const questionId = draft?.id;
+      // Trích xuất nội dung câu hỏi dựa theo ngôn ngữ đang được chọn (activeLang)
+      const currentText = watch(`translations.${activeLang}.content`);
+      
+      // Nếu câu hỏi chưa được lưu lần nào (chưa có ID), yêu cầu người dùng lưu trước
+      if (!questionId) {
+        toast.error('Vui lòng lưu câu hỏi trước khi tạo giọng đọc.');
+        return;
+      }
+      
+      // Nếu nội dung trống, không thể tạo TTS
+      if (!currentText) {
+        toast.error('Nội dung câu hỏi rỗng, không thể tạo giọng đọc.');
+        return;
+      }
+
+      // Bật trạng thái loading để vô hiệu hóa nút bấm
+      setIsGeneratingVoice(true);
+      try {
+        // Gửi yêu cầu khởi tạo Job TTS chạy ngầm, truyền kèm mã ngôn ngữ (language)
+        const { jobId } = await generateQuestionVoiceFromText({
+          text: currentText,
+          speedRate: ttsSpeedRate,
+          questionId,
+          targetType: 'question',
+          language: activeLang,
+        });
+        
+        // Gửi yêu cầu commit (lưu trữ âm thanh lên S3) khi Job hoàn tất
+        const result = await commitQuestionVoiceTtsJob({
+          jobId,
+          questionId,
+          targetType: 'question',
+          language: activeLang,
+        });
+
+        // Cập nhật lại khoá âm thanh (audioKey) vào tab ngôn ngữ tương ứng trong React Hook Form
+        formMethods.setValue(`translations.${activeLang}.audioKey`, result.audioKey, { shouldDirty: true });
+        
+        // Cập nhật URL nghe thử theo ngôn ngữ tương ứng (không dùng chung cho mọi tab)
+        setAudioPreviewState((prev) => ({
+          ...prev,
+          [activeLang]: { audioKey: result.audioKey, audioUrl: result.audioUrl },
+        }));
+        
+        toast.success('Đã tạo và gắn giọng đọc thành công vào câu hỏi.');
+      } catch (error: any) {
+        // Thông báo lỗi nếu có trục trặc trong quá trình tạo hoặc commit
+        toast.error(error.message || 'Có lỗi xảy ra khi tạo giọng đọc.');
+      } finally {
+        // Tắt trạng thái loading
+        setIsGeneratingVoice(false);
+      }
     },
     handleTTSOptionGenerate: async (optionIndex: number) => {
-      toast.info(`Tính năng tạo giọng đọc tự động (TTS) cho đáp án đang được nâng cấp. Vui lòng thử lại sau.`);
+      // Lấy thông tin cần thiết từ form
+      const questionId = draft?.id;
+      if (!questionId) {
+        toast.error('Vui lòng lưu câu hỏi trước khi tạo giọng đọc cho đáp án.');
+        return;
+      }
+
+      const options = watch(`translations.${activeLang}.answers`) || [];
+      const option = options[optionIndex];
+      if (!option?.text?.trim()) {
+        toast.error(`Đáp án ${String.fromCharCode(65 + optionIndex)} chưa có nội dung.`);
+        return;
+      }
+
+      // Lấy optionId (A, B, C, D...) từ đáp án
+      const optionId = option.id || (option as any).key || String.fromCharCode(65 + optionIndex);
+
+      // Đánh dấu đang tạo voice cho đáp án này
+      setIsGeneratingOptionVoiceById((prev) => ({ ...prev, [optionIndex]: true }));
+      try {
+        // Gọi API tạo TTS cho đáp án, truyền targetType = 'option'
+        const { jobId } = await generateQuestionVoiceFromText({
+          text: option.text,
+          speedRate: ttsSpeedRate,
+          questionId,
+          targetType: 'option',
+          optionId,
+          language: activeLang,
+        });
+
+        // Commit audio lên S3 và lưu vào DB
+        const result = await commitQuestionVoiceTtsJob({
+          jobId,
+          questionId,
+          targetType: 'option',
+          optionId,
+          language: activeLang,
+        });
+
+        // Cập nhật audioKey vào form theo ngôn ngữ hiện tại
+        formMethods.setValue(
+          `translations.${activeLang}.answers.${optionIndex}.audioKey`,
+          result.audioKey,
+          { shouldDirty: true },
+        );
+
+        // Lưu URL nghe thử vào preview state theo key riêng: lang_option_index
+        setAudioPreviewState((prev) => ({
+          ...prev,
+          [`${activeLang}_option_${optionIndex}`]: { audioKey: result.audioKey, audioUrl: result.audioUrl },
+        }));
+
+        toast.success(`Đã tạo giọng đọc cho đáp án ${String.fromCharCode(65 + optionIndex)}.`);
+      } catch (error: any) {
+        toast.error(error.message || `Lỗi khi tạo giọng đọc cho đáp án ${String.fromCharCode(65 + optionIndex)}.`);
+      } finally {
+        setIsGeneratingOptionVoiceById((prev) => ({ ...prev, [optionIndex]: false }));
+      }
     },
     handleTTSUpload: async () => {
       toast.info('Tính năng tải file âm thanh đang được nâng cấp. Vui lòng thử lại sau.');
@@ -153,11 +317,23 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
           
           <Layout style={{ background: 'transparent', gap: 24 }} hasSider>
             <Content style={{ display: 'flex', flexDirection: 'column', gap: 24, overflow: 'visible' }}>
-              <QuestionContentSection />
-              
-              {questionType === 'multiple-choice' && (
-                <QuestionOptionsSection fields={fields} append={append} remove={remove} />
-              )}
+              <Tabs 
+                type="card" 
+                activeKey={activeLang} 
+                onChange={setActiveLang}
+                items={SUPPORTED_LANGUAGES.map(lang => ({
+                  key: lang.code,
+                  label: lang.label,
+                  children: (
+                    <Flex vertical gap={24} style={{ marginTop: 16 }}>
+                      <QuestionContentSection langCode={lang.code} />
+                      {questionType === 'multiple-choice' && (
+                        <QuestionOptionsSection langCode={lang.code} />
+                      )}
+                    </Flex>
+                  )
+                }))}
+              />
             </Content>
 
             <Sider width={320} style={{ background: 'transparent' }} breakpoint="xl" collapsedWidth={0}>

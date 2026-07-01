@@ -650,3 +650,27 @@ code {
   pointer-events: none;
   display: block; /* For Firefox */
 }
+
+/* Dictionary Annotation Styles */
+.question-annotation-term {
+  border-bottom: 2px dotted var(--color-primary);
+  color: var(--color-primary);
+  font-weight: 600;
+  cursor: help;
+  position: relative;
+  transition: all 0.2s ease;
+  padding: 0 2px;
+  background-color: rgba(var(--color-primary-rgb), 0.05);
+  border-radius: 4px;
+}
+.question-annotation-term:hover {
+  background-color: rgba(var(--color-primary-rgb), 0.15);
+}
+[data-theme='dark'] .question-annotation-term {
+  border-bottom: 2px dotted #8ab7e6;
+  color: #8ab7e6;
+  background-color: rgba(138, 183, 230, 0.1);
+}
+[data-theme='dark'] .question-annotation-term:hover {
+  background-color: rgba(138, 183, 230, 0.2);
+}

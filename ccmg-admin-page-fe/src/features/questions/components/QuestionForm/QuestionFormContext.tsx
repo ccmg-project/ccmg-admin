@@ -2,6 +2,11 @@ import React, { createContext, useContext, useState } from 'react';
 import { UseFormReturn } from 'react-hook-form';
 
 export interface QuestionFormContextType {
+  // Language State
+  activeLang: string;
+  setActiveLang: React.Dispatch<React.SetStateAction<string>>;
+  draft: any;
+
   // TTS State
   ttsSpeedRate: number;
   setTtsSpeedRate: React.Dispatch<React.SetStateAction<number>>;
@@ -13,8 +18,8 @@ export interface QuestionFormContextType {
   setIsUploadingQuestionVoice: React.Dispatch<React.SetStateAction<boolean>>;
   isUploadingOptionVoiceById: Record<string, boolean>;
   setIsUploadingOptionVoiceById: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
-  audioPreviewState: { audioKey: string; audioUrl: string };
-  setAudioPreviewState: React.Dispatch<React.SetStateAction<{ audioKey: string; audioUrl: string }>>;
+  audioPreviewState: Record<string, { audioKey: string; audioUrl: string }>;
+  setAudioPreviewState: React.Dispatch<React.SetStateAction<Record<string, { audioKey: string; audioUrl: string }>>>;
 
   // Annotation State
   contentAnnotatedTerms: any[];

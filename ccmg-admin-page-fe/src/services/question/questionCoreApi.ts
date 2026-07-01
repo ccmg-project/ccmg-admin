@@ -245,19 +245,19 @@ export const deleteQuestion = async (category: string, questionId: string, type 
     return payload;
 };
 
-export const checkDuplicate = async (content: string, type: string, category: string, excludeId: string | null = null, options: any[] = []) => {
+export const checkDuplicate = async (content: string, type: string, category: string, excludeId: string | null = null, options: any[] = [], correctAnswerId?: string) => {
     const normalizedContent = normalizeQuestionContent(content);
     const normalizedCategory = getQuestionCategoryParam(category, 'CO_SO');
     const normalizedOptions = Array.isArray(options)
         ? options.map((option, index) => {
             const key = option?.key || option?.label || getLabel(index);
             return {
-                key,
-                label: key,
+                id: key,
                 text: normalizeOptionText(option?.text, key),
-                isCorrect: Boolean(option?.isCorrect),
+                audioKey: option?.audioKey || '',
             };
         })
+        .filter(opt => opt.text || opt.audioKey)
         : [];
     const normalizedExcludeId = String(excludeId || '').trim();
 
@@ -266,7 +266,7 @@ export const checkDuplicate = async (content: string, type: string, category: st
         return {
             exists: essays.some((essay) => (
                 String(essay.id || '') !== normalizedExcludeId &&
-                normalizeQuestionContent(essay.content) === normalizedContent
+                normalizeQuestionContent(essay.translations?.vi?.content || essay.content) === normalizedContent
             )),
         };
     }
@@ -274,10 +274,15 @@ export const checkDuplicate = async (content: string, type: string, category: st
     const response = await apiFetch('/v1/questions/check-duplicate', {
         method: 'POST',
         body: JSON.stringify({
-            content: normalizedContent,
+            translations: {
+                vi: {
+                    content: normalizedContent,
+                    answers: normalizedOptions,
+                }
+            },
             category: normalizedCategory,
-            options: normalizedOptions,
             ...(normalizedExcludeId ? { excludeId: normalizedExcludeId } : {}),
+            ...(correctAnswerId ? { correctAnswerId } : {}),
         }),
     });
     const payload = await handleResponse(response);

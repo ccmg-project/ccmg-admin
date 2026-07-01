@@ -44,6 +44,7 @@ type DraggableOptionProps = {
   dictionaryDefinitions?: Record<string, string>;
   onAnnotationClick?: (payload: AnnotationClickPayload, optionIndex: number) => void;
   onLiveTextChange?: (optionIndex: number, value: string) => void;
+  namePrefix: string;
 };
 
 const getOptionTextError = (
@@ -74,6 +75,7 @@ const DraggableOption = ({
   dictionaryDefinitions = {},
   onAnnotationClick,
   onLiveTextChange,
+  namePrefix,
 }: DraggableOptionProps) => {
   const optionRef = useRef<HTMLDivElement | null>(null);
 
@@ -153,7 +155,7 @@ const DraggableOption = ({
 
       <div style={{ flex: 1, position: 'relative', minWidth: 0 }}>
         <Controller
-          name={`options.${index}.text`}
+          name={`${namePrefix}.text`}
           control={control}
           rules={{ required: `Vui lòng nhập nội dung đáp án ${optionLabel}` }}
           render={({ field: inputField }) => (
@@ -187,7 +189,7 @@ const DraggableOption = ({
         />
         {optionError?.message && <div style={{ color: '#ff4d4f', fontSize: '12px', marginTop: '4px' }}>{optionError.message}</div>}
         
-        {/* Audio URL Display and Upload */}
+        {/* Hiển thị audio của đáp án theo ngôn ngữ hiện tại */}
         <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Button 
             icon={<UploadOutlined />} 
@@ -197,13 +199,17 @@ const DraggableOption = ({
             Tải lên audio
           </Button>
           <Controller
-            name={`options.${index}.audioUrl`}
+            name={`${namePrefix}.audioKey`}
             control={control}
-            render={({ field: audioField }) => (
-              audioField.value ? (
-                <audio controls src={audioField.value} style={{ height: '36px', flex: 1, minWidth: '240px' }} />
-              ) : <span style={{ fontSize: '12px', color: '#8c8c8c' }}>Chưa có âm thanh</span>
-            )}
+            render={({ field: audioField }) => {
+              // Tạo URL nghe thử: ưu tiên audioKey -> build từ CDN
+              const rawKey = String(audioField.value || '').trim();
+              const cdnBase = String(process.env.REACT_APP_AWS_S3_CDN_URL || '').trim().replace(/\/+$/g, '');
+              const audioUrl = rawKey && cdnBase ? `${cdnBase}/${rawKey}` : '';
+              return audioUrl ? (
+                <audio controls src={audioUrl} style={{ height: '36px', flex: 1, minWidth: '240px' }} />
+              ) : <span style={{ fontSize: '12px', color: '#8c8c8c' }}>Chưa có âm thanh</span>;
+            }}
           />
         </div>
       </div>
