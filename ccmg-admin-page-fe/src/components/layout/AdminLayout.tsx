@@ -5,6 +5,7 @@ import QuestionListPage from '../../features/questions/components/QuestionList/Q
 import QuestionFormPage from '../../features/questions/components/QuestionForm/QuestionFormPage';
 import UserListPage from '../../features/users/components/UserListPage/UserListPage';
 import RoleListPage from '../../features/roles/components/RoleListPage';
+import RankingConfigPage from '../../features/ranking/components/RankingConfigPage';
 import ExamCreationPage from '../../features/exams/components/ExamCreationPage';
 import ExamListPage from '../../features/exams/components/ExamListPage';
 import TopicListPage from '../../features/topics/components/TopicList/TopicListPage';
@@ -157,6 +158,7 @@ const AdminLayout = () => {
           <Route path="/announcements" element={<AdminRoute allowedRoles={['admin']}><AnnouncementListPage /></AdminRoute>} />
           <Route path="/users" element={<AdminRoute allowedRoles={['admin']}><UserListPage /></AdminRoute>} />
           <Route path="/roles" element={<AdminRoute allowedRoles={['admin']}><RoleListPage /></AdminRoute>} />
+          <Route path="/ranking-config" element={<AdminRoute allowedRoles={['admin']}><RankingConfigPage /></AdminRoute>} />
           <Route path="/approval-requests" element={<AdminRoute allowedRoles={['admin']}><ApprovalRequestListPage /></AdminRoute>} />
           <Route path="/" element={<AdminRoute allowedRoles={['admin', 'law']}><QuestionListPage /></AdminRoute>} />
         </Routes>

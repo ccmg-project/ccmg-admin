@@ -55,7 +55,7 @@ const RoleFormModal = ({ isOpen, onClose, onSubmit, initialData, isSaving }: Rol
           label="Tên vai trò"
           rules={[{ required: true, message: 'Vui lòng nhập tên vai trò' }]}
         >
-          <Input placeholder="Ví dụ: Editor, Moderator..." disabled={isSystemRole || !!initialData} />
+          <Input placeholder="Ví dụ: Editor, Moderator..." disabled={isSystemRole} />
         </Form.Item>
 
         <Form.Item
