@@ -68,7 +68,7 @@ const RoleTable = ({
       render: (_value, role) => (
         <Space size={4}>
           <Tooltip title="Thiết lập quyền">
-            <Button type="text" onClick={() => onViewPermissions(role)} style={{ color: '#1677ff', background: '#e6f4ff' }}>
+            <Button type="text" onClick={() => onViewPermissions(role)}>
               <SettingOutlined />
             </Button>
           </Tooltip>

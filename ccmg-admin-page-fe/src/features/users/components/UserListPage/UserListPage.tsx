@@ -147,18 +147,16 @@ const UserListPage = () => {
       <PageHeader
         className="page-header-minimal"
         title="Quản Lý Người Dùng"
-        description="Theo dõi và quản lý tài khoản thành viên hệ thống"
+        description={<>Theo dõi và quản lý tài khoản thành viên hệ thống (Tổng: <strong style={{ color: 'var(--color-primary)' }}>{summary.total}</strong> người dùng)</>}
       />
 
-      <UserStats stats={stats} />
-
       <Card 
-        className="data-container-card" 
+        className="data-container-card table-container" 
         bordered={false}
         styles={{ body: { padding: 0 } }}
         style={{ borderRadius: 8, boxShadow: '0 2px 8px rgba(0,0,0,0.04)', overflow: 'hidden' }}
       >
-        <div style={{ padding: '16px 24px', borderBottom: '1px solid #f0f0f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <UserFilter
             onRefresh={handleRefresh}
             searchTerm={searchTerm}
@@ -178,7 +176,7 @@ const UserListPage = () => {
           onViewPermissions={handleViewPermissions}
         />
 
-        <div style={{ padding: '16px 24px', display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid #f0f0f0' }}>
+        <div style={{ padding: '16px 24px', display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid var(--border-color)' }}>
           <Pagination
             total={pagination.total}
             page={currentPage}

@@ -106,68 +106,7 @@
     overflow: hidden;
 }
 
-/* Navigation */
-.sidebar-nav {
-    flex: 1;
-    min-height: 0;
-    padding: 0 16px;
-    overflow-y: auto;
-}
 
-.nav-item {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding: 14px 20px;
-    margin-bottom: 8px;
-    color: rgba(255, 255, 255, 0.7);
-    text-decoration: none;
-    border-radius: 12px;
-    transition: all 0.2s ease;
-    font-size: 15px;
-    font-weight: 500;
-}
-
-.nav-item:hover {
-    color: white;
-    background: rgba(255, 255, 255, 0.1);
-    transform: translateX(4px);
-}
-
-.nav-item.active {
-    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
-    color: white;
-    font-weight: 600;
-    box-shadow: 0 4px 12px rgba(var(--color-primary-rgb), 0.4);
-}
-
-.nav-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    flex-shrink: 0;
-}
-
-.nav-label {
-    white-space: nowrap;
-    overflow: hidden;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    opacity: 1;
-    max-width: 200px;
-}
-
-.sidebar.collapsed .nav-label {
-    opacity: 0;
-    max-width: 0;
-}
-
-.sidebar.collapsed .nav-item {
-    justify-content: center;
-    padding: 12px;
-    gap: 0;
-}
 
 /* Collapse Toggle */
 .collapse-toggle {
@@ -179,6 +118,7 @@
     border-radius: 50%;
     background: var(--color-primary);
     border: 3px solid var(--bg-app);
+    padding: 0;
     color: white;
     cursor: pointer;
     display: flex;
@@ -225,19 +165,7 @@
     gap: 0;
 }
 
-.user-avatar {
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: #64748b;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 14px;
-    font-weight: 600;
-    color: white;
-    flex-shrink: 0;
-}
+
 
 .sidebar-user-info {
     display: flex;
@@ -290,6 +218,7 @@
     border-radius: 6px;
     background: transparent;
     border: none;
+    padding: 0;
     color: #cbd5e1;
     cursor: pointer;
     display: flex;
@@ -309,19 +238,7 @@
     border-right-color: #20324d;
 }
 
-[data-theme='dark'] .nav-item {
-    color: #aebbd0;
-}
 
-[data-theme='dark'] .nav-item:hover {
-    color: #e9f2ff;
-    background: rgba(53, 88, 134, 0.28);
-}
-
-[data-theme='dark'] .nav-item.active {
-    background: linear-gradient(135deg, #1f6fb5 0%, #1b5f9a 100%);
-    color: #f4f8ff;
-}
 
 [data-theme='dark'] .collapse-toggle {
     border-color: #0f1c33;

@@ -10,14 +10,14 @@
 
 .page-header-minimal h2 {
     margin: 0 0 8px;
-    color: #111827;
+    color: var(--text-primary, #111827);
     font-size: 1.5rem;
     font-weight: 700;
 }
 
 .page-header-minimal p {
     margin: 0;
-    color: #6b7280;
+    color: var(--text-muted, #6b7280);
     font-size: 0.95rem;
 }
 
@@ -38,8 +38,9 @@
 }
 
 .data-container-card .ant-table-thead > tr > th {
-    background: #f9fafb;
-    color: #4b5563;
+    background: var(--bg-surface-soft, #f9fafb);
+    color: var(--text-secondary, #4b5563);
+    border-bottom: 1px solid var(--border-color);
     font-weight: 600;
     text-transform: uppercase;
     font-size: 0.75rem;

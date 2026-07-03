@@ -50,6 +50,7 @@ const UserFilter = ({
       loading={isRefreshing}
       onClick={onRefresh}
       title="Làm mới danh sách"
+      className="btn-icon"
     />
   </Space.Compact>
 );

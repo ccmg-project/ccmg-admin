@@ -139,7 +139,7 @@ const UserTable = ({
       render: (_value, user) => (
         <Space size={4}>
           <Tooltip title="Xem chi tiết quyền">
-            <Button type="text" onClick={() => onViewPermissions(user)} style={{ color: '#1677ff', background: '#e6f4ff' }}>
+            <Button type="text" onClick={() => onViewPermissions(user)} className="btn-icon">
               <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg>
             </Button>
           </Tooltip>
@@ -157,7 +157,7 @@ const UserTable = ({
   return (
     <Table<UserItem>
       rowKey="id"
-      className="user-table-card"
+      className="user-table"
       columns={columns}
       dataSource={users}
       loading={loading}

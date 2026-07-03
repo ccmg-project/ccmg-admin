@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button, Checkbox, Collapse, Drawer, Space, Spin, Typography, theme } from 'antd';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { fetchPermissions, getRolePermissions, replaceRolePermissions } from '../../../../services/adminAccessApi';
 import type { PermissionItem, RoleItem } from '../../types';
@@ -23,6 +23,7 @@ const groupPermissions = (permissions: PermissionItem[]) => {
 
 const PermissionDrawer = ({ isOpen, onClose, role, onSuccess }: PermissionDrawerProps) => {
   const { token } = theme.useToken();
+  const queryClient = useQueryClient();
   const [selectedKeys, setSelectedKeys] = React.useState<string[]>([]);
   const [isSaving, setIsSaving] = React.useState(false);
 
@@ -71,6 +72,7 @@ const PermissionDrawer = ({ isOpen, onClose, role, onSuccess }: PermissionDrawer
     setIsSaving(true);
     try {
       await replaceRolePermissions(role.id, { permissionKeys: selectedKeys });
+      queryClient.invalidateQueries({ queryKey: ['rolePermissions', role.id] });
       toast.success('Cập nhật phân quyền thành công');
       onSuccess();
       onClose();

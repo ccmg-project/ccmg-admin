@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { NavLink } from 'react-router-dom';
-import { Button } from 'antd';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Button, Menu, ConfigProvider, Avatar } from 'antd';
 import { useAuth } from '../../context/AuthContext';
 import type { ThemeMode } from '../../shared/types/theme';
 import './Sidebar.css';
@@ -113,6 +113,17 @@ const IconShieldCheck = () => (
   </svg>
 );
 
+const IconTrophy = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+    <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+    <path d="M4 22h16" />
+    <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+    <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+    <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+  </svg>
+);
+
 const IconKey = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
     <path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4" />
@@ -166,6 +177,7 @@ const navItems: NavItem[] = [
   { path: '/announcements', label: 'Tin tức & Thông báo', icon: <IconBell /> },
   { path: '/users', label: 'Quản lý người dùng', icon: <IconUsers /> },
   { path: '/roles', label: 'Quản lý vai trò', icon: <IconKey /> },
+  { path: '/ranking-config', label: 'Cấu hình xếp hạng', icon: <IconTrophy /> },
   { path: '/approval-requests', label: 'Duyệt thay đổi', icon: <IconShieldCheck /> },
 ];
 
@@ -188,6 +200,8 @@ const Sidebar = ({
 }: SidebarProps) => {
   const { user, logout } = useAuth();
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
   const isDarkTheme = theme === 'dark';
   const userRoles = Array.isArray(user?.roles) ? user.roles : [];
 
@@ -195,14 +209,23 @@ const Sidebar = ({
     await logout();
   };
 
+  const menuItems = navItems
+    .filter((item) => canViewNavItem(item, userRoles))
+    .map((item) => ({
+      key: item.path,
+      icon: <span className="ant-menu-custom-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{item.icon}</span>,
+      label: item.label,
+    }));
+
   return (
     <aside className={`sidebar ${isCollapsed ? 'collapsed' : ''} ${isOpen ? 'mobile-open' : ''}`}>
-      <Button
+      <button
+        type="button"
         className="mobile-close-btn"
         onClick={onClose}
-        type="text"
-        icon={<IconChevron direction="left" />}
-      />
+      >
+        <IconChevron direction="left" />
+      </button>
 
       <div className="sidebar-header">
         <div className="logo-container">
@@ -210,37 +233,57 @@ const Sidebar = ({
         </div>
       </div>
 
-      <nav className="sidebar-nav">
-        {navItems
-          .filter((item) => canViewNavItem(item, userRoles))
-          .map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              className={({ isActive }) =>
-                `nav-item ${isActive ? 'active' : ''} ${item.highlight ? 'highlight' : ''}`
+      <div className="sidebar-nav-container" style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
+        <ConfigProvider
+          theme={{
+            components: {
+              Menu: {
+                itemBg: 'transparent',
+                itemColor: isDarkTheme ? '#aebbd0' : 'rgba(255, 255, 255, 0.7)',
+                itemHoverBg: isDarkTheme ? 'rgba(53, 88, 134, 0.28)' : 'rgba(255, 255, 255, 0.1)',
+                itemHoverColor: isDarkTheme ? '#e9f2ff' : '#ffffff',
+                itemSelectedBg: isDarkTheme ? 'linear-gradient(135deg, #1f6fb5 0%, #1b5f9a 100%)' : 'linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%)',
+                itemSelectedColor: isDarkTheme ? '#f4f8ff' : '#ffffff',
+                itemMarginInline: 16,
+                itemBorderRadius: 12,
+                itemHeight: 48,
+                iconSize: 20,
               }
-              end={item.path === '/questions'}
-            >
-              <span className="nav-icon">{item.icon}</span>
-              <span className="nav-label">{item.label}</span>
-            </NavLink>
-          ))}
-      </nav>
+            }
+          }}
+        >
+          <Menu
+            mode="inline"
+            theme={isDarkTheme ? 'dark' : 'light'}
+            selectedKeys={[location.pathname === '/' ? '/questions' : location.pathname]}
+            items={menuItems}
+            onClick={({ key }) => {
+              navigate(key);
+              if (isOpen) onClose();
+            }}
+            inlineCollapsed={isCollapsed}
+            style={{ borderRight: 'none', background: 'transparent' }}
+          />
+        </ConfigProvider>
+      </div>
 
-      <Button
+      <button
+        type="button"
         className="collapse-toggle"
         onClick={() => setIsCollapsed((prev) => !prev)}
         title={isCollapsed ? 'Mở rộng' : 'Thu gọn'}
-        type="text"
-        icon={<IconChevron direction={isCollapsed ? 'right' : 'left'} />}
-      />
+      >
+        <IconChevron direction={isCollapsed ? 'right' : 'left'} />
+      </button>
 
       <div className="sidebar-footer">
         <div className="user-profile">
-          <div className="user-avatar">
+          <Avatar 
+            size={32} 
+            style={{ backgroundColor: '#64748b', fontWeight: 600, flexShrink: 0 }}
+          >
             {user?.displayName?.[0]?.toUpperCase() || user?.username?.[0]?.toUpperCase() || 'U'}
-          </div>
+          </Avatar>
           <div className="sidebar-user-info">
             <span className="sidebar-user-name">{user?.displayName || user?.username || 'User'}</span>
             <span className="user-role">
@@ -250,20 +293,22 @@ const Sidebar = ({
         </div>
 
         <div className="sidebar-footer-actions">
-          <Button
+          <button
+            type="button"
             className="sidebar-theme-btn"
             onClick={onToggleTheme}
             title={isDarkTheme ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
-            type="text"
-            icon={isDarkTheme ? <IconSun /> : <IconMoon />}
-          />
-          <Button
+          >
+            {isDarkTheme ? <IconSun /> : <IconMoon />}
+          </button>
+          <button
+            type="button"
             className="logout-btn"
             onClick={handleLogout}
             title="Đăng xuất"
-            type="text"
-            icon={<IconLogout />}
-          />
+          >
+            <IconLogout />
+          </button>
         </div>
       </div>
     </aside>
