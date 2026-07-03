@@ -1,4 +1,4 @@
-import { apiFetch, handleResponse } from '../apiClient';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
 import {
     buildAudioUrlFromKey,
     normalizeAsyncJobStatus,

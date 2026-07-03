@@ -12,7 +12,7 @@ import type {
   AnnouncementFormValues,
   AnnouncementPayload,
 } from '../../types';
-import { checkDuplicateAnnouncement } from '../../../../services/announcementApi';
+import { checkDuplicateAnnouncement } from 'features/announcements/api/announcementApi';
 import useDebounce from '../../../../hooks/useDebounce';
 import './AnnouncementModal.css';
 

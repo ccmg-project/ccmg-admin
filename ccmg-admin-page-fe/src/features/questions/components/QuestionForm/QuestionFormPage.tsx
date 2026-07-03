@@ -12,7 +12,7 @@ import {
   getQuestionById,
   getQuestionExamHistoryUsage,
   syncQuestionExamHistories,
-} from '../../../../services/questionApi';
+} from 'features/questions/api/questionApi';
 
 type QuestionCacheItem = {
   id?: string | number;

@@ -1,4 +1,4 @@
-import { apiFetch, handleResponse } from '../apiClient';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
 import { getQuestionCategoryParam, mapEssayFromApi } from './questionUtils';
 
 export const listEssayQuestions = async (category = '') => {

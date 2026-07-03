@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef } from 'react';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 import { toast } from 'react-toastify';
-import { apiFetch, handleResponse } from '../../services/apiClient';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
 
 type RichTextEditorProps = {
   value?: string;

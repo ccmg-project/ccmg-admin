@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { getCurrentUser, login as loginApi, logout as logoutApi } from '../services/authApi';
+import { getCurrentUser, login as loginApi, logout as logoutApi } from 'features/auth/api/authApi';
 
 export type AdminUser = {
   id?: string | number;

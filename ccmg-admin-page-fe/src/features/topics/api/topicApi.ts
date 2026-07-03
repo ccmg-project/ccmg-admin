@@ -1,11 +1,11 @@
-import { apiFetch, handleResponse } from './apiClient';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
 import type {
   DuplicateTopicResult,
   Lesson,
   LessonFormValues,
   Topic,
   TopicFormValues,
-} from '../features/topics/types';
+} from '../types';
 
 type ApiRecord = Record<string, any>;
 

@@ -8,7 +8,7 @@ import {
 } from '@ant-design/icons';
 import { Avatar, Button, Space, Table, Tag, Tooltip, Typography, type TableColumnsType, Skeleton } from 'antd';
 import { useQuery } from '@tanstack/react-query';
-import { getUserRoles } from '../../../../services/adminAccessApi';
+import { getUserRoles } from 'features/roles/api/adminAccessApi';
 import type { UserItem } from '../../types';
 
 // Component con để fetch và hiển thị role cho từng dòng user mà không làm chậm payload chính.

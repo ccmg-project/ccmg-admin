@@ -3,7 +3,7 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 
-import { listQuestionsByCategory, listEssayQuestions, checkBatchExistence } from '../../../services/questionApi';
+import { listQuestionsByCategory, listEssayQuestions, checkBatchExistence } from 'features/questions/api/questionApi';
 import {
   createExam,
   getExamById,
@@ -11,7 +11,7 @@ import {
   checkDuplicateName,
   randomMultipleChoiceQuestions,
   listExamsByCategory,
-} from '../../../services/examApi';
+} from 'features/exams/api/examApi';
 import { filterQuestionsByTerm } from '../../../utils/stringUtils';
 import { parseQuestionsFromDocx } from '../../../utils/docxParser';
 import useDebounce from '../../../hooks/useDebounce';

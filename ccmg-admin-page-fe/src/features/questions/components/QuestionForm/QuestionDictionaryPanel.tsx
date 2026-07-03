@@ -3,7 +3,7 @@ import { Card, Button, Input, List, Typography, Space, Flex, Empty, Modal, Form 
 import { SearchOutlined, BookOutlined, PlusOutlined, CloseOutlined } from '@ant-design/icons';
 import { useQuestionFormContext } from './QuestionFormContext';
 import { useQuery } from '@tanstack/react-query';
-import { fetchDictionaries, createDictionary } from '../../../../services/dictionaryApi';
+import { fetchDictionaries, createDictionary } from 'features/dictionaries/api/dictionaryApi';
 import { toast } from 'react-toastify';
 import useDebounce from '../../../../hooks/useDebounce';
 

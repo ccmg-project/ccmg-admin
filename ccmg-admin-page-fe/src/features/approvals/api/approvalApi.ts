@@ -1,11 +1,11 @@
-import { apiFetch, handleResponse } from './apiClient';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
 import {
     compactPayload,
     toQueryString,
     wait,
     type PlainPayload,
     type QueryParams,
-} from '../shared/api';
+} from 'shared/api/apiHelpers';
 
 const BATCH_ACTION_POLL_INTERVAL_MS = 3000;
 const BATCH_ACTION_POLL_TIMEOUT_MS = 10 * 60 * 1000;

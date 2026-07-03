@@ -1,4 +1,4 @@
-import { apiFetch, handleResponse } from './apiClient';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
 
 const BULK_ACTION_POLL_INTERVAL_MS = 1500;
 const BULK_ACTION_POLL_TIMEOUT_MS = 10 * 60 * 1000;

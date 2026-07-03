@@ -1,10 +1,10 @@
 // API quản lý câu hỏi - trắc nghiệm và tự luận (Đã được refactor)
-export * from './question/questionUtils';
-export * from './question/questionCoreApi';
-export * from './question/questionVoiceApi';
-export * from './question/questionBatchApi';
-export * from './question/questionImportApi';
-export * from './question/questionEssayApi';
+export * from './questionUtils';
+export * from './questionCoreApi';
+export * from './questionVoiceApi';
+export * from './questionBatchApi';
+export * from './questionImportApi';
+export * from './questionEssayApi';
 
 import {
     listQuestionsByCategory,
@@ -16,26 +16,26 @@ import {
     checkDuplicate,
     checkQuestionUsage,
     getQuestionExamHistoryUsage,
-} from './question/questionCoreApi';
+} from './questionCoreApi';
 import {
     listEssayQuestions,
-} from './question/questionEssayApi';
+} from './questionEssayApi';
 import {
     uploadQuestionVoiceFile,
-} from './question/questionVoiceApi';
+} from './questionVoiceApi';
 import {
     bulkUpdateQuestionTopicNumber,
     bulkUpdateQuestionStatus,
     bulkDeleteMultipleChoiceQuestions,
     syncQuestionExamHistories,
-} from './question/questionBatchApi';
+} from './questionBatchApi';
 import {
     checkBatchExistence,
     importQuestionsFromSpreadsheet,
     confirmQuestionsImport,
     downloadQuestionImportTemplate,
     downloadAllQuestionsExport,
-} from './question/questionImportApi';
+} from './questionImportApi';
 
 export default {
     listQuestionsByCategory,

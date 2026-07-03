@@ -15,7 +15,7 @@ import {
     bulkUpdateQuestionTopicNumber,
     bulkUpdateQuestionStatus,
     bulkDeleteMultipleChoiceQuestions,
-} from '../../../../services/questionApi';
+} from 'features/questions/api/questionApi';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 import RouteLoading from '../../../../components/common/RouteLoading';
 

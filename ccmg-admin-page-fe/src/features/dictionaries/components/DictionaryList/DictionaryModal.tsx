@@ -3,7 +3,7 @@ import { Button, Form, Input, Modal, Space, Typography, Tabs } from 'antd';
 import { toast } from 'react-toastify';
 import useDebounce from '../../../../hooks/useDebounce';
 import { normalizeMultilineContent, normalizeQuestionContent } from '../../../../utils/stringUtils';
-import { checkDuplicateDictionary } from '../../../../services/dictionaryApi';
+import { checkDuplicateDictionary } from 'features/dictionaries/api/dictionaryApi';
 import type { DictionaryItem, DictionaryPayload, DictionaryTranslation } from '../../types';
 
 type DictionaryModalProps = {

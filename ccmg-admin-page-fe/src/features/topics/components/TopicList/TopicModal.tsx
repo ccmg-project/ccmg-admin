@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Form, Input, Modal, Tag } from 'antd';
 import { toast } from 'react-toastify';
 
-import { checkDuplicateTopic } from '../../../../services/topicApi';
+import { checkDuplicateTopic } from 'features/topics/api/topicApi';
 import useDebounce from '../../../../hooks/useDebounce';
 import { getTopicCategoryLabel } from '../../constants';
 import type { Topic, TopicCategory, TopicFormValues } from '../../types';

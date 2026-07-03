@@ -2,14 +2,14 @@ import {
     capitalizeFirstCharacter,
     normalizeOptionText,
     normalizeQuestionContent,
-} from '../../utils/stringUtils';
+} from 'utils/stringUtils';
 
 export {
     capitalizeFirstCharacter,
     normalizeOptionText,
     normalizeQuestionContent,
 };
-import { apiFetch, handleResponse } from '../apiClient';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
 
 export type UploadQuestionVoiceFileParams = {
     file?: File | Blob | null;

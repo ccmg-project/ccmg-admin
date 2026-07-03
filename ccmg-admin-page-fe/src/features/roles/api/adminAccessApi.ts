@@ -1,4 +1,4 @@
-import { apiFetch, handleResponse } from './apiClient';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
 
 const BASE_URL = '/v1/admin/access';
 

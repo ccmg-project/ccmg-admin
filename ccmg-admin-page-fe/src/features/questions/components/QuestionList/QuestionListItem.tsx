@@ -2,8 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Typography, Tag, Space, Flex, Button, Tooltip, Divider, Card } from 'antd';
 import { EyeOutlined, EditOutlined, DeleteOutlined, CheckCircleOutlined, WarningOutlined, StarOutlined } from '@ant-design/icons';
 import BaseAnnotatedText, { ANNOTATION_FIELD } from './AnnotatedText';
-import { getQuestionById } from '../../../../services/questionApi';
-import { getDictionary } from '../../../../services/dictionaryApi';
+import { getQuestionById } from 'features/questions/api/questionApi';
+import { getDictionary } from 'features/dictionaries/api/dictionaryApi';
 import type { QuestionListItemModel } from '../../hooks/useQuestionListState';
 
 const { Text, Paragraph } = Typography;

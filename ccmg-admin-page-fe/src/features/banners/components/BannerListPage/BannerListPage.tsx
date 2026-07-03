@@ -18,7 +18,7 @@ import SearchInput from '../../../../components/common/SearchInput';
 import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
 import PageHeader from '../../../../components/common/PageHeader';
-import * as bannerApi from '../../../../services/bannerApi';
+import * as bannerApi from 'features/banners/api/bannerApi';
 import type { BannerApprovalResponse, BannerItem, BannerSavePayload } from '../../types';
 
 type DragBannerItem = {

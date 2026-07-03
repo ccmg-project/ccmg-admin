@@ -18,7 +18,7 @@ import useSearch from '../../../../hooks/useSearch';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
 import Pagination from '../../../../components/common/Pagination';
-import { deleteUser, fetchUsers, updateUser } from '../../../../services/userApi';
+import { deleteUser, fetchUsers, updateUser } from 'features/users/api/userApi';
 import type {
   UserFormValues,
   UserItem,

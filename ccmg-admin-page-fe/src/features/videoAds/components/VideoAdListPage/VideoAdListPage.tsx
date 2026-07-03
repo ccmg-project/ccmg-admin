@@ -19,7 +19,7 @@ import MobileDrawer from '../../../../components/common/MobileDrawer';
 import MobileFab from '../../../../components/common/MobileFab';
 import PageHeader from '../../../../components/common/PageHeader';
 
-import * as videoAdApi from '../../../../services/videoAdApi';
+import * as videoAdApi from 'features/videoAds/api/videoAdApi';
 import type { VideoAdApprovalResponse, VideoAdItem, VideoAdSavePayload } from '../../types';
 
 type DragVideoAdItem = {
