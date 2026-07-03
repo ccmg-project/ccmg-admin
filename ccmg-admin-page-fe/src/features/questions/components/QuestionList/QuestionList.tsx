@@ -5,7 +5,7 @@ import QuestionPreviewModal from './QuestionPreviewModal';
 import QuestionListToolbar from './QuestionListToolbar';
 import QuestionListContent from './QuestionListContent';
 import QuestionImportModal from '../QuestionImportModal/QuestionImportModal';
-import { confirmQuestionsImport, downloadAllQuestionsExport, importQuestionsFromSpreadsheet } from '../../../../services/questionApi';
+import { confirmQuestionsImport, downloadAllQuestionsExport, importQuestionsFromSpreadsheet } from 'features/questions/api/questionApi';
 import { QUESTION_CATEGORY_OPTIONS, QUESTION_STATUS_OPTIONS } from '../../constants';
 import useQuestionListState, { type QuestionListItemModel } from '../../hooks/useQuestionListState';
 import { useAuth } from '../../../../context/AuthContext';

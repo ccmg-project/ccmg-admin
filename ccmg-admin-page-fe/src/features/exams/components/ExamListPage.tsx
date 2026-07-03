@@ -28,7 +28,7 @@ import {
   BookOutlined,
 } from '@ant-design/icons';
 
-import { getAllExams, deleteExam, bulkUpdateExamStatus } from '../../../services/examApi';
+import { getAllExams, deleteExam, bulkUpdateExamStatus } from 'features/exams/api/examApi';
 import useSearch from '../../../hooks/useSearch';
 import useAppRefresh from '../../../hooks/useAppRefresh';
 import useClampedPagination from '../../../hooks/useClampedPagination';

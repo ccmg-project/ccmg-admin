@@ -1,4 +1,4 @@
-import { apiFetch, handleResponse } from '../apiClient';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
 import {
     resolveQuestionBulkAsyncResponse,
     IMPORT_CONFIRM_POLL_INTERVAL_MS,

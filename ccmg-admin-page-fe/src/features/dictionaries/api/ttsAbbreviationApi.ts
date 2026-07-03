@@ -1,6 +1,6 @@
-import { apiFetch, handleResponse } from './apiClient';
-import type { ApiResponse } from '../shared/types/api';
-import type { TtsAbbreviationItem, TtsAbbreviationPayload } from '../features/dictionaries/types';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import type { ApiResponse } from 'shared/types/api';
+import type { TtsAbbreviationItem, TtsAbbreviationPayload } from '../types';
 
 const BASE_URL = '/v1/tts-abbreviations';
 

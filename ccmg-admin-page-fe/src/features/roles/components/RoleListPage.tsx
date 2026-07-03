@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import PageHeader from '../../../components/common/PageHeader';
 import ConfirmationModal from '../../../components/common/ConfirmationModal';
-import { createRole, deleteRole, fetchRoles, updateRole } from '../../../services/adminAccessApi';
+import { createRole, deleteRole, fetchRoles, updateRole } from 'features/roles/api/adminAccessApi';
 import type { RoleFormValues, RoleItem } from '../types';
 import RoleTable from './RoleTable';
 import RoleFormModal from './Modals/RoleFormModal';

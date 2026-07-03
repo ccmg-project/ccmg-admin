@@ -6,7 +6,7 @@ import FormModal from '../../../../components/common/FormModal';
 import UploadField from '../../../../components/common/UploadField';
 import StatusTag from '../../../../components/common/StatusTag';
 import { QUESTION_CATEGORY_OPTIONS, QUESTION_IMPORT_ACCEPT, QUESTION_IMPORT_HINT } from '../../constants';
-import { downloadQuestionImportTemplate } from '../../../../services/questionApi';
+import { downloadQuestionImportTemplate } from 'features/questions/api/questionApi';
 import type { QuestionImportResult, QuestionImportResultItem, QuestionImportSummary } from '../../types';
 
 const { Text, Title } = Typography;

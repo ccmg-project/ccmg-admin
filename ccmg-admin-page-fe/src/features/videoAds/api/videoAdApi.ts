@@ -1,5 +1,5 @@
-import { apiFetch, handleResponse } from './apiClient';
-import type { VideoAdApprovalResponse, VideoAdItem } from '../features/videoAds/types';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import type { VideoAdApprovalResponse, VideoAdItem } from '../types';
 
 const BASE_URL = '/v1/video-ads';
 

@@ -11,7 +11,7 @@ import { toast } from 'react-toastify';
 
 import RichTextEditor from '../../../../components/common/RichTextEditor';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
-import topicApi from '../../../../services/topicApi';
+import topicApi from 'features/topics/api/topicApi';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
 import type { Lesson, LessonFormValues } from '../../types';
 import './LessonFormPage.css';

@@ -4,7 +4,7 @@ import {
     getStoredRefreshToken,
     handleResponse,
     storeAuthTokens,
-} from './apiClient';
+} from 'shared/api/apiClient';
 
 export const login = async (username: string, password: string) => {
     const response = await apiFetch('/v1/admin/auth/login', {

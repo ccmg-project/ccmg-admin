@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { QUERY_KEYS } from '../../../constants/queryKeys';
-import { listApprovalBatches, listApprovalRequests } from '../../../services/approvalApi';
+import { listApprovalBatches, listApprovalRequests } from 'features/approvals/api/approvalApi';
 import type { ApprovalBatchStatus, ApprovalPaginatedData, ApprovalRequestItem, ApprovalRequestStatus, ApprovalViewMode } from '../types';
 import useDebounce from '../../../hooks/useDebounce';
 

@@ -1,5 +1,5 @@
-import { apiFetch, handleResponse } from './apiClient';
-import type { UserGender, UserItem, UserListResponse, UserStatus } from '../features/users/types';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import type { UserGender, UserItem, UserListResponse, UserStatus } from '../types';
 
 const BASE_URL = '/v1/admin/users';
 

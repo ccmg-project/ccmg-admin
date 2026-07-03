@@ -5,7 +5,7 @@ import {
   createAnnouncement,
   updateAnnouncement,
   deleteAnnouncement,
-} from '../../../services/announcementApi';
+} from 'features/announcements/api/announcementApi';
 import useSearch from '../../../hooks/useSearch';
 import useClampedPagination from '../../../hooks/useClampedPagination';
 import { QUERY_KEYS } from '../../../constants/queryKeys';

@@ -1,5 +1,5 @@
-import { apiFetch, handleResponse } from './apiClient';
-import type { BannerApprovalResponse, BannerItem } from '../features/banners/types';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import type { BannerApprovalResponse, BannerItem } from '../types';
 
 const BASE_URL = '/v1/banners';
 

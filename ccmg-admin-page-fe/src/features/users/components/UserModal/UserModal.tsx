@@ -8,7 +8,7 @@ import {
 import { Button, Col, Form, Input, Modal, Row, Select, Space, Switch, Typography, Spin } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
-import { fetchRoles, getUserRoles, replaceUserRoles } from '../../../../services/adminAccessApi';
+import { fetchRoles, getUserRoles, replaceUserRoles } from 'features/roles/api/adminAccessApi';
 import type { UserFormValues, UserGender, UserItem, UserStatus } from '../../types';
 
 // Mở rộng UserFormValues để chứa roleIds

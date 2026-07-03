@@ -1,8 +1,8 @@
 import React from 'react';
 import { Modal, Tag, Typography, Spin, Collapse, Empty, theme } from 'antd';
 import { useQuery } from '@tanstack/react-query';
-import { getUserEffectivePermissions } from '../../../../services/adminAccessApi';
-import type { PermissionItem } from '../../../../services/adminAccessApi';
+import { getUserEffectivePermissions } from 'features/roles/api/adminAccessApi';
+import type { PermissionItem } from 'features/roles/api/adminAccessApi';
 
 type EffectivePermissionsModalProps = {
   isOpen: boolean;

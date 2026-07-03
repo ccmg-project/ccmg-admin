@@ -16,7 +16,7 @@ import useSearch from '../../../../hooks/useSearch';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
 import useClampedPagination from '../../../../hooks/useClampedPagination';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
-import ttsAbbreviationApi from '../../../../services/ttsAbbreviationApi';
+import ttsAbbreviationApi from 'features/dictionaries/api/ttsAbbreviationApi';
 import { normalizeMultilineContent, normalizeQuestionContent } from '../../../../utils/stringUtils';
 import type {
   TtsAbbreviationItem,

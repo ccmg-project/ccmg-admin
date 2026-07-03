@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { Alert, Button, Form, Input, Modal, Select, Space, Switch, Upload, type UploadProps } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import useDebounce from '../../../../hooks/useDebounce';
-import { checkDuplicateVideoAd } from '../../../../services/videoAdApi';
+import { checkDuplicateVideoAd } from 'features/videoAds/api/videoAdApi';
 import type { VideoAdItem } from '../../types';
 import './VideoAdModal.css';
 

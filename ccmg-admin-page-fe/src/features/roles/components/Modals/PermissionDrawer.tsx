@@ -2,7 +2,7 @@ import React from 'react';
 import { Button, Checkbox, Collapse, Drawer, Space, Spin, Typography, theme } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
-import { fetchPermissions, getRolePermissions, replaceRolePermissions } from '../../../../services/adminAccessApi';
+import { fetchPermissions, getRolePermissions, replaceRolePermissions } from 'features/roles/api/adminAccessApi';
 import type { PermissionItem, RoleItem } from '../../types';
 
 type PermissionDrawerProps = {

@@ -14,7 +14,7 @@ import {
 } from '@ant-design/icons';
 import { toast } from 'react-toastify';
 
-import topicApi from '../../../../services/topicApi';
+import topicApi from 'features/topics/api/topicApi';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 import RowActionButton, { RowActionLink } from '../../../../components/common/RowActionButton';
 import useSearch from '../../../../hooks/useSearch';

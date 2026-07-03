@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import useDebounce from '../../../hooks/useDebounce';
-import { checkDuplicate } from '../../../services/questionApi';
+import { checkDuplicate } from 'features/questions/api/questionApi';
 
 interface DuplicateCheckProps {
   content: string;

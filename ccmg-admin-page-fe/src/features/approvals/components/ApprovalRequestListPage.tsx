@@ -23,7 +23,7 @@ import {
   rejectApprovalRequest,
   rejectSelectedApprovalBatchRequests,
   retryApprovalRequest,
-} from '../../../services/approvalApi';
+} from 'features/approvals/api/approvalApi';
 import type {
   ApprovalBatchActionPayload,
   ApprovalBatchItem,

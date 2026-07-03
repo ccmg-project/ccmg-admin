@@ -5,7 +5,7 @@ import { Button, Card, Input, Select, Space, Flex } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { toast } from 'react-toastify';
 
-import topicApi from '../../../../services/topicApi';
+import topicApi from 'features/topics/api/topicApi';
 import useSearch from '../../../../hooks/useSearch';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
 import useClampedPagination from '../../../../hooks/useClampedPagination';

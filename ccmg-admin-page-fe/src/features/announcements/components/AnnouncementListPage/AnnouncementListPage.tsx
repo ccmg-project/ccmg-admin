@@ -13,7 +13,7 @@ import AnnouncementTable from '../AnnouncementTable';
 import { useAnnouncementList } from '../../hooks/useAnnouncementList';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
-import { createAnnouncement, deleteAnnouncement, updateAnnouncement } from '../../../../services/announcementApi';
+import { createAnnouncement, deleteAnnouncement, updateAnnouncement } from 'features/announcements/api/announcementApi';
 import { getAnnouncementId, isAnnouncementVisible } from '../../utils';
 import type { Announcement, AnnouncementPayload, AnnouncementReorderItem } from '../../types';
 import './AnnouncementListPage.css';

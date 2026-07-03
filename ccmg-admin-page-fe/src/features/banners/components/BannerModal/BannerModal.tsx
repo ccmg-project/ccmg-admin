@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { Alert, Button, Form, Input, Modal, Select, Space, Switch, Upload, type UploadProps } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import useDebounce from '../../../../hooks/useDebounce';
-import { checkDuplicateBanner } from '../../../../services/bannerApi';
+import { checkDuplicateBanner } from 'features/banners/api/bannerApi';
 import type { BannerItem } from '../../types';
 import './BannerModal.css';
 

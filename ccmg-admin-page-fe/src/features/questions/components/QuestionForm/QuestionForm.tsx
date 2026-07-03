@@ -15,8 +15,8 @@ import QuestionVoiceSection from './QuestionVoiceSection';
 import QuestionMetadataSection from './QuestionMetadataSection';
 import QuestionDictionaryPanel from './QuestionDictionaryPanel';
 import QuestionPreviewModal from '../QuestionList/QuestionPreviewModal';
-import { generateQuestionVoiceFromText, commitQuestionVoiceTtsJob, uploadQuestionVoiceFile } from '../../../../services/question/questionVoiceApi';
-import { getDictionaryDefinitionById } from '../../../../services/dictionaryApi';
+import { generateQuestionVoiceFromText, commitQuestionVoiceTtsJob, uploadQuestionVoiceFile } from 'features/questions/api/questionVoiceApi';
+import { getDictionaryDefinitionById } from 'features/dictionaries/api/dictionaryApi';
 
 const { Content, Sider } = Layout;
 export interface QuestionFormProps {

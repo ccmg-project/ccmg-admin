@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Tabs, Form, Button, Spin, theme, Space } from 'antd';
 import { SaveOutlined, ReloadOutlined } from '@ant-design/icons';
 import { toast } from 'react-toastify';
-import { getRankingConfig, updateRankingConfig, RankingConfigData } from '../../../services/rankingApi';
+import { getRankingConfig, updateRankingConfig, RankingConfigData } from 'features/ranking/api/rankingApi';
 import { TierConfigTab } from './RankingConfigTabs/TierConfigTab';
 import { PointRulesTab } from './RankingConfigTabs/PointRulesTab';
 import { GeneralConfigTab } from './RankingConfigTabs/GeneralConfigTab';

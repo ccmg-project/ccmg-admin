@@ -1,10 +1,10 @@
-import { apiFetch, handleResponse } from './apiClient';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
 import type {
   Announcement,
   AnnouncementMutationResponse,
   AnnouncementPayload,
   AnnouncementReorderItem,
-} from '../features/announcements/types';
+} from '../types';
 
 const BASE_URL = '/v1/announcements';
 

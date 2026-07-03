@@ -12,7 +12,7 @@ import useSearch from '../../../../hooks/useSearch';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
 import useClampedPagination from '../../../../hooks/useClampedPagination';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
-import dictionaryApi from '../../../../services/dictionaryApi';
+import dictionaryApi from 'features/dictionaries/api/dictionaryApi';
 import DictionaryTable from './DictionaryTable';
 import DictionaryModal from './DictionaryModal';
 import DictionaryImportModal from './DictionaryImportModal';

@@ -15,7 +15,7 @@ import {
 } from 'antd';
 import { DownloadOutlined, FileExcelOutlined, UploadOutlined } from '@ant-design/icons';
 import { toast } from 'react-toastify';
-import { downloadDictionaryImportTemplate } from '../../../../services/dictionaryApi';
+import { downloadDictionaryImportTemplate } from 'features/dictionaries/api/dictionaryApi';
 import type {
   DictionaryImportConfirmResult,
   DictionaryImportPreviewResult,

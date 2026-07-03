@@ -1,4 +1,4 @@
-import { apiFetch, handleResponse } from '../../services/apiClient';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
 import type { ApiResponse } from '../types/api';
 
 export type QueryParams = Record<string, string | number | boolean | null | undefined>;

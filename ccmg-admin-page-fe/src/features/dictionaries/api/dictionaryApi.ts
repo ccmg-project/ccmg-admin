@@ -1,5 +1,5 @@
-import { apiFetch, handleResponse } from './apiClient';
-import type { ApiResponse, AsyncJobResult } from '../shared/types/api';
+import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import type { ApiResponse, AsyncJobResult } from 'shared/types/api';
 import {
   downloadFileFromApi,
   getErrorMessage,
@@ -7,7 +7,7 @@ import {
   toQueryString,
   unwrapResponseData,
   wait,
-} from '../shared/api';
+} from 'shared/api/apiHelpers';
 import type {
   DictionaryBulkAutoAnnotateProgressHandler,
   DictionaryBulkAutoAnnotateResult,
@@ -15,7 +15,7 @@ import type {
   DictionaryImportPreviewResult,
   DictionaryItem,
   DictionaryPayload,
-} from '../features/dictionaries/types';
+} from '../types';
 
 const BASE_URL = '/v1/dictionaries';
 const FALLBACK_TEMPLATE_FILE_NAME = 'import_dictionary_template.xlsx';

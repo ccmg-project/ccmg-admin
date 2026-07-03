@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { Alert, Button, Card, Image, Space, Spin, Tag, Typography } from 'antd';
 import { ArrowLeftOutlined, EditOutlined, FileTextOutlined } from '@ant-design/icons';
 
-import topicApi from '../../../../services/topicApi';
+import topicApi from 'features/topics/api/topicApi';
 import type { Lesson } from '../../types';
 import './LessonDetailPage.css';
 
