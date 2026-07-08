@@ -44,6 +44,15 @@
     background: #f8fafc;
 }
 
+[data-theme='dark'] .banner-upload .ant-upload-drag,
+[data-theme='dark'] .banner-preview {
+    background: #101b30;
+}
+
+[data-theme='dark'] .banner-upload.is-invalid .ant-upload-drag {
+    border-color: #ef4444;
+}
+
 @media (max-width: 768px) {
     .banner-modal__date-row {
         grid-template-columns: 1fr;

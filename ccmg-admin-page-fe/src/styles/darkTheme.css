@@ -87,7 +87,7 @@
 }
 
 /* Đồng bộ input/select/textarea thật và các wrapper input dùng chung. */
-[data-theme='dark'] input:not([type='checkbox']):not([type='radio']):not([type='range']):not(.ant-select-input):not(.ant-select-selection-search-input),
+[data-theme='dark'] input:not([type='checkbox']):not([type='radio']):not([type='range']):not(.ant-select-input):not(.ant-select-selection-search-input):not(.ant-input):not(.ant-input-number-input),
 [data-theme='dark'] select,
 [data-theme='dark'] textarea,
 [data-theme='dark'] .form-control,
@@ -118,7 +118,7 @@
 }
 
 /* Trạng thái focus giữ cùng tông tối, chỉ dùng viền xanh để báo tương tác. */
-[data-theme='dark'] input:not([type='checkbox']):not([type='radio']):not([type='range']):not(.ant-select-input):not(.ant-select-selection-search-input):focus,
+[data-theme='dark'] input:not([type='checkbox']):not([type='radio']):not([type='range']):not(.ant-select-input):not(.ant-select-selection-search-input):not(.ant-input):not(.ant-input-number-input):focus,
 [data-theme='dark'] select:focus,
 [data-theme='dark'] textarea:focus,
 [data-theme='dark'] .form-control:focus,
@@ -135,8 +135,8 @@
 }
 
 /* Field không cho sửa vẫn phải tối để không tạo mảng trắng trong modal/form. */
-[data-theme='dark'] input:disabled:not(.ant-select-input):not(.ant-select-selection-search-input),
-[data-theme='dark'] input[readonly]:not(.ant-select-input):not(.ant-select-selection-search-input),
+[data-theme='dark'] input:disabled:not(.ant-select-input):not(.ant-select-selection-search-input):not(.ant-input):not(.ant-input-number-input),
+[data-theme='dark'] input[readonly]:not(.ant-select-input):not(.ant-select-selection-search-input):not(.ant-input):not(.ant-input-number-input),
 [data-theme='dark'] select:disabled,
 [data-theme='dark'] textarea:disabled,
 [data-theme='dark'] textarea[readonly],
@@ -150,7 +150,6 @@
 
 /* Đồng bộ đầy đủ Ant Design Select vì component này không dùng thẻ select gốc. */
 [data-theme='dark'] .ant-select:not(.ant-select-customize-input) .ant-select-selector {
-  background-color: var(--form-control-bg) !important;
   border-color: var(--form-border-color) !important;
   color: #e6eef9 !important;
 }

@@ -6,7 +6,7 @@ import { toast } from 'react-toastify';
 import ConfirmationModal from '../../../components/common/ConfirmationModal';
 import PageHeader from '../../../components/common/PageHeader';
 import Pagination from '../../../components/common/Pagination';
-import ApprovalRequestDetailModal from './ApprovalRequestDetailModal';
+import ApprovalRequestDetailModal from './ApprovalRequestDetailModal/index';
 import ApprovalBatchDetailModal from './ApprovalBatchDetailModal';
 import ApprovalFilterBar from './ApprovalFilterBar';
 import ApprovalBatchTable from './ApprovalBatchTable';

@@ -11,8 +11,6 @@
 }
 
 .approval-detail-modal {
-    width: min(1120px, 100%);
-    max-height: 90vh;
     /* Tự động đổi màu nền theo theme */
     background: var(--bg-surface);
     border-radius: 16px;
