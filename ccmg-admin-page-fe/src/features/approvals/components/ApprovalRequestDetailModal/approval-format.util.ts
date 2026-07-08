@@ -1,53 +1,8 @@
-import { Modal } from 'antd';
-import './ApprovalRequestDetailModal.css';
+import type { PreviewRecord } from './types';
 
-type PreviewRecord = Record<string, unknown>;
+export const BULK_UPDATE_TOPIC_ACTION = 'bulk_update_topic_number';
 
-type ApprovalDetailRequest = {
-    requestId?: string;
-    module?: string;
-    operation?: string;
-    status?: string;
-    targetLabel?: string;
-    summary?: string;
-    dependencyState?: {
-        isBlocked?: boolean;
-        reason?: string;
-    };
-    preview?: {
-        before?: PreviewRecord | null;
-        after?: PreviewRecord | null;
-        changedFields?: unknown;
-    };
-    rollback?: {
-        status?: string;
-        lastError?: string;
-    };
-    review?: {
-        reviewedBy?: {
-            displayName?: string;
-            username?: string;
-        };
-        reviewedAt?: string | number | Date;
-    };
-};
-
-type ApprovalRequestDetailModalProps = {
-    isOpen?: boolean;
-    isLoading?: boolean;
-    data?: ApprovalDetailRequest | null;
-    fallbackItem?: ApprovalDetailRequest | null;
-    onClose: () => void;
-};
-
-type PreviewBlockProps = {
-    title: string;
-    record?: PreviewRecord | null;
-};
-
-const BULK_UPDATE_TOPIC_ACTION = 'bulk_update_topic_number';
-
-const FIELD_LABELS: Record<string, string> = {
+export const FIELD_LABELS: Record<string, string> = {
     id: 'ID',
     _id: 'ID',
     action: 'Thao tác hệ thống',
@@ -101,7 +56,7 @@ const FIELD_LABELS: Record<string, string> = {
     questionCount: 'Số lượng câu hỏi',
 };
 
-const STATUS_LABELS: Record<string, string> = {
+export const STATUS_LABELS: Record<string, string> = {
     PENDING: 'Chờ duyệt',
     APPROVED: 'Đã duyệt',
     APPLIED: 'Đã áp dụng',
@@ -109,13 +64,13 @@ const STATUS_LABELS: Record<string, string> = {
     REJECTED: 'Đã từ chối',
 };
 
-const OPERATION_LABELS: Record<string, string> = {
+export const OPERATION_LABELS: Record<string, string> = {
     CREATE: 'Tạo mới',
     UPDATE: 'Cập nhật',
     DELETE: 'Xóa',
 };
 
-const MODULE_LABELS: Record<string, string> = {
+export const MODULE_LABELS: Record<string, string> = {
     question: 'Câu hỏi',
     essay: 'Tự luận',
     exam: 'Bộ đề',
@@ -127,14 +82,14 @@ const MODULE_LABELS: Record<string, string> = {
     video_ad: 'Video quảng cáo',
 };
 
-const ACTION_LABELS: Record<string, string> = {
+export const ACTION_LABELS: Record<string, string> = {
     [BULK_UPDATE_TOPIC_ACTION]: 'Cập nhật chuyên đề hàng loạt',
     bulk_update_status: 'Cập nhật trạng thái hàng loạt',
     bulk_delete_question: 'Xóa câu hỏi hàng loạt',
     sync_exam_history_snapshot: 'Đồng bộ lịch sử thi',
 };
 
-const QUESTION_STATUS_LABELS: Record<string, string> = {
+export const QUESTION_STATUS_LABELS: Record<string, string> = {
     active: 'Active',
     inactive: 'Inactive',
     outDate: 'OutDate',
@@ -160,7 +115,7 @@ const BULK_TOPIC_NOISY_FIELDS = new Set([
     'unresolvedQuestionIds',
 ]);
 
-const formatFieldLabel = (field: unknown): string => {
+export const formatFieldLabel = (field: unknown): string => {
     const key = String(field || '');
     return FIELD_LABELS[key] || key;
 };
@@ -221,7 +176,10 @@ const formatItemList = (value: unknown): string => {
         .join('\n\n');
 };
 
-const formatValueByField = (field: string, value: unknown): string => {
+/**
+ * Hiển thị giá trị của từng field một cách dễ đọc nhất.
+ */
+export const formatValueByField = (field: string, value: unknown): string => {
     if (value === null || value === undefined || value === '') return '--';
 
     if (field === 'action') {
@@ -279,7 +237,10 @@ const formatValueByField = (field: string, value: unknown): string => {
     return String(value);
 };
 
-const getRecordEntries = (record?: PreviewRecord | null): [string, unknown][] => {
+/**
+ * Lọc và sắp xếp các field cần hiển thị trên giao diện theo thứ tự ưu tiên.
+ */
+export const getRecordEntries = (record?: PreviewRecord | null): [string, unknown][] => {
     if (!record || typeof record !== 'object') return [];
 
     const shouldHideBulkTopicNoise = isBulkTopicPreview(record);
@@ -292,120 +253,3 @@ const getRecordEntries = (record?: PreviewRecord | null): [string, unknown][] =>
             return priorityDiff || leftField.localeCompare(rightField, 'vi');
         });
 };
-
-const PreviewBlock = ({ title, record }: PreviewBlockProps) => {
-    const entries = getRecordEntries(record);
-
-    return (
-        <div className="approval-detail-preview-block">
-            <h4>{title}</h4>
-            {entries.length === 0 && <div className="approval-detail-empty">Không có dữ liệu.</div>}
-            {entries.length > 0 && (
-                <div className="approval-detail-fields">
-                    {entries.map(([field, value]) => {
-                        const formattedValue = formatValueByField(field, value);
-                        return (
-                            <div key={field} className="approval-detail-field-row">
-                                <div className="approval-detail-field-label">{formatFieldLabel(field)}</div>
-                                <pre className="approval-detail-field-value">{formattedValue}</pre>
-                            </div>
-                        );
-                    })}
-                </div>
-            )}
-        </div>
-    );
-};
-
-const ApprovalRequestDetailModal = ({
-    isOpen = false,
-    isLoading = false,
-    data = null,
-    fallbackItem = null,
-    onClose,
-}: ApprovalRequestDetailModalProps) => {
-    const requestData = data || fallbackItem || {};
-    const summary = requestData.summary || '--';
-    const targetLabel = requestData.targetLabel || '--';
-    // Chi tiết request dùng cùng dependencyState với danh sách để cảnh báo không bị lệch contract.
-    const dependencyState = requestData.dependencyState || {};
-    const changedFields = Array.isArray(requestData.preview?.changedFields)
-        ? requestData.preview.changedFields.map(formatFieldLabel)
-        : [];
-    const rollback = requestData.rollback || {};
-    const reviewedBy =
-        requestData.review?.reviewedBy?.displayName || requestData.review?.reviewedBy?.username || '--';
-    const reviewedAt = requestData.review?.reviewedAt
-        ? new Date(requestData.review.reviewedAt).toLocaleString('vi-VN')
-        : '--';
-
-    return (
-        <Modal
-            title={`Chi tiết request duyệt - ${requestData.requestId || '--'}`}
-            open={isOpen}
-            onCancel={onClose}
-            footer={null}
-            width={800}
-            className="approval-detail-modal"
-        >
-            <div className="approval-detail-body">
-                {isLoading && <div className="approval-detail-loading">Đang tải chi tiết...</div>}
-
-                {!isLoading && (
-                    <>
-                        <div className="approval-detail-meta-grid">
-                            <div>
-                                <strong>Module:</strong> {MODULE_LABELS[requestData.module || ''] || requestData.module || '--'}
-                            </div>
-                            <div>
-                                <strong>Thao tác:</strong>{' '}
-                                {OPERATION_LABELS[requestData.operation || ''] || requestData.operation || '--'}
-                            </div>
-                            <div>
-                                <strong>Trạng thái:</strong> {STATUS_LABELS[requestData.status || ''] || requestData.status || '--'}
-                            </div>
-                            <div>
-                                <strong>Mục tiêu:</strong> {targetLabel}
-                            </div>
-                            <div>
-                                <strong>Người duyệt:</strong> {reviewedBy}
-                            </div>
-                            <div>
-                                <strong>Thời gian duyệt:</strong> {reviewedAt}
-                            </div>
-                            <div className="approval-detail-meta-full">
-                                <strong>Tóm tắt:</strong> {summary}
-                            </div>
-                            {requestData.status === 'REJECTED' && rollback.status && (
-                                <div className="approval-detail-meta-full">
-                                    <strong>Rollback test:</strong> {rollback.status === 'SUCCESS' ? 'Thành công' : 'Thất bại'}
-                                    {rollback.lastError ? ` - ${rollback.lastError}` : ''}
-                                </div>
-                            )}
-                        </div>
-
-                        {dependencyState?.isBlocked && (
-                            <div className="approval-detail-blocked">
-                                <strong>Đang bị chặn:</strong>{' '}
-                                {dependencyState.reason || 'Có quan hệ phụ thuộc chưa xử lý.'}
-                            </div>
-                        )}
-
-                        {changedFields.length > 0 && (
-                            <div className="approval-detail-changed-fields">
-                                <strong>Field thay đổi:</strong> {changedFields.join(', ')}
-                            </div>
-                        )}
-
-                        <div className="approval-detail-preview-grid">
-                            <PreviewBlock title="Trước thay đổi" record={requestData.preview?.before || null} />
-                            <PreviewBlock title="Sau thay đổi" record={requestData.preview?.after || null} />
-                        </div>
-                    </>
-                )}
-            </div>
-        </Modal>
-    );
-};
-
-export default ApprovalRequestDetailModal;

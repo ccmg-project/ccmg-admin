@@ -18,6 +18,7 @@ import AnnouncementListPage from '../../features/announcements/components/Announ
 import BannerListPage from '../../features/banners/components/BannerListPage/BannerListPage';
 import VideoAdListPage from '../../features/videoAds/components/VideoAdListPage/VideoAdListPage';
 import ApprovalRequestListPage from '../../features/approvals/components/ApprovalRequestListPage';
+import CourseBuilderPage from '../../features/course-builder/pages/CourseBuilderPage';
 import { Button } from 'antd';
 import { MenuOutlined } from '@ant-design/icons';
 import RoleBasedRoute from '../RoleBasedRoute';
@@ -155,6 +156,8 @@ const AdminLayout = () => {
 
           <Route path="/banners" element={<AdminRoute allowedRoles={['admin']}><BannerListPage /></AdminRoute>} />
           <Route path="/video-ads" element={<AdminRoute allowedRoles={['admin']}><VideoAdListPage /></AdminRoute>} />
+          <Route path="/course-builder" element={<AdminRoute allowedRoles={['admin']}><CourseBuilderPage /></AdminRoute>} />
+          <Route path="/course-builder/:id" element={<AdminRoute allowedRoles={['admin']}><CourseBuilderPage /></AdminRoute>} />
           <Route path="/announcements" element={<AdminRoute allowedRoles={['admin']}><AnnouncementListPage /></AdminRoute>} />
           <Route path="/users" element={<AdminRoute allowedRoles={['admin']}><UserListPage /></AdminRoute>} />
           <Route path="/roles" element={<AdminRoute allowedRoles={['admin']}><RoleListPage /></AdminRoute>} />

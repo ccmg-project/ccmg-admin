@@ -1,4 +1,8 @@
-/* Bộ biến màu dùng chung cho toàn bộ admin app. */
+﻿@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Bá»™ biáº¿n mÃ u dÃ¹ng chung cho toÃ n bá»™ admin app. */
 :root {
   --color-primary: #125c9e;
   --color-primary-dark: #125c9e;
@@ -148,7 +152,7 @@ code {
   }
 }
 
-/* Dark mode override cho các khối dùng chung */
+/* Dark mode override cho cÃ¡c khá»‘i dÃ¹ng chung */
 [data-theme='dark'] .question-list-header,
 [data-theme='dark'] .question-list-item,
 [data-theme='dark'] .question-form-card,
@@ -244,7 +248,7 @@ code {
   border-color: var(--border-color) !important;
 }
 
-/* Dark mode kit cho toàn bộ màn danh sách theo phong cách TailAdmin */
+/* Dark mode kit cho toÃ n bá»™ mÃ n danh sÃ¡ch theo phong cÃ¡ch TailAdmin */
 [data-theme='dark'] .question-list-shell,
 [data-theme='dark'] .exam-list-page,
 [data-theme='dark'] .topic-list-page,
@@ -469,7 +473,7 @@ code {
   border-color: #2b405f !important;
 }
 
-/* Sửa độ tương phản cho các class utility đang làm chữ bị chìm trên nền tối */
+/* Sá»­a Ä‘á»™ tÆ°Æ¡ng pháº£n cho cÃ¡c class utility Ä‘ang lÃ m chá»¯ bá»‹ chÃ¬m trÃªn ná»n tá»‘i */
 [data-theme='dark'] .text-dark,
 [data-theme='dark'] .text-muted,
 [data-theme='dark'] .text-secondary,
@@ -484,7 +488,7 @@ code {
   color: #dbe5f3 !important;
 }
 
-/* Đồng bộ ô tìm kiếm theo tông TailAdmin (không còn viền trắng gắt) */
+/* Äá»“ng bá»™ Ã´ tÃ¬m kiáº¿m theo tÃ´ng TailAdmin (khÃ´ng cÃ²n viá»n tráº¯ng gáº¯t) */
 [data-theme='dark'] .global-search-box {
   background: #0f1b31 !important;
   border: 1px solid #2a3f60 !important;
@@ -518,7 +522,7 @@ code {
   color: #ffffff !important;
 }
 
-/* Bảng Dictionary dùng class riêng, cần override riêng để khớp dark mode */
+/* Báº£ng Dictionary dÃ¹ng class riÃªng, cáº§n override riÃªng Ä‘á»ƒ khá»›p dark mode */
 [data-theme='dark'] .dictionary-table-container {
   background: #101b30 !important;
   border-color: #233753 !important;
@@ -540,7 +544,7 @@ code {
   background: #16253d !important;
 }
 
-/* Tinh chỉnh card banner để chữ và metadata không bị chìm */
+/* Tinh chá»‰nh card banner Ä‘á»ƒ chá»¯ vÃ  metadata khÃ´ng bá»‹ chÃ¬m */
 [data-theme='dark'] .banner-card {
   background: #101b30 !important;
   border: 1px solid #233753 !important;
@@ -562,7 +566,7 @@ code {
   border-top-color: #243753 !important;
 }
 
-/* Tinh chỉnh khu vực câu hỏi để phần giải thích không bị mảng trắng chói */
+/* Tinh chá»‰nh khu vá»±c cÃ¢u há»i Ä‘á»ƒ pháº§n giáº£i thÃ­ch khÃ´ng bá»‹ máº£ng tráº¯ng chÃ³i */
 [data-theme='dark'] .question-explanation-preview {
   background: #16253d !important;
   border-color: #29405f !important;
@@ -674,3 +678,4 @@ code {
 [data-theme='dark'] .question-annotation-term:hover {
   background-color: rgba(138, 183, 230, 0.2);
 }
+

@@ -23,6 +23,7 @@ const lightTokens: ThemeConfig['token'] = {
 const darkTokens: ThemeConfig['token'] = {
   colorBgLayout: '#0f172a',
   colorBgContainer: '#101b30',
+  colorBgElevated: '#14233a',
   colorText: '#e6eef9',
   colorTextSecondary: '#9fb0c7',
   colorBorder: '#243753',

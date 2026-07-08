@@ -174,6 +174,7 @@ const navItems: NavItem[] = [
   { path: '/tts-abbreviations', label: 'Quản lý từ viết tắt', icon: <IconVolume /> },
   { path: '/banners', label: 'Quản lý Banner Ads', icon: <IconBanner /> },
   { path: '/video-ads', label: 'Quản lý Video Ads', icon: <IconVideo /> },
+  { path: '/course-builder', label: 'Quản lý Khóa học', icon: <IconBook /> },
   { path: '/announcements', label: 'Tin tức & Thông báo', icon: <IconBell /> },
   { path: '/users', label: 'Quản lý người dùng', icon: <IconUsers /> },
   { path: '/roles', label: 'Quản lý vai trò', icon: <IconKey /> },

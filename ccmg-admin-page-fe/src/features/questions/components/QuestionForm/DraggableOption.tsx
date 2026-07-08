@@ -1,9 +1,10 @@
 import React, { useRef } from 'react';
 import { Button, Tooltip, Space } from 'antd';
-import { DeleteOutlined, HolderOutlined, UploadOutlined } from '@ant-design/icons';
+import { DeleteOutlined, HolderOutlined, UploadOutlined, SyncOutlined } from '@ant-design/icons';
 import { useDrag, useDrop } from 'react-dnd';
 import { Controller, type Control, type FieldErrors } from 'react-hook-form';
 import AnnotatedContentEditor from './AnnotatedContentEditor';
+import { useQuestionFormContext } from './QuestionFormContext';
 import type { TextAnnotation } from '../QuestionList/AnnotatedText';
 
 type QuestionOption = {
@@ -78,6 +79,15 @@ const DraggableOption = ({
   namePrefix,
 }: DraggableOptionProps) => {
   const optionRef = useRef<HTMLDivElement | null>(null);
+  const { 
+    isGeneratingOptionVoiceById, 
+    handleTTSOptionGenerate, 
+    isGeneratingVoice, 
+    isUploadingQuestionVoice 
+  } = useQuestionFormContext();
+  
+  const isGeneratingThisOption = isGeneratingOptionVoiceById[index] || false;
+  const isAnyGenerating = Object.values(isGeneratingOptionVoiceById).some(Boolean) || isGeneratingVoice || isUploadingQuestionVoice;
 
   const [{ handlerId }, drop] = useDrop<DragOptionItem, void, { handlerId: unknown }>({
     accept: 'OPTION_ROW',
@@ -192,9 +202,25 @@ const DraggableOption = ({
         {/* Hiển thị audio của đáp án theo ngôn ngữ hiện tại */}
         <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Button 
+            icon={<SyncOutlined spin={isGeneratingThisOption} />} 
+            size="small" 
+            onClick={(e) => {
+              e.stopPropagation();
+              handleTTSOptionGenerate(index);
+            }}
+            loading={isGeneratingThisOption}
+            disabled={isAnyGenerating}
+          >
+            Tạo âm thanh
+          </Button>
+          <Button 
             icon={<UploadOutlined />} 
             size="small" 
-            onClick={() => console.log('Upload audio for option', index)}
+            onClick={(e) => {
+              e.stopPropagation();
+              console.log('Upload audio for option', index);
+            }}
+            disabled={isAnyGenerating}
           >
             Tải lên audio
           </Button>

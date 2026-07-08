@@ -1,0 +1,153 @@
+import type React from "react";
+import { useNode, useEditor } from "@craftjs/core";
+import ContentEditableComponent from "../../settings/ContentEditable";
+
+import { useDropAutoPosition } from "../../hooks/useDropAutoPosition";
+import { useFontLoader } from "../../hooks/useFontLoader";
+
+import { TitleSettings } from "./TitleSettings";
+import { useDevice } from "../../contexts/DeviceContext";
+import { resolveStyles } from "../../utils/styleResolver";
+import { useData } from "../../contexts/DataContext";
+import { parseText } from "../../utils/textParser";
+
+import { useActionHandler } from "../../hooks/useActionHandler";
+
+export const Title = (props: any) => {
+  const { device } = useDevice();
+
+  const activeProps = resolveStyles(props, device, false);
+
+  const {
+    position,
+    text,
+    level,
+    fontSize,
+    color,
+    fontWeight,
+    fontFamily,
+    textDecoration,
+    textStroke,
+    lineHeight,
+    letterSpacing,
+    textAlign,
+    verticalAlign,
+    elementId,
+    top,
+    left,
+    width,
+    zIndex,
+    textShadow,
+    actions,
+    isNew,
+  } = activeProps;
+
+  const {
+    id,
+    connectors: { connect, drag },
+    actions: { setProp },
+  } = useNode();
+  useDropAutoPosition(isNew);
+  useFontLoader(fontFamily);
+
+  // lấy user data từ context
+  const userData = useData();
+  const { enabled, actions: editorActions } = useEditor((state) => ({
+    enabled: state.options.enabled,
+  }));
+
+  const mode = enabled ? "edit" : "preview";
+  const onSelect = () => {
+    if (enabled) editorActions.selectNode(id);
+  };
+
+  // Logic hiển thị biến động
+  const displayText = enabled ? text : parseText(text, userData);
+
+  const { style: actionStyle, ...events } = useActionHandler(
+    actions || [],
+    mode,
+    onSelect
+  );
+
+  const style = {
+    fontSize,
+    width,
+    color,
+    fontWeight,
+    fontFamily: fontFamily || "inherit",
+    textDecoration,
+    textShadow,
+    lineHeight,
+    letterSpacing,
+    justifyContent: textAlign,
+    alignItems: verticalAlign,
+    margin: 0,
+    top: top || "auto",
+    left: left || "auto",
+    zIndex: zIndex || 10,
+    WebkitTextStrokeWidth: textStroke?.width ? `${textStroke.width}px` : "0px",
+    WebkitTextStrokeColor: textStroke?.color || "transparent",
+    position: position || "relative",
+    ...actionStyle, // Merge cursor style
+  };
+
+  const commonClasses = `border border-transparent ${
+    enabled ? "hover:border-blue-500" : ""
+  } transition-colors`;
+
+  const titleElement = (
+    <ContentEditableComponent
+      connect={connect}
+      drag={drag}
+      tagName={`h${level}`}
+      html={displayText}
+      onChange={(val) =>
+        setProp((props: any) => {
+          if (!props.content) props.content = {};
+          props.content.text = val;
+        })
+      }
+      id={elementId || undefined}
+      style={style as React.CSSProperties}
+      className={commonClasses}
+      {...events}
+    />
+  );
+
+  return titleElement;
+};
+
+Title.craft = {
+  props: {
+    content: {
+      text: "Tiêu đề",
+      level: 2,
+      actions: [],
+      isNew: false,
+    },
+    layout: {
+      width: "200px",
+      height: "auto",
+      mobile: {},
+    },
+    style: {
+      default: {
+        fontSize: "32px",
+        color: "#000000",
+        fontWeight: "Bold",
+        fontFamily: "Inter, sans-serif",
+        textDecoration: "none",
+        textAlign: "left",
+        verticalAlign: "center",
+        zIndex: 10,
+        lineHeight: "1.2em",
+        letterSpacing: "0px",
+        textShadow: "none",
+        textStroke: { width: 0, color: "transparent" },
+      },
+      hover: {},
+    },
+  },
+  related: { settings: TitleSettings },
+};
