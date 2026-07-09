@@ -208,7 +208,7 @@ const LessonListPage: React.FC = () => {
   }
 
   return (
-    <div style={{ padding: 24, maxWidth: 1600, margin: '0 auto' }}>
+    <div style={{ padding: 24 }}>
       <PageHeader
         className="lesson-header"
         title={topicData.topicName || 'Đang tải chủ đề...'}

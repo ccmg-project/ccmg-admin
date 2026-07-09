@@ -322,7 +322,7 @@ const ExamListPage: React.FC = () => {
   ];
 
   return (
-    <div style={{ padding: 24, maxWidth: 1600, margin: '0 auto' }}>
+    <div style={{ padding: 24 }}>
       <div style={{ marginBottom: 24 }}>
         <Title level={2} style={{ margin: 0, fontWeight: 700 }}>
           Quản Lý Bộ Đề

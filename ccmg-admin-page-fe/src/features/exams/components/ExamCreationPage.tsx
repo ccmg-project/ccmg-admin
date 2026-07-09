@@ -20,7 +20,7 @@ const ExamCreationPage: React.FC = () => {
   }
 
   return (
-    <div style={{ padding: 24, maxWidth: 1600, margin: '0 auto' }}>
+    <div style={{ padding: 24 }}>
       <ExamHeader
         isViewMode={state.isViewMode}
         isEditMode={state.isEditMode}

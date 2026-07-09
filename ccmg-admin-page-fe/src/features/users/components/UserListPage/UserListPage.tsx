@@ -145,7 +145,6 @@ const UserListPage = () => {
   return (
     <div className="user-management-page" style={{ padding: '24px' }}>
       <PageHeader
-        className="page-header-minimal"
         title="Quản Lý Người Dùng"
         description={<>Theo dõi và quản lý tài khoản thành viên hệ thống (Tổng: <strong style={{ color: 'var(--color-primary)' }}>{summary.total}</strong> người dùng)</>}
       />
