@@ -10,31 +10,16 @@ export interface TierConfig {
   order: number;
 }
 
-// Giao diện (Interface) mô tả quy tắc cộng điểm cho chuỗi học tập liên tiếp
-export interface LearningStreakRule {
-  '3'?: number;
-  '7'?: number;
-  '15'?: number;
-  '30'?: number;
-}
-
-// Giao diện (Interface) mô tả các quy tắc cộng điểm cho các hoạt động khác nhau
 export interface RankingPointRules {
   dailyLogin?: number;
   videoLessonComplete?: number;
   interactiveLessonComplete?: number;
   correctQuestion?: number;
-  practiceComplete?: number;
-  practiceScore90Bonus?: number;
-  practiceScore100Bonus?: number;
-  mockExamSubmit?: number;
-  mockExamPassedBonus?: number;
+  mockExamMilestones?: Record<string, number>;
   miniGameComplete?: number;
   miniGameFirstCompletionBonus?: number;
   miniGamePerfectBonus?: number;
-  dailyMissionComplete?: number;
-  weeklyMissionComplete?: number;
-  learningStreak?: LearningStreakRule;
+  learningStreak?: Record<string, number>;
 }
 
 // Giao diện tổng hợp toàn bộ dữ liệu cấu hình xếp hạng

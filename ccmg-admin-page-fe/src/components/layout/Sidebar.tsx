@@ -241,9 +241,9 @@ const Sidebar = ({
               Menu: {
                 itemBg: 'transparent',
                 itemColor: isDarkTheme ? '#aebbd0' : 'var(--text-secondary)',
-                itemHoverBg: isDarkTheme ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)',
+                itemHoverBg: isDarkTheme ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.04)',
                 itemHoverColor: isDarkTheme ? '#ffffff' : 'var(--text-primary)',
-                itemSelectedBg: isDarkTheme ? 'var(--color-primary)' : 'rgba(18, 92, 158, 0.08)',
+                itemSelectedBg: isDarkTheme ? 'var(--color-primary)' : 'rgba(37, 99, 235, 0.08)',
                 itemSelectedColor: isDarkTheme ? '#ffffff' : 'var(--color-primary)',
                 itemMarginInline: 12,
                 itemBorderRadius: 8,
