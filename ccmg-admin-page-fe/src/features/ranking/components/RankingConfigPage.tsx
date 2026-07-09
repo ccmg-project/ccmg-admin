@@ -3,12 +3,18 @@ import { Tabs, Form, Button, Spin, theme, Space } from 'antd';
 import { SaveOutlined, ReloadOutlined } from '@ant-design/icons';
 import { toast } from 'react-toastify';
 import PageHeader from '../../../components/common/PageHeader';
-import { getRankingConfig, updateRankingConfig, RankingConfigData } from 'features/ranking/api/rankingApi';
+import { getRankingConfig, updateRankingConfig, RankingConfigData, RankingPointRules } from 'features/ranking/api/rankingApi';
 import { TierConfigTab } from './RankingConfigTabs/TierConfigTab';
 import { PointRulesTab } from './RankingConfigTabs/PointRulesTab';
 import { GeneralConfigTab } from './RankingConfigTabs/GeneralConfigTab';
 
-type RankingConfigFormData = RankingConfigData & { tierGroups?: any[] };
+type RankingConfigFormData = Omit<RankingConfigData, 'pointRules'> & { 
+  tierGroups?: any[];
+  pointRules: RankingPointRules & {
+    mockExamMilestonesArray?: { threshold: number; points: number }[];
+    learningStreakArray?: { days: number; points: number }[];
+  };
+};
 
 const RankingConfigPage: React.FC = () => {
   const [form] = Form.useForm<RankingConfigFormData>();
@@ -47,7 +53,26 @@ const RankingConfigPage: React.FC = () => {
 
       const tierGroups = Object.values(groupsMap);
       
-      form.setFieldsValue({ ...config, tierGroups });
+      // Chuyển đổi Record<string, number> thành Array<{ threshold: string, points: number }> cho Form.List
+      const mockExamMilestonesArray = Object.entries(config.pointRules?.mockExamMilestones || {}).map(([threshold, points]) => ({
+        threshold: Number(threshold),
+        points: Number(points)
+      }));
+
+      const learningStreakArray = Object.entries(config.pointRules?.learningStreak || {}).map(([days, points]) => ({
+        days: Number(days),
+        points: Number(points)
+      }));
+      
+      form.setFieldsValue({ 
+        ...config, 
+        tierGroups,
+        pointRules: {
+          ...config.pointRules,
+          mockExamMilestonesArray,
+          learningStreakArray
+        }
+      });
       setIsDirty(false); // Xóa trạng thái thay đổi khi tải dữ liệu mới
     } catch (error: any) {
       toast.error(error.message || 'Lỗi khi tải cấu hình xếp hạng');
@@ -79,8 +104,34 @@ const RankingConfigPage: React.FC = () => {
         });
       }
 
-      const payload = { ...values, tiers: flatTiers };
+      // Chuyển đổi lại Array từ Form.List thành Record<string, number> cho Backend
+      const mockExamMilestones = (values.pointRules?.mockExamMilestonesArray || []).reduce((acc: any, item: any) => {
+        if (item && item.threshold !== undefined) {
+          acc[item.threshold.toString()] = item.points || 0;
+        }
+        return acc;
+      }, {});
+
+      const learningStreak = (values.pointRules?.learningStreakArray || []).reduce((acc: any, item: any) => {
+        if (item && item.days !== undefined) {
+          acc[item.days.toString()] = item.points || 0;
+        }
+        return acc;
+      }, {});
+
+      const payload = { 
+        ...values, 
+        tiers: flatTiers,
+        pointRules: {
+          ...values.pointRules,
+          mockExamMilestones,
+          learningStreak
+        }
+      };
+      
       delete payload.tierGroups;
+      delete payload.pointRules.mockExamMilestonesArray;
+      delete payload.pointRules.learningStreakArray;
 
       await updateRankingConfig(payload);
       toast.success('Cập nhật cấu hình xếp hạng thành công');
