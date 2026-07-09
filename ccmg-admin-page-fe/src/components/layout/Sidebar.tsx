@@ -240,14 +240,14 @@ const Sidebar = ({
             components: {
               Menu: {
                 itemBg: 'transparent',
-                itemColor: isDarkTheme ? '#aebbd0' : 'rgba(255, 255, 255, 0.7)',
-                itemHoverBg: isDarkTheme ? 'rgba(53, 88, 134, 0.28)' : 'rgba(255, 255, 255, 0.1)',
-                itemHoverColor: isDarkTheme ? '#e9f2ff' : '#ffffff',
-                itemSelectedBg: isDarkTheme ? 'linear-gradient(135deg, #1f6fb5 0%, #1b5f9a 100%)' : 'linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%)',
-                itemSelectedColor: isDarkTheme ? '#f4f8ff' : '#ffffff',
-                itemMarginInline: 16,
-                itemBorderRadius: 12,
-                itemHeight: 48,
+                itemColor: isDarkTheme ? '#aebbd0' : 'var(--text-secondary)',
+                itemHoverBg: isDarkTheme ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)',
+                itemHoverColor: isDarkTheme ? '#ffffff' : 'var(--text-primary)',
+                itemSelectedBg: isDarkTheme ? 'var(--color-primary)' : 'rgba(18, 92, 158, 0.08)',
+                itemSelectedColor: isDarkTheme ? '#ffffff' : 'var(--color-primary)',
+                itemMarginInline: 12,
+                itemBorderRadius: 8,
+                itemHeight: 44,
                 iconSize: 20,
               }
             }

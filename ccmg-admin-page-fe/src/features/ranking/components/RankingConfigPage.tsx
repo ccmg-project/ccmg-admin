@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Tabs, Form, Button, Spin, theme, Space } from 'antd';
 import { SaveOutlined, ReloadOutlined } from '@ant-design/icons';
 import { toast } from 'react-toastify';
+import PageHeader from '../../../components/common/PageHeader';
 import { getRankingConfig, updateRankingConfig, RankingConfigData } from 'features/ranking/api/rankingApi';
 import { TierConfigTab } from './RankingConfigTabs/TierConfigTab';
 import { PointRulesTab } from './RankingConfigTabs/PointRulesTab';
@@ -120,28 +121,31 @@ const RankingConfigPage: React.FC = () => {
   ];
 
   return (
-    <div style={{ padding: 24, maxWidth: 1200, margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-        <h2 style={{ margin: 0, color: token.colorText }}>Cấu hình Xếp hạng & Điểm số</h2>
-        <Space>
-          <Button 
-            icon={<ReloadOutlined />} 
-            onClick={fetchConfig}
-            loading={isLoading}
-          >
-            Làm mới
-          </Button>
-          <Button 
-            type="primary" 
-            icon={<SaveOutlined />} 
-            loading={isSaving} 
-            onClick={() => form.submit()}
-            disabled={!isDirty} // Nút chỉ sáng lên khi người dùng có thao tác chỉnh sửa
-          >
-            Lưu thay đổi
-          </Button>
-        </Space>
-      </div>
+    <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <PageHeader
+        title="Cấu hình Xếp hạng & Điểm số"
+        description="Thiết lập các cấp bậc, điều kiện và quy tắc cộng điểm xếp hạng"
+        actions={
+          <Space>
+            <Button 
+              icon={<ReloadOutlined />} 
+              onClick={fetchConfig}
+              loading={isLoading}
+            >
+              Làm mới
+            </Button>
+            <Button 
+              type="primary" 
+              icon={<SaveOutlined />} 
+              loading={isSaving} 
+              onClick={() => form.submit()}
+              disabled={!isDirty} // Nút chỉ sáng lên khi người dùng có thao tác chỉnh sửa
+            >
+              Lưu thay đổi
+            </Button>
+          </Space>
+        }
+      />
 
       <Form
         form={form}

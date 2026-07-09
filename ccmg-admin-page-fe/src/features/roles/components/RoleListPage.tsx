@@ -95,7 +95,6 @@ const RoleListPage = () => {
   return (
     <div className="user-management-page" style={{ padding: '24px' }}>
       <PageHeader
-        className="page-header-minimal"
         title="Quản Lý Vai Trò"
         description="Tạo và phân quyền cho các nhóm vai trò trong hệ thống"
       />

@@ -2,24 +2,7 @@
     animation: fadeIn 0.4s ease-out;
 }
 
-.page-header-minimal {
-    margin: -24px -24px 24px -24px;
-    padding: 24px 24px 0 24px;
-    background: transparent;
-}
 
-.page-header-minimal h2 {
-    margin: 0 0 8px;
-    color: var(--text-primary, #111827);
-    font-size: 1.5rem;
-    font-weight: 700;
-}
-
-.page-header-minimal p {
-    margin: 0;
-    color: var(--text-muted, #6b7280);
-    font-size: 0.95rem;
-}
 
 .user-filter-toolbar {
     max-width: 600px;
@@ -57,11 +40,7 @@
         padding: 16px !important;
     }
     
-    .page-header-minimal {
-        margin: -16px -16px 16px -16px;
-        padding: 16px 16px 0 16px;
-    }
-    
+
     .user-filter-toolbar {
         max-width: 100%;
         margin-bottom: 16px;

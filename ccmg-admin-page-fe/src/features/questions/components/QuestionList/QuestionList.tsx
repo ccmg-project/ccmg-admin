@@ -232,7 +232,7 @@ const QuestionList: React.FC<QuestionListProps> = ({
   ];
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto', padding: '24px 16px' }}>
+    <div style={{ padding: '24px 16px' }}>
       <QuestionListToolbar
         questionTypeOptions={QUESTION_TYPE_FILTERS}
         categoryOptions={CATEGORY_FILTERS}

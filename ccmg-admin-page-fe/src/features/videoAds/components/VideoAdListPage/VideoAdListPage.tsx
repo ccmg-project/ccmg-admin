@@ -317,19 +317,24 @@ const VideoAdListPage = () => {
             <PageHeader
               className="banner-header"
               title="Quản lý Video Ads"
-              description={<span className="description">Kéo thả để thay đổi thứ tự ưu tiên hiển thị</span>}
+              description="Kéo thả để thay đổi thứ tự ưu tiên hiển thị"
             />
 
-            <Card className="banner-toolbar" bordered={false} style={{ marginBottom: 24 }}>
+            <Card 
+              className="banner-toolbar" 
+              bordered={false} 
+              style={{ marginBottom: 24, borderRadius: 16, boxShadow: '0 4px 24px rgba(0,0,0,0.06)' }}
+              bodyStyle={{ padding: '16px 24px' }}
+            >
               <Flex gap="middle" wrap="wrap" justify="space-between" align="center">
-                <div className="banner-desktop-only" style={{ flex: 1 }}>
+                <div className="banner-desktop-only" style={{ maxWidth: 320, width: '100%' }}>
                   <SearchInput
                     value={searchTerm}
                     onChange={(event) => setSearchTerm(event.target.value)}
                     placeholder="Tìm kiếm video ads..."
                   />
                 </div>
-                <div style={{ display: 'flex', gap: '12px' }}>
+                <div className="banner-desktop-only" style={{ display: 'flex', gap: '12px' }}>
                   <Button
                     icon={<ReloadOutlined spin={isRefetching} />}
                     onClick={handleRefresh}

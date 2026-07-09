@@ -17,7 +17,7 @@ export const TierConfigTab: React.FC = () => {
       <Form.List name="tierGroups">
         {(groupFields) => (
           <Collapse 
-            defaultActiveKey={groupFields.map(f => f.key)} 
+            defaultActiveKey={[]} 
             style={{ marginBottom: 16 }}
             bordered={false}
           >

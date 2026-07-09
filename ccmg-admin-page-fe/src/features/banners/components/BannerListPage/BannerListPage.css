@@ -1,22 +1,8 @@
-.banner-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 24px;
-    gap: 16px;
-    flex-wrap: wrap;
-}
-
-.banner-header h2 {
-    margin: 0;
-    font-weight: 700;
-    font-size: 24px;
-}
-
-.banner-header .description {
-    font-size: 16px;
-    margin-top: 4px;
-    display: block;
+.banner-management-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 24px;
 }
 
 /* Old styles removed */
