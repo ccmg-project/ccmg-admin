@@ -10,6 +10,7 @@ export {
     normalizeQuestionContent,
 };
 import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import { getCdnBaseUrl } from 'config/runtimeConfig';
 
 export type UploadQuestionVoiceFileParams = {
     file?: File | Blob | null;
@@ -39,7 +40,7 @@ export const IMPORT_CONFIRM_POLL_TIMEOUT_MS = 10 * 60 * 1000;
 export const QUESTION_VOICE_TTS_POLL_INTERVAL_MS = 1500;
 export const QUESTION_VOICE_TTS_POLL_TIMEOUT_MS = 2 * 60 * 1000;
 export const QUESTION_PAGE_FETCH_CONCURRENCY = 6;
-export const QUESTION_AUDIO_CDN_BASE = String(process.env.REACT_APP_AWS_S3_CDN_URL || '').trim().replace(/\/+$/g, '');
+export const QUESTION_AUDIO_CDN_BASE = getCdnBaseUrl();
 export const QUESTION_CATEGORY_VALUES = ['CO_SO', 'CHUYEN_MON'];
 export const ANNOTATION_FIELD = {
     CONTENT: 'content',
