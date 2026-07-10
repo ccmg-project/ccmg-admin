@@ -17,7 +17,7 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository_owner }}/ccmg-admin-page-fe
   CONTAINER_NAME: ccmg-admin-fe
-  HOST_PORT: '3000'
+  HOST_PORT: '3010'
   FE_ENV_FILE: /home/tri_truong/projects/admin-page/envs/fe.env
 
 jobs:
