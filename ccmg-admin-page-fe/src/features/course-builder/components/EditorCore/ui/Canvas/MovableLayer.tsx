@@ -114,16 +114,33 @@ export const MovableLayer = () => {
 
   // Cập nhật khung khi targets hoặc props thay đổi
   useEffect(() => {
+    let animationFrameId: number;
+    let startTime: number;
+
+    const animateMoveable = (timestamp: number) => {
+      if (!startTime) startTime = timestamp;
+      const elapsed = timestamp - startTime;
+
+      moveableRef.current?.updateRect();
+      if (targets.length > 0) {
+        updateToolbarPosition(targets, toolbarRef);
+        updateLabelPosition(targets, labelRef);
+      }
+
+      // Tiếp tục cập nhật trong 400ms để bắt kịp CSS transition mượt mà
+      if (elapsed < 400) {
+        animationFrameId = requestAnimationFrame(animateMoveable);
+      }
+    };
+
     if (moveableRef.current) {
-      setTimeout(() => {
-        moveableRef.current?.updateRect();
-        if (targets.length > 0) {
-          updateToolbarPosition(targets, toolbarRef);
-          updateLabelPosition(targets, labelRef);
-        }
-      }, 0);
+      animationFrameId = requestAnimationFrame(animateMoveable);
     }
-  }, [targets, top, left, width, height, rotate]);
+
+    return () => {
+      if (animationFrameId) cancelAnimationFrame(animationFrameId);
+    };
+  }, [targets, top, left, width, height, rotate, device]);
 
   // ==> BLOCK CLICK
   useEffect(() => {

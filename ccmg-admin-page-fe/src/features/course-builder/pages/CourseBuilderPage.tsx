@@ -1,6 +1,6 @@
 // import component from libs
-import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useEffect, useState, useRef } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 import { message, Spin } from "antd";
 
 // core component
@@ -19,6 +19,7 @@ interface CourseBuilderPageProps {
 
 const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps) => {
   const { id } = useParams();
+  const navigate = useNavigate();
 
   // state quản lí dữ liệu thiết kế
   const [designData, setDesignData] = useState<string | null>(null);
@@ -33,13 +34,20 @@ const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps)
         try {
           const res: any = await courseBuilderApi.getProjectDetail(id);
           if (res.data) {
-            setProjectInfo(res.data); // Lưu thông tin dự án
-            const svData = res.data.draftDesignData;
+            // Tương tự Dashboard, dữ liệu project nằm lồng trong res.data.data (do interceptor)
+            const projectData = res.data.data || res.data;
+            
+            setProjectInfo(projectData); // Lưu thông tin dự án
+            const svData = projectData.draftDesignData;
+            
             // Xử lý chuẩn hóa dữ liệu (string/object)
-            if (svData) {
+            if (svData && Object.keys(svData).length > 0) {
               const dataString =
                 typeof svData === "object" ? JSON.stringify(svData) : svData;
               setDesignData(dataString);
+            } else {
+              // Xử lý case project mới chưa có nội dung
+              setDesignData(null);
             }
           }
         } catch (error) {
@@ -53,6 +61,15 @@ const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps)
       setIsLoading(false);
     }
   }, [id]);
+  // Sử dụng ref để theo dõi ID hiện tại và trạng thái đang tạo mới
+  // Điều này giúp ngăn chặn lỗi auto-save gọi liên tục tạo ra nhiều project mới
+  // trong lúc chờ API phản hồi hoặc chờ React Router chuyển trang
+  const currentIdRef = useRef<string | undefined>(id);
+  const isCreatingRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    currentIdRef.current = id;
+  }, [id]);
 
   // hàm lưu dữ liệu
   const handleSave = async (
@@ -60,28 +77,86 @@ const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps)
     name?: string,
     isAutoSave?: boolean
   ) => {
-    if (!id) return;
+    // Luôn sử dụng ID mới nhất từ ref để tránh closure capture giá trị cũ (stale state)
+    const targetId = currentIdRef.current;
+    
     try {
-      const payload: any = { draftDesignData: jsonString };
+      // Backend (DTO) yêu cầu draftDesignData phải là Object (Record<string, any>)
+      // Trong khi jsonString từ EditorCore trả ra là chuỗi JSON.
+      const payload: any = {};
+      
+      try {
+        payload.draftDesignData = JSON.parse(jsonString);
+      } catch (e) {
+        payload.draftDesignData = {}; // Fallback nếu chuỗi không hợp lệ
+      }
+      
       if (name) {
         payload.name = name;
       }
 
-      await courseBuilderApi.updateProject(id, payload);
+      if (targetId) {
+        // Cập nhật dự án hiện có
+        await courseBuilderApi.updateProject(targetId, payload);
 
-      // Chỉ hiện thông báo nếu lưu thủ công
-      if (!isAutoSave) {
-        message.success("Lưu dự án thành công");
-      }
+        // Chỉ hiện thông báo nếu lưu thủ công
+        if (!isAutoSave) {
+          message.success("Lưu dự án thành công");
+        }
 
-      // Update local state if name changed
-      if (name && projectInfo) {
-        setProjectInfo((prev: any) => ({ ...prev, name }));
+        // Update local state if name changed
+        if (name && projectInfo) {
+          setProjectInfo((prev: any) => ({ ...prev, name }));
+        }
+      } else {
+        // Nếu đang trong quá trình tạo mới thì bỏ qua các request lưu nháp tiếp theo
+        if (isCreatingRef.current) return;
+        
+        isCreatingRef.current = true;
+        
+        try {
+          // Tạo dự án mới: API createProject chỉ nhận name, không nhận draftDesignData
+          const isDefaultName = !name || name === "Untitled Project";
+          const finalName = isDefaultName 
+            ? `Untitled Project #${Math.floor(Math.random() * 10000)}` 
+            : name;
+            
+          const createPayload = { name: finalName };
+          const res: any = await courseBuilderApi.createProject(createPayload);
+          
+          // Xử lý dữ liệu lồng 2 cấp của interceptor
+          const createdProject = res?.data?.data || res?.data;
+          const newId = createdProject?.id || createdProject?._id;
+          
+          if (newId) {
+            // Ngay lập tức gán ID mới vào ref để các luồng auto-save tiếp theo sẽ gọi vào luồng update
+            currentIdRef.current = newId;
+            
+            // Gọi API update để lưu dữ liệu nháp (truyền Object)
+            await courseBuilderApi.updateProject(newId, { draftDesignData: payload.draftDesignData });
+
+            if (!isAutoSave) {
+              message.success("Tạo dự án mới thành công");
+            }
+            
+            // Thay đổi URL mà không làm component bị unmount (không flicker giao diện)
+            window.history.replaceState(null, '', `/course-builder/editor/${newId}`);
+          }
+        } finally {
+          // Luôn luôn mở khóa dù có lỗi hay không
+          isCreatingRef.current = false;
+        }
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Failed to save project", error);
       if (!isAutoSave) {
-        message.error("Lưu dự án thất bại");
+        const errorMsg = error?.message || "Lưu dự án thất bại";
+        // Convert some common English errors to Vietnamese for better UX
+        const displayMsg = errorMsg === "Project name already exists" 
+          ? "Tên dự án đã tồn tại, vui lòng đổi tên khác ở thanh trên cùng!" 
+          : errorMsg;
+          
+        message.error(displayMsg);
       }
     }
   };

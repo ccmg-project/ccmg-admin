@@ -16,7 +16,6 @@ export const parseUnit = (
 };
 
 export const parseText = (text: string, data: any): string => {
-  console.log(data);
   if (!text || typeof text !== "string") return text || "";
   if (!data) return text;
 

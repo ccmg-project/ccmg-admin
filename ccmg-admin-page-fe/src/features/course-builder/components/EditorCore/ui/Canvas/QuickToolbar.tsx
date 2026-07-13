@@ -33,7 +33,6 @@ const QuickToolbar = forwardRef(
   ) => {
     const [popoverOpen, setPopoverOpen] = useState(false);
     const [tooltipOpen, setTooltipOpen] = useState(false);
-    console.log("is group?",isGroup);
     
     // Style chung cho icon
     const iconBtnStyle = {

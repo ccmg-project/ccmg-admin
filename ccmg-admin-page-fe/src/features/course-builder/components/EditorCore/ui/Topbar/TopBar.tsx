@@ -15,13 +15,13 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { useEditor } from "@craftjs/core";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useDevice } from "../../contexts/DeviceContext";
 import { useData } from "../../contexts/DataContext";
 import { PublishModal } from "./PublishModal";
 
 type TopbarProps = {
-  onSave?: (json: string, name?: string) => void;
+  onSave?: (json: string, name?: string, isAutoSave?: boolean) => void;
 };
 
 export const Topbar = ({ onSave }: TopbarProps) => {
@@ -59,6 +59,10 @@ export const Topbar = ({ onSave }: TopbarProps) => {
   );
 
   // --- AUTO SAVE LOGIC ---
+  const onSaveRef = useRef(onSave);
+  useEffect(() => {
+    onSaveRef.current = onSave;
+  }, [onSave]);
   useEffect(() => {
     // lấy dữ liệu ban đầu
     if (lastSavedJson === null && serializedData) {
@@ -80,8 +84,8 @@ export const Topbar = ({ onSave }: TopbarProps) => {
 
   const handleAutoSave = (json: string) => {
     setAutoSaveStatus("saving");
-    if (onSave) {
-      onSave(json, projectName);
+    if (onSaveRef.current) {
+      onSaveRef.current(json, projectName, true); // true = isAutoSave
     }
     setLastSavedJson(json);
     setTimeout(() => setAutoSaveStatus("saved"), 1000);
@@ -163,7 +167,7 @@ export const Topbar = ({ onSave }: TopbarProps) => {
         <Button
           type="text"
           icon={<ArrowLeft size={18} />}
-          onClick={() => navigate("/")}
+          onClick={() => navigate("/course-builder")}
           className="shrink-0"
         />
 
