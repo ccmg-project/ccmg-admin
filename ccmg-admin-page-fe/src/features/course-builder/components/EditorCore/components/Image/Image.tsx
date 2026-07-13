@@ -67,7 +67,7 @@ export const Image = (props: any) => {
         if (ref) connect(drag(ref));
       }}
       className={`${
-        device === "mobile" ? "relative flex flex-col justify-center items-center my-2 mx-auto" : "absolute flex flex-col"
+        device === "mobile" ? "relative block mx-auto my-2" : "absolute inline-block"
       } cursor-move ${
         enabled
           ? "hover:border-blue-500 hover:border-dashed border border-transparent"
@@ -77,8 +77,8 @@ export const Image = (props: any) => {
       style={{
         top: device === "mobile" ? "auto" : (top === undefined ? "auto" : top),
         left: device === "mobile" ? "auto" : (left === undefined ? "auto" : left),
-        width: device === "mobile" && width !== "auto" && !String(width || "").includes("%") ? "100%" : width,
-        height: device === "mobile" && height !== "auto" && !String(height || "").includes("%") ? "auto" : height,
+        width,
+        height,
         maxWidth: "100%",
         zIndex: zIndex || 10,
         ...actionStyle,
@@ -167,7 +167,7 @@ Image.craft = {
     style: {
       default: {
         borderRadius: { tl: 0, tr: 0, bl: 0, br: 0 },
-        objectFit: "cover",
+        objectFit: "contain",
         zIndex: 10,
         boxShadow: "none",
         opacity: 100,

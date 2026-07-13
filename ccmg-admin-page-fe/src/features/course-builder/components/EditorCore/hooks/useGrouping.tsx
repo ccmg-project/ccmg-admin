@@ -10,7 +10,6 @@ export const useGrouping = () => {
   }));
 
   const handleGroup = () => {
-    console.log("handleGroup Start", selectedIds);
     // 1. Kiểm tra đầu vào
     if (selectedIds.length < 2) {
       console.warn("Need at least 2 items");
@@ -23,7 +22,6 @@ export const useGrouping = () => {
 
     // Check xem tất cả có cùng cha không
     const parentId = nodes[0].data.parent;
-    console.log("Parent ID:", parentId);
     if (!nodes.every((n) => n.data.parent === parentId)) {
       console.warn("Chỉ được group các phần tử cùng cấp!");
       return;
@@ -131,17 +129,10 @@ export const useGrouping = () => {
   };
 
   const handleUngroup = () => {
-    console.log("handleUngroup Start", selectedIds);
     if (selectedIds.length !== 1) return;
 
     const groupNodeId = selectedIds[0];
     const groupNode = query.node(groupNodeId).get();
-
-    console.log(
-      "Ungroup Node:",
-      groupNode.data.displayName,
-      groupNode.data.props.isGroup
-    );
 
     // Check isGroup prop
     if (!groupNode.data.props.isGroup) {
