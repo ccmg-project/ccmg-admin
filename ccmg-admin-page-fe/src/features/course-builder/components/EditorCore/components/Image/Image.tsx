@@ -67,18 +67,19 @@ export const Image = (props: any) => {
         if (ref) connect(drag(ref));
       }}
       className={`${
-        device === "mobile" ? "relative" : "absolute"
-      } inline-block cursor-move ${
+        device === "mobile" ? "relative flex flex-col justify-center items-center my-2 mx-auto" : "absolute flex flex-col"
+      } cursor-move ${
         enabled
           ? "hover:border-blue-500 hover:border-dashed border border-transparent"
           : ""
       }`}
       id={elementId || undefined}
       style={{
-        top: top === undefined ? "auto" : top,
-        left: left === undefined ? "auto" : left,
-        width,
-        height,
+        top: device === "mobile" ? "auto" : (top === undefined ? "auto" : top),
+        left: device === "mobile" ? "auto" : (left === undefined ? "auto" : left),
+        width: device === "mobile" && width !== "auto" && !String(width || "").includes("%") ? "100%" : width,
+        height: device === "mobile" && height !== "auto" && !String(height || "").includes("%") ? "auto" : height,
+        maxWidth: "100%",
         zIndex: zIndex || 10,
         ...actionStyle,
       }}
