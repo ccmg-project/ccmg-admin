@@ -57,7 +57,7 @@ const LoginPage = () => {
                 <circle cx="12" cy="15" r="1" fill="white" />
               </svg>
             </div>
-            <h1>test</h1>
+            <h1>CCMG Admin Page</h1>
             <p>Đăng nhập để quản lý hệ thống</p>
           </div>
 
