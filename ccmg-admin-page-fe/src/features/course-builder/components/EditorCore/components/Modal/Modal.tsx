@@ -36,6 +36,7 @@ export const Modal = (props: any) => {
   } = activeProps;
 
   const {
+    id,
     connectors: { connect, drag },
   } = useNode();
 
@@ -50,7 +51,7 @@ export const Modal = (props: any) => {
     ? `${borderRadius.tl}px ${borderRadius.tr}px ${borderRadius.br}px ${borderRadius.bl}px`
     : "8px";
 
-  const isOpen = activeModalId === elementId;
+  const isOpen = activeModalId === id || activeModalId === elementId;
 
   // --- EDIT MODE ---
   if (enabled) {

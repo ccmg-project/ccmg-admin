@@ -121,7 +121,17 @@ const createModalTemplate = (config: ModalConfig) => {
         {/* Nút Hủy */}
         <Element
           is={Button}
-          content={{ text: cancelBtnText || "Hủy" }}
+          content={{
+            text: cancelBtnText || "Hủy",
+            actions: [
+              {
+                id: "default_close_action",
+                event: "onClick",
+                actionType: "closeModal",
+                target: "",
+              },
+            ],
+          }}
           style={{
             default: {
               background: "#ffffff",

@@ -325,7 +325,7 @@ const TITLE_CONFIGS: TitleConfig[] = [
         color: "transparent",
         fontFamily: "Verdana, sans-serif",
         textTransform: "uppercase",
-        WebkitTextStroke: "2px #0d9488", // Teal 600
+        textStroke: { width: 2, color: "#0d9488" }, // Teal 600
         lineHeight: "58px",
       },
     },

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Button, Menu, ConfigProvider, Avatar } from 'antd';
 import { useAuth } from '../../context/AuthContext';
@@ -205,6 +205,12 @@ const Sidebar = ({
   const navigate = useNavigate();
   const isDarkTheme = theme === 'dark';
   const userRoles = Array.isArray(user?.roles) ? user.roles : [];
+
+  useEffect(() => {
+    if (location.pathname.startsWith('/course-builder/editor')) {
+      setIsCollapsed(true);
+    }
+  }, [location.pathname]);
 
   const handleLogout = async () => {
     await logout();

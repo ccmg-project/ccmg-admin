@@ -6,7 +6,7 @@ import {
 import { useData } from "../contexts/DataContext";
 
 export const useActionHandler = (
-  actions: Action[],
+  actions: Action[] = [],
   mode: "edit" | "preview",
   onSelect?: () => void
 ) => {
@@ -25,7 +25,8 @@ export const useActionHandler = (
       }
       return;
     }
-    const relevantActions = actions.filter((a) => a.event === eventType);
+    const safeActions = actions || [];
+    const relevantActions = safeActions.filter((a) => a.event === eventType);
     relevantActions.forEach((action) => {
       executeAction(action, userData);
     });
