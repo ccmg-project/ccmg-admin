@@ -40,13 +40,12 @@ const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps)
             setProjectInfo(projectData); // Lưu thông tin dự án
             const svData = projectData.draftDesignData;
             
-            // Xử lý chuẩn hóa dữ liệu (string/object)
-            if (svData && Object.keys(svData).length > 0) {
-              const dataString =
-                typeof svData === "object" ? JSON.stringify(svData) : svData;
-              setDesignData(dataString);
+            // Trực tiếp gán dữ liệu chuỗi từ backend trả về (đã loại bỏ tương thích ngược object)
+            // Đảm bảo dữ liệu là chuỗi hợp lệ và không rỗng
+            if (svData && typeof svData === "string" && svData.trim() !== "" && svData.trim() !== "{}") {
+              setDesignData(svData);
             } else {
-              // Xử lý case project mới chưa có nội dung
+              // Xử lý case project mới hoặc project chưa có bất kỳ nội dung thiết kế nào
               setDesignData(null);
             }
           }
@@ -81,16 +80,16 @@ const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps)
     const targetId = currentIdRef.current;
     
     try {
-      // Backend (DTO) yêu cầu draftDesignData phải là Object (Record<string, any>)
-      // Trong khi jsonString từ EditorCore trả ra là chuỗi JSON.
+      // Backend hiện tại đã được cấu hình để nhận trực tiếp chuỗi JSON cho draftDesignData
+      // Không cần phải parse sang Object nữa để đảm bảo hiệu suất và tránh lỗi tương thích
       const payload: any = {};
       
-      try {
-        payload.draftDesignData = JSON.parse(jsonString);
-      } catch (e) {
-        payload.draftDesignData = {}; // Fallback nếu chuỗi không hợp lệ
+      // Chỉ gửi nội dung thiết kế nếu có dữ liệu hợp lệ
+      if (jsonString && jsonString.trim() !== "") {
+        payload.draftDesignData = jsonString;
       }
       
+      // Cập nhật tên dự án nếu được truyền vào
       if (name) {
         payload.name = name;
       }

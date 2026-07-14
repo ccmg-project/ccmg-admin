@@ -38,6 +38,7 @@ export const Title = (props: any) => {
     width,
     zIndex,
     textShadow,
+    textTransform,
     actions,
     isNew,
   } = activeProps;
@@ -80,6 +81,7 @@ export const Title = (props: any) => {
     textShadow,
     lineHeight,
     letterSpacing,
+    textTransform,
     justifyContent: textAlign,
     alignItems: verticalAlign,
     margin: 0,

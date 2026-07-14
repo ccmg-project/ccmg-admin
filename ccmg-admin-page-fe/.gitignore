@@ -21,3 +21,9 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# AI Skills and Agents
+.ai/
+.agents/
+.specify/
+specs/
