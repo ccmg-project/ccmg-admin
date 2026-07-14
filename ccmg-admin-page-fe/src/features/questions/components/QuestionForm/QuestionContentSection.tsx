@@ -4,6 +4,7 @@ import { UploadOutlined, SyncOutlined } from '@ant-design/icons';
 import { useFormContext, Controller } from 'react-hook-form';
 import { useQuestionFormContext } from './QuestionFormContext';
 import AnnotatedContentEditor from './AnnotatedContentEditor';
+import { getCdnBaseUrl } from 'config/runtimeConfig';
 
 const { Text } = Typography;
 
@@ -33,7 +34,8 @@ const QuestionContentSection: React.FC<{ langCode: string }> = ({ langCode }) =>
   // Ưu tiên: (1) URL vừa tạo/upload từ preview state → (2) URL presigned từ server → (3) Tạo từ audioKey qua CDN
   const previewUrl = audioPreviewState[langCode]?.audioUrl || '';
   const serverPresignedUrl = draft?.translations?.[langCode]?.audioPresignedUrl || '';
-  const cdnUrl = audioKey ? `${String(process.env.REACT_APP_AWS_S3_CDN_URL || '').trim().replace(/\/+$/g, '')}/${audioKey}` : '';
+  const cdnBase = getCdnBaseUrl();
+  const cdnUrl = audioKey && cdnBase ? `${cdnBase}/${audioKey}` : '';
   const audioUrl = previewUrl || serverPresignedUrl || cdnUrl;
 
   const questionType = watch('type');

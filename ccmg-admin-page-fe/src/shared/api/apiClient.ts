@@ -1,4 +1,5 @@
 import { toast } from 'react-toastify';
+import { getAppConfig } from 'config/runtimeConfig';
 
 type AuthTokens = {
   accessToken?: string;
@@ -21,7 +22,7 @@ type ApiError = Error & {
   details?: any;
 };
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:4000';
+const API_BASE_URL = getAppConfig('REACT_APP_API_URL', 'http://localhost:4000');
 const LOGIN_PATH = '/login';
 const AUTH_LOGIN_PATH = '/v1/admin/auth/login';
 const AUTH_REFRESH_PATH = '/v1/admin/auth/refresh';

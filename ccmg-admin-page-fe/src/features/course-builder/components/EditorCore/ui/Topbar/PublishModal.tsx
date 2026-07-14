@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 import projectApi from "features/course-builder/api/courseBuilderApi";
+import { getAppConfig } from "config/runtimeConfig";
 
 interface PublishModalProps {
   visible: boolean;
@@ -39,7 +40,7 @@ export const PublishModal = ({
   const [currentSubdomain, setCurrentSubdomain] = useState(initialSubdomain);
 
   // Domain hệ thống
-  const systemDomain = process.env.REACT_APP_SYSTEM_DOMAIN || "lvh.me:5173";
+  const systemDomain = getAppConfig("REACT_APP_SYSTEM_DOMAIN", "lvh.me:5173");
 
   useEffect(() => {
     if (visible) {

@@ -6,6 +6,7 @@ import { Controller, type Control, type FieldErrors } from 'react-hook-form';
 import AnnotatedContentEditor from './AnnotatedContentEditor';
 import { useQuestionFormContext } from './QuestionFormContext';
 import type { TextAnnotation } from '../QuestionList/AnnotatedText';
+import { getCdnBaseUrl } from 'config/runtimeConfig';
 
 type QuestionOption = {
   id?: string;
@@ -230,7 +231,7 @@ const DraggableOption = ({
             render={({ field: audioField }) => {
               // Tạo URL nghe thử: ưu tiên audioKey -> build từ CDN
               const rawKey = String(audioField.value || '').trim();
-              const cdnBase = String(process.env.REACT_APP_AWS_S3_CDN_URL || '').trim().replace(/\/+$/g, '');
+              const cdnBase = getCdnBaseUrl();
               const audioUrl = rawKey && cdnBase ? `${cdnBase}/${rawKey}` : '';
               return audioUrl ? (
                 <audio controls src={audioUrl} style={{ height: '36px', flex: 1, minWidth: '240px' }} />
