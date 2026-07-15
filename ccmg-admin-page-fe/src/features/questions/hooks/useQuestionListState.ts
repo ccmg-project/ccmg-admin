@@ -122,6 +122,7 @@ const useQuestionListState = ({
   const [filterType, setFilterType] = React.useState('all');
   const [filterCategory, setFilterCategory] = React.useState('all');
   const [filterTopicNumber, setFilterTopicNumber] = React.useState('all');
+  const [filterLanguage, setFilterLanguage] = React.useState('all');
   const [filterStatus, setFilterStatus] = React.useState(DEFAULT_QUESTION_STATUS);
   const [sortBy, setSortBy] = React.useState('newest');
   const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
@@ -145,6 +146,7 @@ const useQuestionListState = ({
 
       if (filterType !== 'all' && questionType !== filterType) return;
       if (filterCategory !== 'all' && normalizedCategory !== filterCategory) return;
+      if (filterLanguage !== 'all' && (!question?.translations || !question.translations[filterLanguage] || !question.translations[filterLanguage].content)) return;
       if (selectedTopicNumber !== null) {
         if (questionType !== MULTIPLE_CHOICE_TYPE) return;
         if (parseTopicNumberFromQuestion(question) !== selectedTopicNumber) return;
@@ -169,7 +171,7 @@ const useQuestionListState = ({
     });
 
     return duplicatedKeys;
-  }, [categoryValues, filterCategory, filterStatus, filterType, normalizedSearch, safeQuestions, selectedTopicNumber, statusValues]);
+  }, [categoryValues, filterCategory, filterStatus, filterType, filterLanguage, normalizedSearch, safeQuestions, selectedTopicNumber, statusValues]);
 
   // Lọc và sắp xếp danh sách hiển thị theo đúng các điều kiện đang chọn trên toolbar.
   const filteredQuestions = React.useMemo(() => (
@@ -179,6 +181,7 @@ const useQuestionListState = ({
         const normalizedContentKey = getDuplicateScopeKey(question, categoryValues);
 
         if (filterType !== 'all' && sanitizeQuestionType(question.type) !== filterType) return false;
+        if (filterLanguage !== 'all' && (!question?.translations || !question.translations[filterLanguage] || !question.translations[filterLanguage].content)) return false;
         if (filterCategory !== 'all') {
           const questionCategory = resolveQuestionCategory(question.category, categoryValues);
           if (questionCategory !== filterCategory) return false;
@@ -227,7 +230,7 @@ const useQuestionListState = ({
 
         return 0;
       })
-  ), [categoryValues, duplicateContentKeys, filterCategory, filterStatus, filterType, normalizedSearch, safeQuestions, selectedTopicNumber, sortBy, statusValues]);
+  ), [categoryValues, duplicateContentKeys, filterCategory, filterStatus, filterType, filterLanguage, normalizedSearch, safeQuestions, selectedTopicNumber, sortBy, statusValues]);
 
   // Các danh sách candidate chỉ lấy câu trắc nghiệm vì backend bulk action hiện chỉ xử lý nhóm này.
   const quickTopicCandidateQuestions = React.useMemo(
@@ -258,7 +261,7 @@ const useQuestionListState = ({
     paginatedItems: paginatedQuestions,
   } = useClampedPagination(filteredQuestions, {
     pageSize,
-    resetKey: `${filterType}|${filterCategory}|${filterTopicNumber}|${filterStatus}|${sortBy}|${debouncedSearchTerm}`,
+    resetKey: `${filterType}|${filterCategory}|${filterTopicNumber}|${filterStatus}|${filterLanguage}|${sortBy}|${debouncedSearchTerm}`,
   });
 
   const handlePageChange = (page: number) => {
@@ -271,6 +274,7 @@ const useQuestionListState = ({
     filterCategory,
     filterTopicNumber,
     filterStatus,
+    filterLanguage,
     sortBy,
     searchTerm,
     selectedTopicNumber,
@@ -286,6 +290,7 @@ const useQuestionListState = ({
     setFilterCategory,
     setFilterTopicNumber,
     setFilterStatus,
+    setFilterLanguage,
     setSortBy,
     setSearchTerm,
     handlePageChange,

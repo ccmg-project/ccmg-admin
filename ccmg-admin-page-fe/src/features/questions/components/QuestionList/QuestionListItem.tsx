@@ -212,6 +212,10 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
   const lastEditedBy = typeof question.lastEditedBy === 'object' ? question.lastEditedBy as any : null;
   const lastEditedName = lastEditedBy?.displayName || lastEditedBy?.username || '';
   const isUsed = Array.isArray(question.usedInExams) && question.usedInExams.length > 0;
+  
+  const availableLanguages = Object.keys(question?.translations || {}).filter(
+    (lang) => question?.translations?.[lang] && question?.translations?.[lang]?.content
+  ).map((lang) => lang.toUpperCase());
 
   return (
     <Card
@@ -243,6 +247,10 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
           {question.isVerified && <Tag icon={<CheckCircleOutlined />} color="success">Đã duyệt</Tag>}
           {question.isLawUpdating && <Tag icon={<WarningOutlined />} color="warning">Sắp cập nhật</Tag>}
           {question.isPriority && <Tag icon={<StarOutlined />} color="gold">Ưu tiên</Tag>}
+
+          {availableLanguages.map((lang) => (
+            <Tag key={lang} color="volcano" style={{ fontWeight: 'bold' }}>{lang}</Tag>
+          ))}
         </Space>
 
         {/* Action Buttons */}
