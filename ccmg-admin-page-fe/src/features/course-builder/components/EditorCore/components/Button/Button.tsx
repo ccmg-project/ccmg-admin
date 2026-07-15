@@ -10,8 +10,10 @@ import { resolveStyles } from "../../utils/styleResolver";
 import { useData } from "../../contexts/DataContext";
 import { parseText } from "../../utils/textParser";
 import ContentEditableComponent from "../../settings/ContentEditable";
+import type { CraftComponentProps } from "../../../../../../shared/craft-types";
+import { CraftButton } from "../../../../../../shared/ui-components/craft";
 
-export const Button = (props: any) => {
+export const Button = (props: CraftComponentProps) => {
   const { device } = useDevice();
   const {
     id,
@@ -68,7 +70,7 @@ export const Button = (props: any) => {
   const displayText = enabled ? text : parseText(text, userData);
 
   // hover props
-  const hoverStyle = props.style?.hover || {};
+  const hoverStyle = (props.style?.hover as any) || {};
   const transitionDuration = hoverStyle.transitionDuration || "300ms";
   const transitionDelay = hoverStyle.transitionDelay || "0ms";
   const transitionTimingFunction =
@@ -80,76 +82,34 @@ export const Button = (props: any) => {
   useFontLoader(fontFamily);
 
   // Định nghĩa style object inline từ activeProps
-  const style = {
-    position: position || "relative",
-    background:
-      backgroundType === "gradient"
-        ? `linear-gradient(${gradientAngle}deg, ${gradientColor1}, ${gradientColor2})`
-        : background,
-    color,
-    fontSize: `${fontSize}px`,
-    fontFamily: fontFamily || "inherit",
-    fontWeight,
-    width: width || "auto",
-    height: height || "auto",
-    borderRadius:
-      typeof borderRadius === "object"
-        ? `${borderRadius.tl}px ${borderRadius.tr}px ${borderRadius.br}px ${borderRadius.bl}px`
-        : `${borderRadius}px`,
-    ...(borderWidth
-      ? {
-          borderWidth: typeof borderWidth === 'number' ? `${borderWidth}px` : (String(borderWidth).endsWith('px') ? borderWidth : `${borderWidth}px`),
-          borderStyle: borderStyle || 'solid',
-          borderColor: borderColor || '#000000',
-        }
-      : {}),
-    alignItems: verticalAlign,
-    justifyContent: textAlign,
-
-    top: top === undefined ? "auto" : top,
-    left: left === undefined ? "auto" : left,
-    boxShadow,
-    zIndex: zIndex || 10,
-    backgroundType,
-    gradientColor1,
-    gradientColor2,
-    gradientAngle,
-    transition: `${
-      enabled
-        ? `none`
-        : `all ${transitionDuration} ${transitionTimingFunction} ${transitionDelay}`
-    }`,
-  };
-
   // Render component ContentEditableComponent để hỗ trợ sửa text trực tiếp
   return (
-    <ContentEditableComponent
+    <CraftButton
+      as={ContentEditableComponent}
       connect={connect}
       drag={drag}
-      tagName="div"
       className="px-6 py-2 shadow-md font-medium hover:opacity-90"
       html={displayText}
-      onChange={(val) =>
+      onChange={(val: string) =>
         setProp((props: any) => {
           if (!props.content) props.content = {};
           props.content.text = val;
         })
       }
-      id={elementId || undefined}
+      id={activeProps.elementId || undefined}
       {...actionHandlers}
       onMouseEnter={(e: any) => {
         setIsHovered(true);
-        if (actionHandlers.onMouseEnter) {
-          actionHandlers.onMouseEnter(e);
-        }
+        if (actionHandlers.onMouseEnter) actionHandlers.onMouseEnter(e);
       }}
       onMouseLeave={(e: any) => {
         setIsHovered(false);
-        if (actionHandlers.onMouseLeave) {
-          actionHandlers.onMouseLeave(e);
-        }
+        if (actionHandlers.onMouseLeave) actionHandlers.onMouseLeave(e);
       }}
-      style={style as React.CSSProperties}
+      // Chúng ta truyền activeProps (phẳng) giả lập cấu trúc chuẩn
+      content={props.content}
+      layout={{...activeProps} as any}
+      style={{ default: activeProps } as any}
     />
   );
 };

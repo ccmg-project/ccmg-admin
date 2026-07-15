@@ -1,8 +1,10 @@
 import { useEditor, useNode } from "@craftjs/core";
 import { useDevice } from "../../contexts/DeviceContext";
 import { resolveStyles } from "../../utils/styleResolver";
+import type { CraftComponentProps } from "../../../../../../shared/craft-types";
+import { CraftPage } from "../../../../../../shared/ui-components/craft";
 
-export const Page = (props: any) => {
+export const Page = (props: CraftComponentProps & { children?: React.ReactNode }) => {
   const {
     connectors: { connect },
   } = useNode();
@@ -16,52 +18,18 @@ export const Page = (props: any) => {
   const { children, background, padding } = activeProps;
 
   return (
-    <div
-      ref={(ref) => {
-        // Page thường là gốc nên không cần drag, chỉ cần connect
+    <CraftPage
+      ref={(ref: HTMLDivElement | null) => {
         if (ref) connect(ref);
       }}
-      className={`min-h-screen h-full w-full relative flex flex-col ${
-        device === "mobile"
-          ? `rounded-[22px] ${enabled ? "overflow-visible" : "overflow-y-auto no-scrollbar"}`
-          : ""
-      }`}
-      style={{
-        backgroundColor: background === "#ffffff" ? "transparent" : background,
-        padding: `${padding}px`,
-        transition: "all 0.3s ease",
-      }}
+      isMobile={device === "mobile"}
+      showFooterOffset={enabled}
+      content={props.content}
+      layout={{...activeProps} as any}
+      style={{ default: activeProps } as any}
     >
       {children}
-
-      {enabled && (
-        <div
-          className="pointer-events-none w-full flex-shrink-0" // flex-shrink-0 để không bị co lại
-          style={{
-            flex: "1",
-            height: "auto",
-            minHeight: "300px",
-            marginTop: "0px",
-            backgroundImage: `
-            linear-gradient(45deg, #e5e7eb 25%, transparent 25%), 
-            linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), 
-            linear-gradient(45deg, transparent 75%, #e5e7eb 75%), 
-            linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)
-          `,
-            backgroundSize: "20px 20px",
-            backgroundColor: "#f3f4f6",
-            borderTop: "2px dashed #9ca3af",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: "#6b7280",
-            fontWeight: 500,
-          }}
-        >
-          <span>⚠️ Vùng này sẽ không hiển thị khi xuất ra (Footer Offset)</span>
-        </div>
-      )}
-    </div>
+    </CraftPage>
   );
 };
 

@@ -4,8 +4,10 @@ import { useState } from "react";
 import { SectionSettings } from "./SectionSetting";
 import { useDevice } from "../../contexts/DeviceContext";
 import { resolveStyles } from "../../utils/styleResolver";
+import type { CraftComponentProps } from "../../../../../../shared/craft-types";
+import { CraftSection } from "../../../../../../shared/ui-components/craft";
 
-export const Section = (props: any) => {
+export const Section = (props: CraftComponentProps & { children?: React.ReactNode; imageUrl?: string }) => {
   const { device } = useDevice();
   const [isHovered, setIsHovered] = useState(false);
 
@@ -34,37 +36,21 @@ export const Section = (props: any) => {
   const bgImage = backgroundImage || props.imageUrl;
 
   return (
-    <div className="relative">
-      <div
-        ref={(ref) => {
-          if (ref) connect(ref);
-        }}
-        id={elementId || undefined}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
-        className={`${
-          enabled ? "border border-dashed border-primary" : ""
-        } !w-full`}
-        style={{
-          background: bgImage
-            ? `url(${bgImage}) center/cover no-repeat`
-            : background,
-          padding: `${padding}px`,
-          height: height ? `${height}px` : "auto",
-          minHeight: "200px",
-          overflow: "hidden",
-          position: "relative",
-          zIndex: zIndex || 10,
-        }}
-      >
-        {children}
-      </div>
-      {!children && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20 text-2xl font-bold text-gray-400">
-          SECTION
-        </div>
-      )}
-    </div>
+    <CraftSection
+      ref={(ref: HTMLDivElement | null) => {
+        if (ref) connect(ref);
+      }}
+      id={elementId || undefined}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className={`${enabled ? "border border-dashed border-primary" : ""}`}
+      content={props.content}
+      layout={{...activeProps} as any}
+      style={{ default: activeProps } as any}
+      imageUrl={bgImage}
+    >
+      {children}
+    </CraftSection>
   );
 };
 
