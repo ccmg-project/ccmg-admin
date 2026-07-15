@@ -150,11 +150,6 @@ export const ButtonSettings = () => {
                     onChange={setColor}
                   />
 
-                  <ColorSetting
-                    label="Background Color"
-                    value={background}
-                    onChange={setBackground}
-                  />
                   <div className="mb-4">
                     <Segmented
                       block

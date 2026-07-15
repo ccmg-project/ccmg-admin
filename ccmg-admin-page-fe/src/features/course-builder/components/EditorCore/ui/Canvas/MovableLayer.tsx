@@ -381,9 +381,16 @@ export const MovableLayer = () => {
     // 1. Lấy danh sách ID quét được
     const selectedDOMs = e.selected;
     const ids: string[] = [];
+    
+    // Lấy danh sách tất cả các node hợp lệ hiện có trong CraftJS
+    const validNodes = query.getNodes();
+
     selectedDOMs.forEach((dom: HTMLElement) => {
       const craftId = dom.dataset.craftId || dom.id;
-      if (craftId && craftId !== "ROOT") ids.push(craftId);
+      // CHỈ thêm vào danh sách chọn nếu craftId hợp lệ và THỰC SỰ TỒN TẠI trong state
+      if (craftId && craftId !== "ROOT" && validNodes[craftId]) {
+        ids.push(craftId);
+      }
     });
 
     // 2. LOGIC QUYẾT ĐỊNH CHẶN CLICK
@@ -398,7 +405,7 @@ export const MovableLayer = () => {
       }, 100);
 
       // Thực hiện chọn
-      if (e.inputEvent.shiftKey) {
+      if (e.inputEvent?.shiftKey) {
         actions.selectNode([...selectedIds, ...ids]);
       } else {
         actions.selectNode(ids);
@@ -508,6 +515,7 @@ export const MovableLayer = () => {
       <Selecto
         ref={selectoRef}
         dragContainer={".craftjs-renderer"}
+        container={document.querySelector(".craftjs-renderer") || document.body}
         selectableTargets={[".selector-item"]} // Đảm bảo RenderNode đã gán class này
         hitRate={0}
         selectByClick={false}

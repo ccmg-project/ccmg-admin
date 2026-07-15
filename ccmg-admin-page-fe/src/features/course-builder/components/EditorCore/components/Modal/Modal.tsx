@@ -58,7 +58,7 @@ export const Modal = (props: any) => {
     return (
       <div
         ref={(ref) => {
-          if (ref) connect(drag(ref));
+          if (ref) connect(ref);
         }}
         id={elementId || undefined}
         className="relative overflow-hidden flex flex-col"
@@ -155,7 +155,7 @@ export const Modal = (props: any) => {
         container: {
           backgroundColor: background || "#ffffff",
           borderRadius: radiusString,
-          border: `${borderWidth}px ${borderStyle} ${borderColor}`,
+          border: borderWidth ? `${borderWidth}px ${borderStyle || 'solid'} ${borderColor || '#000'}` : undefined,
           overflow: "hidden",
           padding: 0,
         },

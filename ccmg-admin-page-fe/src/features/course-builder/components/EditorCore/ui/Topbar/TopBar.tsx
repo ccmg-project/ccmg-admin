@@ -13,12 +13,14 @@ import {
   Globe,
   Edit2,
   MoreHorizontal,
+  Settings,
 } from "lucide-react";
 import { useEditor } from "@craftjs/core";
 import { useState, useEffect, useRef } from "react";
 import { useDevice } from "../../contexts/DeviceContext";
 import { useData } from "../../contexts/DataContext";
 import { PublishModal } from "./PublishModal";
+import { ProjectSettingsModal } from "./ProjectSettingsModal";
 
 type TopbarProps = {
   onSave?: (json: string, name?: string, isAutoSave?: boolean) => void;
@@ -33,6 +35,7 @@ export const Topbar = ({ onSave }: TopbarProps) => {
 
   const [isSaving] = useState(false);
   const [showPublishModal, setShowPublishModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
 
   const [projectName, setProjectName] = useState("Untitled Project");
   const [isEditingName, setIsEditingName] = useState(false);
@@ -126,10 +129,19 @@ export const Topbar = ({ onSave }: TopbarProps) => {
       case "publish":
         setShowPublishModal(true);
         break;
+      case "settings":
+        setShowSettingsModal(true);
+        break;
     }
   };
 
   const menuItems: MenuProps["items"] = [
+    {
+      key: "settings",
+      icon: <Settings size={16} />,
+      label: "Cài đặt SEO & Dự án",
+    },
+    { type: "divider" },
     {
       key: "device-group",
       label: "Thiết bị",
@@ -211,10 +223,13 @@ export const Topbar = ({ onSave }: TopbarProps) => {
             >
               {projectName}
             </span>
-            <Edit2
-              size={14}
-              className="shrink-0 text-gray-400 group-hover:text-gray-600 opacity-0 group-hover:opacity-100 transition-all"
-            />
+            
+            <span title="Đổi tên nhanh">
+              <Edit2
+                size={14}
+                className="shrink-0 text-gray-400 group-hover:text-gray-600 opacity-0 group-hover:opacity-100 transition-all ml-1"
+              />
+            </span>
             {/* Auto Save Indicator */}
             <span className="shrink-0 text-[10px] md:text-xs text-gray-400 font-normal ml-1 md:ml-2 italic min-w-[40px] whitespace-nowrap">
               {autoSaveStatus === "saving"
@@ -230,7 +245,7 @@ export const Topbar = ({ onSave }: TopbarProps) => {
       {/* RIGHT: Actions */}
       <div className="flex items-center shrink-0 gap-2">
         {/* DESKTOP ONLY: Device Switcher */}
-        <div className="hidden md:flex bg-gray-100 dark:bg-gray-800 p-1 rounded-md transition-colors">
+        <div className="hidden md:flex bg-gray-100 dark:bg-gray-800 p-1 rounded-md transition-colors mr-1">
           <button
             onClick={() => setDevice("desktop")}
             className={`p-1.5 rounded transition-all ${
@@ -253,7 +268,17 @@ export const Topbar = ({ onSave }: TopbarProps) => {
           </button>
         </div>
 
-        {/* DESKTOP  */}
+        {/* Nút cài đặt SEO (Luôn hiển thị) */}
+        <Button
+          className="hidden md:flex flex-row items-center gap-1"
+          type="default"
+          icon={<Settings size={16} />}
+          onClick={() => setShowSettingsModal(true)}
+        >
+          <span>Cài đặt</span>
+        </Button>
+
+        {/* DESKTOP: Xem trước */}
         <Button
           className="hidden md:flex"
           type={enabled ? "default" : "primary"}
@@ -303,6 +328,18 @@ export const Topbar = ({ onSave }: TopbarProps) => {
         }}
         projectId={id || ""}
         initialSubdomain={projectData?.subdomain || ""}
+      />
+
+      <ProjectSettingsModal
+        visible={showSettingsModal}
+        onClose={() => setShowSettingsModal(false)}
+        projectId={id || ""}
+        onSuccess={(updatedData) => {
+          // Cập nhật lại state của Topbar nếu có đổi tên
+          if (updatedData.name) {
+            setProjectName(updatedData.name);
+          }
+        }}
       />
     </div>
   );

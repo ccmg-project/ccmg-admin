@@ -6,10 +6,6 @@ const courseBuilderApi = {
   // Project APIs
   getAll(params: { page: number; limit: number }) {
     const query = new URLSearchParams(params as any).toString();
-    return apiFetch(`${BASE_URL}/projects?${query}`).then(handleResponse);
-  },
-  getAllProject(params: { page: number; limit: number }) {
-    const query = new URLSearchParams(params as any).toString();
     return apiFetch(`${BASE_URL}/projects/all?${query}`).then(handleResponse);
   },
   getProjectDetail: (id: string) => 

@@ -96,7 +96,7 @@ export const Button = (props: any) => {
       typeof borderRadius === "object"
         ? `${borderRadius.tl}px ${borderRadius.tr}px ${borderRadius.br}px ${borderRadius.bl}px`
         : `${borderRadius}px`,
-    border: `${borderWidth}px ${borderStyle} ${borderColor}`,
+    border: borderWidth ? `${borderWidth}px ${borderStyle || 'solid'} ${borderColor || '#000'}` : undefined,
     alignItems: verticalAlign,
     justifyContent: textAlign,
 

@@ -1,6 +1,6 @@
 import { Editor, Frame, Element, useEditor } from "@craftjs/core";
 import { Grid } from "antd";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { Topbar } from "./ui/Topbar/TopBar";
 import { UnifiedLeftPanel } from "./ui/UnifiedLeftPanel";
@@ -13,6 +13,7 @@ import { CursorProvider } from "./contexts/CursorContext";
 import { ModalProvider } from "./contexts/ModalContext";
 import { DeviceProvider, useDevice } from "./contexts/DeviceContext";
 import { EditorEvents } from "./hooks/useHotKeys";
+import { useAutoScale } from "./hooks/useAutoScale"; // Thêm hook tự động thu phóng
 
 import "../../styles/editorCore.css"; // Custom CSS dành riêng cho EditorCore
 
@@ -65,18 +66,18 @@ const EditorLayout = ({
       {/* Chỉ hiện Topbar khi cần */}
       {showTopbar && <Topbar onSave={onSave} />}
 
-      <div className="flex flex-1 h-full">
+      <div className="flex flex-1 h-full relative overflow-hidden">
         {/* Chỉ hiện Sidebar khi đang Edit */}
         {showSidebar && isEditing && (
           <UnifiedLeftPanel initialCollapsed={isMobile} isMobile={isMobile} />
         )}
 
-        {/* Canvas Area */}
+        {/* Canvas Area Wrapper */}
         <div
-          className={`flex-1 relative ${
+          className={`flex-1 relative w-full h-full ${
             showTopbar
-              ? "h-full overflow-auto bg-gray-200 dark:bg-[#111b2e] py-8 flex justify-center transition-all duration-300 scrollbar-hide"
-              : "w-full"
+              ? "overflow-auto bg-gray-200 dark:bg-[#111b2e] py-8 flex justify-center transition-all duration-300"
+              : "overflow-hidden"
           }`}
         >
           {/* --- ARTBOARD --- */}
@@ -92,12 +93,15 @@ const EditorLayout = ({
             style={{
               // LOGIC:
               // View Page (!showTopbar) -> 100% width.
-              // Editor (Edit or Preview) -> Desktop/Mobile Simulation.
+              // Editor Desktop -> 100% width, max 1280px để không bị scale hỏng Selecto/Moveable
+              // Editor Mobile -> 375px
               width: showTopbar
                 ? device === "mobile"
                   ? "375px"
-                  : "1280px"
+                  : "100%"
                 : "100%",
+              
+              maxWidth: showTopbar && device !== "mobile" ? "1280px" : "none",
 
               height: showTopbar
                 ? device === "mobile"
@@ -114,6 +118,9 @@ const EditorLayout = ({
               borderRadius: showTopbar && device === "mobile" ? "30px" : "0px",
               border:
                 showTopbar && device === "mobile" ? "12px solid #333" : "none",
+
+              // Bỏ CSS zoom và transform: scale() để tránh làm hỏng tọa độ của Selecto và Moveable.
+              // Sử dụng width: 100% kết hợp maxWidth: 1280px là phương pháp chuẩn xác nhất.
 
               overflow:
                 showTopbar && device === "mobile" ? "hidden" : "visible",

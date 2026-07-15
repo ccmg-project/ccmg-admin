@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Card, Input, Space, Flex, Table, Tag, Popconfirm, Typography } from 'antd';
 import { PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, CopyOutlined, EyeOutlined } from '@ant-design/icons';
-import { toast } from 'react-toastify';
-import courseBuilderApi from '../api/courseBuilderApi';
+import { useGetCourseBuilderProjects, useDeleteCourseBuilderProject, useCloneCourseBuilderProject } from '../index';
 import PageHeader from '../../../components/common/PageHeader';
 
 // Interface dữ liệu dự án trả về từ backend
@@ -13,6 +12,7 @@ interface Project {
   name: string;
   subdomain?: string;
   status: 'draft' | 'published' | 'archived';
+  createdBy?: { _id: string; name: string; email: string };
   createdAt: string;
   updatedAt: string;
 }
@@ -20,106 +20,26 @@ interface Project {
 const CourseBuilderDashboard: React.FC = () => {
   const navigate = useNavigate();
   
-  // State quản lý danh sách dự án và trạng thái tải dữ liệu
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loading, setLoading] = useState(false);
-  
-  // State quản lý phân trang cho Table Ant Design
-  const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 });
-  
-  // State lưu trữ từ khóa tìm kiếm để lọc danh sách
+  // State quản lý phân trang và tìm kiếm
+  const [pagination, setPagination] = useState({ current: 1, pageSize: 10 });
   const [searchTerm, setSearchTerm] = useState('');
 
-  /**
-   * Gọi API lấy danh sách dự án dựa theo phân trang hiện tại.
-   * Cập nhật lại state projects và pagination sau khi nhận phản hồi từ Backend.
-   * @param page Trang hiện tại cần lấy
-   * @param limit Số lượng bản ghi trên mỗi trang
-   */
-  const fetchProjects = async (page = 1, limit = 10) => {
-    setLoading(true);
-    try {
-      const response: any = await courseBuilderApi.getAll({ page, limit });
-      
-      if (response && response.data) {
-        // Tùy thuộc vào Interceptor của Backend, dữ liệu có thể bị lồng 2 cấp.
-        // Ví dụ: response.data = { data: [...], pagination: {...} }
-        const innerData = response.data.data || response.data.items;
-        const projectsArray = Array.isArray(innerData) 
-          ? innerData 
-          : (Array.isArray(response.data) ? response.data : []);
-          
-        // Cập nhật danh sách dự án
-        setProjects(projectsArray);
-        
-        // Đồng bộ hóa thông tin phân trang từ metadata của API
-        setPagination({
-          current: page,
-          pageSize: limit,
-          total: response.data?.pagination?.totalItems 
-            || response.data?.meta?.totalItems 
-            || response.data?.total 
-            || projectsArray.length 
-            || 0,
-        });
-      }
-    } catch (error: any) {
-      console.error('Lỗi khi tải danh sách dự án:', error);
-      toast.error('Không thể tải danh sách dự án. Vui lòng thử lại sau.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // 1. Data Fetching bằng Custom Hook
+  const { data: queryData, isLoading: loading, refetch } = useGetCourseBuilderProjects(pagination.current, pagination.pageSize);
 
-  /**
-   * Effect tự động fetch dữ liệu mỗi khi người dùng chuyển trang
-   * hoặc thay đổi số lượng bản ghi hiển thị trên một trang.
-   */
-  useEffect(() => {
-    fetchProjects(pagination.current, pagination.pageSize);
-  }, [pagination.current, pagination.pageSize]);
+  const projects = queryData?.projects || [];
+  const totalItems = queryData?.total || 0;
 
-  /**
-   * Hàm gọi lại API lấy danh sách với tham số phân trang hiện tại.
-   * Dùng cho nút "Làm mới" hoặc gọi lại sau khi có thao tác thêm/sửa/xóa thành công.
-   */
   const handleRefresh = () => {
-    fetchProjects(pagination.current, pagination.pageSize);
+    refetch();
   };
 
-  /**
-   * Xử lý gọi API xóa dự án theo ID.
-   * Sau khi xóa thành công sẽ tự động làm mới danh sách hiển thị.
-   * @param id Mã định danh của dự án cần xóa
-   */
-  const handleDelete = async (id: string) => {
-    try {
-      await courseBuilderApi.deleteProject(id);
-      toast.success('Xóa dự án thành công.');
-      handleRefresh(); // Cập nhật lại UI sau khi dữ liệu thay đổi
-    } catch (error) {
-      console.error('Lỗi khi xóa dự án:', error);
-      toast.error('Xóa dự án thất bại. Vui lòng kiểm tra lại.');
-    }
-  };
+  // 2. Mutations bằng Custom Hook
+  const deleteMutation = useDeleteCourseBuilderProject();
+  const cloneMutation = useCloneCourseBuilderProject();
 
-  /**
-   * Xử lý gọi API sao chép một dự án đang có.
-   * Tên bản sao sẽ được tự động thêm hậu tố "(Copy)".
-   * @param id Mã định danh của dự án gốc
-   * @param name Tên của dự án gốc
-   */
-  const handleClone = async (id: string, name: string) => {
-    try {
-      const cloneName = `${name} (Copy)`;
-      await courseBuilderApi.cloneProject(id, cloneName);
-      toast.success('Sao chép dự án thành công.');
-      handleRefresh();
-    } catch (error) {
-      console.error('Lỗi khi sao chép dự án:', error);
-      toast.error('Sao chép dự án thất bại.');
-    }
-  };
+  const handleDelete = (id: string) => deleteMutation.mutate(id);
+  const handleClone = (id: string, name: string) => cloneMutation.mutate({ id, name });
 
   /**
    * Lọc danh sách dự án dựa trên từ khóa tìm kiếm (chỉ lọc ở phía Client).
@@ -161,6 +81,15 @@ const CourseBuilderDashboard: React.FC = () => {
         
         return <Tag color={color}>{label}</Tag>;
       },
+    },
+    {
+      title: 'Người tạo',
+      dataIndex: 'createdBy',
+      key: 'createdBy',
+      render: (creator: any) => {
+        if (!creator || !creator.name) return <Typography.Text type="secondary">N/A</Typography.Text>;
+        return <Typography.Text>{creator.name}</Typography.Text>;
+      }
     },
     {
       title: 'Subdomain',
@@ -268,9 +197,11 @@ const CourseBuilderDashboard: React.FC = () => {
           rowKey={(record) => record.id || record._id}
           loading={loading}
           pagination={{
-            ...pagination,
+            current: pagination.current,
+            pageSize: pagination.pageSize,
+            total: totalItems,
             onChange: (page, pageSize) => {
-              setPagination((prev) => ({ ...prev, current: page, pageSize }));
+              setPagination({ current: page, pageSize });
             },
             showSizeChanger: true,
             showTotal: (total) => `Tổng cộng ${total} dự án`,

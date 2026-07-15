@@ -60,7 +60,7 @@ export const Container = (props: any) => {
   return (
     <div
       ref={(ref) => {
-        if (ref) connect(drag(ref));
+        if (ref) connect(ref);
       }}
       className={`border border-dashed border-transparent ${
         enabled ? "hover:border-blue-400" : ""
