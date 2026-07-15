@@ -3,6 +3,7 @@ import { Alert, Button, Divider, Flex, Space } from 'antd';
 import { FileTextOutlined, ReloadOutlined, SaveOutlined, ScanOutlined } from '@ant-design/icons';
 import { toast } from 'react-toastify';
 import FormModal from '../../../../components/common/FormModal';
+import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 import { QUESTION_IMPORT_HINT } from '../../constants';
 import { downloadQuestionImportTemplate } from 'features/questions/api/questionApi';
 import type { QuestionImportResult } from '../../types';
@@ -238,27 +239,18 @@ const QuestionImportModal = ({
                             </Flex>
                         </>
                     )}
-
-                    {shouldShowConfirmBox && (
-                        <Alert
-                            type="warning"
-                            showIcon
-                            message={`Xác nhận lưu ${savableCount} câu hỏi hợp lệ?`}
-                            action={(
-                                <Space>
-                                    <Button size="small" onClick={() => setShowConfirmSave(false)} disabled={isLoading}>
-                                        Hủy
-                                    </Button>
-                                    <Button size="small" type="primary" loading={isLoading} onClick={handleConfirmSave}>
-                                        {`Lưu ${savableCount} câu`}
-                                    </Button>
-                                </Space>
-                            )}
-                            style={{ marginTop: 8 }}
-                        />
-                    )}
                 </Flex>
             </div>
+
+            <ConfirmationModal
+                isOpen={shouldShowConfirmBox}
+                onClose={() => setShowConfirmSave(false)}
+                onConfirm={handleConfirmSave}
+                title="Xác nhận lưu câu hỏi"
+                message={`Bạn có chắc chắn muốn lưu ${savableCount} câu hỏi hợp lệ vào hệ thống?`}
+                confirmLabel={`Lưu ${savableCount} câu`}
+                isLoading={isLoading}
+            />
         </FormModal>
     );
 };
