@@ -63,6 +63,15 @@ const SORT_OPTIONS = [
   { value: 'missing_audio', label: '🔇 Chưa có audio' },
 ];
 
+const LANGUAGE_FILTERS = [
+  { value: 'all', label: 'Tất cả ngôn ngữ' },
+  { value: 'vi', label: 'Tiếng Việt' },
+  { value: 'en', label: 'Tiếng Anh' },
+  { value: 'th', label: 'Tiếng Thái' },
+  { value: 'ko', label: 'Tiếng Hàn' },
+  { value: 'zh', label: 'Tiếng Trung' },
+];
+
 const QuestionList: React.FC<QuestionListProps> = ({
   questions,
   onEdit,
@@ -92,12 +101,12 @@ const QuestionList: React.FC<QuestionListProps> = ({
   const canExportQuestions = Array.isArray(user?.roles) && user.roles.includes('admin');
 
   const {
-    filterType, filterCategory, filterTopicNumber, filterStatus, sortBy, searchTerm,
+    filterType, filterCategory, filterTopicNumber, filterStatus, filterLanguage, sortBy, searchTerm,
     selectedTopicNumber, filteredQuestions, quickTopicCandidateQuestions,
     quickStatusCandidateQuestions, bulkDeleteTopicCandidates, currentPage,
     paginatedQuestions, totalQuestionsCount, filteredQuestionsCount,
     setFilterType, setFilterCategory, setFilterTopicNumber, setFilterStatus,
-    setSortBy, setSearchTerm, handlePageChange,
+    setFilterLanguage, setSortBy, setSearchTerm, handlePageChange,
   } = useQuestionListState({
     questions, categoryValues: QUESTION_CATEGORY_VALUES, statusValues: QUESTION_STATUS_VALUES, pageSize: ITEMS_PER_PAGE,
   });
@@ -238,11 +247,13 @@ const QuestionList: React.FC<QuestionListProps> = ({
         categoryOptions={CATEGORY_FILTERS}
         statusOptions={STATUS_FILTERS}
         topicNumberOptions={TOPIC_NUMBER_FILTERS}
+        languageOptions={LANGUAGE_FILTERS}
         sortOptions={SORT_OPTIONS}
         filterType={filterType}
         filterCategory={filterCategory}
         filterStatus={filterStatus}
         filterTopicNumber={filterTopicNumber}
+        filterLanguage={filterLanguage}
         sortBy={sortBy}
         searchTerm={searchTerm}
         filteredQuestionsCount={filteredQuestionsCount}
@@ -254,6 +265,7 @@ const QuestionList: React.FC<QuestionListProps> = ({
         onFilterCategoryChange={setFilterCategory}
         onFilterStatusChange={setFilterStatus}
         onFilterTopicNumberChange={setFilterTopicNumber}
+        onFilterLanguageChange={setFilterLanguage}
         onSortChange={setSortBy}
         onSearchChange={setSearchTerm}
         onRefresh={handleRefreshClick}

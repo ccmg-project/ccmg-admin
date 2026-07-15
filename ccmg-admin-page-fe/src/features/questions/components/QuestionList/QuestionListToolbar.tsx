@@ -15,11 +15,13 @@ type QuestionListToolbarProps = {
   categoryOptions: Array<FilterOption>;
   statusOptions: Array<FilterOption>;
   topicNumberOptions: Array<FilterOption>;
+  languageOptions: Array<FilterOption>;
   sortOptions: Array<FilterOption>;
   filterType: string;
   filterCategory: string;
   filterStatus: string;
   filterTopicNumber: string;
+  filterLanguage: string;
   sortBy: string;
   searchTerm: string;
   filteredQuestionsCount: number;
@@ -31,6 +33,7 @@ type QuestionListToolbarProps = {
   onFilterCategoryChange: (value: string) => void;
   onFilterStatusChange: (value: string) => void;
   onFilterTopicNumberChange: (value: string) => void;
+  onFilterLanguageChange: (value: string) => void;
   onSortChange: (value: string) => void;
   onSearchChange: (value: string) => void;
   onRefresh: () => void;
@@ -44,11 +47,13 @@ const QuestionListToolbar: React.FC<QuestionListToolbarProps> = ({
   categoryOptions,
   statusOptions,
   topicNumberOptions,
+  languageOptions,
   sortOptions,
   filterType,
   filterCategory,
   filterStatus,
   filterTopicNumber,
+  filterLanguage,
   sortBy,
   searchTerm,
   filteredQuestionsCount,
@@ -60,6 +65,7 @@ const QuestionListToolbar: React.FC<QuestionListToolbarProps> = ({
   onFilterCategoryChange,
   onFilterStatusChange,
   onFilterTopicNumberChange,
+  onFilterLanguageChange,
   onSortChange,
   onSearchChange,
   onRefresh,
@@ -169,6 +175,14 @@ const QuestionListToolbar: React.FC<QuestionListToolbarProps> = ({
             />
 
             <Select
+              value={filterLanguage}
+              onChange={onFilterLanguageChange}
+              options={languageOptions}
+              style={{ minWidth: 150 }}
+              placeholder="Ngôn ngữ bản dịch"
+            />
+
+            <Select
               value={filterStatus}
               onChange={onFilterStatusChange}
               options={statusOptions}
@@ -239,6 +253,16 @@ const QuestionListToolbar: React.FC<QuestionListToolbarProps> = ({
               value={filterTopicNumber}
               onChange={onFilterTopicNumberChange}
               options={topicNumberOptions}
+              style={{ width: '100%', marginTop: 8 }}
+            />
+          </div>
+
+          <div>
+            <Text strong>Ngôn ngữ bản dịch</Text>
+            <Select
+              value={filterLanguage}
+              onChange={onFilterLanguageChange}
+              options={languageOptions}
               style={{ width: '100%', marginTop: 8 }}
             />
           </div>
