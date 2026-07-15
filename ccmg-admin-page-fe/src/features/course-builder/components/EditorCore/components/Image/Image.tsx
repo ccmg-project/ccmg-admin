@@ -70,7 +70,7 @@ export const Image = (props: any) => {
         device === "mobile" ? "relative block mx-auto my-2" : "absolute inline-block"
       } cursor-move ${
         enabled
-          ? "hover:border-blue-500 hover:border-dashed border border-transparent"
+          ? "hover:border-blue-500 hover:border-dashed"
           : ""
       }`}
       id={elementId || undefined}

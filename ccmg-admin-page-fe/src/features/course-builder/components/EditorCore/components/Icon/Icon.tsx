@@ -123,7 +123,7 @@ export const Icon = (props: any) => {
       id={elementId || undefined}
       className={`inline-block cursor-move ${
         enabled
-          ? "hover:border-blue-500 hover:border-dashed border border-transparent"
+          ? "hover:border-blue-500 hover:border-dashed"
           : ""
       }`}
       style={getContainerStyle()}

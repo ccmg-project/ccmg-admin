@@ -94,7 +94,7 @@ export const Title = (props: any) => {
     ...actionStyle, // Merge cursor style
   };
 
-  const commonClasses = `border border-transparent ${
+  const commonClasses = `${
     enabled ? "hover:border-blue-500" : ""
   } transition-colors`;
 
