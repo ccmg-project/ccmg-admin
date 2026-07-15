@@ -80,7 +80,7 @@ export const Shape = (props: any) => {
   return (
     <div
       ref={(ref) => {
-        if (ref) connect(drag(ref));
+        if (ref) connect(ref);
       }}
       id={elementId || undefined}
       className={`inline-block cursor-move ${

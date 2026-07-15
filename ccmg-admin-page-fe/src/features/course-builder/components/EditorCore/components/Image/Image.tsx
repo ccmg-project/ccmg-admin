@@ -64,7 +64,7 @@ export const Image = (props: any) => {
   return (
     <div
       ref={(ref) => {
-        if (ref) connect(drag(ref));
+        if (ref) connect(ref);
       }}
       className={`${
         device === "mobile" ? "relative block mx-auto my-2" : "absolute inline-block"

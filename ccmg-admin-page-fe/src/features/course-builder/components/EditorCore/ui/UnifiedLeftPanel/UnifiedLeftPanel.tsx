@@ -30,13 +30,18 @@ const UnifiedLeftPanel = ({
 
   const hasSelection = selectedIds.length > 0;
 
+  // Logic hiển thị Panel:
+  // - Nếu là Mobile: Hiển thị dưới cùng màn hình (bottom-0)
+  // - Nếu là Desktop: Trở lại dạng Flex thông thường (không trôi nổi) để ĐẨY khung Canvas sang phải.
+  //   Việc này kết hợp với Auto-scale sẽ giúp Canvas tự động thu nhỏ lại vừa vặn không gian còn trống,
+  //   tuyệt đối không bao giờ che khuất khung thiết kế của người dùng.
   const panelClass = isMobile
     ? `editor-panel fixed bottom-0 left-0 w-full bg-white dark:bg-[#0e1826] border-t border-gray-200 dark:border-gray-800 transition-all duration-300 shadow-[0_-4px_12px_rgba(0,0,0,0.1)] z-[9000] flex flex-col ${
         isCollapsed ? "h-10" : "h-[60vh] rounded-t-xl"
       }`
     : `editor-panel ${
         isCollapsed ? "w-12" : "w-[300px]"
-      } bg-white dark:bg-[#0e1826] border-r border-gray-200 dark:border-gray-800 h-full flex flex-col transition-all duration-300 shadow-sm relative z-20`;
+      } bg-white dark:bg-[#0e1826] border-r border-gray-200 dark:border-gray-800 h-full flex flex-col transition-all duration-300 shadow-sm relative z-20 shrink-0`;
 
   return (
     <div className={panelClass}>

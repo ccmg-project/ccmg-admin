@@ -92,8 +92,8 @@ const ContentEditableComponent = ({
     <ContentEditable
       innerRef={(ref: HTMLElement | null) => {
         contentRef.current = ref;
-        if (ref && connect && drag) {
-          connect(drag(ref));
+        if (ref && connect) {
+          connect(ref);
         }
       }}
       tagName={tagName}
