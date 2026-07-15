@@ -167,7 +167,7 @@ export const Video = (props: any) => {
       id={elementId || undefined}
       className={`absolute cursor-move ${
         enabled
-          ? "hover:border-blue-500 hover:border-dashed border border-transparent"
+          ? "hover:border-blue-500 hover:border-dashed"
           : ""
       }`}
       style={{

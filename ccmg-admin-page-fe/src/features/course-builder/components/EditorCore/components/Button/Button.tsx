@@ -96,7 +96,13 @@ export const Button = (props: any) => {
       typeof borderRadius === "object"
         ? `${borderRadius.tl}px ${borderRadius.tr}px ${borderRadius.br}px ${borderRadius.bl}px`
         : `${borderRadius}px`,
-    border: borderWidth ? `${borderWidth}px ${borderStyle || 'solid'} ${borderColor || '#000'}` : undefined,
+    ...(borderWidth
+      ? {
+          borderWidth: typeof borderWidth === 'number' ? `${borderWidth}px` : (String(borderWidth).endsWith('px') ? borderWidth : `${borderWidth}px`),
+          borderStyle: borderStyle || 'solid',
+          borderColor: borderColor || '#000000',
+        }
+      : {}),
     alignItems: verticalAlign,
     justifyContent: textAlign,
 
@@ -120,8 +126,8 @@ export const Button = (props: any) => {
     <ContentEditableComponent
       connect={connect}
       drag={drag}
-      tagName="p"
-      className="px-6 py-2 shadow-md font-medium hover:opacity-90 inline-flex"
+      tagName="div"
+      className="px-6 py-2 shadow-md font-medium hover:opacity-90"
       html={displayText}
       onChange={(val) =>
         setProp((props: any) => {

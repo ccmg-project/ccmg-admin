@@ -155,7 +155,13 @@ export const Modal = (props: any) => {
         container: {
           backgroundColor: background || "#ffffff",
           borderRadius: radiusString,
-          border: borderWidth ? `${borderWidth}px ${borderStyle || 'solid'} ${borderColor || '#000'}` : undefined,
+          ...(borderWidth
+            ? {
+                borderWidth: typeof borderWidth === 'number' ? `${borderWidth}px` : (String(borderWidth).endsWith('px') ? borderWidth : `${borderWidth}px`),
+                borderStyle: borderStyle || 'solid',
+                borderColor: borderColor || '#000000',
+              }
+            : {}),
           overflow: "hidden",
           padding: 0,
         },

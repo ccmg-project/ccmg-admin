@@ -123,7 +123,7 @@ const ContentEditableComponent = ({
       id={id || undefined}
       className={`
         ${className || ""} 
-        border border-transparent transition-colors box-border
+        transition-colors box-border
         ${
           enabled
             ? editable

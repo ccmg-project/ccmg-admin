@@ -62,7 +62,7 @@ export const Container = (props: any) => {
       ref={(ref) => {
         if (ref) connect(ref);
       }}
-      className={`border border-dashed border-transparent ${
+      className={`${
         enabled ? "hover:border-blue-400" : ""
       }`}
       style={{
