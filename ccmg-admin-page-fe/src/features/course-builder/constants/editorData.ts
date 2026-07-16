@@ -14,7 +14,13 @@ export const commonIcons = [
   { value: "MapPin", label: "Map Pin (Địa điểm)" },
   { value: "Facebook", label: "Facebook" },
   { value: "Instagram", label: "Instagram" },
-  { value: "Twitter", label: "Twitter" },
+  { value: "Twitter", label: "Twitter / X" },
+  { value: "Youtube", label: "YouTube" },
+  { value: "TikTok", label: "TikTok" },
+  { value: "LinkedIn", label: "LinkedIn" },
+  { value: "Messenger", label: "Messenger" },
+  { value: "WhatsApp", label: "WhatsApp" },
+  { value: "Telegram", label: "Telegram" },
   
   // --- NHÓM THỜI GIAN & HỌC TẬP (Giáo dục) ---
   { value: "Calendar", label: "Calendar (Lịch)" },
@@ -32,6 +38,20 @@ export const commonIcons = [
   { value: "Briefcase", label: "Briefcase (Kỹ năng/Hành nghề)" },
   { value: "Home", label: "Home (Nhà/Dự án)" },
   { value: "Building", label: "Building (Tòa nhà)" },
+  { value: "House", label: "House (Nhà mẫu)" },
+  { value: "Building2", label: "Building 2 (Cao ốc/Dự án)" },
+  { value: "MapPinned", label: "Map Pinned (Vị trí dự án)" },
+  { value: "KeyRound", label: "Key Round (Bàn giao/Chìa khóa)" },
+  { value: "Landmark", label: "Landmark (Ngân hàng/Pháp lý)" },
+  { value: "BadgeDollarSign", label: "Badge Dollar (Đầu tư/Tài chính)" },
+  
+  // --- NHÓM MARKETING & QUẢNG CÁO ---
+  { value: "Megaphone", label: "Megaphone (Quảng cáo/Thông báo)" },
+  { value: "Target", label: "Target (Mục tiêu/Lead)" },
+  { value: "BadgePercent", label: "Badge Percent (Ưu đãi)" },
+  { value: "MousePointerClick", label: "Mouse Pointer Click (CTA)" },
+  { value: "Send", label: "Send (Gửi thông tin)" },
+  { value: "Gift", label: "Gift (Quà tặng/Bonus)" },
   
   // --- NHÓM NGƯỜI DÙNG & TƯƠNG TÁC ---
   { value: "User", label: "User (Giảng viên/Người dùng)" },

@@ -166,6 +166,10 @@ export const MovableLayer = () => {
         Object.keys(data).forEach((key) => {
           props.layout.mobile[key] = data[key];
         });
+        if (props.style?.default) {
+          if (data.width !== undefined) delete props.style.default.width;
+          if (data.height !== undefined) delete props.style.default.height;
+        }
         if (
           props.layout.mobile.position === "static" ||
           !props.layout.mobile.position
@@ -199,6 +203,11 @@ export const MovableLayer = () => {
             }
           }
         });
+
+        if (props.style?.default) {
+          if (data.width !== undefined) delete props.style.default.width;
+          if (data.height !== undefined) delete props.style.default.height;
+        }
 
         // Đảm bảo position absolute cho Desktop Drag & Drop
         if (!props.layout.position || props.layout.position === "static") {
@@ -264,6 +273,8 @@ export const MovableLayer = () => {
   // ==> RESIZE
   const onResize = useCallback(
     ({ target, width, height, drag }: any) => {
+      target.style.minWidth = "0px";
+      target.style.maxWidth = "none";
       target.style.width = `${width}px`;
       target.style.height = `${height}px`;
       target.style.left = `${drag.left}px`;
@@ -281,6 +292,8 @@ export const MovableLayer = () => {
   const onResizeGroup = useCallback(
     ({ events }: any) => {
       events.forEach(({ target, width, height, drag }: any) => {
+        target.style.minWidth = "0px";
+        target.style.maxWidth = "none";
         target.style.width = `${width}px`;
         target.style.height = `${height}px`;
         target.style.left = `${drag.left}px`;
@@ -486,12 +499,18 @@ export const MovableLayer = () => {
       primaryNode?.data.displayName === "Group");
 
   const isBackground = isRealRoot || isSection;
+  const isCompactSelection =
+    targets.length === 1 &&
+    !isSection &&
+    ((targets[0]?.offsetWidth || 0) < 96 ||
+      (targets[0]?.offsetHeight || 0) < 36);
 
   // Toolbar: Ẩn cho cả ROOT và Section
   const shouldShowToolbar = targets.length > 0 && !isBackground;
 
   // Label: Chỉ ẩn cho ROOT, vẫn hiển thị cho Section
-  const shouldShowLabel = targets.length > 0 && !isRealRoot;
+  const shouldShowLabel =
+    targets.length > 0 && !isRealRoot && !isCompactSelection;
 
   let labelText = "";
   let displayId = null;

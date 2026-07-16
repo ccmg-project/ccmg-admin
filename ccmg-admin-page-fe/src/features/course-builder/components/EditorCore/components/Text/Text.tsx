@@ -20,7 +20,21 @@ const StyledContentEditable = styled(ContentEditableComponent)<{
   $dcSpacing?: string;
 }>`
   /* CSS cơ bản cho văn bản */
-  width: 100%;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: pre-wrap;
+
+  &,
+  & * {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
 
   /* LOGIC DROP CAP */
   ${(p) =>
@@ -84,6 +98,11 @@ export const Text = (props: any) => {
     WebkitTextFillColor,
   } = activeProps;
 
+  const layoutWidth =
+    device === "mobile"
+      ? props.layout?.mobile?.width ?? props.layout?.width ?? width
+      : props.layout?.width ?? width;
+
   // logic hiển thị biến động
   const displayText = enabled ? text : parseText(text, userData);
 
@@ -104,7 +123,12 @@ export const Text = (props: any) => {
 
   const style = {
     fontSize,
-    width,
+    width: layoutWidth,
+    maxWidth: "100%",
+    boxSizing: "border-box",
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+    whiteSpace: "pre-wrap",
     color,
     fontWeight,
     fontFamily: fontFamily || "inherit",

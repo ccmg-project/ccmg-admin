@@ -15,25 +15,39 @@ import {
   ColorSetting,
 } from "../../settings/Controls";
 import { useResponsiveProp } from "../../hooks/useResponsiveProp";
+import { useDevice } from "../../contexts/DeviceContext";
 
 export const ImageSettings = () => {
+  const { device } = useDevice();
   const {
     actions: { setProp },
     src,
     alt,
     caption,
+    width,
+    height,
+    fullBleed,
     elementActions,
   } = useNode((node) => ({
     src: node.data.props.content?.src,
     alt: node.data.props.content?.alt,
     caption: node.data.props.content?.caption,
+    width:
+      device === "mobile"
+        ? node.data.props.layout?.mobile?.width || node.data.props.layout?.width
+        : node.data.props.layout?.width,
+    height:
+      device === "mobile"
+        ? node.data.props.layout?.mobile?.height || node.data.props.layout?.height
+        : node.data.props.layout?.height,
+    fullBleed:
+      device === "mobile"
+        ? node.data.props.layout?.mobile?.fullBleed || false
+        : node.data.props.layout?.fullBleed || false,
     elementActions: node.data.props.content?.actions,
   }));
 
   // ------ Responsive props  ----- //
-  const { propValue: width, setValue: setWidth } = useResponsiveProp("width");
-  const { propValue: height, setValue: setHeight } =
-    useResponsiveProp("height");
   const { propValue: borderRadius, setValue: setBorderRadius } =
     useResponsiveProp("borderRadius");
   const { propValue: objectFit, setValue: setObjectFit } =
@@ -49,6 +63,119 @@ export const ImageSettings = () => {
     useResponsiveProp("borderStyle");
   const { propValue: borderColor, setValue: setBorderColor } =
     useResponsiveProp("borderColor");
+
+  const setLayoutValue = (key: "width" | "height", value: string) => {
+    setProp((props: any) => {
+      if (!props.layout) props.layout = {};
+
+      if (device === "mobile") {
+        if (!props.layout.mobile) props.layout.mobile = {};
+        props.layout.mobile[key] = value;
+        if (key === "width") props.layout.mobile.fullBleed = false;
+        if (props.mobile) delete props.mobile;
+        return;
+      }
+
+      props.layout[key] = value;
+      if (key === "width") props.layout.fullBleed = false;
+      if (props.style?.default?.[key] !== undefined) {
+        delete props.style.default[key];
+      }
+    }, 500);
+  };
+
+  const setFullWidthLayout = () => {
+    setProp((props: any) => {
+      if (!props.layout) props.layout = {};
+
+      if (device === "mobile") {
+        if (!props.layout.mobile) props.layout.mobile = {};
+        props.layout.mobile.width = "100%";
+        props.layout.mobile.left = "0px";
+        props.layout.mobile.fullBleed = false;
+        if (props.mobile) delete props.mobile;
+      } else {
+        props.layout.width = "100%";
+        props.layout.left = "0px";
+        props.layout.fullBleed = false;
+      }
+
+      if (props.style?.default?.width !== undefined) {
+        delete props.style.default.width;
+      }
+    }, 500);
+  };
+
+  const setEdgeToEdgeLayout = () => {
+    setProp((props: any) => {
+      if (!props.layout) props.layout = {};
+
+      if (device === "mobile") {
+        if (!props.layout.mobile) props.layout.mobile = {};
+        props.layout.mobile.width = "100%";
+        props.layout.mobile.left = "0px";
+        props.layout.mobile.fullBleed = true;
+        if (props.mobile) delete props.mobile;
+      } else {
+        props.layout.width = "100%";
+        props.layout.left = "0px";
+        props.layout.fullBleed = true;
+      }
+
+      if (props.style?.default?.width !== undefined) {
+        delete props.style.default.width;
+      }
+    }, 500);
+  };
+
+  const applySizePreset = (preset: "full" | "bleed" | "autoHeight" | "banner" | "square") => {
+    if (preset === "full") {
+      setFullWidthLayout();
+      return;
+    }
+
+    if (preset === "bleed") {
+      setEdgeToEdgeLayout();
+      return;
+    }
+
+    if (preset === "autoHeight") {
+      setLayoutValue("height", "auto");
+      setObjectFit("contain");
+      return;
+    }
+
+    if (preset === "banner") {
+      setFullWidthLayout();
+      setLayoutValue("height", device === "mobile" ? "180px" : "360px");
+      setObjectFit("cover");
+      return;
+    }
+
+    setLayoutValue("width", device === "mobile" ? "180px" : "300px");
+    setLayoutValue("height", device === "mobile" ? "180px" : "300px");
+    setObjectFit("cover");
+  };
+
+  const activePreset =
+    fullBleed
+      ? "bleed"
+      : width === "100%" && objectFit === "cover" && (height === "180px" || height === "360px")
+        ? "banner"
+        : height === "auto"
+          ? "autoHeight"
+          : width === "100%"
+            ? "full"
+            : width === height && (width === "180px" || width === "300px")
+              ? "square"
+              : null;
+
+  const getPresetButtonClass = (preset: typeof activePreset | "bleed") =>
+    `h-8 rounded border text-xs font-medium transition-colors ${
+      activePreset === preset
+        ? "border-blue-500 bg-blue-50 text-blue-700 shadow-sm"
+        : "border-gray-200 bg-white text-gray-700 hover:border-blue-400 hover:text-blue-600"
+    }`;
 
   // CONTENT TAB
   const contentTab = (
@@ -99,9 +226,53 @@ export const ImageSettings = () => {
         icon={<Square size={14} />}
         defaultExpanded={true}
       >
-        <InputSetting label="Width" value={width} onChange={setWidth} />
-        <InputSetting label="Height" value={height} onChange={setHeight} />
-        <p className="text-xs text-gray-500 italic">TODO: Max-Width</p>
+        <div className="grid grid-cols-2 gap-2 mb-3">
+          <button
+            type="button"
+            className={getPresetButtonClass("full")}
+            onClick={() => applySizePreset("full")}
+          >
+            Full width
+          </button>
+          <button
+            type="button"
+            className={getPresetButtonClass("bleed")}
+            onClick={() => applySizePreset("bleed")}
+          >
+            Edge to edge
+          </button>
+          <button
+            type="button"
+            className={getPresetButtonClass("autoHeight")}
+            onClick={() => applySizePreset("autoHeight")}
+          >
+            Auto height
+          </button>
+          <button
+            type="button"
+            className={getPresetButtonClass("banner")}
+            onClick={() => applySizePreset("banner")}
+          >
+            Banner
+          </button>
+          <button
+            type="button"
+            className={getPresetButtonClass("square")}
+            onClick={() => applySizePreset("square")}
+          >
+            Square
+          </button>
+        </div>
+        <InputSetting
+          label="Width"
+          value={width}
+          onChange={(val) => setLayoutValue("width", val)}
+        />
+        <InputSetting
+          label="Height"
+          value={height}
+          onChange={(val) => setLayoutValue("height", val)}
+        />
         <SelectSetting
           label="Object Fit"
           value={objectFit}

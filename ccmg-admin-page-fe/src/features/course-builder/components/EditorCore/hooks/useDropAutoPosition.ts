@@ -1,6 +1,7 @@
 import { useNode, useEditor } from "@craftjs/core";
 import { useEffect, useRef } from "react";
 import { useCursor } from "../contexts/CursorContext";
+import { useDevice } from "../contexts/DeviceContext";
 
 const SNAP_THRESHOLD = 5; // Khoảng cách hít (pixel)
 
@@ -8,6 +9,7 @@ export const useDropAutoPosition = (isNew: boolean) => {
   const { id } = useNode();
   const { actions, query } = useEditor();
   const { cursorPos } = useCursor();
+  const { device } = useDevice();
 
   const hasPositioned = useRef(false);
 
@@ -72,11 +74,28 @@ export const useDropAutoPosition = (isNew: boolean) => {
         actions.setProp(id, (props: any) => {
           // Handle Position
           if (props.layout && typeof props.layout === "object") {
-            props.layout.left = `${newLeft}px`;
-            props.layout.top = `${newTop}px`;
+            if (device === "mobile") {
+              if (!props.layout.mobile) props.layout.mobile = {};
+              props.layout.mobile.left = `${newLeft}px`;
+              props.layout.mobile.top = `${newTop}px`;
+              props.layout.mobile.position = "absolute";
+              if (props.mobile) delete props.mobile;
+            } else {
+              props.layout.left = `${newLeft}px`;
+              props.layout.top = `${newTop}px`;
+              props.layout.position = "absolute";
+            }
           } else {
-            props.left = `${newLeft}px`;
-            props.top = `${newTop}px`;
+            if (device === "mobile") {
+              if (!props.mobile) props.mobile = {};
+              props.mobile.left = `${newLeft}px`;
+              props.mobile.top = `${newTop}px`;
+              props.mobile.position = "absolute";
+            } else {
+              props.left = `${newLeft}px`;
+              props.top = `${newTop}px`;
+              props.position = "absolute";
+            }
           }
 
           // Handle isNew flag
@@ -90,5 +109,5 @@ export const useDropAutoPosition = (isNew: boolean) => {
         hasPositioned.current = true;
       }
     }
-  }, [isNew, id, actions, query, cursorPos]);
+  }, [isNew, id, actions, query, cursorPos, device]);
 };

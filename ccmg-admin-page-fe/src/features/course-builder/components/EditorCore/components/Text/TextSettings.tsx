@@ -1,5 +1,6 @@
-import { Switch } from "antd";
+import { Button, Switch } from "antd";
 import { PenTool, Sparkles, Type } from "lucide-react";
+import { useState } from "react";
 
 import {
   ColorSetting,
@@ -12,6 +13,7 @@ import {
   SettingsTabWrapper,
   SettingsSection,
   VariableInputSetting,
+  InputSetting,
 } from "../../settings/Controls";
 import { fontsList } from "features/course-builder/constants/editorData";
 import { parseUnit } from "../../utils/textParser";
@@ -23,6 +25,10 @@ import { getFontWeightOptions } from "../../helper/getFontWeight";
 import { useNode } from "@craftjs/core";
 
 export const TextSettings = () => {
+  const [inlineSelection, setInlineSelection] = useState({ start: 0, end: 0 });
+  const [inlineColor, setInlineColor] = useState("#111827");
+  const [inlineFontSize, setInlineFontSize] = useState("16px");
+
   const {
     actions: { setProp },
     text,
@@ -87,6 +93,40 @@ export const TextSettings = () => {
 
   const fontWeightOptions = getFontWeightOptions(fontFamily);
 
+  const applyInlineStyle = (styles: Record<string, string>) => {
+    const currentText = text || "";
+    const browserSelection = window.getSelection()?.toString() || "";
+    const selectedBrowserText = browserSelection.trim();
+    const selectionFromCanvas =
+      inlineSelection.start === inlineSelection.end && selectedBrowserText
+        ? currentText.indexOf(selectedBrowserText)
+        : -1;
+    const start =
+      selectionFromCanvas >= 0 ? selectionFromCanvas : inlineSelection.start;
+    const end =
+      selectionFromCanvas >= 0
+        ? selectionFromCanvas + selectedBrowserText.length
+        : inlineSelection.end;
+
+    if (start === end) return;
+
+    const selectedText = currentText.slice(start, end);
+    const styleText = Object.entries(styles)
+      .filter(([, value]) => value)
+      .map(([key, value]) => `${key}: ${value}`)
+      .join("; ");
+    const wrappedText = `<span style="${styleText}">${selectedText}</span>`;
+    const nextText =
+      currentText.slice(0, start) + wrappedText + currentText.slice(end);
+
+    setProp((props: any) => {
+      if (!props.content) props.content = {};
+      props.content.text = nextText;
+    });
+
+    setInlineSelection({ start, end: start + wrappedText.length });
+  };
+
   // CONTENT TAB
   const contentTab = (
     <div className="space-y-5">
@@ -102,7 +142,59 @@ export const TextSettings = () => {
             props.content.text = val;
           })
         }
+        onSelectionChange={setInlineSelection}
       />
+
+      <SettingsSection
+        title="Inline Text Style"
+        icon={<Type size={14} />}
+        defaultExpanded={true}
+      >
+        <div className="grid grid-cols-2 gap-2 mb-3">
+          <Button
+            size="small"
+            onClick={() => applyInlineStyle({ "font-weight": "700" })}
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            Bold
+          </Button>
+          <Button
+            size="small"
+            onClick={() => applyInlineStyle({ "font-style": "italic" })}
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            Italic
+          </Button>
+        </div>
+
+        <ColorSetting
+          label="Inline Color"
+          value={inlineColor}
+          onChange={setInlineColor}
+        />
+        <Button
+          size="small"
+          className="w-full mb-3"
+          onClick={() => applyInlineStyle({ color: inlineColor })}
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          Apply color to selected text
+        </Button>
+
+        <InputSetting
+          label="Inline Size"
+          value={inlineFontSize}
+          onChange={setInlineFontSize}
+        />
+        <Button
+          size="small"
+          className="w-full"
+          onClick={() => applyInlineStyle({ "font-size": inlineFontSize })}
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          Apply size to selected text
+        </Button>
+      </SettingsSection>
     </div>
   );
 
