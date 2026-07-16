@@ -10,8 +10,10 @@ import './App.css';
 import AntdThemeProvider from './providers/AntdThemeProvider';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
-import LoginPage from './features/auth/components/LoginPage';
-import AdminLayout from './components/layout/AdminLayout';
+import LoadingScreen from './components/common/LoadingScreen';
+
+const LoginPage = React.lazy(() => import('./features/auth/components/LoginPage'));
+const AdminLayout = React.lazy(() => import('./components/layout/AdminLayout'));
 
 // Cấu hình cache mặc định cho dữ liệu quản trị để hạn chế gọi API lặp khi chuyển màn hình.
 const queryClient = new QueryClient({
@@ -29,20 +31,22 @@ const App = () => (
       <BrowserRouter>
         <DndProvider backend={HTML5Backend}>
           <AuthProvider>
-            <Routes>
-              {/* Trang đăng nhập nằm ngoài ProtectedRoute để người dùng chưa xác thực vẫn truy cập được. */}
-              <Route path="/login" element={<LoginPage />} />
+            <React.Suspense fallback={<LoadingScreen />}>
+              <Routes>
+                {/* Trang đăng nhập nằm ngoài ProtectedRoute để người dùng chưa xác thực vẫn truy cập được. */}
+                <Route path="/login" element={<LoginPage />} />
 
-              {/* Các route quản trị dùng chung layout và yêu cầu xác thực phiên đăng nhập. */}
-              <Route
-                path="/*"
-                element={(
-                  <ProtectedRoute>
-                    <AdminLayout />
-                  </ProtectedRoute>
-                )}
-              />
-            </Routes>
+                {/* Các route quản trị dùng chung layout và yêu cầu xác thực phiên đăng nhập. */}
+                <Route
+                  path="/*"
+                  element={(
+                    <ProtectedRoute>
+                      <AdminLayout />
+                    </ProtectedRoute>
+                  )}
+                />
+              </Routes>
+            </React.Suspense>
 
             <ToastContainer
               position="top-right"

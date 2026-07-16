@@ -135,7 +135,131 @@ const createIconTemplate = (config: IconConfig) => {
 
 // icon templates
 const ICON_TEMPLATES: IconConfig[] = [
-  // --- NHÓM 1: SOCIAL MEDIA (Mạng xã hội) ---
+  // --- NHÓM 1: KHÓA HỌC & GIÁO DỤC (Education) ---
+  {
+    category: "Education & Course",
+    name: "Thời lượng (Clock)",
+    iconName: "Clock",
+    style: {
+      default: {
+        viewMode: "default",
+        primaryColor: "#22c55e", // Green
+        size: 32,
+      },
+    },
+  },
+  {
+    category: "Education & Course",
+    name: "Học trực tuyến (Video)",
+    iconName: "Video",
+    style: {
+      default: {
+        viewMode: "default",
+        primaryColor: "#22c55e",
+        size: 32,
+      },
+    },
+  },
+  {
+    category: "Education & Course",
+    name: "Giáo trình (Book)",
+    iconName: "BookOpen",
+    style: {
+      default: {
+        viewMode: "default",
+        primaryColor: "#22c55e",
+        size: 32,
+      },
+    },
+  },
+  {
+    category: "Education & Course",
+    name: "Chứng chỉ (Award)",
+    iconName: "Award",
+    style: {
+      default: {
+        viewMode: "default",
+        primaryColor: "#22c55e",
+        size: 32,
+      },
+    },
+  },
+  {
+    category: "Education & Course",
+    name: "Kiến thức (File Text)",
+    iconName: "FileText",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#e0f2fe", // Light blue background
+        secondaryColor: "#0284c7", // Blue icon
+        shape: "square",
+        radius: { tl: 8, tr: 8, bl: 8, br: 8 },
+        size: 28,
+      },
+    },
+  },
+  {
+    category: "Education & Course",
+    name: "Sinh viên (Grad Cap)",
+    iconName: "GraduationCap",
+    style: {
+      default: {
+        viewMode: "default",
+        primaryColor: "#15803d", // Dark Green
+        size: 32,
+      },
+    },
+  },
+
+  // --- NHÓM 2: BẤT ĐỘNG SẢN & PHÁP LÝ (Real Estate) ---
+  {
+    category: "Real Estate",
+    name: "Pháp luật (Scale)",
+    iconName: "Scale",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#f3f4f6", // Light gray
+        secondaryColor: "#16a34a", // Green
+        shape: "square",
+        radius: { tl: 8, tr: 8, bl: 8, br: 8 },
+        size: 28,
+      },
+    },
+  },
+  {
+    category: "Real Estate",
+    name: "Thị trường (Chart)",
+    iconName: "BarChart",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#f3f4f6",
+        secondaryColor: "#16a34a",
+        shape: "square",
+        radius: { tl: 8, tr: 8, bl: 8, br: 8 },
+        size: 28,
+      },
+    },
+  },
+  {
+    category: "Real Estate",
+    name: "Kỹ năng (Briefcase)",
+    iconName: "Briefcase",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#f3f4f6",
+        secondaryColor: "#16a34a",
+        shape: "square",
+        radius: { tl: 8, tr: 8, bl: 8, br: 8 },
+        size: 28,
+      },
+    },
+  },
+
+  // --- NHÓM 3: SOCIAL MEDIA (Mạng xã hội) ---
   {
     category: "Social Media",
     name: "Facebook Blue",

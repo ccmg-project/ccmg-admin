@@ -1,27 +1,53 @@
 export const commonIcons = [
-  { value: "Star", label: "Star" },
-  { value: "Heart", label: "Heart" },
-  { value: "CheckCircle", label: "Check Circle" },
-  { value: "XCircle", label: "X Circle" },
-  { value: "AlertCircle", label: "Alert Circle" },
-  { value: "Info", label: "Info" },
-  { value: "Mail", label: "Mail" },
-  { value: "Phone", label: "Phone" },
-  { value: "MapPin", label: "Map Pin" },
-  { value: "Calendar", label: "Calendar" },
-  { value: "Clock", label: "Clock" },
-  { value: "User", label: "User" },
-  { value: "Users", label: "Users" },
-  { value: "ShoppingCart", label: "Shopping Cart" },
-  { value: "Home", label: "Home" },
-  { value: "Settings", label: "Settings" },
-  { value: "Search", label: "Search" },
-  { value: "Menu", label: "Menu" },
-  { value: "Bell", label: "Bell" },
-  { value: "MessageCircle", label: "Message Circle" },
+  // --- NHÓM CƠ BẢN (Basic) ---
+  { value: "Star", label: "Star (Ngôi sao)" },
+  { value: "Heart", label: "Heart (Trái tim)" },
+  { value: "CheckCircle", label: "Check Circle (Dấu check tròn)" },
+  { value: "Check", label: "Check (Dấu check)" },
+  { value: "XCircle", label: "X Circle (Dấu X tròn)" },
+  { value: "AlertCircle", label: "Alert Circle (Cảnh báo)" },
+  { value: "Info", label: "Info (Thông tin)" },
+  
+  // --- NHÓM LIÊN HỆ & MẠNG XÃ HỘI ---
+  { value: "Mail", label: "Mail (Email)" },
+  { value: "Phone", label: "Phone (Điện thoại)" },
+  { value: "MapPin", label: "Map Pin (Địa điểm)" },
   { value: "Facebook", label: "Facebook" },
   { value: "Instagram", label: "Instagram" },
   { value: "Twitter", label: "Twitter" },
+  
+  // --- NHÓM THỜI GIAN & HỌC TẬP (Giáo dục) ---
+  { value: "Calendar", label: "Calendar (Lịch)" },
+  { value: "Clock", label: "Clock (Đồng hồ)" },
+  { value: "Video", label: "Video (Học trực tuyến)" },
+  { value: "BookOpen", label: "Book (Sách/Giáo trình)" },
+  { value: "Award", label: "Award (Chứng chỉ/Giải thưởng)" },
+  { value: "GraduationCap", label: "Graduation Cap (Sinh viên/Tốt nghiệp)" },
+  { value: "FileText", label: "File Text (Kiến thức/Văn bản)" },
+  
+  // --- NHÓM KINH DOANH & PHÁP LÝ (Bất động sản) ---
+  { value: "Scale", label: "Scale (Pháp luật/Cán cân)" },
+  { value: "LineChart", label: "Line Chart (Thị trường/Biểu đồ)" },
+  { value: "BarChart", label: "Bar Chart (Biểu đồ cột)" },
+  { value: "Briefcase", label: "Briefcase (Kỹ năng/Hành nghề)" },
+  { value: "Home", label: "Home (Nhà/Dự án)" },
+  { value: "Building", label: "Building (Tòa nhà)" },
+  
+  // --- NHÓM NGƯỜI DÙNG & TƯƠNG TÁC ---
+  { value: "User", label: "User (Giảng viên/Người dùng)" },
+  { value: "Users", label: "Users (Khách hàng/Đám đông)" },
+  { value: "ShoppingCart", label: "Shopping Cart (Giỏ hàng)" },
+  { value: "Settings", label: "Settings (Cài đặt)" },
+  { value: "Search", label: "Search (Tìm kiếm)" },
+  { value: "Menu", label: "Menu (Danh mục)" },
+  { value: "Bell", label: "Bell (Thông báo)" },
+  { value: "MessageCircle", label: "Message Circle (Tin nhắn)" },
+  
+  // --- NHÓM ĐIỀU HƯỚNG & HÀNH ĐỘNG ---
+  { value: "Play", label: "Play (Phát)" },
+  { value: "PlayCircle", label: "Play Circle (Phát tròn)" },
+  { value: "ChevronRight", label: "Chevron Right (Mũi tên phải)" },
+  { value: "ArrowRight", label: "Arrow Right (Mũi tên phải đặc)" },
 ];
 
 // fonts list
