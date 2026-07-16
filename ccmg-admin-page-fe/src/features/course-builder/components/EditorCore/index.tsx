@@ -134,7 +134,7 @@ const EditorLayout = ({
             <div
               className={`w-full h-full relative ${
                 showTopbar && device === "mobile"
-                  ? "overflow-y-auto bg-white dark:bg-[#0b1220]"
+                  ? "overflow-x-hidden overflow-y-auto bg-white dark:bg-[#0b1220]"
                   : ""
               }`}
             >
