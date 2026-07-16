@@ -1,4 +1,4 @@
-import { Button, Switch } from "antd";
+import { Button, Switch, message } from "antd";
 import { PenTool, Sparkles, Type } from "lucide-react";
 import { useState } from "react";
 
@@ -25,15 +25,16 @@ import { getFontWeightOptions } from "../../helper/getFontWeight";
 import { useNode } from "@craftjs/core";
 
 export const TextSettings = () => {
-  const [inlineSelection, setInlineSelection] = useState({ start: 0, end: 0 });
   const [inlineColor, setInlineColor] = useState("#111827");
   const [inlineFontSize, setInlineFontSize] = useState("16px");
 
   const {
     actions: { setProp },
+    dom,
     text,
     elementActions,
   } = useNode((node) => ({
+    dom: node.dom as HTMLElement | null,
     text: node.data.props.content?.text,
     elementActions: node.data.props.content?.actions,
   }));
@@ -93,38 +94,61 @@ export const TextSettings = () => {
 
   const fontWeightOptions = getFontWeightOptions(fontFamily);
 
+  const cleanupNestedInlineSpans = (root: HTMLElement) => {
+    root.querySelectorAll("span").forEach((span) => {
+      if (!span.getAttribute("style") && span.childNodes.length === 0) {
+        span.remove();
+      }
+    });
+
+    root.querySelectorAll("span").forEach((span) => {
+      const parent = span.parentElement;
+      if (
+        parent?.tagName === "SPAN" &&
+        parent.getAttribute("style") === span.getAttribute("style")
+      ) {
+        span.replaceWith(...Array.from(span.childNodes));
+      }
+    });
+
+    root.normalize();
+  };
+
   const applyInlineStyle = (styles: Record<string, string>) => {
-    const currentText = text || "";
-    const browserSelection = window.getSelection()?.toString() || "";
-    const selectedBrowserText = browserSelection.trim();
-    const selectionFromCanvas =
-      inlineSelection.start === inlineSelection.end && selectedBrowserText
-        ? currentText.indexOf(selectedBrowserText)
-        : -1;
-    const start =
-      selectionFromCanvas >= 0 ? selectionFromCanvas : inlineSelection.start;
-    const end =
-      selectionFromCanvas >= 0
-        ? selectionFromCanvas + selectedBrowserText.length
-        : inlineSelection.end;
+    const selection = window.getSelection();
 
-    if (start === end) return;
+    if (!dom || !selection || selection.rangeCount === 0 || selection.isCollapsed) {
+      message.warning("Select text on the canvas before applying inline style.");
+      return;
+    }
 
-    const selectedText = currentText.slice(start, end);
-    const styleText = Object.entries(styles)
-      .filter(([, value]) => value)
-      .map(([key, value]) => `${key}: ${value}`)
-      .join("; ");
-    const wrappedText = `<span style="${styleText}">${selectedText}</span>`;
-    const nextText =
-      currentText.slice(0, start) + wrappedText + currentText.slice(end);
+    const range = selection.getRangeAt(0);
+    if (!dom.contains(range.startContainer) || !dom.contains(range.endContainer)) {
+      message.warning("Inline style can only be applied to the selected text component.");
+      return;
+    }
+
+    const span = document.createElement("span");
+    Object.entries(styles).forEach(([key, value]) => {
+      if (value) span.style.setProperty(key, value);
+    });
+
+    try {
+      const selectedContent = range.extractContents();
+      span.appendChild(selectedContent);
+      range.insertNode(span);
+      cleanupNestedInlineSpans(dom);
+    } catch {
+      message.error("Unable to apply style to this selection.");
+      return;
+    }
 
     setProp((props: any) => {
       if (!props.content) props.content = {};
-      props.content.text = nextText;
+      props.content.text = dom.innerHTML;
     });
 
-    setInlineSelection({ start, end: start + wrappedText.length });
+    selection.removeAllRanges();
   };
 
   // CONTENT TAB
@@ -142,7 +166,6 @@ export const TextSettings = () => {
             props.content.text = val;
           })
         }
-        onSelectionChange={setInlineSelection}
       />
 
       <SettingsSection

@@ -26,7 +26,9 @@ export const CraftPage = React.forwardRef<HTMLDivElement, CraftPageProps>(({
       ref={ref}
       className={`min-h-screen h-full w-full relative flex flex-col ${
         isMobile
-          ? `rounded-[22px] ${showFooterOffset ? "overflow-visible" : "overflow-y-auto no-scrollbar"}`
+          ? `rounded-[22px] overflow-x-hidden ${
+              showFooterOffset ? "overflow-y-visible" : "overflow-y-auto no-scrollbar"
+            }`
           : ""
       } ${className}`}
       style={{
