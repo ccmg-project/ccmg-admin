@@ -1,29 +1,30 @@
 import React from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
-import QuestionListPage from '../../features/questions/components/QuestionList/QuestionListPage';
-import QuestionFormPage from '../../features/questions/components/QuestionForm/QuestionFormPage';
-import UserListPage from '../../features/users/components/UserListPage/UserListPage';
-import RoleListPage from '../../features/roles/components/RoleListPage';
-import RankingConfigPage from '../../features/ranking/components/RankingConfigPage';
-import ExamCreationPage from '../../features/exams/components/ExamCreationPage';
-import ExamListPage from '../../features/exams/components/ExamListPage';
-import TopicListPage from '../../features/topics/components/TopicList/TopicListPage';
-import DictionaryListPage from '../../features/dictionaries/components/DictionaryList/DictionaryListPage';
-import TtsAbbreviationPage from '../../features/dictionaries/components/TtsAbbreviationPage/TtsAbbreviationPage';
-import LessonListPage from '../../features/topics/components/LessonList/LessonListPage';
-import LessonFormPage from '../../features/topics/components/LessonForm/LessonFormPage';
-import LessonDetailPage from '../../features/topics/components/LessonDetail/LessonDetailPage';
-import AnnouncementListPage from '../../features/announcements/components/AnnouncementListPage/AnnouncementListPage';
-import BannerListPage from '../../features/banners/components/BannerListPage/BannerListPage';
-import VideoAdListPage from '../../features/videoAds/components/VideoAdListPage/VideoAdListPage';
-import ApprovalRequestListPage from '../../features/approvals/components/ApprovalRequestListPage';
-import CourseBuilderPage from '../../features/course-builder/pages/CourseBuilderPage';
-import CourseBuilderDashboard from '../../features/course-builder/pages/CourseBuilderDashboard';
+const QuestionListPage = React.lazy(() => import('../../features/questions/components/QuestionList/QuestionListPage'));
+const QuestionFormPage = React.lazy(() => import('../../features/questions/components/QuestionForm/QuestionFormPage'));
+const UserListPage = React.lazy(() => import('../../features/users/components/UserListPage/UserListPage'));
+const RoleListPage = React.lazy(() => import('../../features/roles/components/RoleListPage'));
+const RankingConfigPage = React.lazy(() => import('../../features/ranking/components/RankingConfigPage'));
+const ExamCreationPage = React.lazy(() => import('../../features/exams/components/ExamCreationPage'));
+const ExamListPage = React.lazy(() => import('../../features/exams/components/ExamListPage'));
+const TopicListPage = React.lazy(() => import('../../features/topics/components/TopicList/TopicListPage'));
+const DictionaryListPage = React.lazy(() => import('../../features/dictionaries/components/DictionaryList/DictionaryListPage'));
+const TtsAbbreviationPage = React.lazy(() => import('../../features/dictionaries/components/TtsAbbreviationPage/TtsAbbreviationPage'));
+const LessonListPage = React.lazy(() => import('../../features/topics/components/LessonList/LessonListPage'));
+const LessonFormPage = React.lazy(() => import('../../features/topics/components/LessonForm/LessonFormPage'));
+const LessonDetailPage = React.lazy(() => import('../../features/topics/components/LessonDetail/LessonDetailPage'));
+const AnnouncementListPage = React.lazy(() => import('../../features/announcements/components/AnnouncementListPage/AnnouncementListPage'));
+const BannerListPage = React.lazy(() => import('../../features/banners/components/BannerListPage/BannerListPage'));
+const VideoAdListPage = React.lazy(() => import('../../features/videoAds/components/VideoAdListPage/VideoAdListPage'));
+const ApprovalRequestListPage = React.lazy(() => import('../../features/approvals/components/ApprovalRequestListPage'));
+const CourseBuilderPage = React.lazy(() => import('../../features/course-builder/pages/CourseBuilderPage'));
+const CourseBuilderDashboard = React.lazy(() => import('../../features/course-builder/pages/CourseBuilderDashboard'));
 import { Button } from 'antd';
 import { MenuOutlined } from '@ant-design/icons';
 import RoleBasedRoute from '../RoleBasedRoute';
 import type { ThemeMode } from '../../shared/types/theme';
+import LoadingScreen from '../common/LoadingScreen';
 import './AdminLayout.css';
 
 const THEME_STORAGE_KEY = 'ccmg_admin_theme';
@@ -137,39 +138,41 @@ const AdminLayout = () => {
           />
         </div>
 
-        <Routes>
-          <Route path="/questions" element={<AdminRoute allowedRoles={['admin', 'law']}><QuestionListPage /></AdminRoute>} />
-          <Route path="/questions/create" element={<AdminRoute allowedRoles={['admin', 'law']}><QuestionFormPage /></AdminRoute>} />
-          <Route path="/questions/:id/edit" element={<AdminRoute allowedRoles={['admin', 'law']}><QuestionFormPage /></AdminRoute>} />
+        <React.Suspense fallback={<LoadingScreen />}>
+          <Routes>
+            <Route path="/questions" element={<AdminRoute allowedRoles={['admin', 'law']}><QuestionListPage /></AdminRoute>} />
+            <Route path="/questions/create" element={<AdminRoute allowedRoles={['admin', 'law']}><QuestionFormPage /></AdminRoute>} />
+            <Route path="/questions/:id/edit" element={<AdminRoute allowedRoles={['admin', 'law']}><QuestionFormPage /></AdminRoute>} />
 
-          <Route path="/exams" element={<AdminRoute allowedRoles={['admin', 'law']}><ExamListPage /></AdminRoute>} />
-          <Route path="/exams/create" element={<AdminRoute allowedRoles={['admin', 'law']}><ExamCreationPage /></AdminRoute>} />
-          <Route path="/exams/:id" element={<AdminRoute allowedRoles={['admin', 'law']}><ExamCreationPage /></AdminRoute>} />
-          <Route path="/exams/:id/edit" element={<AdminRoute allowedRoles={['admin', 'law']}><ExamCreationPage /></AdminRoute>} />
+            <Route path="/exams" element={<AdminRoute allowedRoles={['admin', 'law']}><ExamListPage /></AdminRoute>} />
+            <Route path="/exams/create" element={<AdminRoute allowedRoles={['admin', 'law']}><ExamCreationPage /></AdminRoute>} />
+            <Route path="/exams/:id" element={<AdminRoute allowedRoles={['admin', 'law']}><ExamCreationPage /></AdminRoute>} />
+            <Route path="/exams/:id/edit" element={<AdminRoute allowedRoles={['admin', 'law']}><ExamCreationPage /></AdminRoute>} />
 
-          <Route path="/topics" element={<AdminRoute allowedRoles={['admin', 'law']}><TopicListPage /></AdminRoute>} />
-          <Route path="/dictionaries" element={<AdminRoute allowedRoles={['admin', 'law']}><DictionaryListPage /></AdminRoute>} />
-          <Route path="/tts-abbreviations" element={<AdminRoute allowedRoles={['admin', 'law']}><TtsAbbreviationPage /></AdminRoute>} />
-          <Route path="/topics/:topicId/lessons" element={<AdminRoute allowedRoles={['admin', 'law']}><LessonListPage /></AdminRoute>} />
-          <Route path="/topics/:topicId/lessons/new" element={<AdminRoute allowedRoles={['admin', 'law']}><LessonFormPage /></AdminRoute>} />
-          <Route path="/topics/:topicId/lessons/:lessonId" element={<AdminRoute allowedRoles={['admin', 'law']}><LessonDetailPage /></AdminRoute>} />
-          <Route path="/topics/:topicId/lessons/:lessonId/edit" element={<AdminRoute allowedRoles={['admin', 'law']}><LessonFormPage /></AdminRoute>} />
+            <Route path="/topics" element={<AdminRoute allowedRoles={['admin', 'law']}><TopicListPage /></AdminRoute>} />
+            <Route path="/dictionaries" element={<AdminRoute allowedRoles={['admin', 'law']}><DictionaryListPage /></AdminRoute>} />
+            <Route path="/tts-abbreviations" element={<AdminRoute allowedRoles={['admin', 'law']}><TtsAbbreviationPage /></AdminRoute>} />
+            <Route path="/topics/:topicId/lessons" element={<AdminRoute allowedRoles={['admin', 'law']}><LessonListPage /></AdminRoute>} />
+            <Route path="/topics/:topicId/lessons/new" element={<AdminRoute allowedRoles={['admin', 'law']}><LessonFormPage /></AdminRoute>} />
+            <Route path="/topics/:topicId/lessons/:lessonId" element={<AdminRoute allowedRoles={['admin', 'law']}><LessonDetailPage /></AdminRoute>} />
+            <Route path="/topics/:topicId/lessons/:lessonId/edit" element={<AdminRoute allowedRoles={['admin', 'law']}><LessonFormPage /></AdminRoute>} />
 
-          <Route path="/banners" element={<AdminRoute allowedRoles={['admin']}><BannerListPage /></AdminRoute>} />
-          <Route path="/video-ads" element={<AdminRoute allowedRoles={['admin']}><VideoAdListPage /></AdminRoute>} />
-          
-          {/* Cấu hình route cho Course Builder (Landing Page) */}
-          <Route path="/course-builder" element={<AdminRoute allowedRoles={['admin']}><CourseBuilderDashboard /></AdminRoute>} />
-          <Route path="/course-builder/editor" element={<AdminRoute allowedRoles={['admin']}><CourseBuilderPage /></AdminRoute>} />
-          <Route path="/course-builder/editor/:id" element={<AdminRoute allowedRoles={['admin']}><CourseBuilderPage /></AdminRoute>} />
-          
-          <Route path="/announcements" element={<AdminRoute allowedRoles={['admin']}><AnnouncementListPage /></AdminRoute>} />
-          <Route path="/users" element={<AdminRoute allowedRoles={['admin']}><UserListPage /></AdminRoute>} />
-          <Route path="/roles" element={<AdminRoute allowedRoles={['admin']}><RoleListPage /></AdminRoute>} />
-          <Route path="/ranking-config" element={<AdminRoute allowedRoles={['admin']}><RankingConfigPage /></AdminRoute>} />
-          <Route path="/approval-requests" element={<AdminRoute allowedRoles={['admin']}><ApprovalRequestListPage /></AdminRoute>} />
-          <Route path="/" element={<AdminRoute allowedRoles={['admin', 'law']}><QuestionListPage /></AdminRoute>} />
-        </Routes>
+            <Route path="/banners" element={<AdminRoute allowedRoles={['admin']}><BannerListPage /></AdminRoute>} />
+            <Route path="/video-ads" element={<AdminRoute allowedRoles={['admin']}><VideoAdListPage /></AdminRoute>} />
+            
+            {/* Cấu hình route cho Course Builder (Landing Page) */}
+            <Route path="/course-builder" element={<AdminRoute allowedRoles={['admin']}><CourseBuilderDashboard /></AdminRoute>} />
+            <Route path="/course-builder/editor" element={<AdminRoute allowedRoles={['admin']}><CourseBuilderPage /></AdminRoute>} />
+            <Route path="/course-builder/editor/:id" element={<AdminRoute allowedRoles={['admin']}><CourseBuilderPage /></AdminRoute>} />
+            
+            <Route path="/announcements" element={<AdminRoute allowedRoles={['admin']}><AnnouncementListPage /></AdminRoute>} />
+            <Route path="/users" element={<AdminRoute allowedRoles={['admin']}><UserListPage /></AdminRoute>} />
+            <Route path="/roles" element={<AdminRoute allowedRoles={['admin']}><RoleListPage /></AdminRoute>} />
+            <Route path="/ranking-config" element={<AdminRoute allowedRoles={['admin']}><RankingConfigPage /></AdminRoute>} />
+            <Route path="/approval-requests" element={<AdminRoute allowedRoles={['admin']}><ApprovalRequestListPage /></AdminRoute>} />
+            <Route path="/" element={<AdminRoute allowedRoles={['admin', 'law']}><QuestionListPage /></AdminRoute>} />
+          </Routes>
+        </React.Suspense>
       </main>
     </div>
   );
