@@ -86,6 +86,9 @@ const ContentEditableComponent = ({
   const handleMouseDown = (e: any) => {
     if (enabled) {
       e.stopPropagation();
+      if (!editable && onClick) {
+        onClick(e);
+      }
     }
   };
   return (
@@ -103,6 +106,16 @@ const ContentEditableComponent = ({
       onDoubleClick={handleDoubleClick}
       onBlur={handleBlur}
       onClick={(e: any) => {
+        if (enabled && !editable && onClick) {
+          onClick(e);
+          return;
+        }
+
+        if (enabled && editable) {
+          e.stopPropagation();
+          return;
+        }
+
         // Only execute action handlers in preview mode
         if (!enabled && onClick) {
           onClick(e);
