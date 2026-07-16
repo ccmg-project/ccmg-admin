@@ -1,7 +1,7 @@
 .sidebar {
     width: 260px;
     height: 100vh;
-    background: #ffffff;
+    background: #e0f1ff;
     color: var(--text-primary);
     position: fixed;
     top: 0;
@@ -237,7 +237,7 @@
 }
 
 [data-theme='dark'] .sidebar {
-    background: linear-gradient(180deg, #0d172a 0%, #0a1426 100%);
+    background: #0d172a;
     border-right-color: #20324d;
 }
 

@@ -122,6 +122,7 @@ const ContentEditableComponent = ({
       }}
       id={id || undefined}
       className={`
+        editor-content-editable
         ${className || ""} 
         transition-colors box-border
         ${
@@ -136,6 +137,11 @@ const ContentEditableComponent = ({
         display: "flex",
         minWidth: "50px",
         minHeight: "1em",
+        maxWidth: "100%",
+        boxSizing: "border-box",
+        overflowWrap: "anywhere",
+        wordBreak: "break-word",
+        whiteSpace: "pre-wrap",
         // position: "absolute",
         ...style,
       }}

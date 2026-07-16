@@ -65,6 +65,11 @@ export const Title = (props: any) => {
   // Logic hiển thị biến động
   const displayText = enabled ? text : parseText(text, userData);
 
+  const layoutWidth =
+    device === "mobile"
+      ? props.layout?.mobile?.width ?? props.layout?.width ?? width
+      : props.layout?.width ?? width;
+
   const { style: actionStyle, ...events } = useActionHandler(
     actions || [],
     mode,
@@ -72,8 +77,14 @@ export const Title = (props: any) => {
   );
 
   const style = {
+    display: "block",
     fontSize,
-    width,
+    width: layoutWidth,
+    maxWidth: "100%",
+    boxSizing: "border-box",
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+    whiteSpace: "pre-wrap",
     color,
     fontWeight,
     fontFamily: fontFamily || "inherit",

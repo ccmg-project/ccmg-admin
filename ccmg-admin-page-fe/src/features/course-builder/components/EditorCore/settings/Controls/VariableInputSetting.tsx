@@ -11,10 +11,19 @@ type VariableInputSettingProps = React.ComponentProps<typeof InputSetting> & {
   label: string;
   onVariableSelect?: (variable: string) => void;
   labelStyle?: React.CSSProperties;
+  onSelectionChange?: (selection: { start: number; end: number }) => void;
 };
 
 export const VariableInputSetting = (props: VariableInputSettingProps) => {
-  const { label, value, onChange, placeholder, labelStyle, ...rest } = props;
+  const {
+    label,
+    value,
+    onChange,
+    placeholder,
+    labelStyle,
+    onSelectionChange,
+    ...rest
+  } = props;
 
   // focus vào input
   const inputRef = useRef<any>(null);
@@ -25,7 +34,13 @@ export const VariableInputSetting = (props: VariableInputSettingProps) => {
   const saveCursorPosition = (e: any) => {
     // e.target chính là thẻ input/textarea native
     if (e.target && typeof e.target.selectionStart === "number") {
-      cursorPositionRef.current = e.target.selectionStart;
+      const start = e.target.selectionStart;
+      const end = e.target.selectionEnd ?? start;
+
+      cursorPositionRef.current = start;
+      if (end > start) {
+        onSelectionChange?.({ start, end });
+      }
     }
   };
 

@@ -22,9 +22,11 @@ export const Image = (props: any) => {
     isNew = false,
     width,
     height,
+    fullBleed,
     borderRadius,
     objectFit,
     elementId,
+    position,
     top,
     left,
     zIndex,
@@ -61,13 +63,18 @@ export const Image = (props: any) => {
     onSelect
   );
 
+  const shouldUseAbsoluteLayout =
+    position === "absolute" || top !== undefined || left !== undefined;
+  const imagePosition = shouldUseAbsoluteLayout ? "absolute" : "relative";
+  const sectionPadding = 20;
+
   return (
     <div
       ref={(ref) => {
         if (ref) connect(ref);
       }}
       className={`${
-        device === "mobile" ? "relative block mx-auto my-2" : "absolute inline-block"
+        shouldUseAbsoluteLayout ? "absolute inline-block" : "relative block mx-auto my-2"
       } cursor-move ${
         enabled
           ? "hover:border-blue-500 hover:border-dashed"
@@ -75,11 +82,23 @@ export const Image = (props: any) => {
       }`}
       id={elementId || undefined}
       style={{
-        top: device === "mobile" ? "auto" : (top === undefined ? "auto" : top),
-        left: device === "mobile" ? "auto" : (left === undefined ? "auto" : left),
-        width,
+        position: imagePosition,
+        top: shouldUseAbsoluteLayout ? (top === undefined ? "auto" : top) : "auto",
+        left: shouldUseAbsoluteLayout ? (left === undefined ? "auto" : left) : "auto",
+        width:
+          fullBleed && device === "mobile"
+            ? `calc(100% + ${sectionPadding * 2}px)`
+            : width,
         height,
-        maxWidth: "100%",
+        maxWidth: fullBleed && device === "mobile" ? "none" : "100%",
+        marginLeft:
+          fullBleed && device === "mobile" && !shouldUseAbsoluteLayout
+            ? `-${sectionPadding}px`
+            : undefined,
+        marginRight:
+          fullBleed && device === "mobile" && !shouldUseAbsoluteLayout
+            ? `-${sectionPadding}px`
+            : undefined,
         zIndex: zIndex || 10,
         ...actionStyle,
       }}

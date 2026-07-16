@@ -1,6 +1,17 @@
 import React from "react";
 import { Icon } from "../../components"; 
 import * as Icons from "lucide-react"; 
+import {
+  FaFacebookF,
+  FaFacebookMessenger,
+  FaInstagram,
+  FaLinkedinIn,
+  FaTiktok,
+  FaWhatsapp,
+  FaXTwitter,
+  FaYoutube,
+} from "react-icons/fa6";
+import { FaTelegramPlane } from "react-icons/fa";
 import { getThumbnailThemeColor } from "./utils/themeHelper";
 
 // base style
@@ -29,6 +40,19 @@ type IconConfig = {
     default?: Partial<typeof BASE_STYLE & { [key: string]: any }>;
     hover?: any;
   };
+};
+
+const BRAND_ICONS: Record<string, any> = {
+  Facebook: FaFacebookF,
+  Instagram: FaInstagram,
+  Twitter: FaXTwitter,
+  XTwitter: FaXTwitter,
+  Youtube: FaYoutube,
+  LinkedIn: FaLinkedinIn,
+  TikTok: FaTiktok,
+  WhatsApp: FaWhatsapp,
+  Messenger: FaFacebookMessenger,
+  Telegram: FaTelegramPlane,
 };
 
 // helper function
@@ -88,7 +112,8 @@ const createIconTemplate = (config: IconConfig) => {
   const component = <Icon {...iconProps} />;
 
   // Thumbnail 
-  const IconComp = (Icons as any)[config.iconName] || Icons.HelpCircle;
+  const isBrandIcon = Boolean(BRAND_ICONS[config.iconName]);
+  const IconComp = BRAND_ICONS[config.iconName] || (Icons as any)[config.iconName] || Icons.HelpCircle;
 
   const thumbnailStyle: React.CSSProperties = {
     width: "40px",
@@ -125,7 +150,7 @@ const createIconTemplate = (config: IconConfig) => {
   const thumbnail = (
     <div className="w-full h-[70px] flex items-center justify-center">
       <div style={thumbnailStyle}>
-        <IconComp size={20} strokeWidth={strokeWidth} />
+        <IconComp size={20} {...(!isBrandIcon ? { strokeWidth } : {})} />
       </div>
     </div>
   );
@@ -259,6 +284,101 @@ const ICON_TEMPLATES: IconConfig[] = [
     },
   },
 
+  {
+    category: "Real Estate",
+    name: "Project Home",
+    iconName: "House",
+    style: {
+      default: {
+        viewMode: "framed",
+        primaryColor: "#0f766e",
+        shape: "square",
+        radius: { tl: 8, tr: 8, bl: 8, br: 8 },
+        size: 30,
+      },
+    },
+  },
+  {
+    category: "Real Estate",
+    name: "Building",
+    iconName: "Building2",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#ecfdf5",
+        secondaryColor: "#059669",
+        shape: "square",
+        radius: { tl: 8, tr: 8, bl: 8, br: 8 },
+        size: 28,
+      },
+    },
+  },
+  {
+    category: "Real Estate",
+    name: "Location Pin",
+    iconName: "MapPinned",
+    style: {
+      default: {
+        viewMode: "default",
+        primaryColor: "#ef4444",
+        size: 36,
+        strokeWidth: 2.5,
+      },
+    },
+  },
+  {
+    category: "Real Estate",
+    name: "Key Handover",
+    iconName: "KeyRound",
+    style: {
+      default: {
+        viewMode: "framed",
+        primaryColor: "#ca8a04",
+        shape: "circle",
+        size: 30,
+      },
+    },
+  },
+  {
+    category: "Real Estate",
+    name: "Investment",
+    iconName: "BadgeDollarSign",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#fef3c7",
+        secondaryColor: "#b45309",
+        shape: "circle",
+        size: 28,
+      },
+    },
+  },
+  {
+    category: "Real Estate",
+    name: "Bank Loan",
+    iconName: "Landmark",
+    style: {
+      default: {
+        viewMode: "default",
+        primaryColor: "#2563eb",
+        size: 32,
+      },
+    },
+  },
+  {
+    category: "Real Estate",
+    name: "Market Growth",
+    iconName: "LineChart",
+    style: {
+      default: {
+        viewMode: "default",
+        primaryColor: "#16a34a",
+        size: 34,
+        strokeWidth: 2.5,
+      },
+    },
+  },
+
   // --- NHÓM 3: SOCIAL MEDIA (Mạng xã hội) ---
   {
     category: "Social Media",
@@ -295,6 +415,86 @@ const ICON_TEMPLATES: IconConfig[] = [
       default: {
         viewMode: "stacked",
         primaryColor: "#000000",
+        secondaryColor: "#ffffff",
+        shape: "circle",
+      },
+    },
+  },
+  {
+    category: "Social Media",
+    name: "YouTube",
+    iconName: "Youtube",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#ff0000",
+        secondaryColor: "#ffffff",
+        shape: "square",
+        radius: { tl: 10, tr: 10, bl: 10, br: 10 },
+      },
+    },
+  },
+  {
+    category: "Social Media",
+    name: "TikTok",
+    iconName: "TikTok",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#111827",
+        secondaryColor: "#ffffff",
+        shape: "circle",
+      },
+    },
+  },
+  {
+    category: "Social Media",
+    name: "LinkedIn",
+    iconName: "LinkedIn",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#0a66c2",
+        secondaryColor: "#ffffff",
+        shape: "square",
+        radius: { tl: 8, tr: 8, bl: 8, br: 8 },
+      },
+    },
+  },
+  {
+    category: "Social Media",
+    name: "Messenger",
+    iconName: "Messenger",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#0084ff",
+        secondaryColor: "#ffffff",
+        shape: "circle",
+      },
+    },
+  },
+  {
+    category: "Social Media",
+    name: "WhatsApp",
+    iconName: "WhatsApp",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#25d366",
+        secondaryColor: "#ffffff",
+        shape: "circle",
+      },
+    },
+  },
+  {
+    category: "Social Media",
+    name: "Telegram",
+    iconName: "Telegram",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#229ed9",
         secondaryColor: "#ffffff",
         shape: "circle",
       },
@@ -337,6 +537,126 @@ const ICON_TEMPLATES: IconConfig[] = [
         viewMode: "default",
         primaryColor: "#ef4444", // Red
         size: 40,
+      },
+    },
+  },
+  {
+    category: "Contact",
+    name: "Chat Message",
+    iconName: "MessageCircle",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#0ea5e9",
+        secondaryColor: "#ffffff",
+        shape: "circle",
+      },
+    },
+  },
+  {
+    category: "Contact",
+    name: "Website",
+    iconName: "Globe",
+    style: {
+      default: {
+        viewMode: "default",
+        primaryColor: "#2563eb",
+        size: 32,
+      },
+    },
+  },
+  {
+    category: "Contact",
+    name: "Consultant Support",
+    iconName: "Headphones",
+    style: {
+      default: {
+        viewMode: "framed",
+        primaryColor: "#7c3aed",
+        shape: "circle",
+      },
+    },
+  },
+
+  // --- MARKETING & ADS ---
+  {
+    category: "Marketing & Ads",
+    name: "Announcement",
+    iconName: "Megaphone",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#f97316",
+        secondaryColor: "#ffffff",
+        shape: "circle",
+        size: 28,
+      },
+    },
+  },
+  {
+    category: "Marketing & Ads",
+    name: "Lead Target",
+    iconName: "Target",
+    style: {
+      default: {
+        viewMode: "framed",
+        primaryColor: "#dc2626",
+        shape: "circle",
+        size: 30,
+      },
+    },
+  },
+  {
+    category: "Marketing & Ads",
+    name: "Limited Offer",
+    iconName: "BadgePercent",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#fee2e2",
+        secondaryColor: "#dc2626",
+        shape: "circle",
+        size: 28,
+      },
+    },
+  },
+  {
+    category: "Marketing & Ads",
+    name: "Click CTA",
+    iconName: "MousePointerClick",
+    style: {
+      default: {
+        viewMode: "default",
+        primaryColor: "#2563eb",
+        size: 34,
+        strokeWidth: 2.5,
+      },
+    },
+  },
+  {
+    category: "Marketing & Ads",
+    name: "Send Lead",
+    iconName: "Send",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#16a34a",
+        secondaryColor: "#ffffff",
+        shape: "circle",
+      },
+    },
+  },
+  {
+    category: "Marketing & Ads",
+    name: "Bonus Gift",
+    iconName: "Gift",
+    style: {
+      default: {
+        viewMode: "stacked",
+        primaryColor: "#fce7f3",
+        secondaryColor: "#db2777",
+        shape: "square",
+        radius: { tl: 10, tr: 10, bl: 10, br: 10 },
       },
     },
   },

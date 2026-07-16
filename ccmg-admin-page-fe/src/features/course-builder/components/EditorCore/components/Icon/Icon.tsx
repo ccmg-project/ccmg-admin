@@ -1,5 +1,16 @@
 import { useNode, useEditor } from "@craftjs/core";
 import * as Icons from "lucide-react";
+import {
+  FaFacebookF,
+  FaFacebookMessenger,
+  FaInstagram,
+  FaLinkedinIn,
+  FaTiktok,
+  FaWhatsapp,
+  FaXTwitter,
+  FaYoutube,
+} from "react-icons/fa6";
+import { FaTelegramPlane } from "react-icons/fa";
 
 import { IconSettings } from "./IconSettings";
 import { useDropAutoPosition } from "../../hooks/useDropAutoPosition";
@@ -7,6 +18,19 @@ import { useActionHandler } from "../../hooks/useActionHandler";
 
 import { resolveStyles } from "../../utils/styleResolver";
 import { useDevice } from "../../contexts/DeviceContext";
+
+const BRAND_ICONS: Record<string, any> = {
+  Facebook: FaFacebookF,
+  Instagram: FaInstagram,
+  Twitter: FaXTwitter,
+  XTwitter: FaXTwitter,
+  Youtube: FaYoutube,
+  LinkedIn: FaLinkedinIn,
+  TikTok: FaTiktok,
+  WhatsApp: FaWhatsapp,
+  Messenger: FaFacebookMessenger,
+  Telegram: FaTelegramPlane,
+};
 
 export const Icon = (props: any) => {
   const { device } = useDevice();
@@ -41,7 +65,8 @@ export const Icon = (props: any) => {
     connectors: { connect, drag },
   } = useNode();
   useDropAutoPosition(isNew);
-  const IconComponent = (Icons as any)[iconName] || Icons.Star;
+  const isBrandIcon = Boolean(BRAND_ICONS[iconName]);
+  const IconComponent = BRAND_ICONS[iconName] || (Icons as any)[iconName] || Icons.Star;
 
   const { enabled, actions: editorActions } = useEditor((state) => ({
     enabled: state.options.enabled,
@@ -132,8 +157,7 @@ export const Icon = (props: any) => {
       <IconComponent
         size={size}
         color={getIconColor()}
-        fill="none"
-        strokeWidth={strokeWidth}
+        {...(!isBrandIcon ? { fill: "none", strokeWidth } : {})}
       />
     </div>
   );
