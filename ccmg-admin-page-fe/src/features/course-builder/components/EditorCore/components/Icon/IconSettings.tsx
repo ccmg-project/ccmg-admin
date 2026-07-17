@@ -297,23 +297,12 @@ export const IconSettings = () => {
           </SettingsSection>
         )}
 
-      <p className="text-xs text-gray-500 italic">
-        TODO: Hover Animation (Grow, Shrink, Rotate, etc.)
-      </p>
     </div>
   );
 
   // ADVANCED TAB
   const advancedTab = (
     <div className="space-y-5">
-      <p className="text-xs text-gray-500 italic">
-        TODO: Margin (SpacingControl)
-      </p>
-      <p className="text-xs text-gray-500 italic">
-        TODO: Padding (SpacingControl)
-      </p>
-      <p className="text-xs text-gray-500 italic">TODO: Background</p>
-
       {/* Z-Index / ID / Classes */}
       <LayerSettings zIndex={zIndex} />
 

@@ -117,14 +117,24 @@ export const TextSettings = () => {
   const applyInlineStyle = (styles: Record<string, string>) => {
     const selection = window.getSelection();
 
-    if (!dom || !selection || selection.rangeCount === 0 || selection.isCollapsed) {
+    if (
+      !dom ||
+      !selection ||
+      selection.rangeCount === 0 ||
+      selection.isCollapsed
+    ) {
       message.warning("Select text on the canvas before applying inline style.");
       return;
     }
 
     const range = selection.getRangeAt(0);
-    if (!dom.contains(range.startContainer) || !dom.contains(range.endContainer)) {
-      message.warning("Inline style can only be applied to the selected text component.");
+    if (
+      !dom.contains(range.startContainer) ||
+      !dom.contains(range.endContainer)
+    ) {
+      message.warning(
+        "Inline style can only be applied to the selected text component."
+      );
       return;
     }
 

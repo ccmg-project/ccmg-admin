@@ -10,8 +10,8 @@ interface CraftPageProps extends CraftComponentProps {
 
 export const CraftPage = React.forwardRef<HTMLDivElement, CraftPageProps>(({
   children,
-  content,
-  layout,
+  content: _content,
+  layout: _layout,
   style,
   className = "",
   isMobile = false,
@@ -25,11 +25,7 @@ export const CraftPage = React.forwardRef<HTMLDivElement, CraftPageProps>(({
     <div
       ref={ref}
       className={`min-h-screen h-full w-full relative flex flex-col ${
-        isMobile
-          ? `rounded-[22px] overflow-x-hidden ${
-              showFooterOffset ? "overflow-y-visible" : "overflow-y-auto no-scrollbar"
-            }`
-          : ""
+        isMobile ? "rounded-[22px]" : ""
       } ${className}`}
       style={{
         backgroundColor: background === "#ffffff" ? "transparent" : background,

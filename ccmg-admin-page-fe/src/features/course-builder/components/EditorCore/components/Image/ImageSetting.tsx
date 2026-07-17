@@ -300,26 +300,6 @@ export const ImageSettings = () => {
           defaultValue={100}
           onChange={setOpacity}
         />
-        <p className="text-xs text-gray-500 italic">TODO: Opacity on Hover</p>
-      </SettingsSection>
-
-      {/* CSS Filters */}
-      <SettingsSection
-        title="CSS Filters"
-        icon={<Sliders size={14} />}
-        defaultExpanded={false}
-      >
-        <p className="text-xs text-gray-500 italic">TODO: Blur (0-10px)</p>
-        <p className="text-xs text-gray-500 italic">
-          TODO: Brightness (0-200%)
-        </p>
-        <p className="text-xs text-gray-500 italic">TODO: Contrast (0-200%)</p>
-        <p className="text-xs text-gray-500 italic">
-          TODO: Saturation (0-200%)
-        </p>
-        <p className="text-xs text-gray-500 italic">
-          TODO: Hue Rotate (0-360deg)
-        </p>
       </SettingsSection>
 
       {/* Border & Radius */}

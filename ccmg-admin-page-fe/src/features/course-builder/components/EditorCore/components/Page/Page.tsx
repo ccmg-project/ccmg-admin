@@ -4,7 +4,9 @@ import { resolveStyles } from "../../utils/styleResolver";
 import type { CraftComponentProps } from "../../../../../../shared/craft-types";
 import { CraftPage } from "../../../../../../shared/ui-components/craft";
 
-export const Page = (props: CraftComponentProps & { children?: React.ReactNode }) => {
+export const Page = (
+  props: CraftComponentProps & { children?: React.ReactNode }
+) => {
   const {
     connectors: { connect },
   } = useNode();
@@ -15,7 +17,7 @@ export const Page = (props: CraftComponentProps & { children?: React.ReactNode }
 
   const activeProps = resolveStyles(props, device, false);
 
-  const { children, background, padding } = activeProps;
+  const { children } = activeProps;
 
   return (
     <CraftPage
@@ -25,7 +27,7 @@ export const Page = (props: CraftComponentProps & { children?: React.ReactNode }
       isMobile={device === "mobile"}
       showFooterOffset={enabled}
       content={props.content}
-      layout={{...activeProps} as any}
+      layout={{ ...activeProps } as any}
       style={{ default: activeProps } as any}
     >
       {children}
