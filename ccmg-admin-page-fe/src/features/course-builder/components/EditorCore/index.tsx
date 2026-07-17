@@ -1,6 +1,6 @@
 import { Editor, Frame, Element, useEditor } from "@craftjs/core";
 import { Grid } from "antd";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, type WheelEvent } from "react";
 
 import { Topbar } from "./ui/Topbar/TopBar";
 import { UnifiedLeftPanel } from "./ui/UnifiedLeftPanel";
@@ -13,7 +13,6 @@ import { CursorProvider } from "./contexts/CursorContext";
 import { ModalProvider } from "./contexts/ModalContext";
 import { DeviceProvider, useDevice } from "./contexts/DeviceContext";
 import { EditorEvents } from "./hooks/useHotKeys";
-import { useAutoScale } from "./hooks/useAutoScale"; // Thêm hook tự động thu phóng
 
 import "../../styles/editorCore.css"; // Custom CSS dành riêng cho EditorCore
 
@@ -33,6 +32,8 @@ const EditorLayout = ({
   onSave,
 }: EditorLayoutProps) => {
   const { device, setDevice } = useDevice();
+  const mobileViewportRef = useRef<HTMLDivElement>(null);
+  const horizontalLockFrameRef = useRef<number | null>(null);
 
   // Lấy trạng thái enabled (Edit hay View)
   const { enabled } = useEditor((state) => ({
@@ -45,6 +46,7 @@ const EditorLayout = ({
   // Nếu đang Edit (enabled = true): Dùng logic giả lập device cũ
   // Nếu đang View (enabled = false): Trả về style tự nhiên của web (width 100%)
   const isEditing = enabled;
+  const isEditorMobile = showTopbar && device === "mobile";
 
   // Auto-detect device in View Mode (when not editing)
   useEffect(() => {
@@ -52,6 +54,103 @@ const EditorLayout = ({
       setDevice(isMobile ? "mobile" : "desktop");
     }
   }, [isEditing, isMobile, setDevice]);
+
+  const clampMobileViewportScroll = useCallback(() => {
+    const viewport = mobileViewportRef.current;
+    if (!viewport) return;
+
+    const artboard = document.getElementById("craft-artboard");
+    const scrollContainers = new Set<Element>([
+      viewport,
+      artboard,
+      artboard?.parentElement,
+      document.documentElement,
+      document.body,
+      document.scrollingElement,
+    ].filter(Boolean) as Element[]);
+
+    let parent = viewport.parentElement;
+    while (parent) {
+      scrollContainers.add(parent);
+      parent = parent.parentElement;
+    }
+
+    viewport.querySelectorAll<HTMLElement>("*").forEach((element) => {
+      scrollContainers.add(element);
+    });
+
+    scrollContainers.forEach((element) => {
+      if (element.scrollLeft !== 0) {
+        element.scrollLeft = 0;
+      }
+    });
+
+    window.dispatchEvent(new Event("editor-mobile-viewport-scroll"));
+  }, []);
+
+  const scheduleMobileViewportClamp = useCallback(() => {
+    if (!isEditorMobile) return;
+
+    clampMobileViewportScroll();
+
+    if (horizontalLockFrameRef.current !== null) {
+      cancelAnimationFrame(horizontalLockFrameRef.current);
+    }
+
+    horizontalLockFrameRef.current = requestAnimationFrame(() => {
+      clampMobileViewportScroll();
+
+      horizontalLockFrameRef.current = requestAnimationFrame(() => {
+        clampMobileViewportScroll();
+        horizontalLockFrameRef.current = null;
+      });
+    });
+  }, [clampMobileViewportScroll, isEditorMobile]);
+
+  const handleMobileViewportScroll = () => {
+    scheduleMobileViewportClamp();
+  };
+
+  const handleMobileViewportWheel = (event: WheelEvent<HTMLDivElement>) => {
+    if (!isEditorMobile) return;
+
+    if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+      event.preventDefault();
+    }
+
+    scheduleMobileViewportClamp();
+  };
+
+  useEffect(() => {
+    if (!isEditorMobile) return;
+
+    const viewport = mobileViewportRef.current;
+    if (!viewport) return;
+
+    const handleViewportMutation = () => {
+      scheduleMobileViewportClamp();
+    };
+
+    viewport.addEventListener("input", handleViewportMutation, true);
+    viewport.addEventListener("keydown", handleViewportMutation, true);
+    viewport.addEventListener("keyup", handleViewportMutation, true);
+    viewport.addEventListener("pointerup", handleViewportMutation, true);
+    document.addEventListener("selectionchange", handleViewportMutation);
+    scheduleMobileViewportClamp();
+
+    return () => {
+      viewport.removeEventListener("input", handleViewportMutation, true);
+      viewport.removeEventListener("keydown", handleViewportMutation, true);
+      viewport.removeEventListener("keyup", handleViewportMutation, true);
+      viewport.removeEventListener("pointerup", handleViewportMutation, true);
+      document.removeEventListener("selectionchange", handleViewportMutation);
+
+      if (horizontalLockFrameRef.current !== null) {
+        cancelAnimationFrame(horizontalLockFrameRef.current);
+        horizontalLockFrameRef.current = null;
+      }
+    };
+  }, [isEditorMobile, scheduleMobileViewportClamp]);
 
   return (
     <div
@@ -76,7 +175,9 @@ const EditorLayout = ({
         <div
           className={`flex-1 relative w-full h-full ${
             showTopbar
-              ? "overflow-auto bg-gray-200 dark:bg-[#111b2e] py-8 flex justify-center transition-all duration-300"
+              ? `${
+                  isEditorMobile ? "overflow-hidden" : "overflow-auto"
+                } bg-gray-200 dark:bg-[#111b2e] py-8 flex justify-center transition-all duration-300`
               : "overflow-hidden"
           }`}
         >
@@ -100,7 +201,7 @@ const EditorLayout = ({
                   ? "375px"
                   : "100%"
                 : "100%",
-              
+
               maxWidth: showTopbar && device !== "mobile" ? "1280px" : "none",
 
               height: showTopbar
@@ -122,8 +223,8 @@ const EditorLayout = ({
               // Bỏ CSS zoom và transform: scale() để tránh làm hỏng tọa độ của Selecto và Moveable.
               // Sử dụng width: 100% kết hợp maxWidth: 1280px là phương pháp chuẩn xác nhất.
 
-              overflow:
-                showTopbar && device === "mobile" ? "hidden" : "visible",
+              overflow: isEditorMobile ? "hidden" : "visible",
+              contain: isEditorMobile ? "layout paint" : undefined,
             }}
           >
             {/* Notch Simulation */}
@@ -132,11 +233,21 @@ const EditorLayout = ({
             )}
 
             <div
+              id="editor-mobile-viewport"
+              ref={mobileViewportRef}
+              onScroll={handleMobileViewportScroll}
+              onWheel={handleMobileViewportWheel}
               className={`w-full h-full relative ${
-                showTopbar && device === "mobile"
-                  ? "overflow-x-hidden overflow-y-auto bg-white dark:bg-[#0b1220]"
+                isEditorMobile
+                  ? "editor-mobile-viewport overflow-x-hidden overflow-y-auto no-scrollbar bg-white dark:bg-[#0b1220]"
                   : ""
               }`}
+              style={{
+                overflowX: isEditorMobile ? "hidden" : undefined,
+                overscrollBehaviorX: isEditorMobile ? "none" : undefined,
+                scrollbarGutter: isEditorMobile ? "stable" : undefined,
+                touchAction: isEditorMobile ? "pan-y" : undefined,
+              }}
             >
               <DataLoading json={json} />
               <Frame>

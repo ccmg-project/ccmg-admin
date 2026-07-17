@@ -304,13 +304,6 @@ export const VideoSettings = () => {
   // ADVANCED TAB
   const advancedTab = (
     <div className="space-y-5">
-      <p className="text-xs text-gray-500 italic">
-        TODO: Margin (SpacingControl)
-      </p>
-      <p className="text-xs text-gray-500 italic">
-        TODO: Padding (SpacingControl)
-      </p>
-
       <LayerSettings zIndex={zIndex} />
       <ActionsSetting
         value={elementActions}

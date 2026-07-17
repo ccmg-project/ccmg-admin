@@ -82,6 +82,7 @@ export const Title = (props: any) => {
     width: layoutWidth,
     maxWidth: "100%",
     boxSizing: "border-box",
+    overflow: "hidden",
     overflowWrap: "anywhere",
     wordBreak: "break-word",
     whiteSpace: "pre-wrap",

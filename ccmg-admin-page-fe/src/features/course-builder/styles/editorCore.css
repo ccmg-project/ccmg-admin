@@ -222,6 +222,17 @@
   word-break: break-word;
 }
 
+.editor-mobile-viewport {
+  overflow-x: hidden !important;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
+}
+
+.editor-mobile-viewport::-webkit-scrollbar:horizontal {
+  display: none;
+  height: 0;
+}
+
 /* ================================================================
    PHẦN 2: DARK MODE
    Sử dụng [data-theme="dark"] thay vì Tailwind dark: vì:

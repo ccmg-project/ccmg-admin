@@ -28,7 +28,9 @@ export const MovableLayer = () => {
   // --- LẤY THÔNG TIN CÁC NODE ĐANG ĐƯỢC CHỌN ---
   const { selectedIds, actions, query, enabled } = useEditor((state) => {
     // state.events.selected là 1 Set chứa các ID của nodes đang được chọn
-    const ids = Array.from(state.events.selected);
+    const ids = Array.from(state.events.selected).filter(
+      (id) => !!state.nodes[id]
+    );
 
     // Lấy thông tin chi tiết chỉ khi single select (để hiển thị Label/Toolbar)
     let currentElementId = undefined; // HTML ID
@@ -73,10 +75,15 @@ export const MovableLayer = () => {
   const labelRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const shouldBlockClickRef = useRef(false);
+  const resizeFrameRef = useRef<number | null>(null);
 
   // --- LẤY THÔNG TIN ITEM CHÍNH (Để hiển thị Label/Toolbar khi chọn 1) ---
   const primaryNodeId = selectedIds.length === 1 ? selectedIds[0] : null;
-  const primaryNode = primaryNodeId ? query.node(primaryNodeId).get() : null;
+  const nodes = query.getNodes();
+  const primaryNode =
+    primaryNodeId && nodes[primaryNodeId]
+      ? query.node(primaryNodeId).get()
+      : null;
   const { top, left, width, height, rotate } = primaryNode?.data.props || {};
 
   // Logic hooks (Copy/Paste/Z-Index)
@@ -91,7 +98,7 @@ export const MovableLayer = () => {
 
     // Tạo danh sách targets
     selectedIds.forEach((id) => {
-      const node = query.node(id).get();
+      const node = query.getNodes()[id] ? query.node(id).get() : null;
       if (node && node.dom && id !== "ROOT") {
         newTargets.push(node.dom);
       }
@@ -101,8 +108,8 @@ export const MovableLayer = () => {
     const allNodes = query.getNodes();
     Object.keys(allNodes).forEach((nodeId) => {
       if (!selectedIds.includes(nodeId) && nodeId !== "ROOT") {
-        const node = query.node(nodeId).get();
-        if (node.dom && node.dom.isConnected) {
+        const node = allNodes[nodeId] ? query.node(nodeId).get() : null;
+        if (node?.dom && node.dom.isConnected) {
           newGuidelines.push(node.dom);
         }
       }
@@ -153,6 +160,47 @@ export const MovableLayer = () => {
     };
     window.addEventListener("click", captureClick, true);
     return () => window.removeEventListener("click", captureClick, true);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (resizeFrameRef.current !== null) {
+        cancelAnimationFrame(resizeFrameRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const syncSelectionOverlay = () => {
+      moveableRef.current?.updateRect();
+      if (targets.length > 0) {
+        updateToolbarPosition(targets, toolbarRef);
+        updateLabelPosition(targets, labelRef);
+      }
+    };
+
+    window.addEventListener(
+      "editor-mobile-viewport-scroll",
+      syncSelectionOverlay
+    );
+
+    return () => {
+      window.removeEventListener(
+        "editor-mobile-viewport-scroll",
+        syncSelectionOverlay
+      );
+    };
+  }, [targets]);
+
+  const syncMoveableAfterResize = useCallback(() => {
+    if (resizeFrameRef.current !== null) {
+      cancelAnimationFrame(resizeFrameRef.current);
+    }
+
+    resizeFrameRef.current = requestAnimationFrame(() => {
+      moveableRef.current?.updateRect();
+      resizeFrameRef.current = null;
+    });
   }, []);
 
   // helper lưu props theo device
@@ -235,8 +283,10 @@ export const MovableLayer = () => {
       if (targets.length === 1 && labelRef.current) {
         updateLabelPosition(targets, labelRef);
       }
+
+      syncMoveableAfterResize();
     },
-    [targets]
+    [syncMoveableAfterResize, targets]
   );
 
   const onDragGroup = useCallback(
@@ -249,8 +299,10 @@ export const MovableLayer = () => {
       // QUAN TRỌNG: Phải update vị trí Toolbar khi kéo cả nhóm
       if (toolbarRef.current) updateToolbarPosition(targets, toolbarRef);
       if (labelRef.current) updateLabelPosition(targets, labelRef);
+
+      syncMoveableAfterResize();
     },
-    [targets]
+    [syncMoveableAfterResize, targets]
   );
 
   const onDragGroupEnd = useCallback(
@@ -266,8 +318,10 @@ export const MovableLayer = () => {
           });
         }
       });
+
+      syncMoveableAfterResize();
     },
-    [actions, device]
+    [actions, device, syncMoveableAfterResize]
   );
 
   // ==> RESIZE
@@ -448,6 +502,8 @@ export const MovableLayer = () => {
     let targetParentId = null;
     if (selectedIds.length > 0) {
       const firstNodeId = selectedIds[0];
+      if (!query.getNodes()[firstNodeId]) return;
+
       const firstNode = query.node(firstNodeId).get();
       targetParentId = firstNode.data.parent;
     }
@@ -510,7 +566,8 @@ export const MovableLayer = () => {
 
   // Label: Chỉ ẩn cho ROOT, vẫn hiển thị cho Section
   const shouldShowLabel =
-    targets.length > 0 && !isRealRoot && !isCompactSelection;
+    targets.length > 0 && !isRealRoot && !isSection && !isCompactSelection;
+  const shouldShowMoveable = targets.length > 0 && !isSection;
 
   let labelText = "";
   let displayId = null;
@@ -546,71 +603,73 @@ export const MovableLayer = () => {
         onSelectEnd={onSelectEnd}
       />
 
-      <Moveable
-        key={selectedIds.join("-")} // Quan trọng: Re-render khi số lượng item thay đổi
-        ref={moveableRef}
-        target={targets} // Truyền mảng targets
-        origin={false}
-        draggable={!isBackground}
-        resizable={!isRealRoot}
-        rotatable={!isBackground}
-        // Single Handlers
-        onDrag={onDrag}
-        onDragEnd={({ lastEvent }) => {
-          if (targets.length === 1 && lastEvent)
-            onDragGroupEnd({ events: [{ target: targets[0], lastEvent }] });
-        }}
-        onResize={onResize}
-        onResizeEnd={({ lastEvent }) => {
-          if (targets.length === 1 && lastEvent)
-            onResizeGroupEnd({ events: [{ target: targets[0], lastEvent }] });
-        }}
-        onRotate={onRotate}
-        onRotateEnd={({ lastEvent }) => {
-          if (targets.length === 1 && lastEvent)
-            onRotateGroupEnd({ events: [{ target: targets[0], lastEvent }] });
-        }}
-        // Group Handlers (Multi)
-        onDragGroup={onDragGroup}
-        onDragGroupEnd={onDragGroupEnd}
-        onResizeGroup={onResizeGroup}
-        onResizeGroupEnd={onResizeGroupEnd}
-        onRotateGroup={onRotateGroup}
-        onRotateGroupEnd={onRotateGroupEnd}
-        // Configs
-        throttleDrag={0}
-        throttleResize={0}
-        throttleRotate={0}
-        rotationPosition={"top"}
-        snapRotationDegrees={[0, 90, 180, 270]}
-        renderDirections={
-          isSection ? ["s"] : ["nw", "n", "ne", "w", "e", "sw", "s", "se"]
-        }
-        snappable={true}
-        snapThreshold={5}
-        isDisplaySnapDigit={true}
-        snapGap={true}
-        elementGuidelines={guidelines}
-        snapDirections={{
-          top: true,
-          left: true,
-          bottom: true,
-          right: true,
-          center: true,
-          middle: true,
-        }}
-        elementSnapDirections={{
-          top: true,
-          left: true,
-          bottom: true,
-          right: true,
-          center: true,
-          middle: true,
-        }}
-        className={`${
-          isBackground ? "moveable-root-selected" : "custom-moveable"
-        } ${targets.length > 1 ? "group-selected" : ""}`}
-      />
+      {shouldShowMoveable && (
+        <Moveable
+          key={selectedIds.join("-")} // Quan trọng: Re-render khi số lượng item thay đổi
+          ref={moveableRef}
+          target={targets} // Truyền mảng targets
+          useResizeObserver={true}
+          useMutationObserver={true}
+          origin={false}
+          draggable={!isBackground}
+          resizable={!isRealRoot}
+          rotatable={!isBackground}
+          // Single Handlers
+          onDrag={onDrag}
+          onDragEnd={({ lastEvent }) => {
+            if (targets.length === 1 && lastEvent)
+              onDragGroupEnd({ events: [{ target: targets[0], lastEvent }] });
+          }}
+          onResize={onResize}
+          onResizeEnd={({ lastEvent }) => {
+            if (targets.length === 1 && lastEvent)
+              onResizeGroupEnd({ events: [{ target: targets[0], lastEvent }] });
+          }}
+          onRotate={onRotate}
+          onRotateEnd={({ lastEvent }) => {
+            if (targets.length === 1 && lastEvent)
+              onRotateGroupEnd({ events: [{ target: targets[0], lastEvent }] });
+          }}
+          // Group Handlers (Multi)
+          onDragGroup={onDragGroup}
+          onDragGroupEnd={onDragGroupEnd}
+          onResizeGroup={onResizeGroup}
+          onResizeGroupEnd={onResizeGroupEnd}
+          onRotateGroup={onRotateGroup}
+          onRotateGroupEnd={onRotateGroupEnd}
+          // Configs
+          throttleDrag={0}
+          throttleResize={0}
+          throttleRotate={0}
+          rotationPosition={"top"}
+          snapRotationDegrees={[0, 90, 180, 270]}
+          renderDirections={["nw", "n", "ne", "w", "e", "sw", "s", "se"]}
+          snappable={true}
+          snapThreshold={5}
+          isDisplaySnapDigit={true}
+          snapGap={true}
+          elementGuidelines={guidelines}
+          snapDirections={{
+            top: true,
+            left: true,
+            bottom: true,
+            right: true,
+            center: true,
+            middle: true,
+          }}
+          elementSnapDirections={{
+            top: true,
+            left: true,
+            bottom: true,
+            right: true,
+            center: true,
+            middle: true,
+          }}
+          className={`${
+            isBackground ? "moveable-root-selected" : "custom-moveable"
+          } ${targets.length > 1 ? "group-selected" : ""}`}
+        />
+      )}
 
       {/* --- QUICK TOOLBAR --- */}
       {shouldShowToolbar && (
