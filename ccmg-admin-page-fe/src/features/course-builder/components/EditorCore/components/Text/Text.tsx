@@ -124,6 +124,7 @@ export const Text = (props: any) => {
   const style = {
     fontSize,
     width: layoutWidth,
+    minWidth: 0,
     maxWidth: "100%",
     boxSizing: "border-box",
     overflow: "hidden",

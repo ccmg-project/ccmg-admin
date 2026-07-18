@@ -4,6 +4,8 @@ import { Button, Card, Input, Space, Flex, Table, Tag, Popconfirm, Typography } 
 import { PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, CopyOutlined, EyeOutlined } from '@ant-design/icons';
 import { useGetCourseBuilderProjects, useDeleteCourseBuilderProject, useCloneCourseBuilderProject } from '../index';
 import PageHeader from '../../../components/common/PageHeader';
+import CourseBuilderCreateModal from '../components/CourseBuilderCreateModal';
+import type { DesignType } from "features/course-builder/types/editorDesign";
 
 // Interface dữ liệu dự án trả về từ backend
 interface Project {
@@ -23,6 +25,7 @@ const CourseBuilderDashboard: React.FC = () => {
   // State quản lý phân trang và tìm kiếm
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10 });
   const [searchTerm, setSearchTerm] = useState('');
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   // 1. Data Fetching bằng Custom Hook
   const { data: queryData, isLoading: loading, refetch } = useGetCourseBuilderProjects(pagination.current, pagination.pageSize);
@@ -40,6 +43,18 @@ const CourseBuilderDashboard: React.FC = () => {
 
   const handleDelete = (id: string) => deleteMutation.mutate(id);
   const handleClone = (id: string, name: string) => cloneMutation.mutate({ id, name });
+
+  const handleCreateProject = (values: {
+    name?: string;
+    designType: DesignType;
+  }) => {
+    navigate('/course-builder/editor', {
+      state: {
+        projectName: values.name,
+        designType: values.designType,
+      },
+    });
+  };
 
   /**
    * Lọc danh sách dự án dựa trên từ khóa tìm kiếm (chỉ lọc ở phía Client).
@@ -182,7 +197,7 @@ const CourseBuilderDashboard: React.FC = () => {
             <Button
               type="primary"
               icon={<PlusOutlined />}
-              onClick={() => navigate('/course-builder/editor')}
+              onClick={() => setIsCreateModalOpen(true)}
             >
               Tạo Mới Dự Án
             </Button>
@@ -208,6 +223,12 @@ const CourseBuilderDashboard: React.FC = () => {
           }}
         />
       </Card>
+
+      <CourseBuilderCreateModal
+        open={isCreateModalOpen}
+        onCancel={() => setIsCreateModalOpen(false)}
+        onConfirm={handleCreateProject}
+      />
     </div>
   );
 };

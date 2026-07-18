@@ -1,7 +1,7 @@
 import { useEditor, Element } from "@craftjs/core";
 import { useDevice } from "../contexts/DeviceContext";
 import { Group } from "../components/Group/Group";
-import { getBoundingBox } from "../helper/updatePosition";
+import { getBoundingBox } from "features/course-builder/components/EditorCore/helper/updatePosition";
 
 export const useGrouping = () => {
   const { device } = useDevice();

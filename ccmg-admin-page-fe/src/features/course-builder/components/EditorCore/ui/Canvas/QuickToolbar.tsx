@@ -1,24 +1,69 @@
-import { forwardRef, useState } from "react";
-import { Button, Divider, Popover, Tooltip } from "antd";
-import {
-  Copy,
-  Trash2,
-  Layers,
-  BringToFront,
-  SendToBack,
-  AlignLeft,
-  AlignCenter,
-  AlignRight,
-  AlignVerticalJustifyStart,
-  AlignVerticalJustifyCenter,
-  AlignVerticalJustifyEnd,
-  Group,
-  Ungroup,
-} from "lucide-react";
+import { forwardRef, useMemo, useState } from "react";
+import { Button, Popover, Tooltip } from "antd";
 
-const QuickToolbar = forwardRef(
+import {
+  type Alignment,
+  getToolbarActions,
+} from "../../helper/getToolbarActions";
+import type {
+  EditorComponentMeta,
+  ToolbarAction,
+  ToolbarOrientation,
+} from "../../types/toolbar";
+import { ToolbarIconButton } from "../Toolbar/ToolbarIconButton";
+import { ToolbarDivider, ToolbarOverflowMenu } from "../Toolbar/ToolbarParts";
+
+interface QuickToolbarProps {
+  actions?: ToolbarAction[];
+  orientation?: ToolbarOrientation;
+  componentMeta?: EditorComponentMeta | null;
+  onDelete: () => void;
+  onDuplicate: () => void;
+  onBringToFront: () => void;
+  onSendToBack: () => void;
+  onAlign: (alignment: Alignment) => void;
+  onGroup: () => void;
+  onUngroup: () => void;
+  onOpenSettings?: () => void;
+  isMultiSelect: boolean;
+  isGroup: boolean;
+}
+
+const GROUP_ORDER = [
+  "selection",
+  "settings",
+  "typography",
+  "alignment",
+  "layer",
+  "edit",
+  "danger",
+];
+
+const MAX_VISIBLE_ACTIONS = 9;
+
+const groupActions = (actions: ToolbarAction[]) => {
+  const grouped = new Map<string, ToolbarAction[]>();
+
+  actions
+    .filter((action) => action.visible !== false)
+    .forEach((action) => {
+      const list = grouped.get(action.group) || [];
+      list.push(action);
+      grouped.set(action.group, list);
+    });
+
+  return GROUP_ORDER.flatMap((group) => {
+    const groupItems = grouped.get(group);
+    return groupItems?.length ? [groupItems] : [];
+  });
+};
+
+const QuickToolbar = forwardRef<HTMLDivElement, QuickToolbarProps>(
   (
     {
+      actions,
+      orientation = "horizontal",
+      componentMeta,
       onDelete,
       onDuplicate,
       onBringToFront,
@@ -26,244 +71,146 @@ const QuickToolbar = forwardRef(
       onAlign,
       onGroup,
       onUngroup,
+      onOpenSettings,
       isMultiSelect,
       isGroup,
-    }: any,
-    ref: any
+    },
+    ref,
   ) => {
-    const [popoverOpen, setPopoverOpen] = useState(false);
-    const [tooltipOpen, setTooltipOpen] = useState(false);
-    
-    // Style chung cho icon
-    const iconBtnStyle = {
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: 4,
-      height: 28,
-      width: 28,
-    };
+    const [activePopoverKey, setActivePopoverKey] = useState<string | null>(null);
 
-    const handlePopoverChange = (newOpen: boolean) => {
-      setPopoverOpen(newOpen);
-      if (newOpen) {
-        setTooltipOpen(false);
-      }
-    };
-
-    const handleTooltipChange = (newOpen: boolean) => {
-      setTooltipOpen(newOpen);
-      if (newOpen) {
-        setPopoverOpen(false);
-      }
-    };
-
-    // Nội dung menu Layer
-    const layerMenuContent = (
-      <div className="flex flex-col gap-1 w-32">
-        <Button
-          type="text"
-          size="small"
-          icon={<BringToFront size={14} />}
-          onClick={onBringToFront}
-          className="flex items-center justify-start text-xs"
-        >
-          Lên cùng
-        </Button>
-        <Button
-          type="text"
-          size="small"
-          icon={<SendToBack size={14} />}
-          onClick={onSendToBack}
-          className="flex items-center justify-start text-xs"
-        >
-          Xuống đáy
-        </Button>
-      </div>
+    const toolbarActions = useMemo(
+      () =>
+        actions ||
+        getToolbarActions({
+          componentMeta: componentMeta || null,
+          handlers: {
+            onDelete,
+            onDuplicate,
+            onBringToFront,
+            onSendToBack,
+            onAlign,
+            onGroup,
+            onUngroup,
+            onOpenSettings,
+          },
+          isMultiSelect,
+          isGroup,
+        }),
+      [
+        actions,
+        componentMeta,
+        isGroup,
+        isMultiSelect,
+        onAlign,
+        onBringToFront,
+        onDelete,
+        onDuplicate,
+        onGroup,
+        onOpenSettings,
+        onSendToBack,
+        onUngroup,
+      ],
     );
+
+    const visibleActions = toolbarActions.filter((action) => action.visible !== false);
+    const isVertical = orientation === "vertical";
+    const shouldUseOverflow = !isVertical && visibleActions.length > MAX_VISIBLE_ACTIONS;
+    const primaryActions = shouldUseOverflow
+      ? visibleActions.slice(0, MAX_VISIBLE_ACTIONS - 1)
+      : visibleActions;
+    const overflowActions = shouldUseOverflow
+      ? visibleActions.slice(MAX_VISIBLE_ACTIONS - 1)
+      : [];
+
+    const renderAction = (action: ToolbarAction) => {
+      if (action.children?.length) {
+        return (
+          <Popover
+            key={action.key}
+            content={
+              <div className="editor-toolbar-menu">
+                {action.children.map((child) => (
+                  <Button
+                    key={child.key}
+                    type="text"
+                    size="small"
+                    danger={child.danger}
+                    disabled={child.enabled === false}
+                    icon={child.icon}
+                    className="editor-toolbar-menu-item"
+                    onClick={() => {
+                      child.onExecute?.();
+                      setActivePopoverKey(null);
+                    }}
+                  >
+                    {child.label}
+                  </Button>
+                ))}
+              </div>
+            }
+            trigger="click"
+            placement={isVertical ? "rightTop" : "bottom"}
+            overlayInnerStyle={{ padding: 4 }}
+            open={activePopoverKey === action.key}
+            onOpenChange={(open) => setActivePopoverKey(open ? action.key : null)}
+          >
+            <span>
+              <ToolbarIconButton
+                label={action.label}
+                icon={action.icon}
+                disabled={action.enabled === false}
+              />
+            </span>
+          </Popover>
+        );
+      }
+
+      return (
+        <ToolbarIconButton
+          key={action.key}
+          label={action.label}
+          icon={action.icon}
+          danger={action.danger}
+          disabled={action.enabled === false}
+          onClick={action.onExecute}
+        />
+      );
+    };
 
     return (
       <div
         ref={ref}
-        className="editor-quick-toolbar absolute z-[3000] flex items-center bg-white shadow-lg rounded-md border border-gray-200 p-1 transition-none gap-1"
+        className={`editor-quick-toolbar editor-quick-toolbar--${orientation}`}
         style={{
           top: 0,
           left: 0,
           willChange: "transform",
         }}
-        onMouseDown={(e) => e.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
       >
-        {/* === PHẦN MULTI-SELECT === */}
-        {isMultiSelect && (
-          <>
-            {/* GROUP / UNGROUP */}
-            <div className="flex gap-0.5">
-              <Tooltip title="Nhóm lại (Group)" placement="bottom">
-                <Button
-                  type="text"
-                  size="small"
-                  style={iconBtnStyle}
-                  onClick={onGroup}
-                >
-                  <Group size={14} />
-                </Button>
-              </Tooltip>
-              <Tooltip title="Bỏ nhóm (Ungroup)" placement="bottom">
-                <Button
-                  type="text"
-                  size="small"
-                  style={iconBtnStyle}
-                  onClick={onUngroup}
-                >
-                  <Ungroup size={14} />
-                </Button>
-              </Tooltip>
-            </div>
+        {groupActions(primaryActions).map((group, groupIndex) => (
+          <div className="editor-toolbar-group" key={group[0].group}>
+            {groupIndex > 0 && <ToolbarDivider />}
+            {group.map(renderAction)}
+          </div>
+        ))}
 
-            <Divider type="vertical" className="h-4 mx-1 bg-gray-300 dark:bg-gray-600" />
-
-            {/* CĂN NGANG */}
-            <div className="flex gap-0.5">
-              <Tooltip title="Căn trái" placement="bottom">
-                <Button
-                  type="text"
-                  size="small"
-                  style={iconBtnStyle}
-                  onClick={() => onAlign("left")}
-                >
-                  <AlignLeft size={14} />
-                </Button>
-              </Tooltip>
-              <Tooltip title="Căn giữa" placement="bottom">
-                <Button
-                  type="text"
-                  size="small"
-                  style={iconBtnStyle}
-                  onClick={() => onAlign("center")}
-                >
-                  <AlignCenter size={14} />
-                </Button>
-              </Tooltip>
-              <Tooltip title="Căn phải" placement="bottom">
-                <Button
-                  type="text"
-                  size="small"
-                  style={iconBtnStyle}
-                  onClick={() => onAlign("right")}
-                >
-                  <AlignRight size={14} />
-                </Button>
-              </Tooltip>
-            </div>
-
-            <Divider type="vertical" className="h-4 mx-1 bg-gray-300 dark:bg-gray-600" />
-
-            {/* CĂN DỌC */}
-            <div className="flex gap-0.5">
-              <Tooltip title="Căn đỉnh" placement="bottom">
-                <Button
-                  type="text"
-                  size="small"
-                  style={iconBtnStyle}
-                  onClick={() => onAlign("top")}
-                >
-                  <AlignVerticalJustifyStart size={14} />
-                </Button>
-              </Tooltip>
-              <Tooltip title="Căn giữa dòng" placement="bottom">
-                <Button
-                  type="text"
-                  size="small"
-                  style={iconBtnStyle}
-                  onClick={() => onAlign("middle")}
-                >
-                  <AlignVerticalJustifyCenter size={14} />
-                </Button>
-              </Tooltip>
-              <Tooltip title="Căn đáy" placement="bottom">
-                <Button
-                  type="text"
-                  size="small"
-                  style={iconBtnStyle}
-                  onClick={() => onAlign("bottom")}
-                >
-                  <AlignVerticalJustifyEnd size={14} />
-                </Button>
-              </Tooltip>
-            </div>
-
-            <Divider type="vertical" className="h-4 mx-1 bg-gray-300 dark:bg-gray-600" />
-          </>
+        {overflowActions.length > 0 && (
+          <div className="editor-toolbar-group">
+            <ToolbarDivider />
+            <ToolbarOverflowMenu actions={overflowActions} />
+          </div>
         )}
 
-        {/* === PHẦN SINGLE-SELECT === */}
-        {!isMultiSelect && (
-          <>
-            {isGroup && (
-              <>
-                <Tooltip title="Bỏ nhóm (Ungroup)" placement="bottom">
-                  <Button
-                    type="text"
-                    size="small"
-                    style={iconBtnStyle}
-                    onClick={onUngroup}
-                  >
-                    <Ungroup size={14} />
-                  </Button>
-                </Tooltip>
-                <Divider type="vertical" className="h-4 mx-1 bg-gray-300 dark:bg-gray-600" />
-              </>
-            )}
-
-            <Popover
-              content={layerMenuContent}
-              trigger="click"
-              placement="bottom"
-              overlayInnerStyle={{ padding: 4 }}
-              open={popoverOpen}
-              onOpenChange={handlePopoverChange}
-            >
-              <Tooltip
-                title="Sắp xếp lớp"
-                placement="bottom"
-                open={tooltipOpen}
-                onOpenChange={handleTooltipChange}
-              >
-                <Button type="text" size="small" style={iconBtnStyle}>
-                  <Layers size={14} />
-                </Button>
-              </Tooltip>
-            </Popover>
-
-            <Divider type="vertical" className="h-4 mx-1 bg-gray-300 dark:bg-gray-600" />
-          </>
+        {visibleActions.length === 0 && (
+          <Tooltip title="No available actions">
+            <span className="editor-toolbar-empty">...</span>
+          </Tooltip>
         )}
-
-        {/* === NÚT XÓA & NHÂN BẢN (LUÔN HIỆN) === */}
-        <Tooltip title="Nhân bản" placement="bottom">
-          <Button
-            type="text"
-            size="small"
-            style={iconBtnStyle}
-            onClick={onDuplicate}
-          >
-            <Copy size={14} />
-          </Button>
-        </Tooltip>
-        <Tooltip title="Xóa" placement="bottom">
-          <Button
-            type="text"
-            danger
-            size="small"
-            style={iconBtnStyle}
-            onClick={onDelete}
-          >
-            <Trash2 size={14} />
-          </Button>
-        </Tooltip>
       </div>
     );
-  }
+  },
 );
 
 export default QuickToolbar;

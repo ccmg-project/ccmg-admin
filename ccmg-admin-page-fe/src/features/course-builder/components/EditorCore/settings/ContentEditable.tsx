@@ -213,7 +213,7 @@ const ContentEditableComponent = ({
       `}
       style={{
         display: "flex",
-        minWidth: "50px",
+        minWidth: 0,
         minHeight: "1em",
         maxWidth: "100%",
         boxSizing: "border-box",
