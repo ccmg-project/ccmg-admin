@@ -13,6 +13,8 @@ import { CursorProvider } from "./contexts/CursorContext";
 import { ModalProvider } from "./contexts/ModalContext";
 import { DeviceProvider, useDevice } from "./contexts/DeviceContext";
 import { EditorEvents } from "./hooks/useHotKeys";
+import { getDesignMode } from "features/course-builder/constants/editorDesign";
+import type { DesignType } from "features/course-builder/types/editorDesign";
 
 import "../../styles/editorCore.css"; // Custom CSS dành riêng cho EditorCore
 
@@ -20,6 +22,7 @@ interface EditorLayoutProps {
   showSidebar?: boolean;
   showTopbar?: boolean;
   json?: string | null;
+  designType: DesignType;
   onSave?: (json: string, name?: string, isAutoSave?: boolean) => void;
 }
 
@@ -29,9 +32,10 @@ const EditorLayout = ({
   showSidebar,
   showTopbar,
   json,
+  designType,
   onSave,
 }: EditorLayoutProps) => {
-  const { device, setDevice } = useDevice();
+  const { device, setDevice, lockMobileDevice } = useDevice();
   const mobileViewportRef = useRef<HTMLDivElement>(null);
   const horizontalLockFrameRef = useRef<number | null>(null);
 
@@ -47,6 +51,8 @@ const EditorLayout = ({
   // Nếu đang View (enabled = false): Trả về style tự nhiên của web (width 100%)
   const isEditing = enabled;
   const isEditorMobile = showTopbar && device === "mobile";
+  const isMobileOnly = designType === "mobile-only";
+  const isFullscreenWorkspace = isEditing && showTopbar;
 
   // Auto-detect device in View Mode (when not editing)
   useEffect(() => {
@@ -54,6 +60,12 @@ const EditorLayout = ({
       setDevice(isMobile ? "mobile" : "desktop");
     }
   }, [isEditing, isMobile, setDevice]);
+
+  useEffect(() => {
+    if (isMobileOnly) {
+      setDevice("mobile");
+    }
+  }, [isMobileOnly, setDevice]);
 
   const clampMobileViewportScroll = useCallback(() => {
     const viewport = mobileViewportRef.current;
@@ -154,7 +166,9 @@ const EditorLayout = ({
 
   return (
     <div
-      className={`flex flex-col ${
+      className={`editor-core-shell ${
+        isFullscreenWorkspace ? "editor-core-shell--workspace" : ""
+      } flex flex-col ${
         isEditing
           ? "h-screen overflow-hidden bg-gray-100 dark:bg-[#0b1220]"
           : "h-screen overflow-hidden bg-gray-100 dark:bg-[#0b1220]"
@@ -163,7 +177,13 @@ const EditorLayout = ({
       <EditorEvents />
 
       {/* Chỉ hiện Topbar khi cần */}
-      {showTopbar && <Topbar onSave={onSave} />}
+      {showTopbar && (
+        <Topbar
+          designType={designType}
+          lockMobileDevice={lockMobileDevice}
+          onSave={onSave}
+        />
+      )}
 
       <div className="flex flex-1 h-full relative overflow-hidden">
         {/* Chỉ hiện Sidebar khi đang Edit */}
@@ -173,7 +193,7 @@ const EditorLayout = ({
 
         {/* Canvas Area Wrapper */}
         <div
-          className={`flex-1 relative w-full h-full ${
+          className={`editor-canvas-workspace flex-1 relative w-full h-full ${
             showTopbar
               ? `${
                   isEditorMobile ? "overflow-hidden" : "overflow-auto"
@@ -278,6 +298,7 @@ export interface EditorCoreProps {
   json?: string | null; // Dữ liệu thiết kế (JSON String)
   onSave?: (json: string, name?: string, isAutoSave?: boolean) => void; // Callback khi bấm nút Save
   enabled?: boolean; // Chế độ Edit (true) hay View (false)
+  designType?: DesignType;
   enabledComponents?: any; // cho phép chọn các component mong muốn
   config?: {
     // Cấu hình giao diện
@@ -291,18 +312,23 @@ export const EditorCore = ({
   json,
   onSave,
   enabled = true,
+  designType,
   enabledComponents = {},
   config = { showSidebar: true, showTopbar: true },
   userData,
 }: EditorCoreProps) => {
   const allResolvers = { ...DefaultTools, ...enabledComponents };
+  const designMode = getDesignMode(designType);
 
   return (
     // Bọc Provider cho thiết bị (Mobile/Desktop)
     <DataProvider initialData={userData}>
       <CursorProvider>
         <ModalProvider>
-          <DeviceProvider>
+          <DeviceProvider
+            initialDevice={designMode.initialDevice}
+            lockMobileDevice={designMode.lockMobileDevice}
+          >
             <Editor
               resolver={allResolvers}
               onRender={RenderNode} // Custom UI khi hover (Khung xanh)
@@ -312,6 +338,7 @@ export const EditorCore = ({
                 showSidebar={config.showSidebar}
                 showTopbar={config.showTopbar}
                 json={json}
+                designType={designMode.designType}
                 onSave={onSave}
               />
             </Editor>

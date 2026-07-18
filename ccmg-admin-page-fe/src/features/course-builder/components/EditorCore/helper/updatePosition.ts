@@ -1,15 +1,17 @@
-// Hàm tính toán khung bao chung cho 1 hoặc nhiều phần tử
+import type { RefObject } from "react";
+
+const TOOLBAR_GAP = 8;
+const TOOLBAR_SAFE_PADDING = 6;
+const WORKSPACE_SELECTOR = ".craftjs-renderer";
+
 export const getBoundingBox = (targets: (HTMLElement | SVGElement)[]) => {
   if (targets.length === 0) return null;
 
-  // Lấy rect của tất cả các phần tử
-  const rects = targets.map((t) => t.getBoundingClientRect());
-
-  // Tìm các điểm cực trị (nhỏ nhất và lớn nhất)
-  const top = Math.min(...rects.map((r) => r.top));
-  const left = Math.min(...rects.map((r) => r.left));
-  const right = Math.max(...rects.map((r) => r.right));
-  const bottom = Math.max(...rects.map((r) => r.bottom));
+  const rects = targets.map((target) => target.getBoundingClientRect());
+  const top = Math.min(...rects.map((rect) => rect.top));
+  const left = Math.min(...rects.map((rect) => rect.left));
+  const right = Math.max(...rects.map((rect) => rect.right));
+  const bottom = Math.max(...rects.map((rect) => rect.bottom));
 
   return {
     top,
@@ -21,67 +23,87 @@ export const getBoundingBox = (targets: (HTMLElement | SVGElement)[]) => {
   };
 };
 
-// Cập nhật vị trí Label (Góc trên - trái)
+const clamp = (value: number, min: number, max: number) =>
+  Math.min(Math.max(value, min), max);
+
+const getWorkspaceRect = () =>
+  document.querySelector(WORKSPACE_SELECTOR)?.getBoundingClientRect() || null;
+
 export const updateLabelPosition = (
   targets: (HTMLElement | SVGElement)[],
-  labelRef: any
+  labelRef: RefObject<HTMLElement>,
 ) => {
   if (!labelRef.current || targets.length === 0) return;
 
-  // Tính khung bao chung
   const rect = getBoundingBox(targets);
-  if (!rect) return;
+  const parentRect = getWorkspaceRect();
 
-  const parent = document.querySelector(".craftjs-renderer");
-  const parentRect = parent?.getBoundingClientRect();
+  if (!rect || !parentRect) return;
 
-  if (!parentRect) return;
-
-  // Tính toán vị trí góc Trên-Trái (Top-Left)
   const top = rect.top - parentRect.top;
-  const left = rect.left - parentRect.left;
+  const labelWidth = labelRef.current.offsetWidth || 80;
+  const labelHeight = labelRef.current.offsetHeight || 24;
+  const left = clamp(
+    rect.left - parentRect.left,
+    TOOLBAR_SAFE_PADDING,
+    Math.max(TOOLBAR_SAFE_PADDING, parentRect.width - labelWidth),
+  );
+  const labelTop = clamp(
+    top < 25 ? top : top - labelHeight,
+    TOOLBAR_SAFE_PADDING,
+    Math.max(TOOLBAR_SAFE_PADDING, parentRect.height - labelHeight),
+  );
 
-  // Logic Flip: Đẩy label xuống dưới nếu nó bị che ở mép trên
-  const labelTop = top < 25 ? top : top - 24;
-
-  // Cập nhật CSS
   labelRef.current.style.transform = `translate(${left}px, ${labelTop}px)`;
 };
 
-// Cập nhật vị trí Toolbar (Góc dưới - phải)
 export const updateToolbarPosition = (
-  targets: (HTMLElement | SVGElement)[], // Nhận mảng targets
-  toolbarRef: any
+  targets: (HTMLElement | SVGElement)[],
+  toolbarRef: RefObject<HTMLElement>,
 ) => {
   if (!toolbarRef.current || targets.length === 0) return;
 
-  // Tính khung bao chung
   const rect = getBoundingBox(targets);
-  if (!rect) return;
+  const parentRect = getWorkspaceRect();
 
-  const parent = document.querySelector(".craftjs-renderer");
-  const parentRect = parent?.getBoundingClientRect();
+  if (!rect || !parentRect) return;
 
-  if (!parentRect) return;
+  const toolbarWidth = toolbarRef.current.offsetWidth || 120;
+  const toolbarHeight = toolbarRef.current.offsetHeight || 40;
+  const isVerticalToolbar = toolbarRef.current.classList.contains(
+    "editor-quick-toolbar--vertical",
+  );
+  const isCompactTarget = rect.width < 96 || rect.height < 36;
 
-  // Tính toán Left: Căn theo mép phải của khung bao (rect.right)
-  // rect.right - parentRect.left = Khoảng cách từ mép trái cha đến mép phải khung bao
-  const left = rect.right - parentRect.left;
+  let left = rect.right - parentRect.left;
+  let top = rect.bottom - parentRect.top + TOOLBAR_GAP;
 
-  // Tính toán Top: Căn theo đáy của khung bao (rect.bottom)
-  const gap = 8;
-  let top = rect.bottom - parentRect.top + gap;
-
-  // Logic Flip: Nếu Toolbar bị tràn ra khỏi mép dưới màn hình -> Đẩy lên trên đầu
-  const toolbarHeight = 40; // Chiều cao ước lượng
-  const containerHeight = parentRect.height;
-
-  // Nếu vị trí dự kiến + chiều cao toolbar > chiều cao cha
-  if (top + toolbarHeight > containerHeight) {
-    // Đẩy lên trên đầu (trừ đi chiều cao toolbar và gap)
-    top = rect.top - parentRect.top - 40; 
+  if (isVerticalToolbar) {
+    left = rect.left - parentRect.left - TOOLBAR_GAP;
+    top = rect.top - parentRect.top + rect.height / 2 - toolbarHeight / 2;
+  } else if (isCompactTarget) {
+    left = rect.left - parentRect.left + Math.min(rect.width, toolbarWidth);
   }
 
-  toolbarRef.current.style.transform = `translate(${left}px, ${top}px) translateX(-100%)`;
+  if (!isVerticalToolbar && top + toolbarHeight > parentRect.height) {
+    top = rect.top - parentRect.top - toolbarHeight - TOOLBAR_GAP;
+  }
+
+  left = isVerticalToolbar
+    ? clamp(
+        left,
+        TOOLBAR_SAFE_PADDING,
+        Math.max(TOOLBAR_SAFE_PADDING, parentRect.width - toolbarWidth),
+      )
+    : clamp(
+        left,
+        toolbarWidth + TOOLBAR_SAFE_PADDING,
+        parentRect.width - TOOLBAR_SAFE_PADDING,
+      );
+  top = clamp(top, TOOLBAR_SAFE_PADDING, parentRect.height - toolbarHeight);
+
+  toolbarRef.current.style.transform = isVerticalToolbar
+    ? `translate(${left}px, ${top}px)`
+    : `translate(${left}px, ${top}px) translateX(-100%)`;
   toolbarRef.current.style.display = "flex";
 };

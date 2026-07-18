@@ -21,12 +21,20 @@ import { useDevice } from "../../contexts/DeviceContext";
 import { useData } from "../../contexts/DataContext";
 import { PublishModal } from "./PublishModal";
 import { ProjectSettingsModal } from "./ProjectSettingsModal";
+import { DESIGN_TYPE_LABEL } from "features/course-builder/constants/editorDesign";
+import type { DesignType } from "features/course-builder/types/editorDesign";
 
 type TopbarProps = {
+  designType: DesignType;
+  lockMobileDevice?: boolean;
   onSave?: (json: string, name?: string, isAutoSave?: boolean) => void;
 };
 
-export const Topbar = ({ onSave }: TopbarProps) => {
+export const Topbar = ({
+  designType,
+  lockMobileDevice = false,
+  onSave,
+}: TopbarProps) => {
   const navigate = useNavigate();
   const { id } = useParams();
 
@@ -118,6 +126,7 @@ export const Topbar = ({ onSave }: TopbarProps) => {
   const handleMenuClick: MenuProps["onClick"] = (e) => {
     switch (e.key) {
       case "desktop":
+        if (lockMobileDevice) return;
         setDevice("desktop");
         break;
       case "mobile":
@@ -151,6 +160,7 @@ export const Topbar = ({ onSave }: TopbarProps) => {
           key: "desktop",
           icon: <Monitor size={16} />,
           label: "Giao diện Desktop",
+          disabled: lockMobileDevice,
         },
         {
           key: "mobile",
@@ -248,11 +258,17 @@ export const Topbar = ({ onSave }: TopbarProps) => {
         <div className="hidden md:flex bg-gray-100 dark:bg-gray-800 p-1 rounded-md transition-colors mr-1">
           <button
             onClick={() => setDevice("desktop")}
+            disabled={lockMobileDevice}
+            title={
+              lockMobileDevice
+                ? "Mobile Only luôn dùng khung điện thoại"
+                : "Giao diện Desktop"
+            }
             className={`p-1.5 rounded transition-all ${
               device === "desktop"
                 ? "bg-white dark:bg-gray-700 shadow-sm text-blue-600 dark:text-blue-400"
                 : "text-gray-500 hover:text-blue-600 dark:hover:text-blue-400"
-            }`}
+            } ${lockMobileDevice ? "cursor-not-allowed opacity-40" : ""}`}
           >
             <Monitor size={18} />
           </button>
@@ -266,6 +282,10 @@ export const Topbar = ({ onSave }: TopbarProps) => {
           >
             <Smartphone size={18} />
           </button>
+        </div>
+
+        <div className="hidden lg:flex items-center rounded-md border border-blue-100 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
+          {DESIGN_TYPE_LABEL[designType]}
         </div>
 
         {/* Nút cài đặt SEO (Luôn hiển thị) */}

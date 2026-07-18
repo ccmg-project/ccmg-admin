@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import { useEditor } from "@craftjs/core";
 import Moveable from "react-moveable";
 import Selecto from "react-selecto";
@@ -6,13 +6,15 @@ import Selecto from "react-selecto";
 import {
   updateLabelPosition,
   updateToolbarPosition,
-} from "../../helper/updatePosition";
+} from "features/course-builder/components/EditorCore/helper/updatePosition";
 import { useClipboard } from "../../hooks/useClipboard";
 import { useLayerActions } from "../../hooks/useLayerActions";
 import { useAlignment } from "../../hooks/useAlignment";
 import { useDevice } from "../../contexts/DeviceContext";
 import QuickToolbar from "./QuickToolbar";
 import { useGrouping } from "../../hooks/useGrouping";
+import { useContextualToolbarActions } from "../../hooks/useContextualToolbarActions";
+import { useSelectedComponentMeta } from "../../hooks/useSelectedComponentMeta";
 
 const LAYOUT_KEYS = [
   "top",
@@ -60,6 +62,7 @@ export const MovableLayer = () => {
 
   // lấy trạng thái của thiết bị hiện tại
   const { device } = useDevice();
+  const { componentMeta } = useSelectedComponentMeta();
 
   // logic căn lề
   const { alignNodes } = useAlignment();
@@ -536,6 +539,33 @@ export const MovableLayer = () => {
     alignNodes(alignment);
   };
 
+  const handleOpenSettings = useCallback(() => {
+    window.dispatchEvent(new CustomEvent("course-builder:open-settings"));
+  }, []);
+
+  const toolbarHandlers = useMemo(
+    () => ({
+      onDelete: handleDelete,
+      onDuplicate: handleDuplicate,
+      onBringToFront: handleBringToFront,
+      onSendToBack: handleSendToBack,
+      onAlign: handleAlign,
+      onGroup: handleGroup,
+      onUngroup: handleUngroup,
+      onOpenSettings: handleOpenSettings,
+    }),
+    [
+      handleDelete,
+      handleDuplicate,
+      handleBringToFront,
+      handleSendToBack,
+      handleAlign,
+      handleGroup,
+      handleUngroup,
+      handleOpenSettings,
+    ],
+  );
+
   // START: functions handled by useGrouping hook
   // END: functions handled by useGrouping hook
 
@@ -561,13 +591,19 @@ export const MovableLayer = () => {
     ((targets[0]?.offsetWidth || 0) < 96 ||
       (targets[0]?.offsetHeight || 0) < 36);
 
-  // Toolbar: Ẩn cho cả ROOT và Section
-  const shouldShowToolbar = targets.length > 0 && !isBackground;
+  const shouldShowToolbar = targets.length > 0 && !isRealRoot;
 
   // Label: Chỉ ẩn cho ROOT, vẫn hiển thị cho Section
   const shouldShowLabel =
     targets.length > 0 && !isRealRoot && !isSection && !isCompactSelection;
   const shouldShowMoveable = targets.length > 0 && !isSection;
+  const toolbarOrientation = isSection ? "vertical" : "horizontal";
+  const toolbarActions = useContextualToolbarActions({
+    componentMeta,
+    handlers: toolbarHandlers,
+    isMultiSelect: isMulti,
+    isGroup: isSelectedGroup,
+  });
 
   let labelText = "";
   let displayId = null;
@@ -675,7 +711,9 @@ export const MovableLayer = () => {
       {shouldShowToolbar && (
         <QuickToolbar
           ref={toolbarRef}
-          target={targets[0]}
+          actions={toolbarActions}
+          componentMeta={componentMeta}
+          orientation={toolbarOrientation}
           onDelete={handleDelete}
           onDuplicate={handleDuplicate}
           onBringToFront={handleBringToFront}

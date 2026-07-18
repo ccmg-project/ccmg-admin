@@ -2,6 +2,8 @@ import { useEditor } from "@craftjs/core";
 import { useEffect, useRef } from "react";
 import { message } from "antd";
 
+import { EDITOR_METADATA_KEY } from "features/course-builder/constants/editorDesign";
+
 export const DataLoading = ({ json }: { json?: string | null }) => {
   const { actions } = useEditor();
   const loadedRef = useRef(false);
@@ -16,6 +18,10 @@ export const DataLoading = ({ json }: { json?: string | null }) => {
         // Đề phòng trường hợp dữ liệu bị JSON.stringify 2 lần (thường gặp khi migrate)
         if (typeof parsedData === 'string') {
           parsedData = JSON.parse(parsedData);
+        }
+
+        if (parsedData && typeof parsedData === "object") {
+          delete parsedData[EDITOR_METADATA_KEY];
         }
         
         actions.deserialize(parsedData);

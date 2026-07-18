@@ -1,6 +1,6 @@
 // import component from libs
 import { useEffect, useState, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { message, Spin } from "antd";
 
 // core component
@@ -8,6 +8,17 @@ import { EditorCore } from "../components/EditorCore";
 
 // import apis
 import courseBuilderApi from "../api/courseBuilderApi";
+import {
+  extractEditorMetadata,
+  getDefaultDesignType,
+  injectEditorMetadata,
+  normalizeDesignType,
+  stripEditorMetadata,
+} from "features/course-builder/constants/editorDesign";
+import type {
+  CourseBuilderNavigationState,
+  DesignType,
+} from "features/course-builder/types/editorDesign";
 
 // import module tools
 import * as DefaultTools from "../components/EditorCore/components";
@@ -19,10 +30,14 @@ interface CourseBuilderPageProps {
 
 const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps) => {
   const { id } = useParams();
-  const navigate = useNavigate();
+  const location = useLocation();
+  const navigationState = location.state as CourseBuilderNavigationState | null;
 
   // state quản lí dữ liệu thiết kế
   const [designData, setDesignData] = useState<string | null>(null);
+  const [designType, setDesignType] = useState<DesignType>(() =>
+    normalizeDesignType(navigationState?.designType)
+  );
   const [projectInfo, setProjectInfo] = useState<any>(null);
   const [isLoading, setIsLoading] = useState<boolean>(!!id);
 
@@ -43,10 +58,13 @@ const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps)
             // Trực tiếp gán dữ liệu chuỗi từ backend trả về (đã loại bỏ tương thích ngược object)
             // Đảm bảo dữ liệu là chuỗi hợp lệ và không rỗng
             if (svData && typeof svData === "string" && svData.trim() !== "" && svData.trim() !== "{}") {
-              setDesignData(svData);
+              const metadata = extractEditorMetadata(svData);
+              setDesignType(normalizeDesignType(metadata.designType));
+              setDesignData(stripEditorMetadata(svData) || null);
             } else {
               // Xử lý case project mới hoặc project chưa có bất kỳ nội dung thiết kế nào
               setDesignData(null);
+              setDesignType(getDefaultDesignType());
             }
           }
         } catch (error) {
@@ -86,7 +104,9 @@ const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps)
       
       // Chỉ gửi nội dung thiết kế nếu có dữ liệu hợp lệ
       if (jsonString && jsonString.trim() !== "") {
-        payload.draftDesignData = jsonString;
+        payload.draftDesignData = injectEditorMetadata(jsonString, {
+          designType,
+        });
       }
       
       // Cập nhật tên dự án nếu được truyền vào
@@ -174,7 +194,11 @@ const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps)
   }
 
   // Merge dữ liệu user (mock) với thông tin project thật
-  const mergedData = { ...userData, ...projectInfo };
+  const mergedData = {
+    ...userData,
+    name: navigationState?.projectName || userData?.name,
+    ...projectInfo,
+  };
 
   // ---- RENDER EDITOR CORE ---- //
   return (
@@ -183,6 +207,7 @@ const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps)
       json={designData}
       // hành động
       onSave={handleSave}
+      designType={designType}
       // cấu hình
       enabledComponents={DefaultTools}
       config={{

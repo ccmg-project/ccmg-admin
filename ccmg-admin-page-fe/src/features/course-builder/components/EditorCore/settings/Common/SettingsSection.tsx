@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { ChevronRight } from "lucide-react";
 import { Typography } from "antd";
+import { ChevronRight } from "lucide-react";
 
 const { Text } = Typography;
 
@@ -29,25 +29,24 @@ export const SettingsSection = ({
     }
   });
 
-  // Lưu state mỗi khi thay đổi
   const toggleExpand = () => {
-    const newState = !isExpanded;
-    setIsExpanded(newState);
-    localStorage.setItem(storageKey, JSON.stringify(newState));
+    const nextState = !isExpanded;
+    setIsExpanded(nextState);
+    localStorage.setItem(storageKey, JSON.stringify(nextState));
   };
 
   return (
-    <div className="editor-settings-section mb-2 border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm transition-shadow hover:shadow-md">
+    <div className="editor-settings-section mb-3 overflow-hidden rounded-md border border-gray-200 bg-white">
       <button
         type="button"
         onClick={toggleExpand}
-        className="w-full flex items-center justify-between p-3 bg-gray-50/80 hover:bg-gray-100 cursor-pointer transition-colors border-b border-transparent data-[expanded=true]:border-gray-100"
+        className="flex w-full cursor-pointer items-center justify-between border-b border-transparent bg-gray-50 px-3 py-2.5 transition-colors hover:bg-gray-100 data-[expanded=true]:border-gray-100"
         aria-expanded={isExpanded}
         data-expanded={isExpanded}
       >
         <div className="flex items-center gap-2.5">
           {icon && <span className="text-gray-500">{icon}</span>}
-          <Text className="text-sm font-semibold text-gray-700 select-none">
+          <Text className="select-none text-sm font-semibold text-gray-700">
             {title}
           </Text>
         </div>
@@ -67,7 +66,7 @@ export const SettingsSection = ({
         }`}
       >
         <div className="overflow-hidden">
-          <div className={`p-3 space-y-4 ${!isExpanded && "invisible"}`}>
+          <div className={`space-y-3 p-3 ${!isExpanded && "invisible"}`}>
             {children}
           </div>
         </div>

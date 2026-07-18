@@ -12,3 +12,4 @@ export * from "./Container/Container";
 export * from "./Table/Table";
 export * from "./Page/Page";
 export * from "./Group/Group";
+export * from "../types";

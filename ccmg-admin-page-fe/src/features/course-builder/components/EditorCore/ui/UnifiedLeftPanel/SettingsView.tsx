@@ -1,11 +1,12 @@
 import React, { useState } from "react";
 import { useEditor } from "@craftjs/core";
 import { Button, message, Tabs } from "antd";
-import { Trash2, Layers, Settings, ArrowLeft } from "lucide-react";
-import { isLastSection } from "../../utils/editorCheck";
-import { getNodeIcon } from "../../helper/getNodeIcon";
+import { ArrowLeft, Layers, Settings, Trash2 } from "lucide-react";
 
 import { GroupSetting } from "../../components/Group/GroupSettings";
+import { getEditorComponentMeta, getNodeDisplayName } from "../../helper/getEditorComponentMeta";
+import { getNodeIcon } from "../../helper/getNodeIcon";
+import { isLastSection } from "../../utils/editorCheck";
 import TreeTab from "./TreeTab";
 
 const SettingsView = () => {
@@ -13,33 +14,36 @@ const SettingsView = () => {
 
   const { selectedIds, activeNodeId, nodes, actions, query } = useEditor(
     (state) => {
-      const ids = Array.from(state.events.selected);
+      const ids = Array.from(state.events.selected).filter(
+        (id) => id !== "ROOT" && Boolean(state.nodes[id]),
+      );
+
       return {
         selectedIds: ids,
-        activeNodeId: ids[0],
+        activeNodeId: ids[0] || null,
         nodes: state.nodes,
       };
-    }
+    },
   );
 
-  const selectedNode = activeNodeId
-    ? {
-        id: activeNodeId,
-        name: nodes[activeNodeId].data.name,
-        settings:
-          nodes[activeNodeId].related && nodes[activeNodeId].related.settings,
-        isDeletable: query.node(activeNodeId).isDeletable(),
-      }
-    : null;
+  const selectedNode = activeNodeId && nodes[activeNodeId] ? nodes[activeNodeId] : null;
+  const componentMeta =
+    activeNodeId && selectedNode
+      ? getEditorComponentMeta(
+          activeNodeId,
+          selectedNode,
+          query.node(activeNodeId).isDeletable(),
+        )
+      : null;
+  const SettingsComponent = selectedNode?.related?.settings;
 
-  // Tree construction
-  const constructTree = (nodeId: string, selectedIds: string[]): any => {
+  const constructTree = (nodeId: string, currentSelectedIds: string[]): any => {
     const node = nodes[nodeId];
     if (!node) return null;
-    const name =
-      node.data.custom.displayName || node.data.displayName || "Unknown";
+
+    const name = getNodeDisplayName(node);
     const elementId = node.data.props.elementId;
-    const isSelected = selectedIds.includes(nodeId);
+    const isSelected = currentSelectedIds.includes(nodeId);
 
     return {
       key: nodeId,
@@ -48,10 +52,10 @@ const SettingsView = () => {
           {getNodeIcon(name)} {name}
           {elementId && (
             <span
-              className={`ml-2 text-xs px-1.5 py-0.5 rounded ${
+              className={`ml-2 rounded px-1.5 py-0.5 text-xs ${
                 isSelected
-                  ? "text-white bg-blue-500 border border-blue-600 dark:border-blue-500"
-                  : "text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-gray-800"
+                  ? "border border-blue-600 bg-blue-500 text-white dark:border-blue-500"
+                  : "bg-gray-100 text-gray-400 dark:bg-gray-800 dark:text-gray-500"
               }`}
             >
               #{elementId}
@@ -62,56 +66,85 @@ const SettingsView = () => {
       children:
         node.data.nodes && node.data.nodes.length > 0
           ? node.data.nodes.map((childId) =>
-              constructTree(childId, selectedIds)
+              constructTree(childId, currentSelectedIds),
             )
           : [],
     };
   };
 
-  const treeData = nodes["ROOT"] ? [constructTree("ROOT", selectedIds)] : [];
+  const treeData = nodes.ROOT ? [constructTree("ROOT", selectedIds)] : [];
 
-  const handleSelect = (selectedKeys: any) => {
-    if (selectedKeys.length > 0) actions.selectNode(selectedKeys[0]);
+  const handleSelect = (selectedKeys: React.Key[]) => {
+    if (selectedKeys.length > 0) actions.selectNode(String(selectedKeys[0]));
     else actions.clearEvents();
   };
 
   const handleDelete = () => {
     if (selectedIds.length > 1) {
       selectedIds.forEach((id) => actions.delete(id));
-      message.success(`Đã xóa ${selectedIds.length} phần tử`);
-    } else if (selectedNode) {
-      if (isLastSection(query, selectedNode.id)) {
-        message.error("Không thể xóa Section duy nhất còn lại!");
-        return;
-      }
-      actions.delete(selectedNode.id);
-      message.success("Đã xóa phần tử");
+      message.success(`Deleted ${selectedIds.length} elements`);
+      return;
     }
+
+    if (!activeNodeId || !componentMeta?.isDeletable) return;
+
+    if (isLastSection(query, activeNodeId)) {
+      message.error("The last section cannot be deleted.");
+      return;
+    }
+
+    actions.delete(activeNodeId);
+    message.success("Deleted element");
   };
 
   const handleBack = () => {
     actions.clearEvents();
   };
 
+  const settingsContent =
+    selectedIds.length > 1 || componentMeta?.isGroup ? (
+      <GroupSetting />
+    ) : SettingsComponent ? (
+      <div className="editor-settings-content">
+        {React.createElement(SettingsComponent)}
+      </div>
+    ) : (
+      <div className="flex min-h-[240px] flex-col items-center justify-center px-6 py-16 text-center">
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 transition-colors dark:bg-gray-800">
+          <Settings size={20} className="text-gray-400 dark:text-gray-500" />
+        </div>
+        <p className="text-sm text-gray-500 transition-colors dark:text-gray-400">
+          {componentMeta
+            ? "No settings are available for this component."
+            : "Select a component to edit its settings."}
+        </p>
+      </div>
+    );
+
   return (
-    <div className="h-full flex flex-col">
-      {/* Header */}
-      <div className="p-3 border-b dark:border-gray-800 bg-gray-50 dark:bg-[#162338] flex justify-between items-center transition-colors">
-        <div className="flex items-center gap-2">
+    <div className="editor-settings-inspector flex h-full flex-col">
+      <div className="editor-settings-header">
+        <div className="editor-settings-title">
           <Button
             type="text"
             size="small"
             icon={<ArrowLeft size={16} />}
             onClick={handleBack}
-            title="Quay lại"
-            className="hover:bg-gray-200 dark:hover:bg-gray-700 dark:text-gray-300"
+            title="Back to components"
+            className="dark:text-gray-300 dark:hover:bg-gray-700"
           />
-          <span className="font-semibold text-sm text-gray-700 dark:text-gray-200">
-            {selectedNode?.name || "Group"}
-          </span>
+          <div className="min-w-0">
+            <div className="editor-settings-title-text">
+              {selectedIds.length > 1
+                ? `${selectedIds.length} selected`
+                : componentMeta?.displayName || "Settings"}
+            </div>
+            <div className="editor-settings-type">
+              {componentMeta?.type || "no selection"}
+            </div>
+          </div>
         </div>
 
-        {/* Delete Button */}
         {selectedIds.length > 0 && activeTab === "settings" && (
           <Button
             danger
@@ -119,50 +152,28 @@ const SettingsView = () => {
             size="small"
             icon={<Trash2 size={16} />}
             onClick={handleDelete}
-            title={
-              selectedIds.length > 1 ? "Xóa các phần tử đã chọn" : "Xóa phần tử"
-            }
+            title="Delete selected"
           />
         )}
       </div>
 
-      {/* Tabs */}
       <Tabs
         centered
         activeKey={activeTab}
         onChange={setActiveTab}
-        className="flex-1 overflow-y-auto md:overflow-y-hidden flex flex-col"
+        className="settings-tabs flex min-h-0 flex-1 flex-col"
         items={[
           {
             key: "settings",
             label: (
               <span className="flex items-center gap-2">
-                <Settings size={14} /> <span>Cài đặt</span>
+                <Settings size={14} />
+                <span>Settings</span>
               </span>
             ),
             children: (
-              <div
-                className="h-[auto] md:h-[calc(100vh-180px)] overflow-y-auto p-4 pb-20"
-                style={{ scrollbarGutter: "stable" }}
-              >
-                {selectedIds.length > 1 || selectedNode?.name === "Group" ? (
-                  <GroupSetting />
-                ) : selectedNode && selectedNode.settings ? (
-                  <div className="">
-                    {React.createElement(selectedNode.settings)}
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center justify-center py-16">
-                    <div className="w-12 h-12 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center mb-3 transition-colors">
-                      <Settings size={20} className="text-gray-400 dark:text-gray-500" />
-                    </div>
-                    <p className="text-gray-500 dark:text-gray-400 text-sm text-center transition-colors">
-                      {selectedNode
-                        ? "Không có cài đặt cho thành phần này"
-                        : "Chọn một thành phần để xem cài đặt"}
-                    </p>
-                  </div>
-                )}
+              <div className="h-full overflow-y-auto p-4 pb-20">
+                {settingsContent}
               </div>
             ),
           },
@@ -170,7 +181,8 @@ const SettingsView = () => {
             key: "tree",
             label: (
               <span className="flex items-center gap-2">
-                <Layers size={14} /> <span>Lớp</span>
+                <Layers size={14} />
+                <span>Layers</span>
               </span>
             ),
             children: <TreeTab treeData={treeData} onSelect={handleSelect} />,
