@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import useSearch from '../../../hooks/useSearch';
 import useClampedPagination from '../../../hooks/useClampedPagination';
 import {
@@ -12,13 +12,9 @@ export type QuestionListItemModel = {
   type?: string;
   category?: string;
   status?: string;
-  translations?: Record<string, {
-    content?: string;
-    explanation?: string;
-    answers?: Array<Record<string, unknown>>;
-    audioKey?: string;
-  }>;
+  translations?: Record<string, QuestionTranslationModel>;
   topicNumber?: string | number;
+  isVerified?: boolean;
   audioUrl?: string;
   voiceUrl?: string;
   createdAt?: string | number | Date;
@@ -27,6 +23,16 @@ export type QuestionListItemModel = {
   isPriority?: boolean;
   usedInExams?: unknown[];
   [key: string]: unknown;
+};
+
+type QuestionTranslationModel = {
+  content?: string;
+  explanation?: string;
+  answers?: Array<Record<string, unknown>>;
+  audioKey?: string;
+  audioUrl?: string;
+  voiceUrl?: string;
+  audioPresignedUrl?: string;
 };
 
 type UseQuestionListStateOptions = {
@@ -40,25 +46,25 @@ const DEFAULT_QUESTION_STATUS = 'active';
 const MULTIPLE_CHOICE_TYPE = 'multiple-choice';
 const ESSAY_TYPE = 'essay';
 
-// Chuẩn hóa loại câu hỏi để các filter không phụ thuộc dữ liệu thiếu type.
+// Chuáº©n hÃ³a loáº¡i cÃ¢u há»i Ä‘á»ƒ cÃ¡c filter khÃ´ng phá»¥ thuá»™c dá»¯ liá»‡u thiáº¿u type.
 const sanitizeQuestionType = (value: unknown) => {
   if (value === ESSAY_TYPE) return ESSAY_TYPE;
   return MULTIPLE_CHOICE_TYPE;
 };
 
-// Đọc enum category từ danh sách hợp lệ để không tự suy luận alias ngoài contract API.
+// Resolve category strictly from API-supported values.
 const resolveQuestionCategory = (value: unknown, categoryValues: string[]) => {
   const category = String(value || '').trim();
   return categoryValues.includes(category) ? category : '';
 };
 
-// Đọc trạng thái theo enum hiện tại; dữ liệu thiếu trạng thái được xem là active.
+// Missing status is treated as active to match current list behavior.
 const resolveQuestionStatus = (value: unknown, statusValues: string[]) => {
   const status = String(value || '').trim();
   return statusValues.includes(status) ? status : DEFAULT_QUESTION_STATUS;
 };
 
-// Tạo khóa trùng câu hỏi theo phạm vi loại và category đang xét.
+// Build a duplicate key inside the current question type and category scope.
 const getDuplicateScopeKey = (question: QuestionListItemModel, categoryValues: string[]) => {
   const normalizedCategory = resolveQuestionCategory(question?.category, categoryValues);
   const questionType = sanitizeQuestionType(question?.type);
@@ -67,40 +73,84 @@ const getDuplicateScopeKey = (question: QuestionListItemModel, categoryValues: s
   return `${questionType}::${normalizedCategory}::${duplicateKey}`;
 };
 
-// Chuẩn hóa chuyên đề thành số nguyên để dùng chung cho lọc và bulk action.
+// Normalize topic number for filters and bulk actions.
 const parseTopicNumberFromQuestion = (question: QuestionListItemModel) => {
   const parsedTopicNumber = Number.parseInt(String(question?.topicNumber ?? ''), 10);
   return Number.isInteger(parsedTopicNumber) ? parsedTopicNumber : null;
 };
 
-// Kiểm tra chuỗi audio có dữ liệu thật hay không.
+// Check whether an audio field contains a real value.
 const hasAudioValue = (value: unknown) => String(value || '').trim().length > 0;
 
-// Kiểm tra audio cấp câu hỏi.
-const hasQuestionAudio = (question: QuestionListItemModel) => {
-  const viLang = question?.translations?.vi;
-  return hasAudioValue(viLang?.audioKey)
-    || hasAudioValue(question?.audioUrl)
-    || hasAudioValue(question?.voiceUrl);
-};
+// Only translations with actual content should be checked for missing audio.
+const hasTranslationContent = (translation?: QuestionTranslationModel | null) => (
+  String(translation?.content || '').trim().length > 0
+);
 
-// Kiểm tra audio của đáp án theo các trường media mà API có thể trả về.
+// Check answer audio across media fields returned by the API.
 const hasOptionAudio = (option: Record<string, unknown>) => (
   hasAudioValue(option?.audioKey)
   || hasAudioValue(option?.audioUrl)
   || hasAudioValue(option?.voiceUrl)
+  || hasAudioValue(option?.audioPresignedUrl)
 );
 
-// Câu trắc nghiệm thiếu audio khi thiếu voice câu hỏi hoặc thiếu voice bất kỳ đáp án nào.
-const isMissingAudioQuestion = (question: QuestionListItemModel) => {
-  const viLang = question?.translations?.vi;
-  const options = Array.isArray(viLang?.answers) ? viLang.answers : [];
-  if (!hasQuestionAudio(question)) return true;
-  if (options.length === 0) return true;
-  return options.some((option) => !hasOptionAudio(option));
+const hasTranslationQuestionAudio = (
+  question: QuestionListItemModel,
+  language: string,
+  translation?: QuestionTranslationModel
+) => (
+  hasAudioValue(translation?.audioKey)
+  || hasAudioValue(translation?.audioUrl)
+  || hasAudioValue(translation?.voiceUrl)
+  || hasAudioValue(translation?.audioPresignedUrl)
+  || (
+    language === 'vi'
+    && (hasAudioValue(question?.audioUrl) || hasAudioValue(question?.voiceUrl))
+  )
+);
+
+const getTranslationEntriesToCheck = (
+  question: QuestionListItemModel,
+  filterLanguage: string
+) => {
+  const translations = question?.translations || {};
+
+  if (filterLanguage !== 'all') {
+    const translation = translations[filterLanguage];
+    return hasTranslationContent(translation)
+      ? [[filterLanguage, translation] as const]
+      : [];
+  }
+
+  return Object.entries(translations).filter(([, translation]) => (
+    hasTranslationContent(translation)
+  ));
 };
 
-// Chuyển thời gian về timestamp an toàn để sort không phát sinh NaN.
+const hasOptionContent = (option: Record<string, unknown>) => (
+  String(option?.text || '').trim().length > 0
+);
+
+// Missing audio checks every translated question and translated answer that already has content.
+const isMissingAudioQuestion = (
+  question: QuestionListItemModel,
+  filterLanguage: string
+) => {
+  const translationEntries = getTranslationEntriesToCheck(question, filterLanguage);
+  if (translationEntries.length === 0) return true;
+
+  return translationEntries.some(([language, translation]) => {
+    const options = Array.isArray(translation?.answers) ? translation.answers : [];
+    const optionsWithContent = options.filter(hasOptionContent);
+
+    if (!hasTranslationQuestionAudio(question, language, translation)) return true;
+    if (optionsWithContent.length === 0) return true;
+    return optionsWithContent.some((option) => !hasOptionAudio(option));
+  });
+};
+
+// Convert dates to comparable timestamps without producing NaN.
 const getComparableTime = (value: unknown) => {
   const timestamp = new Date(String(value || '')).getTime();
   return Number.isFinite(timestamp) ? timestamp : 0;
@@ -112,7 +162,7 @@ const sortByNewest = (leftQuestion: QuestionListItemModel, rightQuestion: Questi
   return rightTime - leftTime;
 };
 
-// Hook gom toàn bộ state lọc, tìm kiếm, sort, phân trang và danh sách bulk candidate của trang câu hỏi.
+// Keep question list filtering, sorting, pagination, and bulk candidates in one hook.
 const useQuestionListState = ({
   questions = [],
   categoryValues,
@@ -136,7 +186,7 @@ const useQuestionListState = ({
     ? Number.parseInt(filterTopicNumber, 10)
     : null;
 
-  // Tính tập khóa trùng theo đúng phạm vi filter hiện tại để tránh báo trùng ngoài ngữ cảnh người dùng đang xem.
+// Calculate duplicate keys within the current filter context only.
   const duplicateContentKeys = React.useMemo(() => {
     const keyToIdSetMap = new Map<string, Set<string>>();
 
@@ -173,7 +223,7 @@ const useQuestionListState = ({
     return duplicatedKeys;
   }, [categoryValues, filterCategory, filterStatus, filterType, filterLanguage, normalizedSearch, safeQuestions, selectedTopicNumber, statusValues]);
 
-  // Lọc và sắp xếp danh sách hiển thị theo đúng các điều kiện đang chọn trên toolbar.
+// Filter and sort the visible list by the selected toolbar conditions.
   const filteredQuestions = React.useMemo(() => (
     safeQuestions
       .filter((question) => {
@@ -200,7 +250,7 @@ const useQuestionListState = ({
         if (sortBy === 'duplicate_content' && !duplicateContentKeys.has(normalizedContentKey)) return false;
         if (sortBy === 'missing_audio') {
           if (sanitizeQuestionType(question?.type) !== MULTIPLE_CHOICE_TYPE) return false;
-          if (!isMissingAudioQuestion(question)) return false;
+          if (!isMissingAudioQuestion(question, filterLanguage)) return false;
         }
 
         return true;
@@ -232,7 +282,7 @@ const useQuestionListState = ({
       })
   ), [categoryValues, duplicateContentKeys, filterCategory, filterStatus, filterType, filterLanguage, normalizedSearch, safeQuestions, selectedTopicNumber, sortBy, statusValues]);
 
-  // Các danh sách candidate chỉ lấy câu trắc nghiệm vì backend bulk action hiện chỉ xử lý nhóm này.
+// Bulk candidates are limited to multiple-choice questions because backend bulk actions support that group.
   const quickTopicCandidateQuestions = React.useMemo(
     () => filteredQuestions.filter((question) => sanitizeQuestionType(question?.type) === MULTIPLE_CHOICE_TYPE),
     [filteredQuestions]
@@ -254,7 +304,7 @@ const useQuestionListState = ({
     ));
   }, [filteredQuestions, selectedTopicNumber]);
 
-  // Phân trang được reset khi điều kiện lọc/search/sort đổi để tránh rơi vào trang trống.
+// Reset pagination when filter, search, or sort conditions change.
   const {
     currentPage,
     setCurrentPage,

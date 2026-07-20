@@ -18,6 +18,8 @@ import {
 } from 'features/questions/api/questionApi';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 import RouteLoading from '../../../../components/common/RouteLoading';
+import type { QuestionListItemModel } from '../../hooks/useQuestionListState';
+import type { BulkTopicPayload, BulkStatusPayload, BulkDeleteByTopicPayload } from '../../types';
 
 type QuestionItem = {
     id: string;
@@ -53,7 +55,7 @@ const QUESTION_CATEGORY_VALUES = ['CO_SO', 'CHUYEN_MON'] as const;
 type QuestionCategory = typeof QUESTION_CATEGORY_VALUES[number];
 
 // Đọc category theo contract hiện tại để các thao tác chi tiết luôn gọi đúng route backend.
-const resolveQuestionCategory = (question: QuestionItem): QuestionCategory | null => {
+const resolveQuestionCategory = (question: QuestionListItemModel): QuestionCategory | null => {
     const category = String(question?.category || '').trim();
     return (QUESTION_CATEGORY_VALUES as readonly string[]).includes(category)
         ? category as QuestionCategory
@@ -177,7 +179,7 @@ const QuestionListPage = () => {
             .filter(Boolean)
     );
 
-    const handleEdit = (question: QuestionItem) => {
+    const handleEdit = (question: QuestionListItemModel) => {
         if (!question?.id) return;
         const category = resolveQuestionCategory(question);
         if (!category) {
@@ -265,7 +267,7 @@ const QuestionListPage = () => {
             setDeleteModal({ isOpen: false, question: null });
         } catch (error) {
             console.error('Delete error:', error);
-            toast.error(error.message || 'Không thể xóa câu hỏi');
+            toast.error((error as any)?.message || 'Không thể xóa câu hỏi');
             setDeleteModal({ isOpen: false, question: null });
         } finally {
             setIsDeleting(false);
@@ -284,7 +286,7 @@ const QuestionListPage = () => {
         ]);
     };
 
-    const handleBulkUpdateTopic = async ({ questionIds, topicNumber }) => {
+    const handleBulkUpdateTopic = async ({ questionIds, topicNumber }: BulkTopicPayload) => {
         const payload = await bulkUpdateQuestionTopicNumber(questionIds, topicNumber);
         const data = payload?.data || payload;
         // Response approval trả request trực tiếp nên cần quy đổi về summary để toast hiển thị đúng số câu.
@@ -310,7 +312,7 @@ const QuestionListPage = () => {
         return data;
     };
 
-    const handleBulkUpdateStatus = async ({ questionIds, status }) => {
+    const handleBulkUpdateStatus = async ({ questionIds, status }: BulkStatusPayload) => {
         const payload = await bulkUpdateQuestionStatus(questionIds, status);
         const data = payload?.data || payload;
         // Response approval không có summary job, số câu gửi duyệt được lấy từ danh sách đã chọn.
@@ -336,7 +338,7 @@ const QuestionListPage = () => {
         return data;
     };
 
-    const handleOpenBulkDeleteByTopic = ({ topicNumber, questionIds = [] }) => {
+    const handleOpenBulkDeleteByTopic = ({ topicNumber, questionIds = [] }: BulkDeleteByTopicPayload) => {
         const normalizedQuestionIds = Array.isArray(questionIds)
             ? questionIds.map((item) => String(item || '').trim()).filter(Boolean)
             : [];
@@ -386,7 +388,7 @@ const QuestionListPage = () => {
 
             invalidate([QUERY_KEYS.QUESTIONS]);
         } catch (error) {
-            toast.error(error.message || 'Không thể xóa nhanh câu hỏi theo chuyên đề.');
+            toast.error((error as any)?.message || 'Không thể xóa nhanh câu hỏi theo chuyên đề.');
         } finally {
             setIsBulkDeletingByTopic(false);
             setBulkDeleteByTopicModal({ isOpen: false, topicNumber: null, questionIds: [] });

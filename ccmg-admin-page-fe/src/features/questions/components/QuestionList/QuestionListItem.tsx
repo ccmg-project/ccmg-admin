@@ -183,6 +183,7 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
       }));
     }
     if (q.answers && typeof q.answers === 'object' && !Array.isArray(q.answers)) {
+      const answersObj = q.answers as Record<string, any>;
       const keys = ['A', 'B', 'C', 'D', 'E', 'F'];
       let correctKey = null;
       if (q.correctIndex !== undefined) {
@@ -191,7 +192,7 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
         else correctKey = idxStr;
       }
       return keys.map((key, idx) => {
-        const val = q.answers[key];
+        const val = answersObj[key];
         if (!val) return null;
         return {
           id: key,

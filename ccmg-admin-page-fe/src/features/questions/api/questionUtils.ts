@@ -191,7 +191,7 @@ export const sanitizeAnnotationsBySource = (annotations: ApiRecord[] = [], sourc
         if (!usedRangesByField.has(fieldKey)) {
             usedRangesByField.set(fieldKey, new Set());
         }
-        return usedRangesByField.get(fieldKey);
+        return usedRangesByField.get(fieldKey)!;
     };
 
     return annotations
@@ -337,7 +337,7 @@ export const normalizeIncomingAnnotations = (annotations: any = []) => {
 
 
 
-export const mapQuestionFromApi = (apiQuestion: any, category: string) => {
+export const mapQuestionFromApi = (apiQuestion: any, category?: string) => {
     const resolvedCategory = resolveQuestionCategory(apiQuestion, category || 'CO_SO');
     return {
         id: apiQuestion._id || apiQuestion.id,
