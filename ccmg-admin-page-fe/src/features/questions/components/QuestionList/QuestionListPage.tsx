@@ -279,7 +279,8 @@ const QuestionListPage = () => {
     const handleDelete = async (questionId: string) => {
         const question = allQuestions.find((q) => q.id === questionId);
         if (!question) return;
-        const category = resolveQuestionCategory(question);
+        const normalizedQuestion = { ...question, id: questionId };
+        const category = resolveQuestionCategory(normalizedQuestion);
         if (!category) {
             toast.error('Danh mục câu hỏi không hợp lệ.');
             return;
@@ -289,22 +290,22 @@ const QuestionListPage = () => {
         setIsCheckingUsage(true);
         setBusyQuestionId(questionId);
         try {
-            const response = await checkQuestionUsage(category, question.id, question.type);
+            const response = await checkQuestionUsage(category, questionId, question.type);
 
             if (response.data?.isUsed) {
                 // Hiển thị cảnh báo
                 setWarningModal({
                     isOpen: true,
                     exams: normalizeUsageExamNames(response.data.exams || []),
-                    questionName: question.translations?.vi?.content || '',
+                    questionName: normalizedQuestion.translations?.vi?.content || '',
                 });
             } else {
                 // An toàn để xóa
-                setDeleteModal({ isOpen: true, question });
+                setDeleteModal({ isOpen: true, question: normalizedQuestion });
             }
         } catch (error) {
             console.error('Check usage error:', error);
-            setDeleteModal({ isOpen: true, question });
+            setDeleteModal({ isOpen: true, question: normalizedQuestion });
         } finally {
             setIsCheckingUsage(false);
             setBusyQuestionId(null);
@@ -322,9 +323,16 @@ const QuestionListPage = () => {
             return;
         }
 
+        const questionId = normalizeQuestionId(question.id);
+        if (!questionId) {
+            toast.error('Không tìm thấy mã câu hỏi.');
+            setDeleteModal({ isOpen: false, question: null });
+            return;
+        }
+
         setIsDeleting(true);
         try {
-            const result = await deleteQuestion(category, question.id, question.type);
+            const result = await deleteQuestion(category, questionId, question.type);
 
             if (result?.queued) {
                 toast.success(result.message || 'Đã gửi yêu cầu xóa cho admin duyệt.');
