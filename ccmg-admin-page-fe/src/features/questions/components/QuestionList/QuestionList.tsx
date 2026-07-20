@@ -160,12 +160,11 @@ const QuestionList: React.FC<QuestionListProps> = ({
   const currentSearch = searchParams.toString();
   const questionsReturnTo = `/questions${currentSearch ? `?${currentSearch}` : ''}`;
   const canExportQuestions = Array.isArray(user?.roles) && user.roles.includes('admin');
-  const initialFilters = React.useMemo(
-    () => getInitialFiltersFromSearch(searchParams),
-    // Initial filters are read once when the list mounts. Runtime changes are pushed from state to the URL below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  );
+  const initialFiltersRef = useRef<QuestionListFilters | null>(null);
+  if (!initialFiltersRef.current) {
+    initialFiltersRef.current = getInitialFiltersFromSearch(searchParams);
+  }
+  const initialFilters = initialFiltersRef.current;
 
   const {
     filterType, filterCategory, filterTopicNumber, filterStatus, filterLanguage, sortBy, searchTerm,
