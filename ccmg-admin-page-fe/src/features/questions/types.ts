@@ -18,7 +18,7 @@ export type QuestionDraft = {
   type?: string;
   translations?: Record<string, QuestionTranslation>;
   category?: string;
-  topicNumber?: string | number;
+  topicNumber?: string | number | null;
   keywords?: string[];
   isVerified?: boolean;
   explanationUrl?: string;

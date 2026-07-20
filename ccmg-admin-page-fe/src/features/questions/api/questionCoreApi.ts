@@ -17,6 +17,8 @@ import {
 } from './questionUtils';
 import { listEssayQuestions } from './questionEssayApi';
 import { commitQuestionVoiceTtsJob } from './questionVoiceApi';
+import { validateApi } from 'shared/api/validate';
+import { questionApiItemSchema, questionApiListSchema } from './questionSchemas';
 
 const fetchQuestionPage = async (category = '', page = 1, limit = 100) => {
     const normalizedCategory = getQuestionCategoryParam(category, '');
@@ -67,6 +69,9 @@ export const listQuestionFirstPageByCategory = async (category = '') => {
     const normalizedCategory = getQuestionCategoryParam(category, '');
     const payload = await fetchQuestionPage(normalizedCategory, 1);
 
+    // Validate raw items as a side effect (log-based); the client re-maps via mapQuestionFromApi.
+    validateApi(questionApiListSchema, extractQuestionItems(payload), 'questions.listQuestionFirstPageByCategory');
+
     return {
         items: mapQuestionsForCategory(extractQuestionItems(payload), normalizedCategory),
         total: extractQuestionTotalItems(payload),
@@ -95,6 +100,7 @@ export const listQuestionsByCategory = async (category = '') => {
         const normalizedCategory = getQuestionCategoryParam(category, '');
         const questions = await fetchQuestionPages(normalizedCategory);
 
+        validateApi(questionApiListSchema, questions, 'questions.listQuestionsByCategory');
         return mapQuestionsForCategory(questions, normalizedCategory);
     } catch (error) {
         console.error(`Lỗi khi lấy câu hỏi ${category}:`, error);
@@ -102,15 +108,17 @@ export const listQuestionsByCategory = async (category = '') => {
     }
 };
 
-export const getQuestionById = async (questionId: string, category: string, type = 'multiple-choice') => {
+export const getQuestionById = async (questionId: string, category?: string, type = 'multiple-choice') => {
     if (type === 'essay') {
         const response = await apiFetch(`/v1/essays/${questionId}`);
         const payload = await handleResponse(response);
+        validateApi(questionApiItemSchema, payload?.data ?? {}, 'questions.getQuestionById.essay');
         return mapEssayFromApi(payload?.data ?? {}, payload?.data?.category);
     }
 
     const response = await apiFetch(`/v1/questions/${questionId}`);
     const payload = await handleResponse(response);
+    validateApi(questionApiItemSchema, payload?.data ?? {}, 'questions.getQuestionById');
     return mapQuestionFromApi(payload?.data ?? {}, category);
 };
 
@@ -160,7 +168,7 @@ export const createOrUpdateQuestion = async (question: any) => {
         })
         .filter(Boolean);
 
-    if (pendingVoiceJobId && !normalizedPendingVoiceCommits.some((item) => item?.targetType === 'question')) {
+    if (pendingVoiceJobId && !normalizedPendingVoiceCommits.some((item: any) => item?.targetType === 'question')) {
         normalizedPendingVoiceCommits.unshift({
             jobId: pendingVoiceJobId,
             targetType: 'question',
@@ -264,7 +272,7 @@ export const checkDuplicate = async (content: string, type: string, category: st
     if (type === 'essay') {
         const essays = await listEssayQuestions(normalizedCategory);
         return {
-            exists: essays.some((essay) => (
+            exists: essays.some((essay: any) => (
                 String(essay.id || '') !== normalizedExcludeId &&
                 normalizeQuestionContent(essay.translations?.vi?.content || essay.content) === normalizedContent
             )),
