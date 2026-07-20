@@ -40,7 +40,7 @@ export const PublishModal = ({
   const [currentSubdomain, setCurrentSubdomain] = useState(initialSubdomain);
 
   // Domain hệ thống
-  const systemDomain = getAppConfig("VITE_SYSTEM_DOMAIN", "lvh.me:5173");
+  const systemDomain = getAppConfig("REACT_APP_SYSTEM_DOMAIN", "lvh.me:5173");
 
   useEffect(() => {
     if (visible) {

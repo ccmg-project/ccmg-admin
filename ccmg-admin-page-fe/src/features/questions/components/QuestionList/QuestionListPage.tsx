@@ -1,31 +1,35 @@
 // Trang quản lý danh sách câu hỏi - wrapper cho QuestionList
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+    useQuery,
+    useQueryClient,
+} from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
 import { QUERY_KEYS } from '../../../../constants/queryKeys';
 import QuestionList from './QuestionList';
 import {
-    listQuestionFirstPageByCategory,
-    listQuestionRemainingPagesByCategory,
-    listEssayQuestions,
-    deleteQuestion,
-    checkQuestionUsage,
+    bulkDeleteMultipleChoiceQuestions,
     bulkUpdateQuestionTopicNumber,
     bulkUpdateQuestionStatus,
-    bulkDeleteMultipleChoiceQuestions,
+    checkQuestionUsage,
+    deleteQuestion,
+    listEssayQuestions,
+    listQuestionFirstPageByCategory,
+    listQuestionRemainingPagesByCategory,
 } from 'features/questions/api/questionApi';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
 import RouteLoading from '../../../../components/common/RouteLoading';
 import type { QuestionListItemModel } from '../../hooks/useQuestionListState';
-import type { BulkTopicPayload, BulkStatusPayload, BulkDeleteByTopicPayload } from '../../types';
+import type {
+    BulkDeleteByTopicPayload,
+    BulkStatusPayload,
+    BulkTopicPayload,
+} from '../../types';
 
-type QuestionItem = {
+type QuestionItem = QuestionListItemModel & {
     id: string;
-    type?: string;
-    category?: string;
-    translations?: Record<string, any>;
 };
 
 type DeleteModalState = {
@@ -53,6 +57,70 @@ type QuestionPageData = {
 
 const QUESTION_CATEGORY_VALUES = ['CO_SO', 'CHUYEN_MON'] as const;
 type QuestionCategory = typeof QUESTION_CATEGORY_VALUES[number];
+const AUDIO_FIELD_NAMES = ['audioKey', 'audioUrl', 'voiceUrl', 'audioPresignedUrl'] as const;
+
+const normalizeQuestionId = (value: unknown): string => String(value || '').trim();
+
+const hasAudioValue = (value: unknown): boolean => String(value || '').trim().length > 0;
+
+const countAudioFields = (source: Record<string, unknown> | null | undefined): number => (
+    AUDIO_FIELD_NAMES.reduce((total, fieldName) => (
+        total + (hasAudioValue(source?.[fieldName]) ? 1 : 0)
+    ), 0)
+);
+
+const countQuestionAudioFields = (question: QuestionListItemModel): number => {
+    let count = countAudioFields(question);
+    const translations = question?.translations || {};
+
+    Object.values(translations).forEach((translation) => {
+        count += countAudioFields(translation as Record<string, unknown>);
+
+        const answers = Array.isArray(translation?.answers) ? translation.answers : [];
+        answers.forEach((answer) => {
+            count += countAudioFields(answer as Record<string, unknown>);
+        });
+    });
+
+    return count;
+};
+
+const getQuestionTime = (question: QuestionListItemModel): number => {
+    const timestamp = new Date(String(question?.updatedAt || question?.createdAt || '')).getTime();
+    return Number.isFinite(timestamp) ? timestamp : 0;
+};
+
+const pickPreferredQuestion = (
+    currentQuestion: QuestionListItemModel,
+    nextQuestion: QuestionListItemModel
+): QuestionListItemModel => {
+    const currentTime = getQuestionTime(currentQuestion);
+    const nextTime = getQuestionTime(nextQuestion);
+
+    if (nextTime > currentTime) return nextQuestion;
+    if (nextTime < currentTime) return currentQuestion;
+
+    return countQuestionAudioFields(nextQuestion) >= countQuestionAudioFields(currentQuestion)
+        ? nextQuestion
+        : currentQuestion;
+};
+
+const dedupeQuestionsById = (questions: QuestionListItemModel[]): QuestionListItemModel[] => {
+    const questionMap = new Map<string, QuestionListItemModel>();
+
+    questions.forEach((question) => {
+        const questionId = normalizeQuestionId(question?.id);
+        if (!questionId) return;
+
+        const currentQuestion = questionMap.get(questionId);
+        questionMap.set(
+            questionId,
+            currentQuestion ? pickPreferredQuestion(currentQuestion, question) : question
+        );
+    });
+
+    return Array.from(questionMap.values());
+};
 
 // Đọc category theo contract hiện tại để các thao tác chi tiết luôn gọi đúng route backend.
 const resolveQuestionCategory = (question: QuestionListItemModel): QuestionCategory | null => {
@@ -144,14 +212,18 @@ const QuestionListPage = () => {
         queryFn: () => listEssayQuestions(),
     });
 
-    const coSoQuestions = [...((coSoFirstPage as QuestionPageData | undefined)?.items || []), ...coSoRemainingQuestions];
-    const chuyenMonQuestions = [
+    const coSoQuestions = useMemo(() => (
+        [...((coSoFirstPage as QuestionPageData | undefined)?.items || []), ...coSoRemainingQuestions]
+    ), [coSoFirstPage, coSoRemainingQuestions]);
+    const chuyenMonQuestions = useMemo(() => ([
         ...((chuyenMonFirstPage as QuestionPageData | undefined)?.items || []),
         ...chuyenMonRemainingQuestions,
-    ];
+    ]), [chuyenMonFirstPage, chuyenMonRemainingQuestions]);
 
     // Gộp tất cả câu hỏi theo dữ liệu đã có; page nền hoàn tất tới đâu UI cập nhật tới đó.
-    const allQuestions = [...coSoQuestions, ...chuyenMonQuestions, ...essayQuestions];
+    const allQuestions = useMemo(() => (
+        dedupeQuestionsById([...coSoQuestions, ...chuyenMonQuestions, ...essayQuestions])
+    ), [coSoQuestions, chuyenMonQuestions, essayQuestions]);
     const isLoading = allQuestions.length === 0 && (
         isLoadingCoSoFirstPage
         || isLoadingChuyenMonFirstPage
@@ -279,10 +351,12 @@ const QuestionListPage = () => {
         await Promise.all([
             refresh([QUERY_KEYS.QUESTIONS], false),
             invalidate([QUERY_KEYS.ESSAYS]),
+            invalidate([QUERY_KEYS.QUESTION_DETAIL]),
         ]);
         await Promise.all([
             queryClient.refetchQueries({ queryKey: [QUERY_KEYS.QUESTIONS], type: 'active' }),
             queryClient.refetchQueries({ queryKey: [QUERY_KEYS.ESSAYS], type: 'active' }),
+            queryClient.refetchQueries({ queryKey: [QUERY_KEYS.QUESTION_DETAIL], type: 'active' }),
         ]);
     };
 
