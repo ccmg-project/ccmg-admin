@@ -120,7 +120,7 @@ const QuestionVoiceSection: React.FC = () => {
             icon={<SyncOutlined spin={isGeneratingVoice} />} 
             onClick={handleTTSGenerate}
             loading={isGeneratingVoice}
-            disabled={isUploadingQuestionVoice || isAnyOptionGenerating}
+            disabled={isGeneratingVoice || isUploadingQuestionVoice}
           >
             Tạo âm thanh (Câu hỏi)
           </Button>
@@ -131,7 +131,7 @@ const QuestionVoiceSection: React.FC = () => {
               icon={<SyncOutlined spin={isAnyOptionGenerating} />} 
               onClick={handleGenerateAllOptions}
               loading={isAnyOptionGenerating}
-              disabled={isGeneratingVoice || isUploadingQuestionVoice}
+              disabled={isAnyOptionGenerating}
             >
               Tạo âm thanh (Tất cả đáp án)
             </Button>
