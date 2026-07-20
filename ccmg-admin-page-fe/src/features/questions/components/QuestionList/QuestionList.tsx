@@ -1,13 +1,21 @@
 import React, { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import QuestionPreviewModal from './QuestionPreviewModal';
 import QuestionListToolbar from './QuestionListToolbar';
+import type { FilterOption } from './QuestionListToolbar';
 import QuestionListContent from './QuestionListContent';
 import QuestionImportModal from '../QuestionImportModal/QuestionImportModal';
-import { confirmQuestionsImport, downloadAllQuestionsExport, importQuestionsFromSpreadsheet } from 'features/questions/api/questionApi';
+import {
+  confirmQuestionsImport,
+  downloadAllQuestionsExport,
+  importQuestionsFromSpreadsheet,
+} from 'features/questions/api/questionApi';
 import { QUESTION_CATEGORY_OPTIONS, QUESTION_STATUS_OPTIONS } from '../../constants';
-import useQuestionListState, { type QuestionListItemModel } from '../../hooks/useQuestionListState';
+import useQuestionListState, {
+  type QuestionListFilters,
+  type QuestionListItemModel,
+} from '../../hooks/useQuestionListState';
 import { useAuth } from '../../../../context/AuthContext';
 import QuickTopicUpdateModal from './QuickTopicUpdateModal';
 import QuickStatusUpdateModal from './QuickStatusUpdateModal';
@@ -72,6 +80,56 @@ const LANGUAGE_FILTERS = [
   { value: 'zh', label: 'Tiếng Trung' },
 ];
 
+const FILTER_QUERY_KEYS = {
+  type: 'type',
+  category: 'category',
+  topic: 'topic',
+  language: 'lang',
+  status: 'status',
+  sort: 'sort',
+  search: 'q',
+} as const;
+
+const hasOptionValue = (options: Array<FilterOption>, value: string) => (
+  options.some((option) => option.value === value)
+);
+
+const getSearchParamValue = (
+  searchParams: URLSearchParams,
+  key: string,
+  defaultValue: string,
+  options?: Array<FilterOption>,
+) => {
+  const value = String(searchParams.get(key) || '').trim();
+  if (!value) return defaultValue;
+  if (options && !hasOptionValue(options, value)) return defaultValue;
+  return value;
+};
+
+const getInitialFiltersFromSearch = (searchParams: URLSearchParams): QuestionListFilters => ({
+  filterType: getSearchParamValue(searchParams, FILTER_QUERY_KEYS.type, 'all', QUESTION_TYPE_FILTERS),
+  filterCategory: getSearchParamValue(searchParams, FILTER_QUERY_KEYS.category, 'all', CATEGORY_FILTERS),
+  filterTopicNumber: getSearchParamValue(searchParams, FILTER_QUERY_KEYS.topic, 'all', TOPIC_NUMBER_FILTERS),
+  filterLanguage: getSearchParamValue(searchParams, FILTER_QUERY_KEYS.language, 'all', LANGUAGE_FILTERS),
+  filterStatus: getSearchParamValue(searchParams, FILTER_QUERY_KEYS.status, 'active', STATUS_FILTERS),
+  sortBy: getSearchParamValue(searchParams, FILTER_QUERY_KEYS.sort, 'newest', SORT_OPTIONS),
+  searchTerm: String(searchParams.get(FILTER_QUERY_KEYS.search) || ''),
+});
+
+const setParamIfNeeded = (
+  searchParams: URLSearchParams,
+  key: string,
+  value: string,
+  defaultValue: string,
+) => {
+  const normalizedValue = String(value || '').trim();
+  if (!normalizedValue || normalizedValue === defaultValue) {
+    searchParams.delete(key);
+    return;
+  }
+  searchParams.set(key, normalizedValue);
+};
+
 const QuestionList: React.FC<QuestionListProps> = ({
   questions,
   onEdit,
@@ -84,6 +142,7 @@ const QuestionList: React.FC<QuestionListProps> = ({
   isRefreshing,
 }) => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const [selectedQuestion, setSelectedQuestion] = useState<QuestionListItemModel | null>(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -98,7 +157,15 @@ const QuestionList: React.FC<QuestionListProps> = ({
   const [isBulkDeletingTopic, setIsBulkDeletingTopic] = useState(false);
   const importSessionRef = useRef(0);
   const ITEMS_PER_PAGE = 15;
+  const currentSearch = searchParams.toString();
+  const questionsReturnTo = `/questions${currentSearch ? `?${currentSearch}` : ''}`;
   const canExportQuestions = Array.isArray(user?.roles) && user.roles.includes('admin');
+  const initialFilters = React.useMemo(
+    () => getInitialFiltersFromSearch(searchParams),
+    // Initial filters are read once when the list mounts. Runtime changes are pushed from state to the URL below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   const {
     filterType, filterCategory, filterTopicNumber, filterStatus, filterLanguage, sortBy, searchTerm,
@@ -108,8 +175,38 @@ const QuestionList: React.FC<QuestionListProps> = ({
     setFilterType, setFilterCategory, setFilterTopicNumber, setFilterStatus,
     setFilterLanguage, setSortBy, setSearchTerm, handlePageChange,
   } = useQuestionListState({
-    questions, categoryValues: QUESTION_CATEGORY_VALUES, statusValues: QUESTION_STATUS_VALUES, pageSize: ITEMS_PER_PAGE,
+    questions,
+    categoryValues: QUESTION_CATEGORY_VALUES,
+    statusValues: QUESTION_STATUS_VALUES,
+    pageSize: ITEMS_PER_PAGE,
+    initialFilters,
   });
+
+  React.useEffect(() => {
+    const nextSearchParams = new URLSearchParams(searchParams);
+
+    setParamIfNeeded(nextSearchParams, FILTER_QUERY_KEYS.type, filterType, 'all');
+    setParamIfNeeded(nextSearchParams, FILTER_QUERY_KEYS.category, filterCategory, 'all');
+    setParamIfNeeded(nextSearchParams, FILTER_QUERY_KEYS.topic, filterTopicNumber, 'all');
+    setParamIfNeeded(nextSearchParams, FILTER_QUERY_KEYS.language, filterLanguage, 'all');
+    setParamIfNeeded(nextSearchParams, FILTER_QUERY_KEYS.status, filterStatus, 'active');
+    setParamIfNeeded(nextSearchParams, FILTER_QUERY_KEYS.sort, sortBy, 'newest');
+    setParamIfNeeded(nextSearchParams, FILTER_QUERY_KEYS.search, searchTerm, '');
+
+    if (nextSearchParams.toString() !== searchParams.toString()) {
+      setSearchParams(nextSearchParams, { replace: true });
+    }
+  }, [
+    filterCategory,
+    filterLanguage,
+    filterStatus,
+    filterTopicNumber,
+    filterType,
+    searchParams,
+    searchTerm,
+    setSearchParams,
+    sortBy,
+  ]);
 
   const handleCloseModal = () => setSelectedQuestion(null);
   const handleRefreshClick = () => { if (typeof onRefresh === 'function') onRefresh(); };
@@ -269,7 +366,9 @@ const QuestionList: React.FC<QuestionListProps> = ({
         onSortChange={setSortBy}
         onSearchChange={setSearchTerm}
         onRefresh={handleRefreshClick}
-        onCreateQuestion={() => navigate('/questions/create')}
+        onCreateQuestion={() => navigate(`/questions/create${currentSearch ? `?${currentSearch}` : ''}`, {
+          state: { returnTo: questionsReturnTo },
+        })}
         onOpenMobileFilters={() => setIsMobileFilterOpen(true)}
         onCloseMobileFilters={() => setIsMobileFilterOpen(false)}
       />
