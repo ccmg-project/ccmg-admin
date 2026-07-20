@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import useSearch from '../../../hooks/useSearch';
 import useClampedPagination from '../../../hooks/useClampedPagination';
 import {
@@ -15,8 +15,10 @@ export type QuestionListItemModel = {
   translations?: Record<string, QuestionTranslationModel>;
   topicNumber?: string | number;
   isVerified?: boolean;
+  audioKey?: string;
   audioUrl?: string;
   voiceUrl?: string;
+  audioPresignedUrl?: string;
   createdAt?: string | number | Date;
   updatedAt?: string | number | Date;
   isLawUpdating?: boolean;
@@ -46,7 +48,7 @@ const DEFAULT_QUESTION_STATUS = 'active';
 const MULTIPLE_CHOICE_TYPE = 'multiple-choice';
 const ESSAY_TYPE = 'essay';
 
-// Chuáº©n hÃ³a loáº¡i cÃ¢u há»i Ä‘á»ƒ cÃ¡c filter khÃ´ng phá»¥ thuá»™c dá»¯ liá»‡u thiáº¿u type.
+// Normalize question type so filters do not depend on missing API fields.
 const sanitizeQuestionType = (value: unknown) => {
   if (value === ESSAY_TYPE) return ESSAY_TYPE;
   return MULTIPLE_CHOICE_TYPE;
@@ -106,7 +108,12 @@ const hasTranslationQuestionAudio = (
   || hasAudioValue(translation?.audioPresignedUrl)
   || (
     language === 'vi'
-    && (hasAudioValue(question?.audioUrl) || hasAudioValue(question?.voiceUrl))
+    && (
+      hasAudioValue(question?.audioKey)
+      || hasAudioValue(question?.audioUrl)
+      || hasAudioValue(question?.voiceUrl)
+      || hasAudioValue(question?.audioPresignedUrl)
+    )
   )
 );
 
@@ -186,7 +193,7 @@ const useQuestionListState = ({
     ? Number.parseInt(filterTopicNumber, 10)
     : null;
 
-// Calculate duplicate keys within the current filter context only.
+  // Calculate duplicate keys within the current filter context only.
   const duplicateContentKeys = React.useMemo(() => {
     const keyToIdSetMap = new Map<string, Set<string>>();
 
@@ -223,7 +230,7 @@ const useQuestionListState = ({
     return duplicatedKeys;
   }, [categoryValues, filterCategory, filterStatus, filterType, filterLanguage, normalizedSearch, safeQuestions, selectedTopicNumber, statusValues]);
 
-// Filter and sort the visible list by the selected toolbar conditions.
+  // Filter and sort the visible list by the selected toolbar conditions.
   const filteredQuestions = React.useMemo(() => (
     safeQuestions
       .filter((question) => {
@@ -282,7 +289,7 @@ const useQuestionListState = ({
       })
   ), [categoryValues, duplicateContentKeys, filterCategory, filterStatus, filterType, filterLanguage, normalizedSearch, safeQuestions, selectedTopicNumber, sortBy, statusValues]);
 
-// Bulk candidates are limited to multiple-choice questions because backend bulk actions support that group.
+  // Bulk candidates are limited to multiple-choice questions because backend bulk actions support that group.
   const quickTopicCandidateQuestions = React.useMemo(
     () => filteredQuestions.filter((question) => sanitizeQuestionType(question?.type) === MULTIPLE_CHOICE_TYPE),
     [filteredQuestions]
@@ -304,7 +311,7 @@ const useQuestionListState = ({
     ));
   }, [filteredQuestions, selectedTopicNumber]);
 
-// Reset pagination when filter, search, or sort conditions change.
+  // Reset pagination when filter, search, or sort conditions change.
   const {
     currentPage,
     setCurrentPage,
