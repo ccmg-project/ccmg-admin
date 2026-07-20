@@ -1,6 +1,10 @@
 import { useNode } from "@craftjs/core";
 import { Tabs, Segmented } from "antd";
-import { Type, Palette, Square } from "lucide-react";
+import {
+  Type,
+  Palette,
+  Square,
+} from "lucide-react";
 import {
   ColorSetting,
   SliderSetting,
@@ -19,7 +23,7 @@ import {
 import { useResponsiveProp } from "../../hooks/useResponsiveProp";
 import { getFontWeightOptions } from "../../helper/getFontWeight";
 // fonts
-import { fontsList } from "features/course-builder/constants/editorData";
+import { fontsList } from "../../../../constants/editorData";
 
 export const ButtonSettings = () => {
   // Shared props via useNode

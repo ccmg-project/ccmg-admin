@@ -1,5 +1,9 @@
 import { useNode } from "@craftjs/core";
-import { InputNumber, Typography, Tooltip } from "antd";
+import {
+  InputNumber,
+  Typography,
+  Tooltip,
+} from "antd";
 import {
   ArrowDown,
   ArrowUp,

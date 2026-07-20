@@ -1,4 +1,8 @@
-import { InputNumber, Tooltip, Typography } from "antd";
+import {
+  InputNumber,
+  Tooltip,
+  Typography,
+} from "antd";
 import { Link2, Link2Off } from "lucide-react";
 import { useState, useEffect } from "react";
 import { SliderSetting } from "./SliderSetting";

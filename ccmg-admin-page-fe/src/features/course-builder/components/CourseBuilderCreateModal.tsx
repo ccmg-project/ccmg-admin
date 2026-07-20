@@ -1,8 +1,14 @@
-import { Alert, Button, Input, Modal, Typography } from "antd";
 import { useState } from "react";
+import {
+  Alert,
+  Button,
+  Input,
+  Modal,
+  Typography,
+} from "antd";
 
-import { DESIGN_TYPE_OPTIONS } from "features/course-builder/constants/editorDesign";
-import type { DesignType } from "features/course-builder/types/editorDesign";
+import { DESIGN_TYPE_OPTIONS } from "../constants/editorDesign";
+import type { DesignType } from "../types/editorDesign";
 
 type CourseBuilderCreateModalProps = {
   open: boolean;

@@ -1,5 +1,13 @@
-import { Button, Switch, message } from "antd";
-import { PenTool, Sparkles, Type } from "lucide-react";
+import {
+  Button,
+  Switch,
+  message,
+} from "antd";
+import {
+  PenTool,
+  Sparkles,
+  Type,
+} from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -15,7 +23,7 @@ import {
   VariableInputSetting,
   InputSetting,
 } from "../../settings/Controls";
-import { fontsList } from "features/course-builder/constants/editorData";
+import { fontsList } from "../../../../constants/editorData";
 import { parseUnit } from "../../utils/textParser";
 import { getUnitConfig } from "../../utils/unitConfig";
 import { TextShadowSetting } from "../../settings/Controls/TextShadowSetting";

@@ -1,11 +1,33 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Button, Card, Input, Space, Flex, Table, Tag, Popconfirm, Typography } from 'antd';
-import { PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, CopyOutlined, EyeOutlined } from '@ant-design/icons';
-import { useGetCourseBuilderProjects, useDeleteCourseBuilderProject, useCloneCourseBuilderProject } from '../index';
-import PageHeader from '../../../components/common/PageHeader';
-import CourseBuilderCreateModal from '../components/CourseBuilderCreateModal';
-import type { DesignType } from "features/course-builder/types/editorDesign";
+﻿import React, { useState } from "react";
+import {
+  CopyOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  EyeOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
+import {
+  Button,
+  Card,
+  Flex,
+  Input,
+  Popconfirm,
+  Space,
+  Table,
+  Tag,
+  Typography,
+} from "antd";
+import { useNavigate } from "react-router-dom";
+
+import PageHeader from "../../../components/common/PageHeader";
+import CourseBuilderCreateModal from "../components/CourseBuilderCreateModal";
+import {
+  useCloneCourseBuilderProject,
+  useDeleteCourseBuilderProject,
+  useGetCourseBuilderProjects,
+} from "../index";
+import type { DesignType } from "../types/editorDesign";
 
 // Interface dữ liệu dự án trả về từ backend
 interface Project {
@@ -13,7 +35,7 @@ interface Project {
   id?: string;
   name: string;
   subdomain?: string;
-  status: 'draft' | 'published' | 'archived';
+  status: "draft" | "published" | "archived";
   createdBy?: { _id: string; name: string; email: string };
   createdAt: string;
   updatedAt: string;
@@ -24,13 +46,17 @@ const CourseBuilderDashboard: React.FC = () => {
   
   // State quản lý phân trang và tìm kiếm
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10 });
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState("");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   // 1. Data Fetching bằng Custom Hook
-  const { data: queryData, isLoading: loading, refetch } = useGetCourseBuilderProjects(pagination.current, pagination.pageSize);
+  const {
+    data: queryData,
+    isLoading: loading,
+    refetch,
+  } = useGetCourseBuilderProjects(pagination.current, pagination.pageSize);
 
-  const projects = queryData?.projects || [];
+  const projects: Project[] = queryData?.projects || [];
   const totalItems = queryData?.total || 0;
 
   const handleRefresh = () => {
@@ -42,13 +68,14 @@ const CourseBuilderDashboard: React.FC = () => {
   const cloneMutation = useCloneCourseBuilderProject();
 
   const handleDelete = (id: string) => deleteMutation.mutate(id);
-  const handleClone = (id: string, name: string) => cloneMutation.mutate({ id, name });
+  const handleClone = (id: string, name: string) =>
+    cloneMutation.mutate({ id, name });
 
   const handleCreateProject = (values: {
     name?: string;
     designType: DesignType;
   }) => {
-    navigate('/course-builder/editor', {
+    navigate("/course-builder/editor", {
       state: {
         projectName: values.name,
         designType: values.designType,
@@ -61,7 +88,7 @@ const CourseBuilderDashboard: React.FC = () => {
    * Do danh sách thường không quá lớn nên việc lọc nội bộ giúp cải thiện trải nghiệm người dùng (nhanh hơn gọi API).
    */
   const filteredProjects = projects.filter((project) =>
-    project.name.toLowerCase().includes(searchTerm.toLowerCase())
+    project.name.toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
   /**
@@ -70,57 +97,57 @@ const CourseBuilderDashboard: React.FC = () => {
    */
   const columns = [
     {
-      title: 'Tên dự án',
-      dataIndex: 'name',
-      key: 'name',
+      title: "Tên dự án",
+      dataIndex: "name",
+      key: "name",
       render: (text: string, record: Project) => (
         <Typography.Text strong>{text}</Typography.Text>
       ),
     },
     {
-      title: 'Trạng thái',
-      dataIndex: 'status',
-      key: 'status',
+      title: "Trạng thái",
+      dataIndex: "status",
+      key: "status",
       render: (status: string) => {
-        let color = 'default';
-        let label = 'Bản nháp';
+        let color = "default";
+        let label = "Bản nháp";
         
         // Phân loại màu sắc thẻ Tag dựa vào trạng thái hiện tại
-        if (status === 'published') {
-          color = 'success';
-          label = 'Đã xuất bản';
-        } else if (status === 'archived') {
-          color = 'error';
-          label = 'Đã lưu trữ';
+        if (status === "published") {
+          color = "success";
+          label = "Đã xuất bản";
+        } else if (status === "archived") {
+          color = "error";
+          label = "Đã lưu trữ";
         }
         
         return <Tag color={color}>{label}</Tag>;
       },
     },
     {
-      title: 'Người tạo',
-      dataIndex: 'createdBy',
-      key: 'createdBy',
+      title: "Người tạo",
+      dataIndex: "createdBy",
+      key: "createdBy",
       render: (creator: any) => {
         if (!creator || !creator.name) return <Typography.Text type="secondary">N/A</Typography.Text>;
         return <Typography.Text>{creator.name}</Typography.Text>;
       }
     },
     {
-      title: 'Subdomain',
-      dataIndex: 'subdomain',
-      key: 'subdomain',
-      render: (text: string) => text ? <Tag color="blue">{text}</Tag> : '-',
+      title: "subdomain",
+      dataIndex: "subdomain",
+      key: "subdomain",
+      render: (text: string) => text ? <Tag color="blue">{text}</Tag> : "-",
     },
     {
-      title: 'Cập nhật lần cuối',
-      dataIndex: 'updatedAt',
-      key: 'updatedAt',
-      render: (date: string) => new Date(date).toLocaleString('vi-VN'),
+      title: "Cập nhật lần cuối",
+      dataIndex: "updatedAt",
+      key: "updatedAt",
+      render: (date: string) => new Date(date).toLocaleString("vi-VN"),
     },
     {
-      title: 'Hành động',
-      key: 'action',
+      title: "Hành động",
+      key: "action",
       render: (_: any, record: Project) => {
         // Xử lý lấy ID tương thích với cả MongoDB ObjectID (_id) hoặc UUID (id)
         const projectId = record.id || record._id;
@@ -140,7 +167,7 @@ const CourseBuilderDashboard: React.FC = () => {
               <Button
                 type="text"
                 icon={<EyeOutlined />}
-                onClick={() => window.open(`http://${record.subdomain}.localhost:5173`, '_blank')}
+                onClick={() => window.open(`http://${record.subdomain}.localhost:5173`, "_blank")}
                 title="Xem trang thực tế"
               />
             )}
@@ -174,7 +201,7 @@ const CourseBuilderDashboard: React.FC = () => {
   ];
 
   return (
-    <div style={{ padding: '24px' }}>
+    <div style={{ padding: "24px" }}>
       <PageHeader
         title="Quản Lý Khóa Học (Landing Page)"
         description="Quản lý danh sách các trang giới thiệu khóa học, tạo trang mới hoặc chỉnh sửa các trang đang có."
@@ -234,3 +261,6 @@ const CourseBuilderDashboard: React.FC = () => {
 };
 
 export default CourseBuilderDashboard;
+
+
+

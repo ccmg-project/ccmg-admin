@@ -1,5 +1,9 @@
 import { useNode } from "@craftjs/core";
-import { Palette, Square, RotateCw } from "lucide-react";
+import {
+  Palette,
+  Square,
+  RotateCw,
+} from "lucide-react";
 
 import {
   ColorSetting,
@@ -13,7 +17,7 @@ import {
   VerticalAlignSetting,
   LayerSettings,
 } from "../../settings/Controls";
-import { commonIcons } from "features/course-builder/constants/editorData";
+import { commonIcons } from "../../../../constants/editorData";
 
 export const IconSettings = () => {
   const {

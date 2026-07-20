@@ -1,4 +1,9 @@
-import { Layers, Monitor, Smartphone, type LucideIcon } from "lucide-react";
+import {
+  Layers,
+  Monitor,
+  Smartphone,
+  type LucideIcon,
+} from "lucide-react";
 
 import type {
   DesignType,

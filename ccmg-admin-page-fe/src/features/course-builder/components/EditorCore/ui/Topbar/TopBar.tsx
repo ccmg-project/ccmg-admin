@@ -1,28 +1,37 @@
-import { Button, Input, Dropdown } from "antd";
+import {
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { useEditor } from "@craftjs/core";
+import {
+  Button,
+  Dropdown,
+  Input,
+} from "antd";
 import type { MenuProps } from "antd";
-import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
-  Monitor,
-  Smartphone,
-  Save,
+  Edit2,
   Eye,
-  Undo,
-  Redo,
   EyeOff,
   Globe,
-  Edit2,
+  Monitor,
   MoreHorizontal,
+  Redo,
+  Save,
   Settings,
+  Smartphone,
+  Undo,
 } from "lucide-react";
-import { useEditor } from "@craftjs/core";
-import { useState, useEffect, useRef } from "react";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useNavigate, useParams } from "react-router-dom";
+
+import { DESIGN_TYPE_LABEL } from "../../../../constants/editorDesign";
+import type { DesignType } from "../../../../types/editorDesign";
 import { useData } from "../../contexts/DataContext";
-import { PublishModal } from "./PublishModal";
+import { useDevice } from "../../contexts/DeviceContext";
 import { ProjectSettingsModal } from "./ProjectSettingsModal";
-import { DESIGN_TYPE_LABEL } from "features/course-builder/constants/editorDesign";
-import type { DesignType } from "features/course-builder/types/editorDesign";
+import { PublishModal } from "./PublishModal";
 
 type TopbarProps = {
   designType: DesignType;

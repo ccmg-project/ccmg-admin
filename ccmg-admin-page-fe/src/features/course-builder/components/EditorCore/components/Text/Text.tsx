@@ -2,15 +2,15 @@ import type React from "react";
 import { useEditor, useNode } from "@craftjs/core";
 import styled, { css } from "styled-components";
 
+import { useData } from "../../contexts/DataContext";
+import { useDevice } from "../../contexts/DeviceContext";
+import { useActionHandler } from "../../hooks/useActionHandler";
 import { useDropAutoPosition } from "../../hooks/useDropAutoPosition";
 import { useFontLoader } from "../../hooks/useFontLoader";
-import { TextSettings } from "./TextSettings";
-import { useDevice } from "../../contexts/DeviceContext";
-import { useData } from "../../contexts/DataContext";
-import { parseText } from "../../utils/textParser";
-import { useActionHandler } from "../../hooks/useActionHandler";
-import { resolveStyles } from "../../utils/styleResolver";
 import ContentEditableComponent from "../../settings/ContentEditable";
+import { resolveStyles } from "../../utils/styleResolver";
+import { parseText } from "../../utils/textParser";
+import { TextSettings } from "./TextSettings";
 
 const StyledContentEditable = styled(ContentEditableComponent)<{
   $dropCap?: boolean;

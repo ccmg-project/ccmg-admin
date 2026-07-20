@@ -1,4 +1,8 @@
-import { Button, Dropdown, Tooltip } from "antd";
+import {
+  Button,
+  Dropdown,
+  Tooltip,
+} from "antd";
 import { MoreHorizontal } from "lucide-react";
 
 import type { ToolbarAction } from "../../types/toolbar";

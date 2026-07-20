@@ -40,6 +40,7 @@ type ApprovalBatchDetailModalProps = {
 };
 
 const EMPTY_REQUEST_LIST: ApprovalBatchRequestItem[] = [];
+const TABLE_SCROLL_CONFIG = { x: 900, y: 260 } as const;
 
 const normalizeRequestId = (value: unknown) => {
   if (value === null || value === undefined) return '';
@@ -219,13 +220,13 @@ const ApprovalBatchDetailModal = ({
 
   return (
     <Modal
-      centered
       destroyOnClose
       open={isOpen}
       title="Chi tiết lô duyệt import"
       onCancel={onClose}
       footer={null}
-      width={1100}
+      width={1040}
+      style={{ top: 32 }}
       className="approval-batch-detail-modal"
     >
       <Spin spinning={isLoading}>
@@ -306,7 +307,8 @@ const ApprovalBatchDetailModal = ({
             columns={columns}
             dataSource={requests}
             pagination={false}
-            scroll={{ x: 900, y: 420 }}
+            scroll={TABLE_SCROLL_CONFIG}
+            className="approval-batch-detail-table"
           />
         </Space>
       </Spin>

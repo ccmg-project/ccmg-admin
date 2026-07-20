@@ -1,4 +1,8 @@
-import { Slider, InputNumber, Select } from "antd";
+import {
+  Slider,
+  InputNumber,
+  Select,
+} from "antd";
 import { useId } from "react";
 import type { Unit } from "../../utils/unitConfig";
 

@@ -1,5 +1,9 @@
 import { useState, useEffect } from "react";
-import { Tooltip, Popover, Typography } from "antd";
+import {
+  Tooltip,
+  Popover,
+  Typography,
+} from "antd";
 import { Ban, Settings2 } from "lucide-react";
 
 import { SliderSetting } from "./SliderSetting";

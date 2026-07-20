@@ -1,6 +1,7 @@
 import React from "react";
-import { Shape } from "../../components"; // Import component Shape của bạn
-import { SVGShapes } from "../../utils/SVGShapes"; // Import bộ sưu tập hình SVG
+
+import { Shape } from "../../components";
+import { SVGShapes } from "../../utils/SVGShapes";
 import { getThumbnailThemeColor } from "./utils/themeHelper";
 
 // base style mặc định
@@ -137,7 +138,7 @@ const createShapeTemplate = (config: ShapeConfig) => {
             fill={
               imageUrl
                 ? `url(#thumb-${config.name.replace(/\s/g, "")})`
-                : getThumbnailThemeColor(color, "text")
+                : getThumbnailThemeColor(color, "text") || "transparent"
             }
             stroke={
               getThumbnailThemeColor(strokeColor, "text") || "transparent"

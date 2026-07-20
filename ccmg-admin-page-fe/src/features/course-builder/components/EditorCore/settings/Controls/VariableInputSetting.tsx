@@ -1,8 +1,13 @@
 import React, { useRef } from "react";
-import { Button, List, Popover, Typography } from "antd";
+import {
+  Button,
+  List,
+  Popover,
+  Typography,
+} from "antd";
 import { Braces } from "lucide-react";
 
-import { SYSTEM_VARIABLES } from "features/course-builder/constants/editorData";
+import { SYSTEM_VARIABLES } from "../../../../constants/editorData";
 import { InputSetting } from "./InputSetting";
 
 const { Text } = Typography;

@@ -1,9 +1,19 @@
+.approval-batch-detail-modal {
+  max-width: calc(100vw - 48px);
+  padding-bottom: 32px;
+}
+
 .approval-batch-detail-modal .ant-modal-content {
-  border-radius: 20px;
+  overflow: hidden;
+  border-radius: 16px;
 }
 
 .approval-batch-detail-content {
   width: 100%;
+}
+
+.approval-batch-detail-table .ant-table-thead > tr > th {
+  white-space: nowrap;
 }
 
 .approval-batch-action-row {
@@ -15,6 +25,12 @@
 }
 
 @media (max-width: 640px) {
+  .approval-batch-detail-modal {
+    max-width: calc(100vw - 24px);
+    margin: 24px auto;
+    padding-bottom: 24px;
+  }
+
   .approval-batch-mode-select,
   .approval-batch-action-row .ant-btn {
     width: 100%;

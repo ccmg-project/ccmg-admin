@@ -6,6 +6,13 @@ import {
     type PlainPayload,
     type QueryParams,
 } from 'shared/api/apiHelpers';
+import { validateApi } from 'shared/api/validate';
+import {
+    approvalBatchDetailSchema,
+    approvalBatchPaginatedSchema,
+    approvalRequestItemSchema,
+    approvalRequestPaginatedSchema,
+} from './approvalSchemas';
 
 const BATCH_ACTION_POLL_INTERVAL_MS = 3000;
 const BATCH_ACTION_POLL_TIMEOUT_MS = 10 * 60 * 1000;
@@ -89,13 +96,18 @@ const buildBatchActionBody = (payload: ApprovalBatchActionPayload = {}) => {
 export const listApprovalRequests = async (query: QueryParams = {}) => {
     const response = await apiFetch(`/v1/approval/requests${toQueryString(query)}`);
     const payload = await handleResponse(response);
-    return normalizePaginatedData(payload);
+    const data = normalizePaginatedData(payload);
+    // Validate as a side effect (log-based); the normalized data is returned unchanged.
+    validateApi(approvalRequestPaginatedSchema, data, 'approvals.listApprovalRequests');
+    return data;
 };
 
 export const getApprovalRequestById = async (requestId: string) => {
     const response = await apiFetch(`/v1/approval/requests/${requestId}`);
     const payload = await handleResponse(response);
-    return payload?.data || null;
+    const data = payload?.data || null;
+    validateApi(approvalRequestItemSchema, data ?? {}, 'approvals.getApprovalRequestById');
+    return data;
 };
 
 export const approveApprovalRequest = async (requestId: string, reviewNote = '') => {
@@ -125,13 +137,17 @@ export const retryApprovalRequest = async (requestId: string, reviewNote = '') =
 export const listApprovalBatches = async (query: QueryParams = {}) => {
     const response = await apiFetch(`/v1/approval/import-batches${toQueryString(query)}`);
     const payload = await handleResponse(response);
-    return normalizePaginatedData(payload);
+    const data = normalizePaginatedData(payload);
+    validateApi(approvalBatchPaginatedSchema, data, 'approvals.listApprovalBatches');
+    return data;
 };
 
 export const getApprovalBatchById = async (batchId: string) => {
     const response = await apiFetch(`/v1/approval/import-batches/${batchId}`);
     const payload = await handleResponse(response);
-    return payload?.data || null;
+    const data = payload?.data || null;
+    validateApi(approvalBatchDetailSchema, data ?? {}, 'approvals.getApprovalBatchById');
+    return data;
 };
 
 // Sinh thông báo thành công theo loại thao tác để UI hiển thị nhất quán.

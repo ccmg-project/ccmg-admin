@@ -29,9 +29,11 @@ const clamp = (value: number, min: number, max: number) =>
 const getWorkspaceRect = () =>
   document.querySelector(WORKSPACE_SELECTOR)?.getBoundingClientRect() || null;
 
+type OverlayRef = RefObject<HTMLElement | null>;
+
 export const updateLabelPosition = (
   targets: (HTMLElement | SVGElement)[],
-  labelRef: RefObject<HTMLElement>,
+  labelRef: OverlayRef,
 ) => {
   if (!labelRef.current || targets.length === 0) return;
 
@@ -59,7 +61,7 @@ export const updateLabelPosition = (
 
 export const updateToolbarPosition = (
   targets: (HTMLElement | SVGElement)[],
-  toolbarRef: RefObject<HTMLElement>,
+  toolbarRef: OverlayRef,
 ) => {
   if (!toolbarRef.current || targets.length === 0) return;
 

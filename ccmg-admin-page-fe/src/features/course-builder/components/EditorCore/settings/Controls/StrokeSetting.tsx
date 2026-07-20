@@ -1,4 +1,8 @@
-import { Popover, Button, Typography } from "antd";
+import {
+  Popover,
+  Button,
+  Typography,
+} from "antd";
 import { Settings2, X } from "lucide-react";
 
 import { ColorSetting } from "./ColorSetting";

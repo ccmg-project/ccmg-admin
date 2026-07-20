@@ -1,4 +1,8 @@
-import { ColorPicker, Tooltip, Typography } from "antd";
+import {
+  ColorPicker,
+  Tooltip,
+  Typography,
+} from "antd";
 import type { Color } from "antd/es/color-picker";
 import { Globe } from "lucide-react";
 const { Text } = Typography;

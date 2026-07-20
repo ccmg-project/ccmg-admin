@@ -1,4 +1,4 @@
-import { GOOGLE_FONTS_CONFIG, WEIGHT_LABELS } from "features/course-builder/utils/font";
+import { GOOGLE_FONTS_CONFIG, WEIGHT_LABELS } from "../../../utils/font";
 
 export const getFontWeightOptions = (fontFamily: string | undefined) => {
   if (!fontFamily) return [];

@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { useNode, useEditor } from "@craftjs/core";
 import { Modal as AntModal } from "antd";
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  X,
+} from "lucide-react";
 import { useModal } from "../../contexts/ModalContext";
 import { ModalSettings } from "./ModalSetting";
 import { useDevice } from "../../contexts/DeviceContext";

@@ -1,8 +1,8 @@
-import { useEditor } from "@craftjs/core";
 import { useEffect, useRef } from "react";
+import { useEditor } from "@craftjs/core";
 import { message } from "antd";
 
-import { EDITOR_METADATA_KEY } from "features/course-builder/constants/editorDesign";
+import { EDITOR_METADATA_KEY } from "../../../constants/editorDesign";
 
 export const DataLoading = ({ json }: { json?: string | null }) => {
   const { actions } = useEditor();

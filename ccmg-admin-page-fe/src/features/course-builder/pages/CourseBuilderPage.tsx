@@ -1,27 +1,25 @@
-// import component from libs
-import { useEffect, useState, useRef } from "react";
-import { useLocation, useParams } from "react-router-dom";
+import {
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { message, Spin } from "antd";
+import { useLocation, useParams } from "react-router-dom";
 
-// core component
-import { EditorCore } from "../components/EditorCore";
-
-// import apis
 import courseBuilderApi from "../api/courseBuilderApi";
+import { EditorCore } from "../components/EditorCore";
+import * as DefaultTools from "../components/EditorCore/components";
 import {
   extractEditorMetadata,
   getDefaultDesignType,
   injectEditorMetadata,
   normalizeDesignType,
   stripEditorMetadata,
-} from "features/course-builder/constants/editorDesign";
+} from "../constants/editorDesign";
 import type {
   CourseBuilderNavigationState,
   DesignType,
-} from "features/course-builder/types/editorDesign";
-
-// import module tools
-import * as DefaultTools from "../components/EditorCore/components";
+} from "../types/editorDesign";
 
 interface CourseBuilderPageProps {
   userData?: any;
