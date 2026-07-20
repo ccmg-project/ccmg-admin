@@ -1,5 +1,10 @@
 import { useEditor } from "@craftjs/core";
-import { useCallback, useState, useRef, useEffect } from "react";
+import {
+  useCallback,
+  useState,
+  useRef,
+  useEffect,
+} from "react";
 import ContentEditable, {
   type ContentEditableEvent,
 } from "react-contenteditable";

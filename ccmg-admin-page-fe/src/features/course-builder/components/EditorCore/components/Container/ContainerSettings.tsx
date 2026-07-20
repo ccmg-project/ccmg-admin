@@ -1,6 +1,10 @@
 import { useNode } from "@craftjs/core";
 import { useResponsiveProp } from "../../hooks/useResponsiveProp";
-import { Palette, Square, Layers } from "lucide-react";
+import {
+  Palette,
+  Square,
+  Layers,
+} from "lucide-react";
 
 import {
   ColorSetting,

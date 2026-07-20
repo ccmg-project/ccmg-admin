@@ -1,5 +1,12 @@
-import { Bolt, Database, Layers, MousePointerClick, Palette, Settings } from "lucide-react";
 import type { ReactNode } from "react";
+import {
+  Bolt,
+  Database,
+  Layers,
+  MousePointerClick,
+  Palette,
+  Settings,
+} from "lucide-react";
 
 import type { SettingsGroup } from "../types/settingsInspector";
 

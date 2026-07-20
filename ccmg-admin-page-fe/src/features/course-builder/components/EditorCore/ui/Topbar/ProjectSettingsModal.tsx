@@ -1,7 +1,14 @@
-import { Modal, Form, Input, Button, Upload, message } from "antd";
+import {
+  Modal,
+  Form,
+  Input,
+  Button,
+  Upload,
+  message,
+} from "antd";
 import { useEffect, useState } from "react";
 import { Upload as UploadIcon, Settings } from "lucide-react";
-import projectApi from "features/course-builder/api/courseBuilderApi";
+import projectApi from "../../../../api/courseBuilderApi";
 import { useData } from "../../contexts/DataContext";
 
 interface ProjectSettingsModalProps {

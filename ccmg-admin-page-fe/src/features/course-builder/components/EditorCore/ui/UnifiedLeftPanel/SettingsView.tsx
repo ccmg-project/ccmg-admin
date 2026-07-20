@@ -1,10 +1,22 @@
 import React, { useState } from "react";
 import { useEditor } from "@craftjs/core";
-import { Button, message, Tabs } from "antd";
-import { ArrowLeft, Layers, Settings, Trash2 } from "lucide-react";
+import {
+  Button,
+  message,
+  Tabs,
+} from "antd";
+import {
+  ArrowLeft,
+  Layers,
+  Settings,
+  Trash2,
+} from "lucide-react";
 
 import { GroupSetting } from "../../components/Group/GroupSettings";
-import { getEditorComponentMeta, getNodeDisplayName } from "../../helper/getEditorComponentMeta";
+import {
+  getEditorComponentMeta,
+  getNodeDisplayName,
+} from "../../helper/getEditorComponentMeta";
 import { getNodeIcon } from "../../helper/getNodeIcon";
 import { isLastSection } from "../../utils/editorCheck";
 import TreeTab from "./TreeTab";

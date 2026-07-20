@@ -1,4 +1,9 @@
-import { AlignLeft, AlignCenter, AlignRight, AlignJustify } from "lucide-react";
+import {
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  AlignJustify,
+} from "lucide-react";
 import IconRadioGroup from "./IconRadioGroup";
 
 export const TextAlignSetting = ({ value, onChange }: any) => {

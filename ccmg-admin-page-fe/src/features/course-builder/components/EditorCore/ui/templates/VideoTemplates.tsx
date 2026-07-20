@@ -1,6 +1,11 @@
 import type React from "react";
 import { Video } from "../../components";
-import { Play, VolumeX, Smartphone, MonitorPlay } from "lucide-react";
+import {
+  Play,
+  VolumeX,
+  Smartphone,
+  MonitorPlay,
+} from "lucide-react";
 
 const BASE_PROPS = {
   url: "", // Để trống để hiện placeholder

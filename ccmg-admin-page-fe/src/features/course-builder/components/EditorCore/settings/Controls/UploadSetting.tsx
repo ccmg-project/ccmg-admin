@@ -1,10 +1,22 @@
 import { useEffect, useState } from "react";
-import { Upload, Button, message, Tooltip, Typography } from "antd";
-import uploadApi from "features/course-builder/api/courseBuilderApi";
-import { Upload as UploadIcon, Link, Trash2, Eye } from "lucide-react";
-import { VariableInputSetting } from "./VariableInputSetting";
+import {
+  Button,
+  message,
+  Tooltip,
+  Typography,
+  Upload,
+} from "antd";
+import {
+  Eye,
+  Link,
+  Trash2,
+  Upload as UploadIcon,
+} from "lucide-react";
+
+import uploadApi from "../../../../api/courseBuilderApi";
 import { useData } from "../../contexts/DataContext";
 import { parseText } from "../../utils/textParser";
+import { VariableInputSetting } from "./VariableInputSetting";
 
 const { Text } = Typography;
 

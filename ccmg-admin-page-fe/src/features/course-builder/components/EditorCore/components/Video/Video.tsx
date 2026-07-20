@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { useNode, useEditor } from "@craftjs/core";
-import { CirclePlay, Play, Video as VideoIcon } from "lucide-react";
+import {
+  CirclePlay,
+  Play,
+  Video as VideoIcon,
+} from "lucide-react";
 
 import { VideoSettings } from "./VideoSettings";
 import { useDropAutoPosition } from "../../hooks/useDropAutoPosition";

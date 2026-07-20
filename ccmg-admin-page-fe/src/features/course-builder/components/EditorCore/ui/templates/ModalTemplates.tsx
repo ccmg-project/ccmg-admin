@@ -1,6 +1,11 @@
 import React from "react";
 import { Element } from "@craftjs/core";
-import { Modal, Container, Text, Button } from "../../components"; // Import đủ các component con
+import {
+  Modal,
+  Container,
+  Text,
+  Button,
+} from "../../components"; // Import đủ các component con
 import { X } from "lucide-react";
 import { getThumbnailThemeColor } from "./utils/themeHelper";
 

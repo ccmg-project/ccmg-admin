@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   AlignCenter,
   AlignLeft,
@@ -17,7 +18,6 @@ import {
   Type,
   Ungroup,
 } from "lucide-react";
-import type { ReactNode } from "react";
 
 import type {
   EditorComponentMeta,

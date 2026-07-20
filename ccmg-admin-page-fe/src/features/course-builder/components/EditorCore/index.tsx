@@ -1,22 +1,32 @@
-import { Editor, Frame, Element, useEditor } from "@craftjs/core";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  type WheelEvent,
+} from "react";
+import {
+  Editor,
+  Frame,
+  Element,
+  useEditor,
+} from "@craftjs/core";
 import { Grid } from "antd";
-import { useCallback, useEffect, useRef, type WheelEvent } from "react";
 
+import * as DefaultTools from "./components";
+import { CursorProvider } from "./contexts/CursorContext";
+import { DataProvider } from "./contexts/DataContext";
+import { DeviceProvider, useDevice } from "./contexts/DeviceContext";
+import { ModalProvider } from "./contexts/ModalContext";
+import { DataLoading } from "./core/DataLoading";
+import { EditorEvents } from "./hooks/useHotKeys";
+import { MovableLayer } from "./ui/Canvas/MovableLayer";
+import { RenderNode } from "./ui/Canvas/RenderNode";
 import { Topbar } from "./ui/Topbar/TopBar";
 import { UnifiedLeftPanel } from "./ui/UnifiedLeftPanel";
-import { RenderNode } from "./ui/Canvas/RenderNode";
-import { MovableLayer } from "./ui/Canvas/MovableLayer";
-import { DataLoading } from "./core/DataLoading";
-import * as DefaultTools from "./components";
-import { DataProvider } from "./contexts/DataContext";
-import { CursorProvider } from "./contexts/CursorContext";
-import { ModalProvider } from "./contexts/ModalContext";
-import { DeviceProvider, useDevice } from "./contexts/DeviceContext";
-import { EditorEvents } from "./hooks/useHotKeys";
-import { getDesignMode } from "features/course-builder/constants/editorDesign";
-import type { DesignType } from "features/course-builder/types/editorDesign";
+import { getDesignMode } from "../../constants/editorDesign";
+import type { DesignType } from "../../types/editorDesign";
 
-import "../../styles/editorCore.css"; // Custom CSS dành riêng cho EditorCore
+import "../../styles/editorCore.css";
 
 interface EditorLayoutProps {
   showSidebar?: boolean;

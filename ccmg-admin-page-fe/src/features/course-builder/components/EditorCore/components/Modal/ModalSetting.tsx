@@ -1,5 +1,11 @@
 import { useNode } from "@craftjs/core";
-import { Square, Maximize, Palette, Type, XCircle } from "lucide-react";
+import {
+  Square,
+  Maximize,
+  Palette,
+  Type,
+  XCircle,
+} from "lucide-react";
 import { Typography, Switch } from "antd";
 
 import {
@@ -12,7 +18,7 @@ import {
   SliderSetting,
   SelectSetting,
 } from "../../settings/Controls";
-import { fontsList } from "features/course-builder/constants/editorData";
+import { fontsList } from "../../../../constants/editorData";
 import { useResponsiveProp } from "../../hooks/useResponsiveProp";
 
 const { Text } = Typography;

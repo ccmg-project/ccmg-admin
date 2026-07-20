@@ -1,5 +1,9 @@
 import { useNode } from "@craftjs/core";
-import { PenTool, Sparkles, Type } from "lucide-react";
+import {
+  PenTool,
+  Sparkles,
+  Type,
+} from "lucide-react";
 
 import {
   ColorSetting,
@@ -15,7 +19,7 @@ import {
 } from "../../settings/Controls";
 import { getFontWeightOptions } from "../../helper/getFontWeight";
 // fonts
-import { fontsList } from "features/course-builder/constants/editorData";
+import { fontsList } from "../../../../constants/editorData";
 import { parseUnit } from "../../utils/textParser";
 import { getUnitConfig } from "../../utils/unitConfig";
 import { TextShadowSetting } from "../../settings/Controls/TextShadowSetting";

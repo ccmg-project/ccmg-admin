@@ -1,4 +1,10 @@
-import { useRef, useState, useEffect, useCallback, useMemo } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useEditor } from "@craftjs/core";
 import Moveable from "react-moveable";
 import Selecto from "react-selecto";
@@ -6,15 +12,15 @@ import Selecto from "react-selecto";
 import {
   updateLabelPosition,
   updateToolbarPosition,
-} from "features/course-builder/components/EditorCore/helper/updatePosition";
-import { useClipboard } from "../../hooks/useClipboard";
-import { useLayerActions } from "../../hooks/useLayerActions";
-import { useAlignment } from "../../hooks/useAlignment";
+} from "../../helper/updatePosition";
 import { useDevice } from "../../contexts/DeviceContext";
-import QuickToolbar from "./QuickToolbar";
-import { useGrouping } from "../../hooks/useGrouping";
+import { useAlignment } from "../../hooks/useAlignment";
+import { useClipboard } from "../../hooks/useClipboard";
 import { useContextualToolbarActions } from "../../hooks/useContextualToolbarActions";
+import { useGrouping } from "../../hooks/useGrouping";
+import { useLayerActions } from "../../hooks/useLayerActions";
 import { useSelectedComponentMeta } from "../../hooks/useSelectedComponentMeta";
+import QuickToolbar from "./QuickToolbar";
 
 const LAYOUT_KEYS = [
   "top",
@@ -627,7 +633,10 @@ export const MovableLayer = () => {
       <Selecto
         ref={selectoRef}
         dragContainer={".craftjs-renderer"}
-        container={document.querySelector(".craftjs-renderer") || document.body}
+        container={
+          (document.querySelector(".craftjs-renderer") as HTMLElement | null) ||
+          document.body
+        }
         selectableTargets={[".selector-item"]} // Đảm bảo RenderNode đã gán class này
         hitRate={0}
         selectByClick={false}
