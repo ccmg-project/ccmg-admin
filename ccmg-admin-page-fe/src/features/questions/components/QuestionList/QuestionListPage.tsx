@@ -1,6 +1,6 @@
 // Trang quản lý danh sách câu hỏi - wrapper cho QuestionList
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
     useQuery,
     useQueryClient,
@@ -90,10 +90,10 @@ const getQuestionTime = (question: QuestionListItemModel): number => {
     return Number.isFinite(timestamp) ? timestamp : 0;
 };
 
-const pickPreferredQuestion = (
-    currentQuestion: QuestionListItemModel,
-    nextQuestion: QuestionListItemModel
-): QuestionListItemModel => {
+const pickPreferredQuestion = <T extends QuestionListItemModel>(
+    currentQuestion: T,
+    nextQuestion: T
+): T => {
     const currentTime = getQuestionTime(currentQuestion);
     const nextTime = getQuestionTime(nextQuestion);
 
@@ -105,17 +105,21 @@ const pickPreferredQuestion = (
         : currentQuestion;
 };
 
-const dedupeQuestionsById = (questions: QuestionListItemModel[]): QuestionListItemModel[] => {
-    const questionMap = new Map<string, QuestionListItemModel>();
+const dedupeQuestionsById = (questions: QuestionListItemModel[]): QuestionItem[] => {
+    const questionMap = new Map<string, QuestionItem>();
 
     questions.forEach((question) => {
         const questionId = normalizeQuestionId(question?.id);
         if (!questionId) return;
+        const normalizedQuestion: QuestionItem = {
+            ...question,
+            id: questionId,
+        };
 
         const currentQuestion = questionMap.get(questionId);
         questionMap.set(
             questionId,
-            currentQuestion ? pickPreferredQuestion(currentQuestion, question) : question
+            currentQuestion ? pickPreferredQuestion(currentQuestion, normalizedQuestion) : normalizedQuestion
         );
     });
 
@@ -148,6 +152,7 @@ const normalizeBulkApprovalSummary = (data: any, fallbackTargetCount = 0) => {
 
 const QuestionListPage = () => {
     const navigate = useNavigate();
+    const location = useLocation();
     const queryClient = useQueryClient();
     const { refresh, invalidate } = useAppRefresh();
     const [busyQuestionId, setBusyQuestionId] = useState<string | null>(null);
@@ -259,10 +264,13 @@ const QuestionListPage = () => {
             return;
         }
 
-        navigate(`/questions/${question.id}/edit`, {
+        const questionListPath = `/questions${location.search || ''}`;
+
+        navigate(`/questions/${question.id}/edit${location.search || ''}`, {
             state: {
                 category,
                 type: question.type,
+                returnTo: questionListPath,
             },
         });
     };
@@ -271,8 +279,7 @@ const QuestionListPage = () => {
     const handleDelete = async (questionId: string) => {
         const question = allQuestions.find((q) => q.id === questionId);
         if (!question) return;
-        const normalizedQuestion = { ...question, id: questionId };
-        const category = resolveQuestionCategory(normalizedQuestion);
+        const category = resolveQuestionCategory(question);
         if (!category) {
             toast.error('Danh mục câu hỏi không hợp lệ.');
             return;
@@ -282,22 +289,22 @@ const QuestionListPage = () => {
         setIsCheckingUsage(true);
         setBusyQuestionId(questionId);
         try {
-            const response = await checkQuestionUsage(category, questionId, question.type);
+            const response = await checkQuestionUsage(category, question.id, question.type);
 
             if (response.data?.isUsed) {
                 // Hiển thị cảnh báo
                 setWarningModal({
                     isOpen: true,
                     exams: normalizeUsageExamNames(response.data.exams || []),
-                    questionName: normalizedQuestion.translations?.vi?.content || '',
+                    questionName: question.translations?.vi?.content || '',
                 });
             } else {
                 // An toàn để xóa
-                setDeleteModal({ isOpen: true, question: normalizedQuestion });
+                setDeleteModal({ isOpen: true, question });
             }
         } catch (error) {
             console.error('Check usage error:', error);
-            setDeleteModal({ isOpen: true, question: normalizedQuestion });
+            setDeleteModal({ isOpen: true, question });
         } finally {
             setIsCheckingUsage(false);
             setBusyQuestionId(null);
@@ -315,16 +322,9 @@ const QuestionListPage = () => {
             return;
         }
 
-        const questionId = normalizeQuestionId(question.id);
-        if (!questionId) {
-            toast.error('Không tìm thấy mã câu hỏi.');
-            setDeleteModal({ isOpen: false, question: null });
-            return;
-        }
-
         setIsDeleting(true);
         try {
-            const result = await deleteQuestion(category, questionId, question.type);
+            const result = await deleteQuestion(category, question.id, question.type);
 
             if (result?.queued) {
                 toast.success(result.message || 'Đã gửi yêu cầu xóa cho admin duyệt.');

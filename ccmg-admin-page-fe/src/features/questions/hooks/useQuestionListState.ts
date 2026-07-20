@@ -42,11 +42,22 @@ type UseQuestionListStateOptions = {
   categoryValues: string[];
   statusValues: string[];
   pageSize: number;
+  initialFilters?: Partial<QuestionListFilters>;
 };
 
 const DEFAULT_QUESTION_STATUS = 'active';
 const MULTIPLE_CHOICE_TYPE = 'multiple-choice';
 const ESSAY_TYPE = 'essay';
+
+export type QuestionListFilters = {
+  filterType: string;
+  filterCategory: string;
+  filterTopicNumber: string;
+  filterLanguage: string;
+  filterStatus: string;
+  sortBy: string;
+  searchTerm: string;
+};
 
 // Normalize question type so filters do not depend on missing API fields.
 const sanitizeQuestionType = (value: unknown) => {
@@ -175,14 +186,15 @@ const useQuestionListState = ({
   categoryValues,
   statusValues,
   pageSize,
+  initialFilters = {},
 }: UseQuestionListStateOptions) => {
-  const [filterType, setFilterType] = React.useState('all');
-  const [filterCategory, setFilterCategory] = React.useState('all');
-  const [filterTopicNumber, setFilterTopicNumber] = React.useState('all');
-  const [filterLanguage, setFilterLanguage] = React.useState('all');
-  const [filterStatus, setFilterStatus] = React.useState(DEFAULT_QUESTION_STATUS);
-  const [sortBy, setSortBy] = React.useState('newest');
-  const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
+  const [filterType, setFilterType] = React.useState(initialFilters.filterType || 'all');
+  const [filterCategory, setFilterCategory] = React.useState(initialFilters.filterCategory || 'all');
+  const [filterTopicNumber, setFilterTopicNumber] = React.useState(initialFilters.filterTopicNumber || 'all');
+  const [filterLanguage, setFilterLanguage] = React.useState(initialFilters.filterLanguage || 'all');
+  const [filterStatus, setFilterStatus] = React.useState(initialFilters.filterStatus || DEFAULT_QUESTION_STATUS);
+  const [sortBy, setSortBy] = React.useState(initialFilters.sortBy || 'newest');
+  const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch(initialFilters.searchTerm || '');
 
   const safeQuestions = React.useMemo(
     () => (Array.isArray(questions) ? questions : []),

@@ -43,6 +43,7 @@ type SaveQuestionResult = QuestionCacheItem & {
 type LocationState = {
   category?: string;
   type?: string;
+  returnTo?: string;
 };
 
 const normalizeQuestionId = (value: unknown): string => String(value || '').trim();
@@ -72,6 +73,19 @@ const QuestionFormPage = () => {
   const { invalidate } = useAppRefresh();
   const [isSaving, setSaving] = useState(false);
   const [isSyncingExamHistories, setIsSyncingExamHistories] = useState(false);
+
+  const returnToQuestionsPath = React.useMemo(() => {
+    const stateReturnTo = String(locationState.returnTo || '').trim();
+    if (stateReturnTo.startsWith('/questions')) return stateReturnTo;
+    return `/questions${location.search || ''}`;
+  }, [location.search, locationState.returnTo]);
+
+  const refreshQuestionListQueries = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.QUESTIONS], refetchType: 'all' }),
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.ESSAYS], refetchType: 'all' }),
+    ]);
+  };
 
   const mergeQuestionIntoCache = (nextQuestion: QuestionCacheItem | null | undefined) => {
     // Cập nhật cache theo đúng nhóm dữ liệu để danh sách không cần reload toàn trang sau khi lưu.
@@ -183,9 +197,9 @@ const QuestionFormPage = () => {
     // Điều hướng về danh sách nếu API không tìm thấy câu hỏi cần chỉnh sửa.
     if (isError) {
       toast.error('Không tìm thấy câu hỏi.');
-      navigate('/questions');
+      navigate(returnToQuestionsPath);
     }
-  }, [isError, navigate]);
+  }, [isError, navigate, returnToQuestionsPath]);
 
   useEffect(() => {
     // Form tạo mới luôn bắt đầu từ draft rỗng.
@@ -201,17 +215,18 @@ const QuestionFormPage = () => {
 
       if (result?.queued) {
         toast.success(result.message || 'Đã gửi yêu cầu chờ duyệt.');
+        await refreshQuestionListQueries();
       } else {
         mergeQuestionIntoCache(result);
         toast.success(isEditing ? 'Đã cập nhật câu hỏi.' : 'Đã tạo câu hỏi mới.');
-        await Promise.all([invalidate([QUERY_KEYS.QUESTIONS]), invalidate([QUERY_KEYS.ESSAYS])]);
+        await refreshQuestionListQueries();
         if (isEditing && questionId) {
           await invalidate([QUERY_KEYS.QUESTION_DETAIL, questionId]);
         }
       }
 
       if (isEditing) {
-        navigate('/questions');
+        navigate(returnToQuestionsPath);
       } else {
         if (resetForm) resetForm();
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -277,7 +292,7 @@ const QuestionFormPage = () => {
   const handleCancel = () => {
     // Hủy thao tác sẽ bỏ draft hiện tại và quay lại danh sách câu hỏi.
     dispatch({ type: 'RESET_DRAFT' });
-    navigate('/questions');
+    navigate(returnToQuestionsPath);
   };
 
   if (isLoading) {
