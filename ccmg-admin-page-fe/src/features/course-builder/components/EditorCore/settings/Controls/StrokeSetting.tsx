@@ -32,12 +32,15 @@ export const TextStrokeSetting = ({
   onChange,
 }: TextStrokeSettingProps) => {
   // Xử lý thay đổi từng phần
-  const handleChange = (key: keyof TextStroke, newVal: any) => {
-    let newStroke = { ...value, [key]: newVal };
+  const handleChange = (key: keyof TextStroke, newVal: string | number) => {
+    const newStroke: TextStroke = {
+      ...value,
+      [key]: key === "width" ? Number(newVal) : String(newVal),
+    };
 
     if (
       key === "width" &&
-      newVal > 0 &&
+      Number(newVal) > 0 &&
       (!value.color || value.color === "transparent")
     ) {
       newStroke.color = "#000000";

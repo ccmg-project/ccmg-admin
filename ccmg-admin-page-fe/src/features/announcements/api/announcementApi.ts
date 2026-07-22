@@ -1,4 +1,6 @@
 import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import { validateApi } from 'shared/api/validate';
+import { announcementListSchema } from './announcementSchemas';
 import type {
   Announcement,
   AnnouncementMutationResponse,
@@ -53,7 +55,11 @@ export const fetchAnnouncements = async (
   const queryString = toQueryString(params);
   const url = queryString ? `${BASE_URL}?${queryString}` : BASE_URL;
   const response = await apiFetch(url);
-  return handleResponse(response);
+  const payload = await handleResponse(response);
+  // Validate the list as a side effect (log-based); the raw payload shape is returned unchanged.
+  const list = Array.isArray(payload) ? payload : payload?.data;
+  validateApi(announcementListSchema, Array.isArray(list) ? list : [], 'announcements.fetchAnnouncements');
+  return payload;
 };
 
 export const createAnnouncement = async (

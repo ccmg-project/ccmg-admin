@@ -15,6 +15,7 @@ import {
   ColorSetting,
   SliderSetting,
 } from "../../settings/Controls";
+import type { EditorComponentProps, EditorRecord } from "../../types";
 
 export const VideoSettings = () => {
   const {
@@ -52,6 +53,29 @@ export const VideoSettings = () => {
     elementActions: node.data.props.content?.actions,
   }));
 
+  const initContent = (props: EditorComponentProps): EditorRecord => {
+    if (!props.content) props.content = {};
+    return props.content;
+  };
+
+  const initLayout = (props: EditorComponentProps): EditorRecord => {
+    if (!props.layout) props.layout = {};
+    return props.layout;
+  };
+
+  const initStyle = (props: EditorComponentProps): EditorRecord => {
+    if (!props.style) props.style = {};
+    if (!props.style.default) props.style.default = {};
+    return props.style.default;
+  };
+
+  const initPlayIcon = (content: EditorRecord): EditorRecord => {
+    if (!content.playIcon || typeof content.playIcon !== "object") {
+      content.playIcon = {};
+    }
+    return content.playIcon as EditorRecord;
+  };
+
   // CONTENT TAB
   const contentTab = (
     <div className="space-y-5">
@@ -65,9 +89,9 @@ export const VideoSettings = () => {
           { value: "none", label: "Self Hosted" },
         ]}
         onChange={(val) =>
-          setProp((props: any) => {
-            if (!props.content) props.content = {};
-            props.content.sourceType = val;
+          setProp((props: EditorComponentProps) => {
+            const content = initContent(props);
+            content.sourceType = val;
           })
         }
       />
@@ -84,9 +108,9 @@ export const VideoSettings = () => {
               : "https://www.youtube.com/watch?v=..."
         }
         onChange={(val) =>
-          setProp((props: any) => {
-            if (!props.content) props.content = {};
-            props.content.url = val;
+          setProp((props: EditorComponentProps) => {
+            const content = initContent(props);
+            content.url = val;
           })
         }
       />
@@ -101,9 +125,9 @@ export const VideoSettings = () => {
           <Checkbox
             checked={autoplay}
             onChange={(e) =>
-              setProp((props: any) => {
-                if (!props.content) props.content = {};
-                props.content.autoplay = e.target.checked;
+              setProp((props: EditorComponentProps) => {
+                const content = initContent(props);
+                content.autoplay = e.target.checked;
               })
             }
           >
@@ -115,9 +139,9 @@ export const VideoSettings = () => {
           <Checkbox
             checked={mute}
             onChange={(e) =>
-              setProp((props: any) => {
-                if (!props.content) props.content = {};
-                props.content.mute = e.target.checked;
+              setProp((props: EditorComponentProps) => {
+                const content = initContent(props);
+                content.mute = e.target.checked;
               })
             }
           >
@@ -127,9 +151,9 @@ export const VideoSettings = () => {
           <Checkbox
             checked={loop}
             onChange={(e) =>
-              setProp((props: any) => {
-                if (!props.content) props.content = {};
-                props.content.loop = e.target.checked;
+              setProp((props: EditorComponentProps) => {
+                const content = initContent(props);
+                content.loop = e.target.checked;
               })
             }
           >
@@ -139,9 +163,9 @@ export const VideoSettings = () => {
           <Checkbox
             checked={controls}
             onChange={(e) =>
-              setProp((props: any) => {
-                if (!props.content) props.content = {};
-                props.content.controls = e.target.checked;
+              setProp((props: EditorComponentProps) => {
+                const content = initContent(props);
+                content.controls = e.target.checked;
               })
             }
           >
@@ -167,9 +191,9 @@ export const VideoSettings = () => {
           { value: "9/16", label: "9:16 (Vertical)" },
         ]}
         onChange={(val) =>
-          setProp((props: any) => {
-            if (!props.layout) props.layout = {};
-            props.layout.aspectRatio = val;
+          setProp((props: EditorComponentProps) => {
+            const layout = initLayout(props);
+            layout.aspectRatio = val;
           })
         }
       />
@@ -189,9 +213,9 @@ export const VideoSettings = () => {
           label="Overlay Image (Thumbnail)"
           value={overlayImage}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.content) props.content = {};
-              props.content.overlayImage = val;
+            setProp((props: EditorComponentProps) => {
+              const content = initContent(props);
+              content.overlayImage = val;
             })
           }
         />
@@ -210,10 +234,9 @@ export const VideoSettings = () => {
                 { value: "none", label: "None" },
               ]}
               onChange={(val) =>
-                setProp((props: any) => {
-                  if (!props.content) props.content = {};
-                  if (!props.content.playIcon) props.content.playIcon = {};
-                  props.content.playIcon.style = val;
+                setProp((props: EditorComponentProps) => {
+                  const playIconRecord = initPlayIcon(initContent(props));
+                  playIconRecord.style = val;
                 })
               }
             />
@@ -223,10 +246,9 @@ export const VideoSettings = () => {
                   label="Icon Color"
                   value={playIcon?.color || "#ffffff"}
                   onChange={(val) =>
-                    setProp((props: any) => {
-                      if (!props.content) props.content = {};
-                      if (!props.content.playIcon) props.content.playIcon = {};
-                      props.content.playIcon.color = val;
+                    setProp((props: EditorComponentProps) => {
+                      const playIconRecord = initPlayIcon(initContent(props));
+                      playIconRecord.color = val;
                     })
                   }
                 />
@@ -236,10 +258,9 @@ export const VideoSettings = () => {
                   min={32}
                   max={128}
                   onChange={(val) =>
-                    setProp((props: any) => {
-                      if (!props.content) props.content = {};
-                      if (!props.content.playIcon) props.content.playIcon = {};
-                      props.content.playIcon.size = val;
+                    setProp((props: EditorComponentProps) => {
+                      const playIconRecord = initPlayIcon(initContent(props));
+                      playIconRecord.size = val;
                     })
                   }
                 />
@@ -259,9 +280,9 @@ export const VideoSettings = () => {
           label="Width"
           value={width}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.layout) props.layout = {};
-              props.layout.width = val;
+            setProp((props: EditorComponentProps) => {
+              const layout = initLayout(props);
+              layout.width = val;
             })
           }
         />
@@ -269,9 +290,9 @@ export const VideoSettings = () => {
           label="Height"
           value={height}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.layout) props.layout = {};
-              props.layout.height = val;
+            setProp((props: EditorComponentProps) => {
+              const layout = initLayout(props);
+              layout.height = val;
             })
           }
         />
@@ -279,10 +300,9 @@ export const VideoSettings = () => {
           label="Border Radius"
           values={borderRadius}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.style) props.style = {};
-              if (!props.style.default) props.style.default = {};
-              props.style.default.borderRadius = val;
+            setProp((props: EditorComponentProps) => {
+              const style = initStyle(props);
+              style.borderRadius = val;
             })
           }
         />
@@ -290,10 +310,9 @@ export const VideoSettings = () => {
           label="Box Shadow"
           value={boxShadow || "none"}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.style) props.style = {};
-              if (!props.style.default) props.style.default = {};
-              props.style.default.boxShadow = val;
+            setProp((props: EditorComponentProps) => {
+              const style = initStyle(props);
+              style.boxShadow = val;
             })
           }
         />
@@ -308,9 +327,9 @@ export const VideoSettings = () => {
       <ActionsSetting
         value={elementActions}
         onChange={(val) =>
-          setProp((props: any) => {
-            if (!props.content) props.content = {};
-            props.content.actions = val;
+          setProp((props: EditorComponentProps) => {
+            const content = initContent(props);
+            content.actions = val;
           })
         }
       />

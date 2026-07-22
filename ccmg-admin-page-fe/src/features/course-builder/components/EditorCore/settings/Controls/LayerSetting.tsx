@@ -16,6 +16,7 @@ import {
 
 import { InputSetting } from "./InputSetting";
 import { useLayerActions } from "../../hooks/useLayerActions";
+import type { EditorComponentProps, EditorRecord } from "../../types";
 
 const { Text } = Typography;
 
@@ -52,7 +53,7 @@ export const LayerSettings = ({ zIndex }: { zIndex: number }) => {
         label="Layer Name"
         value={customName || ""}
         placeholder={displayName}
-        onChange={(val) => setCustom((data: any) => (data.displayName = val))}
+        onChange={(val) => setCustom((data: EditorRecord) => (data.displayName = val))}
         prefix={<Type size={12} className="text-gray-400" />}
       />
 
@@ -61,7 +62,7 @@ export const LayerSettings = ({ zIndex }: { zIndex: number }) => {
         label="HTML ID"
         value={elementId || ""}
         placeholder="my-section-id"
-        onChange={(val) => setProp((props: any) => (props.elementId = val))}
+        onChange={(val) => setProp((props: EditorComponentProps) => (props.elementId = val))}
         prefix={<Hash size={12} className="text-gray-400" />}
       />
 
@@ -70,7 +71,7 @@ export const LayerSettings = ({ zIndex }: { zIndex: number }) => {
         label="CSS Classes"
         value={className || ""}
         placeholder="class-1 class-2"
-        onChange={(val) => setProp((props: any) => (props.className = val))}
+        onChange={(val) => setProp((props: EditorComponentProps) => (props.className = val))}
         prefix={<Code size={12} className="text-gray-400" />}
       />
 
@@ -78,7 +79,7 @@ export const LayerSettings = ({ zIndex }: { zIndex: number }) => {
       <ZIndexSetting
         value={zIndex}
         onChange={(val: number) =>
-          setProp((props: any) => {
+          setProp((props: EditorComponentProps) => {
             if (!props.style) props.style = {};
             if (!props.style.default) props.style.default = {};
             props.style.default.zIndex = val;
@@ -101,7 +102,14 @@ export const ZIndexSetting = ({
   onSendToBack,
   onIncrease,
   onDecrease,
-}: any) => {
+}: {
+  value?: number;
+  onChange: (value: number) => void;
+  onBringToFront: () => void;
+  onSendToBack: () => void;
+  onIncrease: () => void;
+  onDecrease: () => void;
+}) => {
   return (
     <div className="mb-4">
       <div className="flex justify-between items-center mb-1.5">

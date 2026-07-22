@@ -1,19 +1,8 @@
 import {
-  createContext,
-  useContext,
   useState,
   type ReactNode,
 } from "react";
-
-type DeviceType = "desktop" | "mobile";
-
-interface DeviceContextType {
-  device: DeviceType;
-  setDevice: (device: DeviceType) => void;
-  lockMobileDevice: boolean;
-}
-
-const DeviceContext = createContext<DeviceContextType | undefined>(undefined);
+import { DeviceContext, type DeviceType } from "./deviceContextState";
 
 export const DeviceProvider = ({
   children,
@@ -37,13 +26,4 @@ export const DeviceProvider = ({
       {children}
     </DeviceContext.Provider>
   );
-};
-
-export const useDevice = () => {
-  const context = useContext(DeviceContext);
-
-  if (!context) {
-    throw new Error("useDevice must be used within a DeviceProvider");
-  }
-  return context;
 };

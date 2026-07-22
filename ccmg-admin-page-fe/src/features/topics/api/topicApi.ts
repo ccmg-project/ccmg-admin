@@ -1,4 +1,6 @@
 import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import { validateApi } from 'shared/api/validate';
+import { lessonApiListSchema, topicApiListSchema } from './topicSchemas';
 import type {
   DuplicateTopicResult,
   Lesson,
@@ -7,7 +9,7 @@ import type {
   TopicFormValues,
 } from '../types';
 
-type ApiRecord = Record<string, any>;
+type ApiRecord = Record<string, unknown>;
 
 const buildTopicBaseUrl = (category: string) =>
   `/v1/categories/${encodeURIComponent(category)}/topics`;
@@ -15,7 +17,7 @@ const buildTopicBaseUrl = (category: string) =>
 const buildLessonBaseUrl = (category: string, topicId: string) =>
   `${buildTopicBaseUrl(category)}/${encodeURIComponent(topicId)}/lessons`;
 
-const unwrapData = <T>(payload: { data?: T } | T): T => {
+const unwrapData = <T>(payload: unknown): T => {
   if (payload && typeof payload === 'object' && 'data' in payload) {
     return (payload as { data?: T }).data as T;
   }
@@ -26,26 +28,26 @@ const unwrapData = <T>(payload: { data?: T } | T): T => {
 // Chuẩn hóa dữ liệu chủ đề để component không phụ thuộc trực tiếp vào tên field của backend.
 const normalizeTopic = (topic: ApiRecord = {}, fallbackCategory = ''): Topic => ({
   ...topic,
-  id: topic.id || topic._id,
-  category: topic.category || fallbackCategory,
-  topicName: topic.topicName || topic.name || '',
-  description: topic.description || '',
+  id: String(topic.id || topic._id || ''),
+  category: String(topic.category || fallbackCategory),
+  topicName: String(topic.topicName || topic.name || ''),
+  description: String(topic.description || ''),
 });
 
 // Chuẩn hóa dữ liệu bài học và đảm bảo field hiển thị luôn có giá trị mặc định.
 const normalizeLesson = (lesson: ApiRecord = {}): Lesson => ({
   ...lesson,
-  id: lesson.id || lesson._id,
-  lessonName: lesson.lessonName || lesson.name || '',
-  description: lesson.description || '',
-  content: lesson.content || '',
-  imageUrl: lesson.imageUrl || '',
+  id: String(lesson.id || lesson._id || ''),
+  lessonName: String(lesson.lessonName || lesson.name || ''),
+  description: String(lesson.description || ''),
+  content: String(lesson.content || ''),
+  imageUrl: String(lesson.imageUrl || ''),
   order: Number.isFinite(Number(lesson.order)) ? Number(lesson.order) : 0,
 });
 
 // Hỗ trợ nhiều dạng response danh sách để FE tương thích API phân trang mới và response cũ.
-const normalizeList = (payload: any): ApiRecord[] => {
-  const data = unwrapData<any>(payload);
+const normalizeList = (payload: unknown): ApiRecord[] => {
+  const data = unwrapData<ApiRecord | ApiRecord[]>(payload);
   if (Array.isArray(data)) return data;
   if (Array.isArray(data?.items)) return data.items;
   if (Array.isArray(data?.data)) return data.data;
@@ -65,7 +67,7 @@ const fetchPaginatedList = async (baseUrl: string): Promise<ApiRecord[]> => {
     });
     const response = await apiFetch(`${baseUrl}?${query.toString()}`);
     const payload = await handleResponse(response);
-    const data = unwrapData<any>(payload);
+    const data = unwrapData<ApiRecord>(payload);
 
     items.push(...normalizeList(payload));
     totalPages = Number(data?.totalPages || 1);
@@ -77,13 +79,17 @@ const fetchPaginatedList = async (baseUrl: string): Promise<ApiRecord[]> => {
 
 export const getTopics = async (category: string): Promise<Topic[]> => {
   const topics = await fetchPaginatedList(buildTopicBaseUrl(category));
+  // Validate raw items as a side effect (log-based); the client normalizes via normalizeTopic.
+  validateApi(topicApiListSchema, topics, 'topics.getTopics');
   return topics.map((topic) => normalizeTopic(topic, category));
 };
 
 export const getTopic = async (category: string, topicId: string): Promise<Topic> => {
   const response = await apiFetch(`${buildTopicBaseUrl(category)}/${encodeURIComponent(topicId)}`);
   const payload = await handleResponse(response);
-  return normalizeTopic(unwrapData<ApiRecord>(payload), category);
+  const raw = unwrapData<ApiRecord>(payload);
+  validateApi(topicApiListSchema.element, raw ?? {}, 'topics.getTopic');
+  return normalizeTopic(raw, category);
 };
 
 export const createTopic = async (
@@ -140,6 +146,8 @@ export const checkDuplicateTopic = async (
 
 export const getLessons = async (category: string, topicId: string): Promise<Lesson[]> => {
   const lessons = await fetchPaginatedList(buildLessonBaseUrl(category, topicId));
+  // Validate raw items as a side effect (log-based); the client normalizes via normalizeLesson.
+  validateApi(lessonApiListSchema, lessons, 'topics.getLessons');
   return lessons.map(normalizeLesson);
 };
 
@@ -150,7 +158,9 @@ export const getLesson = async (
 ): Promise<Lesson> => {
   const response = await apiFetch(`${buildLessonBaseUrl(category, topicId)}/${encodeURIComponent(lessonId)}`);
   const payload = await handleResponse(response);
-  return normalizeLesson(unwrapData<ApiRecord>(payload));
+  const raw = unwrapData<ApiRecord>(payload);
+  validateApi(lessonApiListSchema.element, raw ?? {}, 'topics.getLesson');
+  return normalizeLesson(raw);
 };
 
 export const createLesson = async (

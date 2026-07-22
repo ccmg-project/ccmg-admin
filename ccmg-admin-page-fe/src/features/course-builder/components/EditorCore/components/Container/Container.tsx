@@ -3,9 +3,11 @@ import { ContainerSettings } from "./ContainerSettings";
 import { useActionHandler } from "../../hooks/useActionHandler";
 
 import { resolveStyles } from "../../utils/styleResolver";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useDevice } from "../../contexts/deviceContextState";
+import type { EditorComponentProps } from "../../types";
+import { isEditorBoxValue, isEditorRadiusValue } from "../../types";
 
-export const Container = (props: any) => {
+export const Container = (props: EditorComponentProps) => {
   const { device } = useDevice();
   const activeProps = resolveStyles(props, device, false);
 
@@ -39,7 +41,7 @@ export const Container = (props: any) => {
   } = activeProps;
   const {
     id,
-    connectors: { connect, drag },
+    connectors: { connect, drag: _drag },
   } = useNode();
 
   const { enabled, actions: editorActions } = useEditor((state) => ({
@@ -79,7 +81,7 @@ export const Container = (props: any) => {
         backgroundPosition: backgroundPosition || "center",
         backgroundRepeat: backgroundRepeat || "no-repeat",
         padding:
-          typeof padding === "object"
+          isEditorBoxValue(padding)
             ? `${padding.top}px ${padding.right}px ${padding.bottom}px ${padding.left}px`
             : `${padding}px`,
         width: width || "100%",
@@ -90,9 +92,9 @@ export const Container = (props: any) => {
         borderWidth: borderWidth ? `${borderWidth}px` : undefined,
         borderStyle: borderStyle || "solid",
         borderColor: borderColor || "transparent",
-        borderRadius: borderRadius
+        borderRadius: isEditorRadiusValue(borderRadius)
           ? `${borderRadius.tl}px ${borderRadius.tr}px ${borderRadius.br}px ${borderRadius.bl}px`
-          : undefined,
+          : borderRadius,
         boxShadow: boxShadow || "none",
         overflow: overflow || "visible",
         zIndex: zIndex || 0,

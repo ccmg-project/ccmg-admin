@@ -2,9 +2,20 @@ import { useEditor, useNode } from "@craftjs/core";
 import styled from "styled-components";
 
 import { TableSettings } from "./TableSettings";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useDevice } from "../../contexts/deviceContextState";
 import { resolveStyles } from "../../utils/styleResolver";
 import ContentEditableComponent from "../../settings/ContentEditable";
+import type { EditorComponentProps, EditorRecord } from "../../types";
+import {
+  createDefaultTableCell,
+  isTableActiveCell,
+  isTableCellRecord,
+  isTableData,
+  type NormalizedTableCell,
+  type TableCell,
+  type TableData,
+  type TableRow,
+} from "./tableTypes";
 
 // Styled Components
 const TableWrapper = styled.div`
@@ -131,7 +142,22 @@ const StyledTable = styled.table<{
   }
 `;
 
-export const Table = (props: any) => {
+type TableResolvedProps = EditorRecord & {
+  data?: TableData;
+  hasHeader?: boolean;
+  activeCell?: unknown;
+};
+
+const toText = (value: unknown, fallback = "") =>
+  value === undefined || value === null ? fallback : String(value);
+
+const toNumber = (value: unknown, fallback: number) =>
+  typeof value === "number" ? value : Number(value) || fallback;
+
+const toBoolean = (value: unknown, fallback: boolean) =>
+  typeof value === "boolean" ? value : fallback;
+
+export const Table = (props: EditorRecord) => {
   const {
     connectors: { connect },
     selected,
@@ -145,10 +171,10 @@ export const Table = (props: any) => {
   }));
 
   const { device } = useDevice();
-  const activeProps = resolveStyles(props, device, false);
+  const activeProps = resolveStyles(props, device, false) as TableResolvedProps;
 
   const {
-    data,
+    data: rawData,
     hasHeader,
     activeCell,
     color,
@@ -173,6 +199,9 @@ export const Table = (props: any) => {
     className,
   } = activeProps;
 
+  const data = isTableData(rawData) ? rawData : [];
+  const resolvedActiveCell = isTableActiveCell(activeCell) ? activeCell : null;
+
   // With resolveStyles, top/left are already resolved for mobile
   const resolvedTop = top === undefined ? "auto" : top;
   const resolvedLeft = left === undefined ? "auto" : left;
@@ -184,7 +213,7 @@ export const Table = (props: any) => {
       : "absolute"; // Need to check if this logic still holds. resolveStyles sets top/left '0px' for mobile usually if handled there, but wait.
 
   // helper normalize cell data
-  const getCell = (cell: any) => {
+  const getCell = (cell: TableCell): NormalizedTableCell => {
     if (typeof cell === "string") {
       return {
         value: cell,
@@ -198,25 +227,26 @@ export const Table = (props: any) => {
     }
 
     // cell data mặc định
-    const cellData = {
-      value: cell.value || "",
-      image: cell.image || null, // trường chứa URL ảnh
-      imageWidth: cell.imageWidth || "100px", // trường chứa size ảnh
-      layout: cell.layout || "vertical", // bố cục: vertical | horizontal
-      rowSpan: cell.rowSpan || 1,
-      colSpan: cell.colSpan || 1,
-      visible: cell.visible !== undefined ? cell.visible : true,
+    const cellData: NormalizedTableCell = {
+      value: toText(cell.value),
+      image: typeof cell.image === "string" ? cell.image : null, // trường chứa URL ảnh
+      imageWidth: toText(cell.imageWidth, "100px"), // trường chứa size ảnh
+      layout: toText(cell.layout, "vertical"), // bố cục: vertical | horizontal
+      rowSpan: toNumber(cell.rowSpan, 1),
+      colSpan: toNumber(cell.colSpan, 1),
+      visible: toBoolean(cell.visible, true),
     };
 
     // merge mobile props if device is mobile
     // Note: cell.mobile is internal to cell data, not handled by resolveStyles.
     // We keep this manual merge as is because cell data structure is custom.
     if (device === "mobile" && cell.mobile) {
-      if (cell.mobile.image !== undefined) cellData.image = cell.mobile.image;
+      if (typeof cell.mobile.image === "string")
+        cellData.image = cell.mobile.image;
       if (cell.mobile.imageWidth !== undefined)
-        cellData.imageWidth = cell.mobile.imageWidth;
+        cellData.imageWidth = toText(cell.mobile.imageWidth, "100px");
       if (cell.mobile.layout !== undefined)
-        cellData.layout = cell.mobile.layout;
+        cellData.layout = toText(cell.mobile.layout, "vertical");
     }
 
     return cellData;
@@ -227,29 +257,26 @@ export const Table = (props: any) => {
     colIndex: number,
     value: string,
   ) => {
-    setProp((p: any) => {
+    setProp((p: EditorComponentProps) => {
       // p.content.data nested access
       if (!p.content) p.content = {};
-      if (!p.content.data) return;
+      if (!isTableData(p.content.data)) return;
 
       const currentCell = p.content.data[rowIndex][colIndex];
       if (typeof currentCell === "string") {
         p.content.data[rowIndex][colIndex] = {
-          value,
+          ...createDefaultTableCell(value),
           image: null,
           layout: "vertical",
-          rowSpan: 1,
-          colSpan: 1,
-          visible: true,
         };
-      } else {
-        p.content.data[rowIndex][colIndex].value = value;
+      } else if (isTableCellRecord(currentCell)) {
+        currentCell.value = value;
       }
     }, 500);
   };
 
   const setActive = (row: number, col: number) => {
-    setProp((p: any) => {
+    setProp((p: EditorComponentProps) => {
       if (!p.content) p.content = {};
       p.content.activeCell = { row, col };
     });
@@ -257,7 +284,7 @@ export const Table = (props: any) => {
 
   // helper render cell
   const renderCell = (
-    rawCell: any,
+    rawCell: TableCell,
     rIndex: number,
     cIndex: number,
     isHeader: boolean,
@@ -265,7 +292,8 @@ export const Table = (props: any) => {
     const cell = getCell(rawCell);
     if (!cell.visible) return null;
 
-    const isActive = activeCell?.row === rIndex && activeCell?.col === cIndex;
+    const isActive =
+      resolvedActiveCell?.row === rIndex && resolvedActiveCell?.col === cIndex;
     const CellTag = isHeader ? "th" : "td";
 
     return (
@@ -282,9 +310,9 @@ export const Table = (props: any) => {
         }}
       >
         <CellContent
-          $textAlign={textAlign}
+          $textAlign={toText(textAlign, "left")}
           $layout={cell.layout}
-          $verticalAlign={verticalAlign || "flex-start"}
+          $verticalAlign={toText(verticalAlign, "flex-start")}
         >
           {/* hiển thị ảnh nếu có */}
           {cell.image && (
@@ -309,7 +337,9 @@ export const Table = (props: any) => {
 
   return (
     <TableWrapper
-      ref={(ref: any) => connect(ref)}
+      ref={(ref: HTMLDivElement | null) => {
+        if (ref) connect(ref);
+      }}
       id={elementId || undefined}
       className={`p-2 ${
         enabled ? "hover:border-blue-500" : ""
@@ -340,7 +370,7 @@ export const Table = (props: any) => {
         {hasHeader && data.length > 0 && (
           <thead>
             <tr>
-              {data[0].map((rawCell: any, colIndex: number) =>
+              {data[0].map((rawCell: TableCell, colIndex: number) =>
                 renderCell(rawCell, 0, colIndex, true),
               )}
             </tr>
@@ -349,11 +379,11 @@ export const Table = (props: any) => {
 
         {/* Render Body */}
         <tbody>
-          {data.slice(hasHeader ? 1 : 0).map((row: any[], rIndex: number) => {
+          {data.slice(hasHeader ? 1 : 0).map((row: TableRow, rIndex: number) => {
             const actualRow = hasHeader ? rIndex + 1 : rIndex;
             return (
               <tr key={actualRow}>
-                {row.map((cell: any, cIdx: number) =>
+                {row.map((cell: TableCell, cIdx: number) =>
                   renderCell(cell, actualRow, cIdx, false),
                 )}
               </tr>

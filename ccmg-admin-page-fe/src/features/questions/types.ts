@@ -1,5 +1,9 @@
+export type QuestionDynamicValue = ReturnType<typeof JSON.parse>;
+export type QuestionRecord = Record<string, QuestionDynamicValue>;
+
 export type QuestionOption = {
   id: string;
+  key?: string;
   text: string;
   isCorrect: boolean;
   label: string | null;

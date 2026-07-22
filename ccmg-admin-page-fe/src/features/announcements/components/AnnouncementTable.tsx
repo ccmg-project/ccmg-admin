@@ -200,11 +200,9 @@ const AnnouncementTable = ({
           row: DraggableBodyRow,
         },
       }}
-      onRow={
-        ((_, index) => ({
-          'data-row-index': (currentPage - 1) * itemsPerPage + Number(index || 0),
-        })) as any
-      }
+      onRow={(_: Announcement, index?: number) => ({
+        'data-row-index': (currentPage - 1) * itemsPerPage + Number(index || 0),
+      }) as React.HTMLAttributes<HTMLTableRowElement>}
       scroll={{ x: 1100 }}
     />
   );

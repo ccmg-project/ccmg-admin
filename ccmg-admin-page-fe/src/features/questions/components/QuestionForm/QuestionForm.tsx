@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Form, Layout, Flex, Affix, Tabs } from 'antd';
-import { SaveOutlined } from '@ant-design/icons';
 import { toast } from 'react-toastify';
 import useQuestionForm from '../../hooks/useQuestionForm';
 import { useDuplicateCheck } from '../../hooks/useDuplicateCheck';
@@ -15,17 +14,19 @@ import QuestionVoiceSection from './QuestionVoiceSection';
 import QuestionMetadataSection from './QuestionMetadataSection';
 import QuestionDictionaryPanel from './QuestionDictionaryPanel';
 import QuestionPreviewModal from '../QuestionList/QuestionPreviewModal';
-import { generateQuestionVoiceFromText, commitQuestionVoiceTtsJob, uploadQuestionVoiceFile } from 'features/questions/api/questionVoiceApi';
+import { generateQuestionVoiceFromText, commitQuestionVoiceTtsJob } from 'features/questions/api/questionVoiceApi';
 import { getDictionaryDefinitionById } from 'features/dictionaries/api/dictionaryApi';
+import type { QuestionDynamicValue, QuestionRecord } from '../../types';
+import type { QuestionFormValues } from '../../hooks/useQuestionForm';
 
 const { Content, Sider } = Layout;
 export interface QuestionFormProps {
-  draft: any;
+  draft: QuestionRecord | null;
   isEditing: boolean;
-  onSave: (data: any, helpers: any) => void;
+  onSave: (data: QuestionFormValues, helpers: { resetForm: () => void }) => void;
   onCancel: () => void;
   isSaving: boolean;
-  examHistoryUsage: any;
+  examHistoryUsage: QuestionRecord | null;
   isExamHistoryUsageLoading: boolean;
   onSyncExamHistories: () => void;
   isSyncingExamHistories: boolean;
@@ -42,7 +43,7 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
   onSyncExamHistories,
   isSyncingExamHistories,
 }) => {
-  const { formMethods, createEmptyOption, questionType } = useQuestionForm(draft);
+  const { formMethods, questionType } = useQuestionForm(draft);
   const { handleSubmit, formState: { isDirty }, watch } = formMethods;
 
   // Language State
@@ -61,9 +62,9 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
     
     // Extract dictionary IDs from annotations
     if (draft?.translations) {
-      Object.values(draft.translations).forEach((trans: any) => {
+      (Object.values(draft.translations) as QuestionRecord[]).forEach((trans) => {
         const annotations = trans?.annotations || [];
-        annotations.forEach((item: any) => {
+        (annotations as QuestionRecord[]).forEach((item) => {
           const dictId = String(item?.dictionaryId || '').trim();
           if (dictId) missingDefinitionIds.add(dictId);
         });
@@ -94,13 +95,13 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
   const [audioPreviewState, setAudioPreviewState] = React.useState<Record<string, { audioKey: string; audioUrl: string }>>({});
 
   // Annotation State
-  const [contentAnnotatedTerms, setContentAnnotatedTerms] = React.useState<any[]>([]);
-  const [explanationAnnotatedTerms, setExplanationAnnotatedTerms] = React.useState<any[]>([]);
-  const [optionAnnotatedTerms, setOptionAnnotatedTerms] = React.useState<Record<string, any[]>>({});
+  const [contentAnnotatedTerms, setContentAnnotatedTerms] = React.useState<QuestionRecord[]>([]);
+  const [explanationAnnotatedTerms, setExplanationAnnotatedTerms] = React.useState<QuestionRecord[]>([]);
+  const [optionAnnotatedTerms, setOptionAnnotatedTerms] = React.useState<Record<string, QuestionRecord[]>>({});
 
   // Dictionary State
-  const [dictionaryPanelState, setDictionaryPanelState] = React.useState<any>({ visible: false });
-  const [selectedDictionaryRange, setSelectedDictionaryRange] = React.useState<any>({});
+  const [dictionaryPanelState, setDictionaryPanelState] = React.useState<QuestionRecord>({ visible: false });
+  const [selectedDictionaryRange, setSelectedDictionaryRange] = React.useState<QuestionRecord>({});
   const [isDictionaryModalOpen, setIsDictionaryModalOpen] = React.useState(false);
 
   // Preview State
@@ -120,12 +121,12 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
   const category = watch('category');
   const options = watch('translations.vi.answers');
   const correctAnswerId = React.useMemo(() => {
-    const activeOption = options?.find((opt: any) => opt?.isCorrect);
+    const activeOption = options?.find((opt) => opt?.isCorrect);
     if (!activeOption) return undefined;
     
     // In some components the ID is assigned dynamically by index if missing
     const index = options?.indexOf(activeOption);
-    return activeOption.id || (activeOption as any).key || String.fromCharCode(65 + (index >= 0 ? index : 0));
+    return activeOption.id || activeOption.key || String.fromCharCode(65 + (index >= 0 ? index : 0));
   }, [options]);
   const { duplicateError } = useDuplicateCheck({
     content,
@@ -146,7 +147,7 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
   else if (!canSyncByUsage) syncExamHistoryTooltip = 'Lịch sử thi đã đồng bộ với phiên bản câu hỏi hiện tại.';
   else if (isDirty) syncExamHistoryTooltip = 'Vui lòng lưu câu hỏi trước khi đồng bộ lịch sử thi.';
 
-  const handleFormSubmit = (data: any) => {
+  const handleFormSubmit = (data: QuestionFormValues) => {
     // This will be expanded with the massive submission logic
     onSave(data, {
       resetForm: () => formMethods.reset()
@@ -217,9 +218,9 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
         }));
         
         toast.success('Đã tạo và gắn giọng đọc thành công vào câu hỏi.');
-      } catch (error: any) {
+      } catch (error: unknown) {
         // Thông báo lỗi nếu có trục trặc trong quá trình tạo hoặc commit
-        toast.error(error.message || 'Có lỗi xảy ra khi tạo giọng đọc.');
+        toast.error(error instanceof Error ? error.message : 'Có lỗi xảy ra khi tạo giọng đọc.');
       } finally {
         // Tắt trạng thái loading
         setIsGeneratingVoice(false);
@@ -241,7 +242,7 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
       }
 
       // Lấy optionId (A, B, C, D...) từ đáp án
-      const optionId = option.id || (option as any).key || String.fromCharCode(65 + optionIndex);
+      const optionId = option.id || option.key || String.fromCharCode(65 + optionIndex);
 
       // Đánh dấu đang tạo voice cho đáp án này
       setIsGeneratingOptionVoiceById((prev) => ({ ...prev, [optionIndex]: true }));
@@ -279,8 +280,8 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
         }));
 
         toast.success(`Đã tạo giọng đọc cho đáp án ${String.fromCharCode(65 + optionIndex)}.`);
-      } catch (error: any) {
-        toast.error(error.message || `Lỗi khi tạo giọng đọc cho đáp án ${String.fromCharCode(65 + optionIndex)}.`);
+      } catch (error: unknown) {
+        toast.error(error instanceof Error ? error.message : `Lỗi khi tạo giọng đọc cho đáp án ${String.fromCharCode(65 + optionIndex)}.`);
       } finally {
         setIsGeneratingOptionVoiceById((prev) => ({ ...prev, [optionIndex]: false }));
       }
@@ -288,7 +289,7 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
     handleTTSUpload: async () => {
       toast.info('Tính năng tải file âm thanh đang được nâng cấp. Vui lòng thử lại sau.');
     },
-    handleTTSOptionUpload: async (optionIndex: number) => {
+    handleTTSOptionUpload: async (_optionIndex: number) => {
       toast.info(`Tính năng tải file âm thanh cho đáp án đang được nâng cấp. Vui lòng thử lại sau.`);
     },
     handleQuestionContentSelection: (e) => { console.log('select content', e); },
@@ -350,7 +351,7 @@ const QuestionForm: React.FC<QuestionFormProps> = ({
           
           <QuestionDictionaryPanel />
           <QuestionPreviewModal 
-            question={showPreview ? formMethods.getValues() as any : null} 
+            question={showPreview ? formMethods.getValues() as QuestionDynamicValue : null}
             onClose={() => setShowPreview(false)} 
           />
         </Form>

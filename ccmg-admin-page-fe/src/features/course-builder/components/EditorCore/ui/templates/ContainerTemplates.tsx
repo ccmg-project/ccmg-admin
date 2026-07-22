@@ -2,6 +2,7 @@ import React from "react";
 import { Element } from "@craftjs/core";
 import { Container } from "../../components";
 import { getThumbnailThemeColor } from "./utils/themeHelper";
+import type { TemplateItem, TemplateStyleState } from "./types";
 
 // base style
 const BASE_STYLE = {
@@ -27,7 +28,7 @@ const BASE_STYLE = {
 type ContainerConfig = {
   name: string;
   category: string;
-  props?: Partial<typeof BASE_STYLE & { [key: string]: any }>;
+  props?: TemplateStyleState<typeof BASE_STYLE>;
 };
 
 // Factory Function
@@ -40,11 +41,11 @@ const createContainerTemplate = (config: ContainerConfig) => {
   const {
     width,
     height,
-    display,
-    flexDirection,
-    justifyContent,
-    alignItems,
-    gap,
+    display: _display,
+    flexDirection: _flexDirection,
+    justifyContent: _justifyContent,
+    alignItems: _alignItems,
+    gap: _gap,
     ...styleProps
   } = mergedProps;
 
@@ -94,7 +95,8 @@ const createContainerTemplate = (config: ContainerConfig) => {
 
           // Layout Simulation
           display: "flex",
-          flexDirection: mergedProps.flexDirection as any,
+          flexDirection:
+            mergedProps.flexDirection as React.CSSProperties["flexDirection"],
           gap: "4px",
           padding: "4px",
           alignItems: "center",
@@ -173,14 +175,7 @@ export const ContainerTemplateGroups = Object.entries(
       });
       return acc;
     },
-    {} as Record<
-      string,
-      Array<{
-        name: string;
-        component: React.ReactNode;
-        thumbnail: React.ReactNode;
-      }>
-    >,
+    {} as Record<string, TemplateItem[]>,
   ),
 ).map(([category, items]) => ({
   category,

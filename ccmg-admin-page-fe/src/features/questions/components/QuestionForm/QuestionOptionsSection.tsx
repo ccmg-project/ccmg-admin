@@ -1,34 +1,36 @@
 import React from 'react';
-import { Card, Button, Typography, Space } from 'antd';
+import { Card, Button, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useFieldArray, useFormContext } from 'react-hook-form';
 import DraggableOption from './DraggableOption';
 import { useQuestionFormContext } from './QuestionFormContext';
 import { createEmptyQuestionOption } from '../../utils/questionOptionUtils';
 import { SUPPORTED_LANGUAGES } from '../../constants';
+import type { QuestionFormValues } from '../../hooks/useQuestionForm';
+import type { QuestionOption, QuestionRecord } from '../../types';
 
 const { Text } = Typography;
 
 const QuestionOptionsSection: React.FC<{ langCode: string }> = ({ langCode }) => {
-  const { control, formState: { errors }, watch, setValue, getValues, clearErrors } = useFormContext();
+  const { control, formState: { errors }, watch, setValue, getValues, clearErrors } = useFormContext<QuestionFormValues>();
   const { 
-    dictionaryPanelState,
     handleAnnotationTermClick,
     draft,
     dictionaryDefinitionMap,
   } = useQuestionFormContext();
 
-  const langAnnotations = draft?.translations?.[langCode]?.annotations || [];
-  const optionAnnotatedTerms: Record<string, any[]> = {};
-  langAnnotations.filter((a: any) => String(a.field).toLowerCase() === 'option').forEach((a: any) => {
-    if (!optionAnnotatedTerms[a.optionIndex]) optionAnnotatedTerms[a.optionIndex] = [];
-    optionAnnotatedTerms[a.optionIndex].push(a);
+  const langAnnotations = (draft?.translations?.[langCode]?.annotations || []) as QuestionRecord[];
+  const optionAnnotatedTerms: Record<string, QuestionRecord[]> = {};
+  langAnnotations.filter((annotation) => String(annotation.field).toLowerCase() === 'option').forEach((annotation) => {
+    const optionIndex = String(annotation.optionIndex ?? '');
+    if (!optionAnnotatedTerms[optionIndex]) optionAnnotatedTerms[optionIndex] = [];
+    optionAnnotatedTerms[optionIndex].push(annotation);
   });
 
   const optionsFieldName = `translations.${langCode}.answers`;
   const { fields, append, remove } = useFieldArray({
     control,
-    name: optionsFieldName as any,
+    name: optionsFieldName as 'translations.vi.answers',
   });
 
   const watchedOptions = watch(optionsFieldName) || [];
@@ -39,7 +41,7 @@ const QuestionOptionsSection: React.FC<{ langCode: string }> = ({ langCode }) =>
     (dragIndex: number, hoverIndex: number) => {
       SUPPORTED_LANGUAGES.forEach(lang => {
         const path = `translations.${lang.code}.answers`;
-        const currentLangOptions = getValues(path) || [];
+        const currentLangOptions = (getValues(path as 'translations.vi.answers') || []) as QuestionOption[];
         if (currentLangOptions.length > dragIndex) {
           const newOptions = [...currentLangOptions];
           const draggedOption = newOptions[dragIndex];
@@ -57,8 +59,8 @@ const QuestionOptionsSection: React.FC<{ langCode: string }> = ({ langCode }) =>
     (index: number) => {
       SUPPORTED_LANGUAGES.forEach(lang => {
         const path = `translations.${lang.code}.answers`;
-        const currentLangOptions = getValues(path) || [];
-        const updatedOptions = currentLangOptions.map((opt: any, i: number) => ({
+        const currentLangOptions = (getValues(path as 'translations.vi.answers') || []) as QuestionOption[];
+        const updatedOptions = currentLangOptions.map((opt, i) => ({
           ...opt,
           isCorrect: i === index,
         }));
@@ -76,7 +78,7 @@ const QuestionOptionsSection: React.FC<{ langCode: string }> = ({ langCode }) =>
     SUPPORTED_LANGUAGES.forEach(lang => {
       if (lang.code !== langCode) {
         const path = `translations.${lang.code}.answers`;
-        const otherOptions = getValues(path) || [];
+        const otherOptions = (getValues(path as 'translations.vi.answers') || []) as QuestionOption[];
         setValue(path, [...otherOptions, createEmptyQuestionOption()], { shouldDirty: true });
       }
     });
@@ -87,8 +89,8 @@ const QuestionOptionsSection: React.FC<{ langCode: string }> = ({ langCode }) =>
     SUPPORTED_LANGUAGES.forEach(lang => {
       if (lang.code !== langCode) {
         const path = `translations.${lang.code}.answers`;
-        const otherOptions = getValues(path) || [];
-        const newOptions = otherOptions.filter((_: any, idx: number) => idx !== indexToRemove);
+        const otherOptions = (getValues(path as 'translations.vi.answers') || []) as QuestionOption[];
+        const newOptions = otherOptions.filter((_, idx) => idx !== indexToRemove);
         setValue(path, newOptions, { shouldDirty: true, shouldValidate: true });
       }
     });
@@ -143,7 +145,7 @@ const QuestionOptionsSection: React.FC<{ langCode: string }> = ({ langCode }) =>
                 handleAnnotationTermClick(payload, 'OPTION', idx);
               }
             }}
-            onLiveTextChange={(idx, val) => {
+            onLiveTextChange={(_idx, _val) => {
               // TODO: Live text change handling for TTS updates
             }}
           />

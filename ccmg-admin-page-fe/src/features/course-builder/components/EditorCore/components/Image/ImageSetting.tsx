@@ -15,7 +15,8 @@ import {
   ColorSetting,
 } from "../../settings/Controls";
 import { useResponsiveProp } from "../../hooks/useResponsiveProp";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useDevice } from "../../contexts/deviceContextState";
+import type { EditorComponentProps } from "../../types";
 
 export const ImageSettings = () => {
   const { device } = useDevice();
@@ -65,7 +66,7 @@ export const ImageSettings = () => {
     useResponsiveProp("borderColor");
 
   const setLayoutValue = (key: "width" | "height", value: string) => {
-    setProp((props: any) => {
+    setProp((props: EditorComponentProps) => {
       if (!props.layout) props.layout = {};
 
       if (device === "mobile") {
@@ -85,7 +86,7 @@ export const ImageSettings = () => {
   };
 
   const setFullWidthLayout = () => {
-    setProp((props: any) => {
+    setProp((props: EditorComponentProps) => {
       if (!props.layout) props.layout = {};
 
       if (device === "mobile") {
@@ -107,7 +108,7 @@ export const ImageSettings = () => {
   };
 
   const setEdgeToEdgeLayout = () => {
-    setProp((props: any) => {
+    setProp((props: EditorComponentProps) => {
       if (!props.layout) props.layout = {};
 
       if (device === "mobile") {
@@ -185,7 +186,7 @@ export const ImageSettings = () => {
         label="Upload Image"
         value={src}
         onChange={(val) =>
-          setProp((props: any) => {
+          setProp((props: EditorComponentProps) => {
             if (!props.content) props.content = {};
             props.content.src = val;
           })
@@ -196,7 +197,7 @@ export const ImageSettings = () => {
         value={alt}
         placeholder="Image description"
         onChange={(val) =>
-          setProp((props: any) => {
+          setProp((props: EditorComponentProps) => {
             if (!props.content) props.content = {};
             props.content.alt = val;
           })
@@ -208,7 +209,7 @@ export const ImageSettings = () => {
         value={caption}
         placeholder="Image caption"
         onChange={(val) =>
-          setProp((props: any) => {
+          setProp((props: EditorComponentProps) => {
             if (!props.content) props.content = {};
             props.content.caption = val;
           })
@@ -386,7 +387,7 @@ export const ImageSettings = () => {
       <ActionsSetting
         value={elementActions}
         onChange={(val) =>
-          setProp((props: any) => {
+          setProp((props: EditorComponentProps) => {
             if (!props.content) props.content = {};
             props.content.actions = val;
           })

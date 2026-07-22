@@ -1,18 +1,19 @@
 import React from "react";
 import type { CraftComponentProps } from "../../craft-types";
 
+type CraftConnector = (element: HTMLElement | null) => HTMLElement | null;
+
 interface CraftButtonProps extends CraftComponentProps {
   className?: string;
   onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
   onMouseEnter?: (e: React.MouseEvent<HTMLDivElement>) => void;
   onMouseLeave?: (e: React.MouseEvent<HTMLDivElement>) => void;
   id?: string;
-  // Cho phép bọc custom component (như ContentEditable trên Admin)
   as?: React.ElementType;
-  html?: string; // Dành riêng cho ContentEditable
-  onChange?: any; // Dành riêng cho ContentEditable
-  connect?: any; // Dành cho CraftJS
-  drag?: any; // Dành cho CraftJS
+  html?: string;
+  onChange?: React.FormEventHandler<HTMLElement>;
+  connect?: CraftConnector;
+  drag?: CraftConnector;
 }
 
 export const CraftButton = React.forwardRef<HTMLElement, CraftButtonProps>(({
@@ -83,7 +84,7 @@ export const CraftButton = React.forwardRef<HTMLElement, CraftButtonProps>(({
       : {}),
     alignItems: verticalAlign,
     justifyContent: textAlign,
-    display: "flex", // Đảm bảo verticalAlign và textAlign hoạt động trên div
+    display: "flex",
     top: top === undefined ? "auto" : top,
     left: left === undefined ? "auto" : left,
     boxShadow,
@@ -103,7 +104,6 @@ export const CraftButton = React.forwardRef<HTMLElement, CraftButtonProps>(({
     ...rest
   };
 
-  // Nếu là ContentEditable (trên Admin)
   if (Component !== "div" && html !== undefined) {
     return (
       <Component
@@ -117,7 +117,6 @@ export const CraftButton = React.forwardRef<HTMLElement, CraftButtonProps>(({
     );
   }
 
-  // Trên Zalo Mini App hoặc Preview
   return (
     <Component {...commonProps}>
       {content?.text}

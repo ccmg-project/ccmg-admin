@@ -5,6 +5,8 @@ import {
     handleResponse,
     storeAuthTokens,
 } from 'shared/api/apiClient';
+import { validateApi } from 'shared/api/validate';
+import { adminUserSchema, loginResponseSchema } from 'features/auth/api/authSchemas';
 
 export const login = async (username: string, password: string) => {
     const response = await apiFetch('/v1/admin/auth/login', {
@@ -13,6 +15,8 @@ export const login = async (username: string, password: string) => {
         body: JSON.stringify({ username, password }),
     });
     const payload = await handleResponse(response);
+    // Validate the identity payload at the trust boundary (log-based; see shared/api/validate.ts).
+    validateApi(loginResponseSchema, payload, 'auth.login');
     storeAuthTokens(payload?.data?.tokens || payload?.tokens);
     return payload;
 };
@@ -34,7 +38,9 @@ export const logout = async () => {
 export const getCurrentUser = async () => {
     const response = await apiFetch('/v1/admin/auth/me');
     const payload = await handleResponse(response);
-    return payload?.data || payload;
+    const user = payload?.data || payload;
+    validateApi(adminUserSchema, user, 'auth.getCurrentUser');
+    return user;
 };
 
 export default {

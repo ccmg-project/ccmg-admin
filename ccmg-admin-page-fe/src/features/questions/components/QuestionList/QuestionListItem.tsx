@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Typography, Tag, Space, Flex, Button, Tooltip, Divider, Card } from 'antd';
 import { EyeOutlined, EditOutlined, DeleteOutlined, CheckCircleOutlined, WarningOutlined, StarOutlined } from '@ant-design/icons';
-import BaseAnnotatedText, { ANNOTATION_FIELD } from './AnnotatedText';
+import BaseAnnotatedText, { type TextAnnotation } from './AnnotatedText';
+import { ANNOTATION_FIELD } from './annotatedTextUtils';
 import { getQuestionById } from 'features/questions/api/questionApi';
 import { getDictionary } from 'features/dictionaries/api/dictionaryApi';
 import type { QuestionListItemModel } from '../../hooks/useQuestionListState';
@@ -30,7 +31,19 @@ type QuestionListItemProps = {
   isBusy?: boolean;
 };
 
-const getCategoryCandidates = (question: any) => {
+const isRecord = (value: unknown): value is Record<string, unknown> => (
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+);
+
+const getAnnotationsFromValue = (value: unknown): TextAnnotation[] => (
+  Array.isArray(value) ? value.filter(isRecord).map((item) => item as TextAnnotation) : []
+);
+
+const getTranslationAnnotations = (translation: unknown): TextAnnotation[] => (
+  isRecord(translation) ? getAnnotationsFromValue(translation.annotations) : []
+);
+
+const getCategoryCandidates = (question: QuestionListItemModel) => {
   const category = String(question?.category || '').trim();
   if (QUESTION_CATEGORY_VALUES.includes(category)) return [category];
   return QUESTION_CATEGORY_VALUES;
@@ -67,9 +80,11 @@ const getDictionaryDefinitionById = async (dictionaryId: string) => {
 };
 
 const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, onEdit, onDelete, onPreview, isBusy = false }) => {
-  const viAnnotations = (question?.translations?.vi as any)?.annotations;
-  const [resolvedAnnotations, setResolvedAnnotations] = useState<any[]>(() =>
-    Array.isArray(viAnnotations) ? viAnnotations : (Array.isArray(question?.annotations) ? question.annotations : [])
+  const viAnnotations = getTranslationAnnotations(question?.translations?.vi);
+  const rawViTranslation = question.translations?.vi;
+  const viTranslation = useMemo(() => rawViTranslation || {}, [rawViTranslation]);
+  const [resolvedAnnotations, setResolvedAnnotations] = useState<TextAnnotation[]>(() =>
+    viAnnotations.length > 0 ? viAnnotations : getAnnotationsFromValue(question?.annotations)
   );
 
   const questionType = question?.type || 'multiple-choice';
@@ -77,8 +92,8 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
   const questionId = question?.id || '';
 
   useEffect(() => {
-    const viAnns = (question?.translations?.vi as any)?.annotations;
-    const incomingAnnotations = Array.isArray(viAnns) ? viAnns : (Array.isArray(question?.annotations) ? question.annotations : []);
+    const viAnns = getTranslationAnnotations(viTranslation);
+    const incomingAnnotations = viAnns.length > 0 ? viAnns : getAnnotationsFromValue(question?.annotations);
     if (incomingAnnotations.length > 0) {
       setResolvedAnnotations(incomingAnnotations);
       return;
@@ -91,22 +106,24 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
 
     let isMounted = true;
     const fetchQuestionDetails = async () => {
-      let fetchedAnnotations: any[] = [];
+      let fetchedAnnotations: TextAnnotation[] = [];
       for (const category of categoryCandidates) {
         try {
           const detail = await getQuestionById(String(questionId), category, questionType);
-          const detailViAnns = (detail?.translations?.vi as any)?.annotations;
-          const candidateAnnotations = Array.isArray(detailViAnns) ? detailViAnns : (Array.isArray(detail?.annotations) ? detail.annotations : []);
+          const detailViAnns = getTranslationAnnotations(detail?.translations?.vi);
+          const candidateAnnotations = detailViAnns.length > 0 ? detailViAnns : getAnnotationsFromValue(detail?.annotations);
           fetchedAnnotations = candidateAnnotations;
           if (candidateAnnotations.length > 0) break;
-        } catch {}
+        } catch {
+          // Continue with the next category candidate when a detail lookup misses.
+        }
       }
       if (isMounted) setResolvedAnnotations(fetchedAnnotations);
     };
 
     fetchQuestionDetails();
     return () => { isMounted = false; };
-  }, [(question?.translations?.vi as any)?.annotations, question?.annotations, questionId, questionType, categoryCandidates]);
+  }, [viTranslation, question?.annotations, questionId, questionType, categoryCandidates]);
 
   useEffect(() => {
     const missingDefinitionIds = Array.from(
@@ -152,12 +169,13 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
     return () => { isMounted = false; };
   }, [resolvedAnnotations]);
 
-  const formatDate = (date: any) => {
+  const formatDate = (date: unknown) => {
     if (!date) return null;
     try {
-      let d;
-      if (date?.seconds) d = new Date(date.seconds * 1000);
-      else d = new Date(date);
+      let d: Date;
+      if (isRecord(date) && typeof date.seconds === 'number') d = new Date(date.seconds * 1000);
+      else if (typeof date === 'string' || typeof date === 'number' || date instanceof Date) d = new Date(date);
+      else return null;
       if (!Number.isNaN(d.getTime())) {
         return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')} ${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}/${d.getFullYear()}`;
       }
@@ -172,18 +190,24 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
     const answers = viTranslation?.answers || [];
 
     if (Array.isArray(answers) && answers.length > 0) {
-      return answers.map((ans: any, idx) => ({
+      return answers.map((ans, idx) => {
+        const answerRecord = isRecord(ans) ? ans : {};
+        const answerId = answerRecord.id;
+        const answerKey = answerRecord.key;
+        const answerText = typeof ans === 'string' ? ans : String(answerRecord.text || answerRecord.label || '');
+        return {
         id: idx,
-        text: typeof ans === 'string' ? ans : String(ans?.text || ans?.label || ''),
+        text: answerText,
         label: String.fromCharCode(65 + idx),
         isCorrect: q.correctAnswerId 
-          ? (ans?.id === q.correctAnswerId || ans?.key === q.correctAnswerId || String.fromCharCode(65 + idx) === q.correctAnswerId)
-          : Boolean(ans?.isCorrect),
+          ? (answerId === q.correctAnswerId || answerKey === q.correctAnswerId || String.fromCharCode(65 + idx) === q.correctAnswerId)
+          : Boolean(answerRecord.isCorrect),
         optionIndex: idx,
-      }));
+      };
+      });
     }
     if (q.answers && typeof q.answers === 'object' && !Array.isArray(q.answers)) {
-      const answersObj = q.answers as Record<string, any>;
+      const answersObj = q.answers as Record<string, unknown>;
       const keys = ['A', 'B', 'C', 'D', 'E', 'F'];
       let correctKey = null;
       if (q.correctIndex !== undefined) {
@@ -196,7 +220,7 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
         if (!val) return null;
         return {
           id: key,
-          text: val,
+          text: String(val),
           label: key,
           isCorrect: key === correctKey,
           optionIndex: idx,
@@ -207,11 +231,10 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
   };
 
   const options = getOptionsFromData(question);
-  const viTranslation = question.translations?.vi || {};
   const contentText = typeof viTranslation.content === 'string' ? viTranslation.content.trim() : '';
   const explanationText = typeof viTranslation.explanation === 'string' ? viTranslation.explanation.trim() : '';
-  const lastEditedBy = typeof question.lastEditedBy === 'object' ? question.lastEditedBy as any : null;
-  const lastEditedName = lastEditedBy?.displayName || lastEditedBy?.username || '';
+  const lastEditedBy = isRecord(question.lastEditedBy) ? question.lastEditedBy : null;
+  const lastEditedName = String(lastEditedBy?.displayName || lastEditedBy?.username || '').trim();
   const isUsed = Array.isArray(question.usedInExams) && question.usedInExams.length > 0;
   
   const availableLanguages = Object.keys(question?.translations || {}).filter(
@@ -346,7 +369,7 @@ const QuestionListItem: React.FC<QuestionListItemProps> = ({ question, index, on
         </Space>
         
         {isUsed ? (
-          <Tooltip title={`Sử dụng trong: ${question.usedInExams?.join(', ')}`}>
+          <Tooltip title={`Sử dụng trong: ${question.usedInExams?.map((examId) => String(examId)).join(', ')}`}>
             <Tag color="processing">Đã dùng trong {question.usedInExams?.length} đề</Tag>
           </Tooltip>
         ) : (

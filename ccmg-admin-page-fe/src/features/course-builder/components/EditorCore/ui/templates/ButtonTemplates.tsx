@@ -1,4 +1,5 @@
 import { Button } from "../../components";
+import type { TemplateItem, TemplateStyleConfig } from "./types";
 
 // Base style cho button
 const BASE_STYLE = {
@@ -23,19 +24,15 @@ type ButtonConfig = {
   width: string;
   height: string;
   category: string;
-  style?: {
-    default?: Partial<
-      typeof BASE_STYLE & {
-        background: string;
-        color: string;
-        borderColor?: string;
-        gradientColor1?: string;
-        gradientColor2?: string;
-      }
-    >;
-    hover?: any;
-    active?: any;
-  };
+  style?: TemplateStyleConfig<
+    typeof BASE_STYLE & {
+      background: string;
+      color: string;
+      borderColor?: string;
+      gradientColor1?: string;
+      gradientColor2?: string;
+    }
+  >;
 };
 
 // helper function
@@ -551,7 +548,7 @@ export const ButtonTemplateGroups = Object.entries(
       thumbnail,
     });
     return acc;
-  }, {} as Record<string, Array<{ name: string; component: React.ReactElement; thumbnail: React.ReactElement }>>)
+  }, {} as Record<string, TemplateItem[]>)
 ).map(([category, items]) => ({
   category,
   items,

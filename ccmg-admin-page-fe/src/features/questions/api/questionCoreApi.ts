@@ -15,10 +15,29 @@ import {
     normalizeQuestionContent,
     QUESTION_PAGE_FETCH_CONCURRENCY,
 } from './questionUtils';
+import type { ApiRecord } from './questionUtils';
 import { listEssayQuestions } from './questionEssayApi';
 import { commitQuestionVoiceTtsJob } from './questionVoiceApi';
 import { validateApi } from 'shared/api/validate';
 import { questionApiItemSchema, questionApiListSchema } from './questionSchemas';
+
+type PendingVoiceCommit = {
+    jobId: string;
+    targetType: 'question' | 'option';
+    optionId: string;
+};
+
+type DuplicateCheckOption = {
+    key?: string;
+    label?: string;
+    text?: string;
+    audioKey?: string;
+};
+
+type MultipleChoiceSavePayload = ReturnType<typeof buildMultipleChoicePayload> & {
+    audioKey?: string;
+    options?: ApiRecord[];
+};
 
 const fetchQuestionPage = async (category = '', page = 1, limit = 100) => {
     const normalizedCategory = getQuestionCategoryParam(category, '');
@@ -35,7 +54,7 @@ const fetchQuestionPage = async (category = '', page = 1, limit = 100) => {
     return handleResponse(response);
 };
 
-const mapQuestionsForCategory = (questions: any[], category = '') => (
+const mapQuestionsForCategory = (questions: ApiRecord[], category = '') => (
     questions.map((question) => mapQuestionFromApi(
         question,
         category || getQuestionCategoryParam(question.category, 'CO_SO')
@@ -122,7 +141,7 @@ export const getQuestionById = async (questionId: string, category?: string, typ
     return mapQuestionFromApi(payload?.data ?? {}, category);
 };
 
-export const createOrUpdateQuestion = async (question: any) => {
+export const createOrUpdateQuestion = async (question: ApiRecord) => {
     const isUpdate = Boolean(question.id);
 
     if (question.type === 'essay') {
@@ -146,13 +165,13 @@ export const createOrUpdateQuestion = async (question: any) => {
     }
 
     const resolvedCategory = getQuestionCategoryParam(question.category, 'CO_SO');
-    const body: any = buildMultipleChoicePayload(question);
+    const body: MultipleChoiceSavePayload = buildMultipleChoicePayload(question);
     const pendingVoiceJobId = String(question.pendingVoiceJobId || '').trim();
     const pendingVoiceCommits = Array.isArray(question.pendingVoiceCommits)
         ? question.pendingVoiceCommits
         : [];
     const normalizedPendingVoiceCommits = pendingVoiceCommits
-        .map((item: any) => {
+        .map((item: ApiRecord): PendingVoiceCommit | null => {
             const normalizedJobId = String(item?.jobId || '').trim();
             if (!normalizedJobId) return null;
             const normalizedTargetType = String(item?.targetType || 'question').trim().toLowerCase() === 'option'
@@ -166,9 +185,9 @@ export const createOrUpdateQuestion = async (question: any) => {
                 optionId: normalizedOptionId,
             };
         })
-        .filter(Boolean);
+        .filter((item): item is PendingVoiceCommit => Boolean(item));
 
-    if (pendingVoiceJobId && !normalizedPendingVoiceCommits.some((item: any) => item?.targetType === 'question')) {
+    if (pendingVoiceJobId && !normalizedPendingVoiceCommits.some((item) => item?.targetType === 'question')) {
         normalizedPendingVoiceCommits.unshift({
             jobId: pendingVoiceJobId,
             targetType: 'question',
@@ -197,8 +216,8 @@ export const createOrUpdateQuestion = async (question: any) => {
             body.audioKey = committedVoice.audioKey;
         }
 
-        if (optionAudioKeyMap.size > 0) {
-            body.options = body.options.map((option: any) => {
+        if (optionAudioKeyMap.size > 0 && Array.isArray(body.options)) {
+            body.options = body.options.map((option: ApiRecord) => {
                 const optionId = String(option?._id || option?.id || option?.optionId || '').trim();
                 if (!optionId) return option;
                 const committedAudioKey = optionAudioKeyMap.get(optionId);
@@ -253,7 +272,7 @@ export const deleteQuestion = async (category: string, questionId: string, type 
     return payload;
 };
 
-export const checkDuplicate = async (content: string, type: string, category: string, excludeId: string | null = null, options: any[] = [], correctAnswerId?: string) => {
+export const checkDuplicate = async (content: string, type: string, category: string, excludeId: string | null = null, options: DuplicateCheckOption[] = [], correctAnswerId?: string) => {
     const normalizedContent = normalizeQuestionContent(content);
     const normalizedCategory = getQuestionCategoryParam(category, 'CO_SO');
     const normalizedOptions = Array.isArray(options)
@@ -272,7 +291,7 @@ export const checkDuplicate = async (content: string, type: string, category: st
     if (type === 'essay') {
         const essays = await listEssayQuestions(normalizedCategory);
         return {
-            exists: essays.some((essay: any) => (
+            exists: essays.some((essay: ApiRecord) => (
                 String(essay.id || '') !== normalizedExcludeId &&
                 normalizeQuestionContent(essay.translations?.vi?.content || essay.content) === normalizedContent
             )),

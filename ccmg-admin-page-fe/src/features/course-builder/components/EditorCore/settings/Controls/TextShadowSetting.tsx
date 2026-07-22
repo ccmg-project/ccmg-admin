@@ -9,6 +9,7 @@ import { SliderSetting } from "./SliderSetting";
 import {
   parseTextShadow,
   stringifyTextShadow,
+  type TextShadow,
 } from "../../utils/textShadowParser";
 
 const { Text } = Typography;
@@ -28,7 +29,7 @@ export const TextShadowSetting = ({
   const shadow = parseTextShadow(value);
 
   // Hàm update từng phần tử nhỏ
-  const handleChange = (key: keyof typeof shadow, newVal: any) => {
+  const handleChange = (key: keyof TextShadow, newVal: string | number) => {
     const newShadow = { ...shadow, [key]: newVal };
     onChange(stringifyTextShadow(newShadow));
   };

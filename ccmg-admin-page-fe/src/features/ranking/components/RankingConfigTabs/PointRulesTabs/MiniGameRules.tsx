@@ -1,5 +1,5 @@
 import React from 'react';
-import { Form, InputNumber, Typography, Row, Col, Divider, Tooltip } from 'antd';
+import { Form, InputNumber, Typography, Col, Divider, Tooltip } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
 
 const { Text } = Typography;

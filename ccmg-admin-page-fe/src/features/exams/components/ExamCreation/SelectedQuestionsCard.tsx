@@ -1,14 +1,15 @@
 import React from 'react';
 import { Card, Input, Button, List, Typography, Space, Badge, Tag } from 'antd';
 import { CheckSquareOutlined, DeleteOutlined, SaveOutlined } from '@ant-design/icons';
+import type { ExamQuestionItem } from '../../types';
 
 const { Text } = Typography;
 
 interface SelectedQuestionsCardProps {
   isViewMode: boolean;
   isEditMode: boolean;
-  selectedQuestions: any[];
-  filteredSelectedQuestions: any[];
+  selectedQuestions: ExamQuestionItem[];
+  filteredSelectedQuestions: ExamQuestionItem[];
   nameError: string;
   isCheckingName: boolean;
   isSubmitting: boolean;
@@ -96,7 +97,7 @@ const SelectedQuestionsCard: React.FC<SelectedQuestionsCardProps> = ({
           <List
             dataSource={filteredSelectedQuestions}
             split={false}
-            renderItem={(item: any, index) => (
+            renderItem={(item, index) => (
               <List.Item
                 className="selected-question-item"
                 style={{
@@ -156,7 +157,7 @@ const SelectedQuestionsCard: React.FC<SelectedQuestionsCardProps> = ({
                       type="text"
                       danger
                       icon={<DeleteOutlined />}
-                      onClick={() => removeFromSelection(item.id)}
+                      onClick={() => removeFromSelection(String(item.id || ''))}
                       style={{ flexShrink: 0 }}
                     />
                   )}

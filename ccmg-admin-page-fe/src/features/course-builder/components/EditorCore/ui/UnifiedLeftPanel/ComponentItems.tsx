@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { Element, useEditor } from "@craftjs/core";
 import { Popover } from "antd";
 import {
@@ -188,7 +188,7 @@ const ComponentItems = () => {
   const [activeGroupKey, setActiveGroupKey] = useState("basic");
   const [searchTerm, setSearchTerm] = useState("");
 
-  const handleAddSection = () => {
+  const handleAddSection = useCallback(() => {
     const sectionNode = query.createNode(
       <Element
         is={Section}
@@ -202,7 +202,7 @@ const ComponentItems = () => {
     if (sectionNode) {
       actions.add(sectionNode, "ROOT");
     }
-  };
+  }, [actions, query]);
 
   const componentGroups = useMemo<ComponentGroup[]>(
     () => [
@@ -365,7 +365,7 @@ const ComponentItems = () => {
         ],
       },
     ],
-    [actions, query],
+    [handleAddSection],
   );
 
   const activeGroup =

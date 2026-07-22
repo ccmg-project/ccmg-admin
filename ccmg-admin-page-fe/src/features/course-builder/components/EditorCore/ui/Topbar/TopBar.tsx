@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -28,8 +29,8 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import { DESIGN_TYPE_LABEL } from "../../../../constants/editorDesign";
 import type { DesignType } from "../../../../types/editorDesign";
-import { useData } from "../../contexts/DataContext";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useData } from "../../contexts/dataContextState";
+import { useDevice } from "../../contexts/deviceContextState";
 import { ProjectSettingsModal } from "./ProjectSettingsModal";
 import { PublishModal } from "./PublishModal";
 
@@ -83,6 +84,16 @@ export const Topbar = ({
   useEffect(() => {
     onSaveRef.current = onSave;
   }, [onSave]);
+
+  const handleAutoSave = useCallback((json: string) => {
+    setAutoSaveStatus("saving");
+    if (onSaveRef.current) {
+      onSaveRef.current(json, projectName, true); // true = isAutoSave
+    }
+    setLastSavedJson(json);
+    setTimeout(() => setAutoSaveStatus("saved"), 1000);
+  }, [projectName]);
+
   useEffect(() => {
     // lấy dữ liệu ban đầu
     if (lastSavedJson === null && serializedData) {
@@ -100,16 +111,7 @@ export const Topbar = ({
 
       return () => clearTimeout(timer);
     }
-  }, [serializedData, lastSavedJson]);
-
-  const handleAutoSave = (json: string) => {
-    setAutoSaveStatus("saving");
-    if (onSaveRef.current) {
-      onSaveRef.current(json, projectName, true); // true = isAutoSave
-    }
-    setLastSavedJson(json);
-    setTimeout(() => setAutoSaveStatus("saved"), 1000);
-  };
+  }, [serializedData, lastSavedJson, handleAutoSave]);
 
   const togglePreview = () => {
     // Nếu đang chuẩn bị vào chế độ Preview -> Bỏ chọn tất cả item

@@ -1,8 +1,18 @@
+import type React from "react";
+
+export type CraftDynamicValue = ReturnType<typeof JSON.parse>;
+export type CraftDynamicProps = Record<string, CraftDynamicValue>;
+
+export interface CraftContentProps {
+  text?: React.ReactNode;
+  [key: string]: unknown;
+}
+
 export interface CraftComponentProps {
-  content?: Record<string, any>;
+  content?: CraftContentProps;
   layout?: CraftLayoutProps;
   style?: CraftStyleStates;
-  [key: string]: any;
+  [key: string]: CraftDynamicValue;
 }
 
 export interface CraftLayoutProps {
@@ -11,7 +21,7 @@ export interface CraftLayoutProps {
   position?: "relative" | "absolute";
   left?: number | string;
   top?: number | string;
-  mobile?: Record<string, any>;
+  mobile?: CraftDynamicProps;
 }
 
 export interface CraftStyleStates {

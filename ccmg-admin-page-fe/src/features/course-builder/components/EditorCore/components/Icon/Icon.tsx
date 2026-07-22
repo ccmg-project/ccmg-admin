@@ -1,4 +1,5 @@
 import { useNode, useEditor } from "@craftjs/core";
+import type { ComponentType, CSSProperties } from "react";
 import * as Icons from "lucide-react";
 import {
   FaFacebookF,
@@ -17,9 +18,20 @@ import { useDropAutoPosition } from "../../hooks/useDropAutoPosition";
 import { useActionHandler } from "../../hooks/useActionHandler";
 
 import { resolveStyles } from "../../utils/styleResolver";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useDevice } from "../../contexts/deviceContextState";
+import type { EditorComponentProps } from "../../types";
 
-const BRAND_ICONS: Record<string, any> = {
+type IconComponentProps = {
+  size?: string | number;
+  color?: string;
+  fill?: string;
+  strokeWidth?: string | number;
+  className?: string;
+};
+
+type EditorIconComponent = ComponentType<IconComponentProps>;
+
+const BRAND_ICONS: Record<string, EditorIconComponent> = {
   Facebook: FaFacebookF,
   Instagram: FaInstagram,
   Twitter: FaXTwitter,
@@ -32,7 +44,9 @@ const BRAND_ICONS: Record<string, any> = {
   Telegram: FaTelegramPlane,
 };
 
-export const Icon = (props: any) => {
+const LUCIDE_ICONS = Icons as unknown as Record<string, EditorIconComponent>;
+
+export const Icon = (props: EditorComponentProps) => {
   const { device } = useDevice();
   const activeProps = resolveStyles(props, device, false);
   // Ensure isNew is taken from nested content or direct props
@@ -62,11 +76,13 @@ export const Icon = (props: any) => {
 
   const {
     id,
-    connectors: { connect, drag },
+    connectors: { connect, drag: _drag },
   } = useNode();
   useDropAutoPosition(isNew);
   const isBrandIcon = Boolean(BRAND_ICONS[iconName]);
-  const IconComponent = BRAND_ICONS[iconName] || (Icons as any)[iconName] || Icons.Star;
+  const normalizedIconName = String(iconName || "");
+  const IconComponent =
+    BRAND_ICONS[normalizedIconName] || LUCIDE_ICONS[normalizedIconName] || Icons.Star;
 
   const { enabled, actions: editorActions } = useEditor((state) => ({
     enabled: state.options.enabled,
@@ -84,7 +100,7 @@ export const Icon = (props: any) => {
   );
 
   const getContainerStyle = () => {
-    const baseStyle: any = {
+    const baseStyle: CSSProperties = {
       position: position || "relative",
       top: top === undefined ? "auto" : top,
       left: left === undefined ? "auto" : left,

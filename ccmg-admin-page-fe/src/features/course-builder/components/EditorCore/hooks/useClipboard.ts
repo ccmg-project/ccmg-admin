@@ -2,7 +2,10 @@ import { useCallback } from "react";
 import { useEditor } from "@craftjs/core";
 import { message } from "antd";
 
+import { isEditorRecord } from "../types";
 import { isLastSection } from "../utils/editorCheck";
+
+const getNumber = (value: unknown) => parseFloat(String(value)) || 0;
 
 export const useClipboard = () => {
   const { actions, query, selectedIds } = useEditor((state) => ({
@@ -115,34 +118,39 @@ export const useClipboard = () => {
           }
         }
 
-        const nodesToAdd = nodesData.map((serializedNode: any) => {
-          const newNode = query.parseSerializedNode(serializedNode).toNode();
+        const nodesToAdd = nodesData.map((serializedNode: unknown) => {
+          const newNode = query
+            .parseSerializedNode(
+              serializedNode as Parameters<typeof query.parseSerializedNode>[0],
+            )
+            .toNode();
           const { props } = newNode.data;
-
-          // hepler parse number
-          const getNum = (val: any) => parseFloat(val) || 0;
 
           // --- LOGIC CỘNG OFFSET (TOẠ ĐỘ) ---
           // Xử lý cho Desktop (props.layout)
-          if (props.layout) {
+          if (isEditorRecord(props.layout)) {
             const hasLeft = props.layout.left !== undefined;
             const hasTop = props.layout.top !== undefined;
 
-            if (hasLeft) props.layout.left = getNum(props.layout.left) + offset;
-            if (hasTop) props.layout.top = getNum(props.layout.top) + offset;
+            if (hasLeft)
+              props.layout.left = getNumber(props.layout.left) + offset;
+            if (hasTop) props.layout.top = getNumber(props.layout.top) + offset;
           }
 
           // Xử lý cho Mobile
-          if (props.layout?.mobile) {
+          if (
+            isEditorRecord(props.layout) &&
+            isEditorRecord(props.layout.mobile)
+          ) {
             const hasMobLeft = props.layout.mobile.left !== undefined;
             const hasMobTop = props.layout.mobile.top !== undefined;
 
             if (hasMobLeft)
               props.layout.mobile.left =
-                getNum(props.layout.mobile.left) + offset;
+                getNumber(props.layout.mobile.left) + offset;
             if (hasMobTop)
               props.layout.mobile.top =
-                getNum(props.layout.mobile.top) + offset;
+                getNumber(props.layout.mobile.top) + offset;
           }
 
           return newNode;

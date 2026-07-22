@@ -1,28 +1,32 @@
 import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import type { CourseBuilderProjectPayload } from '../components/EditorCore/types';
 
 const BASE_URL = '/v1/course-builder';
 
 const courseBuilderApi = {
   // Project APIs
   getAll(params: { page: number; limit: number }) {
-    const query = new URLSearchParams(params as any).toString();
+    const query = new URLSearchParams({
+      page: String(params.page),
+      limit: String(params.limit),
+    }).toString();
     return apiFetch(`${BASE_URL}/projects/all?${query}`).then(handleResponse);
   },
-  getProjectDetail: (id: string) => 
+  getProjectDetail: (id: string) =>
     apiFetch(`${BASE_URL}/projects/${id}`).then(handleResponse),
   getPublicProjectDetail: (id: string) =>
     apiFetch(`${BASE_URL}/projects/public/${id}`).then(handleResponse),
-  createProject: (data: any) => 
+  createProject: (data: CourseBuilderProjectPayload) =>
     apiFetch(`${BASE_URL}/projects`, {
       method: 'POST',
       body: JSON.stringify(data),
     }).then(handleResponse),
-  updateProject: (id: string, data: any) =>
+  updateProject: (id: string, data: CourseBuilderProjectPayload) =>
     apiFetch(`${BASE_URL}/projects/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     }).then(handleResponse),
-  deleteProject: (id: string) => 
+  deleteProject: (id: string) =>
     apiFetch(`${BASE_URL}/projects/${id}`, {
       method: 'DELETE',
     }).then(handleResponse),

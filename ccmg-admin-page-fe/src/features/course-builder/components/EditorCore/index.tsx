@@ -9,14 +9,16 @@ import {
   Frame,
   Element,
   useEditor,
+  type Resolver,
 } from "@craftjs/core";
 import { Grid } from "antd";
 
 import * as DefaultTools from "./components";
 import { CursorProvider } from "./contexts/CursorContext";
 import { DataProvider } from "./contexts/DataContext";
-import { DeviceProvider, useDevice } from "./contexts/DeviceContext";
+import { DeviceProvider } from "./contexts/DeviceContext";
 import { ModalProvider } from "./contexts/ModalContext";
+import { useDevice } from "./contexts/deviceContextState";
 import { DataLoading } from "./core/DataLoading";
 import { EditorEvents } from "./hooks/useHotKeys";
 import { MovableLayer } from "./ui/Canvas/MovableLayer";
@@ -25,6 +27,7 @@ import { Topbar } from "./ui/Topbar/TopBar";
 import { UnifiedLeftPanel } from "./ui/UnifiedLeftPanel";
 import { getDesignMode } from "../../constants/editorDesign";
 import type { DesignType } from "../../types/editorDesign";
+import type { EditorRecord } from "./types";
 
 import "../../styles/editorCore.css";
 
@@ -309,13 +312,13 @@ export interface EditorCoreProps {
   onSave?: (json: string, name?: string, isAutoSave?: boolean) => void; // Callback khi bấm nút Save
   enabled?: boolean; // Chế độ Edit (true) hay View (false)
   designType?: DesignType;
-  enabledComponents?: any; // cho phép chọn các component mong muốn
+  enabledComponents?: Resolver; // cho phép chọn các component mong muốn
   config?: {
     // Cấu hình giao diện
     showSidebar?: boolean;
     showTopbar?: boolean;
   };
-  userData?: any; // Dữ liệu user (Sales info)
+  userData?: EditorRecord; // Dữ liệu user (Sales info)
 }
 
 export const EditorCore = ({

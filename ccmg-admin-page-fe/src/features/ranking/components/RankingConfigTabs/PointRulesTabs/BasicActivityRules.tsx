@@ -1,5 +1,5 @@
 import React from 'react';
-import { Form, InputNumber, Typography, Row, Col, Divider } from 'antd';
+import { Form, InputNumber, Typography, Col, Divider } from 'antd';
 
 const { Text } = Typography;
 

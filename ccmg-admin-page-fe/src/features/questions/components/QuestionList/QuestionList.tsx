@@ -5,6 +5,7 @@ import QuestionPreviewModal from './QuestionPreviewModal';
 import QuestionListToolbar from './QuestionListToolbar';
 import type { FilterOption } from './QuestionListToolbar';
 import QuestionListContent from './QuestionListContent';
+import QuestionBulkVoiceModal from '../BulkVoiceGeneration/QuestionBulkVoiceModal';
 import QuestionImportModal from '../QuestionImportModal/QuestionImportModal';
 import {
   confirmQuestionsImport,
@@ -16,12 +17,18 @@ import useQuestionListState, {
   type QuestionListFilters,
   type QuestionListItemModel,
 } from '../../hooks/useQuestionListState';
-import { useAuth } from '../../../../context/AuthContext';
+import { useAuth } from '../../../../context/authContextState';
 import QuickTopicUpdateModal from './QuickTopicUpdateModal';
 import QuickStatusUpdateModal from './QuickStatusUpdateModal';
 import type { DataActionItem } from '../../../../shared/types/ui';
-import type { BulkDeleteByTopicPayload, BulkStatusPayload, BulkTopicPayload } from '../../types';
-import { ToolOutlined, DeleteOutlined, EditOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons';
+import type { BulkDeleteByTopicPayload, BulkStatusPayload, BulkTopicPayload, QuestionRecord } from '../../types';
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  EditOutlined,
+  SoundOutlined,
+  UploadOutlined,
+} from '@ant-design/icons';
 
 type QuestionListProps = {
   questions: QuestionListItemModel[];
@@ -49,6 +56,10 @@ const CATEGORY_FILTERS = [
 const STATUS_FILTERS = QUESTION_STATUS_OPTIONS;
 const QUESTION_CATEGORY_VALUES = QUESTION_CATEGORY_OPTIONS.map((option) => option.value);
 const QUESTION_STATUS_VALUES = QUESTION_STATUS_OPTIONS.map((option) => option.value);
+
+const getErrorMessage = (error: unknown, fallback: string) => (
+  error instanceof Error ? error.message : fallback
+);
 
 const TOPIC_NUMBER_FILTERS = [
   { value: 'all', label: 'Tất cả chuyên đề' },
@@ -146,12 +157,13 @@ const QuestionList: React.FC<QuestionListProps> = ({
   const { user } = useAuth();
   const [selectedQuestion, setSelectedQuestion] = useState<QuestionListItemModel | null>(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
-  const [importPreviewResult, setImportPreviewResult] = useState(null);
-  const [importCommitResult, setImportCommitResult] = useState(null);
+  const [importPreviewResult, setImportPreviewResult] = useState<QuestionRecord | null>(null);
+  const [importCommitResult, setImportCommitResult] = useState<QuestionRecord | null>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isQuickTopicModalOpen, setIsQuickTopicModalOpen] = useState(false);
   const [isQuickStatusModalOpen, setIsQuickStatusModalOpen] = useState(false);
+  const [isBulkVoiceModalOpen, setIsBulkVoiceModalOpen] = useState(false);
   const [isBulkUpdatingTopic, setIsBulkUpdatingTopic] = useState(false);
   const [isBulkUpdatingStatus, setIsBulkUpdatingStatus] = useState(false);
   const [isBulkDeletingTopic, setIsBulkDeletingTopic] = useState(false);
@@ -160,11 +172,12 @@ const QuestionList: React.FC<QuestionListProps> = ({
   const currentSearch = searchParams.toString();
   const questionsReturnTo = `/questions${currentSearch ? `?${currentSearch}` : ''}`;
   const canExportQuestions = Array.isArray(user?.roles) && user.roles.includes('admin');
-  const initialFiltersRef = useRef<QuestionListFilters | null>(null);
-  if (!initialFiltersRef.current) {
-    initialFiltersRef.current = getInitialFiltersFromSearch(searchParams);
-  }
-  const initialFilters = initialFiltersRef.current;
+  const initialFilters = React.useMemo(
+    () => getInitialFiltersFromSearch(searchParams),
+    // Initial filters are read once when the list mounts. Runtime changes are pushed from state to the URL below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   const {
     filterType, filterCategory, filterTopicNumber, filterStatus, filterLanguage, sortBy, searchTerm,
@@ -231,8 +244,8 @@ const QuestionList: React.FC<QuestionListProps> = ({
     try {
       await downloadAllQuestionsExport();
       toast.success('Đã xuất file Excel câu hỏi.');
-    } catch (error: any) {
-      toast.error(error.message || 'Không thể xuất file Excel câu hỏi.');
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Không thể xuất file Excel câu hỏi.'));
     } finally {
       setIsExporting(false);
     }
@@ -254,9 +267,9 @@ const QuestionList: React.FC<QuestionListProps> = ({
       const summary = data?.summary || {};
       const savable = Number(summary.savable ?? summary.valid ?? 0);
       toast.success(`Quét xong: ${savable} có thể lưu, ${summary.warnings || 0} cảnh báo, ${summary.errors || 0} lỗi.`);
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (sessionId !== importSessionRef.current) return;
-      toast.error(error.message || 'Không thể quét file import.');
+      toast.error(getErrorMessage(error, 'Không thể quét file import.'));
     } finally {
       if (sessionId === importSessionRef.current) setIsImporting(false);
     }
@@ -283,9 +296,9 @@ const QuestionList: React.FC<QuestionListProps> = ({
       } else {
         toast.success(`Lưu xong: ${imported} câu.`);
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (sessionId !== importSessionRef.current) return;
-      toast.error(error.message || 'Không thể lưu dữ liệu import.');
+      toast.error(getErrorMessage(error, 'Không thể lưu dữ liệu import.'));
     } finally {
       if (sessionId === importSessionRef.current) setIsImporting(false);
     }
@@ -331,6 +344,7 @@ const QuestionList: React.FC<QuestionListProps> = ({
   const questionDataActions: DataActionItem[] = [
     { key: 'import', label: 'Import Excel', icon: <UploadOutlined />, disabled: false, onClick: handleOpenImport },
     ...(canExportQuestions ? [{ key: 'export', label: isExporting ? 'Đang xuất...' : 'Export Excel', icon: <DownloadOutlined />, disabled: isExporting, onClick: handleExportQuestions }] : []),
+    { key: 'bulk-voice', label: 'Tạo voice hàng loạt', icon: <SoundOutlined />, disabled: false, onClick: () => setIsBulkVoiceModalOpen(true) },
     { key: 'bulk-topic', label: 'Cập nhật chuyên đề nhanh', icon: <EditOutlined />, disabled: quickTopicCandidateQuestions.length === 0 || isBulkUpdatingTopic, onClick: () => setIsQuickTopicModalOpen(true) },
     { key: 'bulk-status', label: 'Cập nhật trạng thái nhanh', icon: <EditOutlined />, disabled: quickStatusCandidateQuestions.length === 0 || isBulkUpdatingStatus, onClick: () => setIsQuickStatusModalOpen(true) },
     { key: 'bulk-delete-topic', label: selectedTopicNumber === null ? 'Chọn chuyên đề để xóa nhanh' : (isBulkDeletingTopic ? 'Đang gửi yêu cầu xóa...' : `Xóa chuyên đề ${selectedTopicNumber} (${bulkDeleteTopicCandidates.length})`), icon: <DeleteOutlined />, disabled: (selectedTopicNumber === null || bulkDeleteTopicCandidates.length === 0 || isBulkDeletingTopic), onClick: handleBulkDeleteByTopic },
@@ -397,6 +411,14 @@ const QuestionList: React.FC<QuestionListProps> = ({
         previewResult={importPreviewResult}
         commitResult={importCommitResult}
         onResetResult={() => { setImportPreviewResult(null); setImportCommitResult(null); }}
+      />
+
+      <QuestionBulkVoiceModal
+        defaultCategory={filterCategory}
+        defaultTopicNumber={selectedTopicNumber}
+        open={isBulkVoiceModalOpen}
+        onClose={() => setIsBulkVoiceModalOpen(false)}
+        onCompleted={handleRefreshClick}
       />
 
       <QuickTopicUpdateModal

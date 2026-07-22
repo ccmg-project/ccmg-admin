@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { useForm, useFieldArray, UseFormReturn, FieldArrayWithId, UseFieldArrayAppend, UseFieldArrayRemove } from 'react-hook-form';
+import { useForm, UseFormReturn } from 'react-hook-form';
 import { createEmptyQuestionOption, ensureMinimumQuestionOptions } from '../utils/questionOptionUtils';
-import { stripAnnotationMarkup } from '../components/QuestionList/AnnotatedText';
-import { QuestionTranslation } from '../types';
+import { stripAnnotationMarkup } from '../components/QuestionList/annotatedTextUtils';
+import { QuestionDynamicValue, QuestionOption, QuestionRecord, QuestionTranslation } from '../types';
 import { SUPPORTED_LANGUAGES } from '../constants';
 
 export interface QuestionFormValues {
@@ -14,22 +14,22 @@ export interface QuestionFormValues {
   keywords: string[];
   isVerified: boolean;
   explanationUrl: string;
-  [key: string]: any; // Allow other fields from draft
+  [key: string]: QuestionDynamicValue; // Allow other fields from draft
 }
 
 export interface UseQuestionFormReturn {
   formMethods: UseFormReturn<QuestionFormValues>;
-  createEmptyOption: () => any;
+  createEmptyOption: () => QuestionOption;
   questionType: string;
 }
 
-const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues) => void): UseQuestionFormReturn => {
+const useQuestionForm = (draft: QuestionRecord | null, onDraftChange?: (values: QuestionFormValues) => void): UseQuestionFormReturn => {
   // Tạo option rỗng từ helper chung để đồng nhất shape đáp án trong toàn module câu hỏi.
   const createEmptyOption = useCallback(createEmptyQuestionOption, []);
 
   // Chuyển draft thành giá trị form
   const buildFormValuesFromDraft = useCallback(
-    (sourceDraft: any): QuestionFormValues => {
+    (sourceDraft: QuestionRecord | null): QuestionFormValues => {
       const isMultipleChoice = (sourceDraft?.type ?? 'multiple-choice') === 'multiple-choice';
 
       // Khởi tạo các ngôn ngữ mặc định dựa trên cấu hình SUPPORTED_LANGUAGES
@@ -64,7 +64,7 @@ const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues
         
         // Restore isCorrect from correctAnswerId
         if (isMultipleChoice && sourceDraft.correctAnswerId && rawAnswers.length > 0) {
-           rawAnswers = rawAnswers.map((ans: any, idx: number) => ({
+           rawAnswers = rawAnswers.map((ans: QuestionRecord, idx: number) => ({
              ...ans,
              isCorrect: (ans.id === sourceDraft.correctAnswerId) || (ans.key === sourceDraft.correctAnswerId) || (String.fromCharCode(65 + idx) === sourceDraft.correctAnswerId)
            }));
@@ -74,10 +74,10 @@ const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues
           content: stripAnnotationMarkup(sourceLangData.content ?? ''),
           explanation: isMultipleChoice ? stripAnnotationMarkup(sourceLangData.explanation ?? '') : '',
           answers: isMultipleChoice
-            ? ensureMinimumQuestionOptions(rawAnswers).map((ans: any) => ({
+            ? ensureMinimumQuestionOptions(rawAnswers).map((ans: QuestionRecord) => ({
                 ...ans,
                 text: stripAnnotationMarkup(ans.text ?? ''),
-              }))
+              }) as QuestionOption)
             : [],
           audioKey: sourceLangData.audioKey ?? '',
         };
@@ -91,7 +91,7 @@ const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues
         category: sourceDraft.category || '',
         topicNumber: sourceDraft.topicNumber ?? '',
         keywords: Array.isArray(sourceDraft.keywords)
-          ? sourceDraft.keywords.filter((keyword: any) => typeof keyword === 'string')
+          ? sourceDraft.keywords.filter((keyword: QuestionDynamicValue) => typeof keyword === 'string')
           : [],
         isVerified: Boolean(sourceDraft.isVerified),
         explanationUrl: isMultipleChoice ? sourceDraft.explanationUrl ?? '' : '',
@@ -105,7 +105,7 @@ const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues
     mode: 'onChange',
   });
 
-  const { control, watch, setValue, getValues, reset, clearErrors } = formMethods;
+  const { watch, setValue, getValues, reset, clearErrors } = formMethods;
 
   useEffect(() => {
     if (draft && Object.keys(draft).length > 0) {
@@ -122,9 +122,9 @@ const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues
 
   // Sync form với draft
   useEffect(() => {
-    const subscription = watch((formData: any) => {
+    const subscription = watch((formData) => {
       if (typeof onDraftChange === 'function') {
-        onDraftChange(formData);
+        onDraftChange(formData as QuestionFormValues);
       }
     });
     return () => subscription.unsubscribe();
@@ -159,8 +159,8 @@ const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues
       const nextTranslations: Record<string, QuestionTranslation> = {};
       
       SUPPORTED_LANGUAGES.forEach(lang => {
-        const currentLangVal = currentValues.translations?.[lang.code] || {} as any;
-        const cachedLangVal = cachedTranslations[lang.code] || {} as any;
+        const currentLangVal = currentValues.translations?.[lang.code] || {} as QuestionTranslation;
+        const cachedLangVal = cachedTranslations[lang.code] || {} as QuestionTranslation;
         const currentAnswers = currentLangVal.answers ?? [];
         
         nextTranslations[lang.code] = {
@@ -191,18 +191,18 @@ const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues
         category: cachedCategory,
         group: convertedGroup,
       });
-      SUPPORTED_LANGUAGES.forEach(lang => clearErrors(`translations.${lang.code}.content` as any));
+      SUPPORTED_LANGUAGES.forEach(lang => clearErrors(`translations.${lang.code}.content` as Parameters<typeof clearErrors>[0]));
       clearErrors(['category']);
     }
 
     // Chuyển sang tự luận
     if (questionType === 'essay' && prevType !== 'essay') {
-      SUPPORTED_LANGUAGES.forEach(lang => clearErrors(`translations.${lang.code}.answers` as any));
+      SUPPORTED_LANGUAGES.forEach(lang => clearErrors(`translations.${lang.code}.answers` as Parameters<typeof clearErrors>[0]));
       
       const nextTranslations: Record<string, QuestionTranslation> = {};
       SUPPORTED_LANGUAGES.forEach(lang => {
-        const currentLangVal = currentValues.translations?.[lang.code] || {} as any;
-        const cachedLangVal = cachedTranslations[lang.code] || {} as any;
+        const currentLangVal = currentValues.translations?.[lang.code] || {} as QuestionTranslation;
+        const cachedLangVal = cachedTranslations[lang.code] || {} as QuestionTranslation;
         
         nextTranslations[lang.code] = {
           content: cachedLangVal.content ?? currentLangVal.content ?? '',
@@ -235,7 +235,7 @@ const useQuestionForm = (draft: any, onDraftChange?: (values: QuestionFormValues
       clearErrors(['keywords', 'group']);
       setValue('translations', nextTranslations, { shouldDirty: false, shouldValidate: false });
       setValue('category', cachedCategory, { shouldDirty: false, shouldValidate: false });
-      SUPPORTED_LANGUAGES.forEach(lang => clearErrors(`translations.${lang.code}.content` as any));
+      SUPPORTED_LANGUAGES.forEach(lang => clearErrors(`translations.${lang.code}.content` as Parameters<typeof clearErrors>[0]));
       clearErrors(['category']);
     }
 

@@ -22,16 +22,51 @@ import {
 import { TextAlignSetting } from "../../settings/Controls/TextAlignSetting";
 import { SettingsSection } from "../../settings/Common/SettingsSection";
 import { SettingsTabWrapper } from "../../settings/Common/SettingsTabWrapper";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useDevice } from "../../contexts/deviceContextState";
 import { useResponsiveProp } from "../../hooks/useResponsiveProp";
+import type { EditorComponentProps, EditorDynamicValue } from "../../types";
+import {
+  createDefaultTableCell,
+  isTableActiveCell,
+  isTableCellRecord,
+  isTableData,
+  type TableActiveCell,
+  type TableCellRecord,
+  type TableData,
+  type TableRow,
+} from "./tableTypes";
 
 const { Text } = Typography;
 
+const getNumber = (value: unknown, fallback: number) =>
+  typeof value === "number" ? value : Number(value) || fallback;
+
+const getTableData = (props: EditorComponentProps): TableData | null => {
+  if (!props.content || !isTableData(props.content.data)) return null;
+  return props.content.data;
+};
+
+const getMutableCell = (
+  data: TableData,
+  activeCell: TableActiveCell,
+): TableCellRecord | null => {
+  const currentCell = data[activeCell.row]?.[activeCell.col];
+  if (currentCell === undefined) return null;
+
+  if (typeof currentCell === "string") {
+    const nextCell = createDefaultTableCell(currentCell);
+    data[activeCell.row][activeCell.col] = nextCell;
+    return nextCell;
+  }
+
+  return isTableCellRecord(currentCell) ? currentCell : null;
+};
+
 export const TableSettings = () => {
   const {
-    data,
+    data: rawData,
     hasHeader,
-    activeCell,
+    activeCell: rawActiveCell,
     zIndex,
     actions: { setProp },
   } = useNode((node) => ({
@@ -40,6 +75,9 @@ export const TableSettings = () => {
     activeCell: node.data.props.content?.activeCell,
     zIndex: node.data.props.style?.default?.zIndex,
   }));
+
+  const data = isTableData(rawData) ? rawData : [];
+  const activeCell = isTableActiveCell(rawActiveCell) ? rawActiveCell : null;
 
   const { propValue: color, setValue: setColor } = useResponsiveProp("color");
   const { propValue: borderColor, setValue: setBorderColor } =
@@ -77,7 +115,7 @@ export const TableSettings = () => {
     }
 
     // Default object
-    let cellData = { ...cell };
+    const cellData = { ...cell };
 
     // Merge mobile props
     if (device === "mobile" && cell.mobile) {
@@ -99,15 +137,14 @@ export const TableSettings = () => {
     activeCellData.image;
 
   // helper update cell
-  const updateCellProp = (key: string, value: any) => {
+  const updateCellProp = (key: string, value: EditorDynamicValue) => {
     if (!activeCell) return;
-    const { row, col } = activeCell;
 
-    setProp((props: any) => {
-      // Ensure content.data exists
-      if (!props.content) props.content = {};
-
-      let cell = props.content.data[row][col];
+    setProp((props: EditorComponentProps) => {
+      const tableData = getTableData(props);
+      if (!tableData) return;
+      const cell = getMutableCell(tableData, activeCell);
+      if (!cell) return;
 
       const contentValue = ["value", "image"];
 
@@ -127,28 +164,28 @@ export const TableSettings = () => {
 
   // hàm thêm hàng
   const handleAddRow = () => {
-    setProp((props: any) => {
-      const cols = props.content.data[0].length;
+    setProp((props: EditorComponentProps) => {
+      const tableData = getTableData(props);
+      if (!tableData?.[0]) return;
+      const cols = tableData[0].length;
       const newRow = Array.from({ length: cols }, () => ({
         value: "New Cell",
         rowSpan: 1,
         colSpan: 1,
         visible: true,
       }));
-      props.content.data.push(newRow);
+      tableData.push(newRow);
     });
   };
 
   // hàm thêm cột
   const handleAddCol = () => {
-    setProp((props: any) => {
-      props.content.data.forEach((row: any) => {
-        row.push({
-          value: "New Cell",
-          rowSpan: 1,
-          colSpan: 1,
-          visible: true,
-        });
+    setProp((props: EditorComponentProps) => {
+      const tableData = getTableData(props);
+      if (!tableData) return;
+
+      tableData.forEach((row: TableRow) => {
+        row.push(createDefaultTableCell());
       });
     });
   };
@@ -156,9 +193,12 @@ export const TableSettings = () => {
   // hàm xóa hàng
   const handleDeleteRow = () => {
     if (!activeCell) return;
-    setProp((props: any) => {
-      if (props.content.data.length > 1) {
-        props.content.data.splice(activeCell.row, 1);
+    setProp((props: EditorComponentProps) => {
+      const tableData = getTableData(props);
+      if (!props.content || !tableData) return;
+
+      if (tableData.length > 1) {
+        tableData.splice(activeCell.row, 1);
         props.content.activeCell = null;
       }
     });
@@ -167,9 +207,12 @@ export const TableSettings = () => {
   // hàm xóa cột
   const handleDeleteCol = () => {
     if (!activeCell) return;
-    setProp((props: any) => {
-      if (props.content.data[0].length > 1) {
-        props.content.data.forEach((row: any) => row.splice(activeCell.col, 1));
+    setProp((props: EditorComponentProps) => {
+      const tableData = getTableData(props);
+      if (!props.content || !tableData?.[0]) return;
+
+      if (tableData[0].length > 1) {
+        tableData.forEach((row: TableRow) => row.splice(activeCell.col, 1));
         props.content.activeCell = null;
       }
     });
@@ -180,11 +223,15 @@ export const TableSettings = () => {
     if (!activeCell) return;
     const { row, col } = activeCell;
 
-    setProp((props: any) => {
-      const currentRow = props.content.data[row];
-      const currentCell = currentRow[col];
+    setProp((props: EditorComponentProps) => {
+      const tableData = getTableData(props);
+      if (!tableData) return;
 
-      const currentSpan = currentCell.colSpan || 1;
+      const currentRow = tableData[row];
+      const currentCell = getMutableCell(tableData, activeCell);
+      if (!currentRow || !currentCell) return;
+
+      const currentSpan = getNumber(currentCell.colSpan, 1);
       // index tiếp theo = index hiện tại + span
       const nextIndex = col + currentSpan;
 
@@ -193,10 +240,10 @@ export const TableSettings = () => {
         const nextCell = currentRow[nextIndex];
 
         // logic merge sang phải
-        if (nextCell && nextCell.visible !== false) {
+        if (isTableCellRecord(nextCell) && nextCell.visible !== false) {
           // Span mới = Span cũ + Span cột bên phải
           currentCell.colSpan =
-            (currentCell.colSpan || 1) + (nextCell.colSpan || 1);
+            getNumber(currentCell.colSpan, 1) + getNumber(nextCell.colSpan, 1);
           nextCell.visible = false;
           nextCell.colSpan = 0;
 
@@ -211,21 +258,25 @@ export const TableSettings = () => {
     if (!activeCell) return;
     const { row, col } = activeCell;
 
-    setProp((props: any) => {
+    setProp((props: EditorComponentProps) => {
       // kiểm tra xem có thể merge không
-      const currentCell = props.content.data[row][col];
-      const currentSpan = currentCell.rowSpan || 1;
+      const tableData = getTableData(props);
+      if (!tableData) return;
+
+      const currentCell = getMutableCell(tableData, activeCell);
+      if (!currentCell) return;
+      const currentSpan = getNumber(currentCell.rowSpan, 1);
 
       // index tiếp theo = index hiện tại + span
       const nextIndex = row + currentSpan;
-      if (nextIndex < props.content.data.length) {
-        const nextCell = props.content.data[nextIndex][col];
+      if (nextIndex < tableData.length) {
+        const nextCell = tableData[nextIndex][col];
 
         // logic merge xuống
-        if (nextCell && nextCell.visible !== false) {
+        if (isTableCellRecord(nextCell) && nextCell.visible !== false) {
           // Span mới = Span cũ + Span hàng bên dưới
           currentCell.rowSpan =
-            (currentCell.rowSpan || 1) + (nextCell.rowSpan || 1);
+            getNumber(currentCell.rowSpan, 1) + getNumber(nextCell.rowSpan, 1);
           nextCell.visible = false;
           nextCell.rowSpan = 0;
 
@@ -240,12 +291,20 @@ export const TableSettings = () => {
     if (!activeCell) return;
     const { row, col } = activeCell;
 
-    setProp((props: any) => {
-      const currentCell = props.content.data[row][col];
-      if (currentCell.colSpan > 1 || currentCell.rowSpan > 1) {
+    setProp((props: EditorComponentProps) => {
+      const tableData = getTableData(props);
+      if (!tableData) return;
+
+      const currentCell = getMutableCell(tableData, activeCell);
+      if (!currentCell) return;
+
+      if (
+        getNumber(currentCell.colSpan, 1) > 1 ||
+        getNumber(currentCell.rowSpan, 1) > 1
+      ) {
         // logic split cell
-        const originalColSpan = currentCell.colSpan || 1;
-        const originalRowSpan = currentCell.rowSpan || 1;
+        const originalColSpan = getNumber(currentCell.colSpan, 1);
+        const originalRowSpan = getNumber(currentCell.rowSpan, 1);
 
         currentCell.colSpan = 1;
         currentCell.rowSpan = 1;
@@ -254,11 +313,12 @@ export const TableSettings = () => {
         for (let i = 0; i < originalRowSpan; i++) {
           for (let j = 0; j < originalColSpan; j++) {
             if (i === 0 && j === 0) continue;
-            const targetRow = props.content.data[row + i];
-            if (targetRow && targetRow[col + j]) {
-              targetRow[col + j].visible = true;
-              targetRow[col + j].colSpan = 1;
-              targetRow[col + j].rowSpan = 1;
+            const targetRow = tableData[row + i];
+            const targetCell = targetRow?.[col + j];
+            if (isTableCellRecord(targetCell)) {
+              targetCell.visible = true;
+              targetCell.colSpan = 1;
+              targetCell.rowSpan = 1;
             }
           }
         }
@@ -389,7 +449,7 @@ export const TableSettings = () => {
 
               <SliderSetting
                 label="Image Width"
-                value={parseInt(activeCellData.imageWidth) || 100}
+                value={parseInt(String(activeCellData.imageWidth ?? "100")) || 100}
                 min={20}
                 max={500}
                 onChange={handleImageWidthChange}
@@ -422,10 +482,13 @@ export const TableSettings = () => {
           </Text>
           <input
             type="checkbox"
-            checked={hasHeader}
+            checked={Boolean(hasHeader)}
             onChange={(e) =>
               setProp(
-                (props: any) => (props.content.hasHeader = e.target.checked)
+                (props: EditorComponentProps) => {
+                  if (!props.content) props.content = {};
+                  props.content.hasHeader = e.target.checked;
+                },
               )
             }
             className="toggle-checkbox"
@@ -435,7 +498,7 @@ export const TableSettings = () => {
         <ColorSetting
           label="Text Color"
           value={color}
-          onChange={(val: any) => setColor(val)}
+          onChange={(val) => setColor(val)}
         />
 
         <SelectSetting
@@ -446,25 +509,25 @@ export const TableSettings = () => {
             { value: "500", label: "Medium" },
             { value: "bold", label: "Bold" },
           ]}
-          onChange={(val: any) => setFontWeight(val)}
+          onChange={(val) => setFontWeight(val)}
         />
 
         <ColorSetting
           label="Header Background"
           value={headerBgColor}
-          onChange={(val: any) => setHeaderBgColor(val)}
+          onChange={(val) => setHeaderBgColor(val)}
         />
 
         <ColorSetting
           label="Even Row Background"
           value={evenRowColor}
-          onChange={(val: any) => setEvenRowColor(val)}
+          onChange={(val) => setEvenRowColor(val)}
         />
 
         <ColorSetting
           label="Odd Row Background"
           value={oddRowColor}
-          onChange={(val: any) => setOddRowColor(val)}
+          onChange={(val) => setOddRowColor(val)}
         />
       </SettingsSection>
 
@@ -472,16 +535,16 @@ export const TableSettings = () => {
         <div className="space-y-4">
           <TextAlignSetting
             value={textAlign}
-            onChange={(val: any) => setTextAlign(val)}
+            onChange={(val) => setTextAlign(val)}
           />
           <VerticalAlignSetting
             value={verticalAlign || "flex-start"}
-            onChange={(val: any) => setVerticalAlign(val)}
+            onChange={(val) => setVerticalAlign(val)}
           />
           <SelectSetting
             label="Border Style"
             value={borderStyle}
-            onChange={(val: any) => setBorderStyle(val)}
+            onChange={(val) => setBorderStyle(val)}
             options={[
               {
                 value: "solid",
@@ -522,19 +585,19 @@ export const TableSettings = () => {
             value={parseInt(borderWidth) || 0}
             min={0}
             max={10}
-            onChange={(val: any) => setBorderWidth(`${val}px`)}
+            onChange={(val) => setBorderWidth(`${val}px`)}
           />
           <ColorSetting
             label="Border Color"
             value={borderColor}
-            onChange={(val: any) => setBorderColor(val)}
+            onChange={(val) => setBorderColor(val)}
           />
           <SliderSetting
             label="Cell Padding"
             value={parseInt(cellPadding) || 0}
             min={0}
             max={40}
-            onChange={(val: any) => setCellPadding(`${val}px`)}
+            onChange={(val) => setCellPadding(`${val}px`)}
             unit="px"
           />
         </div>

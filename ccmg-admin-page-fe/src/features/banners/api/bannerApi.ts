@@ -1,4 +1,6 @@
 import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import { validateApi } from 'shared/api/validate';
+import { bannerListSchema } from './bannerSchemas';
 import type { BannerApprovalResponse, BannerItem } from '../types';
 
 const BASE_URL = '/v1/banners';
@@ -7,6 +9,12 @@ type DuplicateBannerResponse = {
   exists?: boolean;
   [key: string]: unknown;
 };
+
+type ApiRecord = Record<string, unknown>;
+
+const isRecord = (value: unknown): value is ApiRecord => (
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+);
 
 const sanitizeFormData = (formData: FormData): FormData => {
   // Loại bỏ field rỗng để backend không validate chuỗi rỗng như dữ liệu thật.
@@ -18,9 +26,10 @@ const sanitizeFormData = (formData: FormData): FormData => {
   return sanitizedFormData;
 };
 
-const normalizeApprovalQueuePayload = (payload: any): BannerApprovalResponse | null => {
+const normalizeApprovalQueuePayload = (payload: unknown): BannerApprovalResponse | null => {
   // Chuẩn hóa response chờ duyệt để các màn hình mutation xử lý cùng một kiểu dữ liệu.
-  const request = payload?.approvalRequest || payload?.data || null;
+  if (!isRecord(payload)) return null;
+  const request = isRecord(payload.approvalRequest) ? payload.approvalRequest : (isRecord(payload.data) ? payload.data : null);
   const requestId = request?.requestId;
   const status = request?.status;
 
@@ -28,7 +37,7 @@ const normalizeApprovalQueuePayload = (payload: any): BannerApprovalResponse | n
 
   return {
     queued: true,
-    message: payload.message || 'Đã gửi yêu cầu chờ duyệt.',
+    message: typeof payload.message === 'string' ? payload.message : 'Đã gửi yêu cầu chờ duyệt.',
     request,
     data: payload.data || null,
   };
@@ -38,7 +47,8 @@ export const getBanners = async (): Promise<BannerItem[]> => {
   // Trả về mảng thuần để hook tìm kiếm, kéo thả và phân trang dùng trực tiếp.
   const response = await apiFetch(BASE_URL);
   const payload = await handleResponse(response);
-  return Array.isArray(payload?.data) ? payload.data : [];
+  const list = Array.isArray(payload?.data) ? payload.data : [];
+  return validateApi(bannerListSchema, list, 'banners.getBanners') as BannerItem[];
 };
 
 export const createBanner = async (formData: FormData): Promise<BannerApprovalResponse> => {

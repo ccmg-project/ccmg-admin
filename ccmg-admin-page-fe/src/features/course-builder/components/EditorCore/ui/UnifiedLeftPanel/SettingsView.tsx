@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useEditor } from "@craftjs/core";
+import type { DataNode } from "antd/es/tree";
 import {
   Button,
   message,
@@ -47,9 +48,14 @@ const SettingsView = () => {
           query.node(activeNodeId).isDeletable(),
         )
       : null;
-  const SettingsComponent = selectedNode?.related?.settings;
+  const SettingsComponent = selectedNode?.related?.settings as
+    | React.ElementType
+    | undefined;
 
-  const constructTree = (nodeId: string, currentSelectedIds: string[]): any => {
+  const constructTree = (
+    nodeId: string,
+    currentSelectedIds: string[],
+  ): DataNode | null => {
     const node = nodes[nodeId];
     if (!node) return null;
 
@@ -79,12 +85,13 @@ const SettingsView = () => {
         node.data.nodes && node.data.nodes.length > 0
           ? node.data.nodes.map((childId) =>
               constructTree(childId, currentSelectedIds),
-            )
+            ).filter((child): child is DataNode => Boolean(child))
           : [],
     };
   };
 
-  const treeData = nodes.ROOT ? [constructTree("ROOT", selectedIds)] : [];
+  const rootTreeNode = nodes.ROOT ? constructTree("ROOT", selectedIds) : null;
+  const treeData: DataNode[] = rootTreeNode ? [rootTreeNode] : [];
 
   const handleSelect = (selectedKeys: React.Key[]) => {
     if (selectedKeys.length > 0) actions.selectNode(String(selectedKeys[0]));

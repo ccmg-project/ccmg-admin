@@ -1,6 +1,12 @@
 import { Tree } from "antd";
+import type { TreeProps } from "antd";
 
-const TreeTab = ({ treeData, onSelect }: { treeData: any; onSelect: any }) => {
+type TreeTabProps = {
+  treeData: TreeProps["treeData"];
+  onSelect: NonNullable<TreeProps["onSelect"]>;
+};
+
+const TreeTab = ({ treeData, onSelect }: TreeTabProps) => {
   return (
     <div className="h-[calc(100vh-200px)] overflow-y-auto p-4">
       <div className="mb-4">

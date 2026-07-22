@@ -2,7 +2,6 @@ import React from 'react';
 import {
   DeleteOutlined,
   EditOutlined,
-  EyeOutlined,
   MailOutlined,
   PhoneOutlined,
 } from '@ant-design/icons';
@@ -55,7 +54,6 @@ const UserTable = ({
   loading = false,
   onEdit,
   onDelete,
-  onView,
   onViewPermissions,
 }: UserTableProps) => {
   const columns = React.useMemo<TableColumnsType<UserItem>>(() => [

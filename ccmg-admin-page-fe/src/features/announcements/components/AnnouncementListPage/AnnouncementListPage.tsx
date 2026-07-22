@@ -26,6 +26,8 @@ type DragItem = {
 type DraggableBodyRowProps = React.HTMLAttributes<HTMLTableRowElement> & {
   moveRow: (dragIndex: number, hoverIndex: number) => void;
   onDragEnd: () => void;
+  'data-row-index'?: number | string;
+  'data-row-key'?: string | number;
 };
 
 const DND_ROW_TYPE = 'announcement-row';

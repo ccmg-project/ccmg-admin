@@ -1,5 +1,5 @@
 import React from 'react';
-import { Card, Space, Button, Upload, Tooltip, Select, Input, Flex, Typography, Tag, Table } from 'antd';
+import { Card, Space, Button, Upload, Tooltip, Select, Input, Typography, Tag, Table } from 'antd';
 import type { TableProps } from 'antd';
 import {
   FileTextOutlined,
@@ -7,13 +7,14 @@ import {
   ReloadOutlined,
   SwapOutlined,
 } from '@ant-design/icons';
+import type { ExamQuestionItem } from '../../types';
 
 const { Text } = Typography;
 
 interface QuestionPoolCardProps {
   isViewMode: boolean;
   questionsCount: number;
-  filteredQuestions: any[];
+  filteredQuestions: ExamQuestionItem[];
   isLoadingPool: boolean;
   selectedIds: Set<string>;
   searchTerm: string;
@@ -28,7 +29,7 @@ interface QuestionPoolCardProps {
   handleImportDocx: (file: File) => void;
   handleRandomSelect: () => void;
   refetch: () => void;
-  toggleSelection: (record: any, selected: boolean) => void;
+  toggleSelection: (record: ExamQuestionItem, selected: boolean) => void;
   handleSelectAll: (selected: boolean) => void;
 }
 
@@ -53,7 +54,7 @@ const QuestionPoolCard: React.FC<QuestionPoolCardProps> = ({
   toggleSelection,
   handleSelectAll,
 }) => {
-  const columnsPool: TableProps<any>['columns'] = [
+  const columnsPool: TableProps<ExamQuestionItem>['columns'] = [
     {
       title: 'Nội dung câu hỏi',
       dataIndex: 'content',

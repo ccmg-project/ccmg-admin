@@ -1,4 +1,6 @@
 import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import { validateApi } from 'shared/api/validate';
+import { rawUserListSchema } from './userSchemas';
 import type { UserGender, UserItem, UserListResponse, UserStatus } from '../types';
 
 const BASE_URL = '/v1/admin/users';
@@ -65,10 +67,16 @@ export const fetchUsers = async (params: UserQueryParams = {}): Promise<UserList
     };
   };
 
+  const rawUsers = validateApi(
+    rawUserListSchema,
+    Array.isArray(payload?.data) ? payload.data : [],
+    'users.fetchUsers',
+  );
+
   return {
     pagination: payload?.pagination || payload?.meta?.pagination,
     summary: payload?.summary || payload?.meta?.summary,
-    data: Array.isArray(payload?.data) ? payload.data.map(normalizeUserData) : [],
+    data: rawUsers.map((user) => normalizeUserData(user as Partial<UserItem>)),
   };
 };
 

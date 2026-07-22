@@ -19,6 +19,7 @@ import {
   LayerSettings,
   BorderSetting,
 } from "../../settings/Controls";
+import type { EditorComponentProps } from "../../types";
 
 export const ContainerSettings = () => {
   const {
@@ -181,7 +182,7 @@ export const ContainerSettings = () => {
       <ActionsSetting
         value={[]}
         onChange={(val) =>
-          setProp((props: any) => {
+          setProp((props: EditorComponentProps) => {
             if (!props.content) props.content = {};
             props.content.actions = val;
           })

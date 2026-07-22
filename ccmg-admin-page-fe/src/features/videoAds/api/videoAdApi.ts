@@ -1,4 +1,6 @@
 import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import { validateApi } from 'shared/api/validate';
+import { videoAdListSchema } from './videoAdSchemas';
 import type { VideoAdApprovalResponse, VideoAdItem } from '../types';
 
 const BASE_URL = '/v1/video-ads';
@@ -7,6 +9,12 @@ type DuplicateVideoAdResponse = {
   exists?: boolean;
   [key: string]: unknown;
 };
+
+type ApiRecord = Record<string, unknown>;
+
+const isRecord = (value: unknown): value is ApiRecord => (
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+);
 
 const sanitizeFormData = (formData: FormData): FormData => {
   // Chỉ gửi field có giá trị để backend không nhận chuỗi rỗng ở các validator URL/ngày.
@@ -18,9 +26,10 @@ const sanitizeFormData = (formData: FormData): FormData => {
   return sanitizedFormData;
 };
 
-const normalizeApprovalQueuePayload = (payload: any): VideoAdApprovalResponse | null => {
+const normalizeApprovalQueuePayload = (payload: unknown): VideoAdApprovalResponse | null => {
   // Chuẩn hóa response chờ duyệt để UI không cần biết chi tiết format backend.
-  const request = payload?.approvalRequest || payload?.data || null;
+  if (!isRecord(payload)) return null;
+  const request = isRecord(payload.approvalRequest) ? payload.approvalRequest : (isRecord(payload.data) ? payload.data : null);
   const requestId = request?.requestId;
   const status = request?.status;
 
@@ -28,7 +37,7 @@ const normalizeApprovalQueuePayload = (payload: any): VideoAdApprovalResponse | 
 
   return {
     queued: true,
-    message: payload.message || 'Đã gửi yêu cầu chờ duyệt.',
+    message: typeof payload.message === 'string' ? payload.message : 'Đã gửi yêu cầu chờ duyệt.',
     request,
     data: payload.data || null,
   };
@@ -38,7 +47,8 @@ export const getVideoAds = async (): Promise<VideoAdItem[]> => {
   // API list được ép về mảng thuần để các trang không phải xử lý nhiều shape response.
   const response = await apiFetch(BASE_URL);
   const payload = await handleResponse(response);
-  return Array.isArray(payload?.data) ? payload.data : [];
+  const list = Array.isArray(payload?.data) ? payload.data : [];
+  return validateApi(videoAdListSchema, list, 'videoAds.getVideoAds') as VideoAdItem[];
 };
 
 export const createVideoAd = async (formData: FormData): Promise<VideoAdApprovalResponse> => {

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Tabs, Form, Button, Spin, theme, Space } from 'antd';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Tabs, Form, Button, Spin, Space } from 'antd';
 import { SaveOutlined, ReloadOutlined } from '@ant-design/icons';
 import { toast } from 'react-toastify';
 import PageHeader from '../../../components/common/PageHeader';
@@ -8,29 +8,47 @@ import { TierConfigTab } from './RankingConfigTabs/TierConfigTab';
 import { PointRulesTab } from './RankingConfigTabs/PointRulesTab';
 import { GeneralConfigTab } from './RankingConfigTabs/GeneralConfigTab';
 
+type TierGroup = {
+  groupName: string;
+  tiers: RankingConfigData['tiers'];
+};
+
+type MockExamMilestone = {
+  threshold: number;
+  points: number;
+};
+
+type LearningStreakMilestone = {
+  days: number;
+  points: number;
+};
+
 type RankingConfigFormData = Omit<RankingConfigData, 'pointRules'> & { 
-  tierGroups?: any[];
+  tierGroups?: TierGroup[];
   pointRules: RankingPointRules & {
-    mockExamMilestonesArray?: { threshold: number; points: number }[];
-    learningStreakArray?: { days: number; points: number }[];
+    mockExamMilestonesArray?: MockExamMilestone[];
+    learningStreakArray?: LearningStreakMilestone[];
   };
 };
+
+const getErrorMessage = (error: unknown, fallback: string) => (
+  error instanceof Error ? error.message || fallback : fallback
+);
 
 const RankingConfigPage: React.FC = () => {
   const [form] = Form.useForm<RankingConfigFormData>();
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
-  const { token } = theme.useToken();
 
   // Hàm tải cấu hình xếp hạng
-  const fetchConfig = async () => {
+  const fetchConfig = useCallback(async () => {
     setIsLoading(true);
     try {
       const config = await getRankingConfig();
       
       // Chuyển đổi mảng tiers phẳng thành các nhóm (tierGroups) để hiển thị trên giao diện
-      const groupsMap: Record<string, any> = {};
+      const groupsMap: Record<string, TierGroup> = {};
       const nameMap: Record<string, string> = {
         bronze: 'Đồng (Bronze)',
         silver: 'Bạc (Silver)',
@@ -74,26 +92,26 @@ const RankingConfigPage: React.FC = () => {
         }
       });
       setIsDirty(false); // Xóa trạng thái thay đổi khi tải dữ liệu mới
-    } catch (error: any) {
-      toast.error(error.message || 'Lỗi khi tải cấu hình xếp hạng');
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Lỗi khi tải cấu hình xếp hạng'));
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [form]);
 
   // Tải lần đầu
   useEffect(() => {
     fetchConfig();
-  }, [form]);
+  }, [fetchConfig]);
 
   // Xử lý khi người dùng nhấn Lưu thay đổi
-  const handleSave = async (values: any) => {
+  const handleSave = async (values: RankingConfigFormData) => {
     setIsSaving(true);
     try {
       // Làm phẳng tierGroups trở lại thành mảng tiers phẳng để gửi lên API
-      let flatTiers: any[] = [];
+      let flatTiers: RankingConfigData['tiers'] = [];
       if (values.tierGroups) {
-        flatTiers = values.tierGroups.flatMap((g: any) => g.tiers || []);
+        flatTiers = values.tierGroups.flatMap((group) => group.tiers || []);
       }
 
       // Tự động sắp xếp các bậc theo Điểm yêu cầu (threshold) và gán lại Thứ tự (order) 
@@ -105,14 +123,14 @@ const RankingConfigPage: React.FC = () => {
       }
 
       // Chuyển đổi lại Array từ Form.List thành Record<string, number> cho Backend
-      const mockExamMilestones = (values.pointRules?.mockExamMilestonesArray || []).reduce((acc: any, item: any) => {
+      const mockExamMilestones = (values.pointRules?.mockExamMilestonesArray || []).reduce<Record<string, number>>((acc, item) => {
         if (item && item.threshold !== undefined) {
           acc[item.threshold.toString()] = item.points || 0;
         }
         return acc;
       }, {});
 
-      const learningStreak = (values.pointRules?.learningStreakArray || []).reduce((acc: any, item: any) => {
+      const learningStreak = (values.pointRules?.learningStreakArray || []).reduce<Record<string, number>>((acc, item) => {
         if (item && item.days !== undefined) {
           acc[item.days.toString()] = item.points || 0;
         }
@@ -137,8 +155,8 @@ const RankingConfigPage: React.FC = () => {
       toast.success('Cập nhật cấu hình xếp hạng thành công');
       setIsDirty(false); // Lưu thành công thì đưa form về trạng thái chưa sửa
       fetchConfig(); // Tải lại để form cập nhật order mới nhất
-    } catch (error: any) {
-      toast.error(error.message || 'Lỗi khi lưu cấu hình xếp hạng');
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Lỗi khi lưu cấu hình xếp hạng'));
     } finally {
       setIsSaving(false);
     }

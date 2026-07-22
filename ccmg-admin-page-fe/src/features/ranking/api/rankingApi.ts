@@ -1,4 +1,6 @@
 import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import { validateApi } from 'shared/api/validate';
+import { rankingConfigSchema } from './rankingSchemas';
 
 const BASE_URL = '/v1/admin/ranking';
 
@@ -36,7 +38,7 @@ export interface RankingConfigData {
 export const getRankingConfig = async (): Promise<RankingConfigData> => {
   const response = await apiFetch(`${BASE_URL}/config`, { method: 'GET' });
   const payload = await handleResponse(response);
-  return payload.data;
+  return validateApi(rankingConfigSchema, payload.data, 'ranking.getRankingConfig') as RankingConfigData;
 };
 
 /**

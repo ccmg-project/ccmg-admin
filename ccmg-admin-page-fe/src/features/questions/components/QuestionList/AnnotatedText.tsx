@@ -1,12 +1,5 @@
 import React from 'react';
-
-export const ANNOTATION_FIELD = {
-  CONTENT: 'content',
-  OPTION: 'option',
-  EXPLANATION: 'explanation',
-} as const;
-
-export type AnnotationField = (typeof ANNOTATION_FIELD)[keyof typeof ANNOTATION_FIELD];
+import { ANNOTATION_FIELD, stripAnnotationMarkup, type AnnotationField } from './annotatedTextUtils';
 
 export type TextAnnotation = {
   field?: string;
@@ -33,20 +26,6 @@ type AnnotatedTextProps = {
   field?: AnnotationField | string;
   optionIndex?: number | string | null;
   termClassName?: string;
-};
-
-const MARKUP_REGEX = /(?:\{\{([^{}]+)\}\})|(?:\[\(([^()]+)\)\])/g;
-const MARKUP_SEPARATOR = ' - ';
-
-export const stripAnnotationMarkup = (rawText: string): string => {
-  if (!rawText) return '';
-  return rawText.replace(MARKUP_REGEX, (fullMatch, match1, match2) => {
-    const markerBody = match1 || match2;
-    if (!markerBody) return fullMatch;
-    const separatorIndex = markerBody.lastIndexOf(MARKUP_SEPARATOR);
-    if (separatorIndex <= 0) return fullMatch;
-    return markerBody.slice(0, separatorIndex).trim();
-  });
 };
 
 const normalizeField = (value?: string): AnnotationField => {

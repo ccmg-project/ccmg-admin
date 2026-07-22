@@ -1,6 +1,7 @@
 import React from "react";
 import { Table } from "../../components"; // Import component Table của bạn
 import { getThumbnailThemeColor } from "./utils/themeHelper";
+import type { TemplateItem, TemplateStyleConfig } from "./types";
 
 // base style
 const BASE_STYLE = {
@@ -40,10 +41,7 @@ type TableConfig = {
   category: string;
   data: string[][];
   hasHeader?: boolean;
-  style?: {
-    default?: Partial<typeof BASE_STYLE & { [key: string]: any }>;
-    hover?: any;
-  };
+  style?: TemplateStyleConfig<typeof BASE_STYLE>;
 };
 
 // Factory Function
@@ -120,7 +118,7 @@ const createTableTemplate = (config: TableConfig) => {
                       color: isHeaderRow
                         ? getThumbnailThemeColor(headerTextColor, "text")
                         : getThumbnailThemeColor(color, "text"),
-                      textAlign: textAlign as any,
+                      textAlign: textAlign as React.CSSProperties["textAlign"],
                       whiteSpace: "nowrap",
                       overflow: "hidden",
                     }}
@@ -265,14 +263,7 @@ export const TableTemplateGroups = Object.entries(
       });
       return acc;
     },
-    {} as Record<
-      string,
-      Array<{
-        name: string;
-        component: React.ReactNode;
-        thumbnail: React.ReactNode;
-      }>
-    >,
+    {} as Record<string, TemplateItem[]>,
   ),
 ).map(([category, items]) => ({
   category,

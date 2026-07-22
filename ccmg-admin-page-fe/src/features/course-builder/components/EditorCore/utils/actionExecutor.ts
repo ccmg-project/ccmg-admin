@@ -1,5 +1,6 @@
 import { message } from "antd";
 import { parseText } from "./textParser";
+import type { EditorRecord } from "../types";
 
 export type ActionType =
   | "navigate"
@@ -24,7 +25,7 @@ export interface Action {
   delay?: number;
 }
 
-export const executeAction = async (action: Action, data?: any) => {
+export const executeAction = async (action: Action, data?: EditorRecord) => {
   const realTarget = parseText(action.target, data)?.trim();
 
   const run = async () => {
@@ -62,7 +63,7 @@ export const executeAction = async (action: Action, data?: any) => {
         break;
 
       // open modal
-      case "openModal":
+      case "openModal": {
         const modalId = realTarget.startsWith("#")
           ? realTarget.substring(1)
           : realTarget;
@@ -71,24 +72,27 @@ export const executeAction = async (action: Action, data?: any) => {
         });
         window.dispatchEvent(modalEvent);
         break;
+      }
 
       // close modal
-      case "closeModal":
+      case "closeModal": {
         const closeModalEvent = new CustomEvent("closeModal");
         window.dispatchEvent(closeModalEvent);
         break;
+      }
 
       // call phone
-      case "call":
+      case "call": {
         if (!realTarget) return;
         const phoneNumber = realTarget.startsWith("tel:")
           ? realTarget
           : `tel:${realTarget}`;
         window.location.href = phoneNumber;
         break;
+      }
 
       // send email
-      case "email":
+      case "email": {
         // lấy địa chỉ email (malto:abc@gmail.com)
         const emailTo = realTarget.replace("mailto:", "").trim();
 
@@ -105,6 +109,7 @@ export const executeAction = async (action: Action, data?: any) => {
           window.open(gmailUrl, "_blank");
         }
         break;
+      }
 
       // call with zalo
       case "zalo":
@@ -127,7 +132,7 @@ export const executeAction = async (action: Action, data?: any) => {
         try {
           // Nguy hiểm: Chỉ dùng nếu bạn tin tưởng người nhập code (Admin)
           // new Function giúp chạy string như code JS
-          // eslint-disable-next-line no-new-func
+           
           const func = new Function(realTarget);
           func();
         } catch (error) {

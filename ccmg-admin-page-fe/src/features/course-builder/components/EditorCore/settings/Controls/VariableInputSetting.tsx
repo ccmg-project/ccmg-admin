@@ -8,7 +8,7 @@ import {
 import { Braces } from "lucide-react";
 
 import { SYSTEM_VARIABLES } from "../../../../constants/editorData";
-import { InputSetting } from "./InputSetting";
+import { InputSetting, type InputSettingRef } from "./InputSetting";
 
 const { Text } = Typography;
 
@@ -20,12 +20,14 @@ type VariableInputSettingProps = React.ComponentProps<typeof InputSetting> & {
 export const VariableInputSetting = (props: VariableInputSettingProps) => {
   const { label, value, onChange, placeholder, labelStyle, ...rest } = props;
 
-  const inputRef = useRef<any>(null);
+  const inputRef = useRef<InputSettingRef | null>(null);
   const cursorPositionRef = useRef<number | null>(null);
 
-  const saveCursorPosition = (e: any) => {
-    if (e.target && typeof e.target.selectionStart === "number") {
-      cursorPositionRef.current = e.target.selectionStart;
+  const saveCursorPosition = (
+    e: React.SyntheticEvent<HTMLInputElement | HTMLTextAreaElement>
+  ) => {
+    if (typeof e.currentTarget.selectionStart === "number") {
+      cursorPositionRef.current = e.currentTarget.selectionStart;
     }
   };
 
@@ -48,10 +50,9 @@ export const VariableInputSetting = (props: VariableInputSettingProps) => {
       if (!inputRef.current) return;
 
       inputRef.current.focus?.();
-      const realInput =
+      const realInput: HTMLInputElement | HTMLTextAreaElement | undefined =
         inputRef.current.input ||
-        inputRef.current.resizableTextArea?.textArea ||
-        inputRef.current;
+        inputRef.current.resizableTextArea?.textArea;
 
       if (realInput?.setSelectionRange) {
         const newPos = insertPos + variable.length;

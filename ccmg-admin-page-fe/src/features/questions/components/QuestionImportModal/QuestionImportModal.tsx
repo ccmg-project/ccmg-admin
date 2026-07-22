@@ -64,7 +64,10 @@ const QuestionImportModal = ({
         return null;
     }, [commitResult, hasCommit, hasPreview, previewResult]);
 
-    const availableSheets = Array.isArray(previewResult?.availableSheets) ? previewResult.availableSheets : [];
+    const availableSheets = useMemo(
+        () => (Array.isArray(previewResult?.availableSheets) ? previewResult.availableSheets : []),
+        [previewResult?.availableSheets]
+    );
     const selectedSheetFromResult = previewResult?.selectedSheet || '';
     
     // Cần quét lại nếu người dùng đổi sheet khác với sheet đã preview

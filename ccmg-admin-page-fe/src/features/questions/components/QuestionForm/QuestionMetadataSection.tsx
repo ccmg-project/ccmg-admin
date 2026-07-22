@@ -1,6 +1,6 @@
 import React from 'react';
 import { Card, Form, Select, Switch, Space, Typography, Flex } from 'antd';
-import { WarningOutlined, StarOutlined, BookOutlined } from '@ant-design/icons';
+import { WarningOutlined, StarOutlined } from '@ant-design/icons';
 import { useFormContext, Controller } from 'react-hook-form';
 import { QUESTION_CATEGORY_OPTIONS, QUESTION_STATUS_OPTIONS, getTopicOptionsByCategory } from '../../constants';
 

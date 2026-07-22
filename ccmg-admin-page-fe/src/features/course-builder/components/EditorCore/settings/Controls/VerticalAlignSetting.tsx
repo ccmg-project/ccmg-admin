@@ -5,7 +5,12 @@ import {
 } from "lucide-react";
 import  IconRadioGroup  from "./IconRadioGroup";
 
-export const VerticalAlignSetting = ({ value, onChange }: any) => {
+type VerticalAlignSettingProps = {
+  value: string;
+  onChange: (value: string) => void;
+};
+
+export const VerticalAlignSetting = ({ value, onChange }: VerticalAlignSettingProps) => {
   return (
     <IconRadioGroup
       label="Vertical"

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Button, Menu, ConfigProvider, Avatar } from 'antd';
-import { useAuth } from '../../context/AuthContext';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Menu, ConfigProvider, Avatar } from 'antd';
+import { useAuth } from '../../context/authContextState';
 import type { ThemeMode } from '../../shared/types/theme';
 import './Sidebar.css';
 

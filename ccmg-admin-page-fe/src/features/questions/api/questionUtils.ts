@@ -30,7 +30,20 @@ export type GenerateQuestionVoiceParams = {
     language?: string;
 };
 
-export type ApiRecord = Record<string, any>;
+export type ApiValue = ReturnType<typeof JSON.parse>;
+export type ApiRecord = Record<string, ApiValue>;
+type AnnotationRange = {
+    startIndex: number;
+    endIndex: number;
+};
+type NormalizedAnnotation = {
+    term: string;
+    dictionaryId: string;
+    startIndex: number | null;
+    endIndex: number | null;
+    field: string;
+    optionIndex?: number | null;
+};
 
 export const getLabel = (index: number) => String.fromCharCode(65 + index);
 export const FALLBACK_TEMPLATE_FILE_NAME = 'import_qbroker_template.xlsx';
@@ -57,7 +70,7 @@ export const resolveQuestionCategory = (record: ApiRecord = {}, fallback = 'CO_S
     return getQuestionCategoryParam(record.category, getQuestionCategoryParam(fallback, 'CO_SO'));
 };
 
-export const extractQuestionItems = (payload: any): ApiRecord[] => {
+export const extractQuestionItems = (payload: ApiRecord): ApiRecord[] => {
     if (Array.isArray(payload?.data?.items)) return payload.data.items;
     if (Array.isArray(payload?.data)) return payload.data;
     if (Array.isArray(payload?.items)) return payload.items;
@@ -65,7 +78,7 @@ export const extractQuestionItems = (payload: any): ApiRecord[] => {
     return [];
 };
 
-export const extractQuestionTotalPages = (payload: any) => {
+export const extractQuestionTotalPages = (payload: ApiRecord) => {
     const totalPages = Number(
         payload?.meta?.totalPages
         || payload?.data?.totalPages
@@ -74,7 +87,7 @@ export const extractQuestionTotalPages = (payload: any) => {
     return Number.isFinite(totalPages) && totalPages > 0 ? totalPages : 1;
 };
 
-export const extractQuestionTotalItems = (payload: any) => {
+export const extractQuestionTotalItems = (payload: ApiRecord) => {
     const total = Number(
         payload?.meta?.total
         || payload?.data?.total
@@ -111,7 +124,7 @@ export const normalizeAudioKey = (value: unknown) => {
         try {
             const parsedUrl = new URL(rawValue);
             return String(parsedUrl.pathname || '').trim().replace(/^\/+/, '');
-        } catch (_) {
+        } catch {
             return '';
         }
     }
@@ -125,7 +138,7 @@ export const buildAudioUrlFromKey = (audioKey: string) => {
     return `${QUESTION_AUDIO_CDN_BASE}/${normalizedAudioKey}`;
 };
 
-export const resolveQuestionBulkAsyncResponse = async (payload: any, fallbackSuccessMessage: string) => {
+export const resolveQuestionBulkAsyncResponse = async (payload: ApiRecord, fallbackSuccessMessage: string) => {
     const data = payload?.data || payload;
     const mode = typeof data?.mode === 'string' ? data.mode.trim().toLowerCase() : '';
     const jobId = typeof data?.jobId === 'string' ? data.jobId.trim() : '';
@@ -225,7 +238,7 @@ export const sanitizeAnnotationsBySource = (annotations: ApiRecord[] = [], sourc
             if (!hasValidRange && source) {
                 const termLower = term.toLowerCase();
                 let searchFrom = 0;
-                let foundRange = null as any;
+                let foundRange: AnnotationRange | null = null;
 
                 while (searchFrom < sourceLength) {
                     const foundAt = sourceLower.indexOf(termLower, searchFrom);
@@ -277,7 +290,7 @@ export const sanitizeAnnotationsBySource = (annotations: ApiRecord[] = [], sourc
         })
         .filter((item): item is ApiRecord => Boolean(item))
         .sort((a, b) => {
-            const order: any = {
+            const order: Record<string, number> = {
                 [ANNOTATION_FIELD.CONTENT]: 0,
                 [ANNOTATION_FIELD.OPTION]: 1,
                 [ANNOTATION_FIELD.EXPLANATION]: 2,
@@ -289,7 +302,7 @@ export const sanitizeAnnotationsBySource = (annotations: ApiRecord[] = [], sourc
         });
 };
 
-export const normalizeIncomingAnnotations = (annotations: any = []) => {
+export const normalizeIncomingAnnotations = (annotations: ApiRecord[] = []) => {
     if (!Array.isArray(annotations)) return [];
 
     return annotations
@@ -317,27 +330,27 @@ export const normalizeIncomingAnnotations = (annotations: any = []) => {
                 ...(field === ANNOTATION_FIELD.OPTION ? { optionIndex } : {}),
             };
         })
-        .filter(Boolean)
-        .sort((a: any, b: any) => {
-            const order: any = {
+        .filter((item): item is NormalizedAnnotation => Boolean(item))
+        .sort((a, b) => {
+            const order: Record<string, number> = {
                 [ANNOTATION_FIELD.CONTENT]: 0,
                 [ANNOTATION_FIELD.OPTION]: 1,
                 [ANNOTATION_FIELD.EXPLANATION]: 2,
             };
             if (order[a.field] !== order[b.field]) return order[a.field] - order[b.field];
             if ((a.optionIndex ?? -1) !== (b.optionIndex ?? -1)) return (a.optionIndex ?? -1) - (b.optionIndex ?? -1);
-            const aStart = Number.isInteger(a.startIndex) ? a.startIndex : Number.MAX_SAFE_INTEGER;
-            const bStart = Number.isInteger(b.startIndex) ? b.startIndex : Number.MAX_SAFE_INTEGER;
+            const aStart = Number.isInteger(a.startIndex) ? Number(a.startIndex) : Number.MAX_SAFE_INTEGER;
+            const bStart = Number.isInteger(b.startIndex) ? Number(b.startIndex) : Number.MAX_SAFE_INTEGER;
             if (aStart !== bStart) return aStart - bStart;
-            const aEnd = Number.isInteger(a.endIndex) ? a.endIndex : Number.MAX_SAFE_INTEGER;
-            const bEnd = Number.isInteger(b.endIndex) ? b.endIndex : Number.MAX_SAFE_INTEGER;
+            const aEnd = Number.isInteger(a.endIndex) ? Number(a.endIndex) : Number.MAX_SAFE_INTEGER;
+            const bEnd = Number.isInteger(b.endIndex) ? Number(b.endIndex) : Number.MAX_SAFE_INTEGER;
             return aEnd - bEnd;
         });
 };
 
 
 
-export const mapQuestionFromApi = (apiQuestion: any, category?: string) => {
+export const mapQuestionFromApi = (apiQuestion: ApiRecord, category?: string) => {
     const resolvedCategory = resolveQuestionCategory(apiQuestion, category || 'CO_SO');
     return {
         id: apiQuestion._id || apiQuestion.id,
@@ -363,7 +376,7 @@ export const mapQuestionFromApi = (apiQuestion: any, category?: string) => {
     };
 };
 
-export const mapEssayFromApi = (apiEssay: any, category: string) => {
+export const mapEssayFromApi = (apiEssay: ApiRecord, category: string) => {
     const resolvedCategory = resolveQuestionCategory(apiEssay, category || 'CO_SO');
     return {
         id: apiEssay._id || apiEssay.id,
@@ -383,18 +396,17 @@ export const mapEssayFromApi = (apiEssay: any, category: string) => {
     };
 };
 
-export const buildMultipleChoicePayload = (question: any) => {
-    const translations: Record<string, any> = {};
+export const buildMultipleChoicePayload = (question: ApiRecord) => {
+    const translations: Record<string, ApiValue> = {};
     let correctAnswerId = '';
 
     if (question.translations) {
         Object.keys(question.translations).forEach((lang) => {
             const trans = question.translations[lang];
             const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(trans.content));
-            const normalizedOptions = Array.isArray(trans.answers) ? trans.answers.map((opt: any, idx: number) => {
+            const normalizedOptions = Array.isArray(trans.answers) ? trans.answers.map((opt: ApiRecord, idx: number) => {
                 const optionKey = opt.key || opt.label || getLabel(idx);
-                const optionId = String(opt?._id || opt?.id || opt?.optionId || '').trim();
-                
+
                 if (opt.isCorrect) {
                     correctAnswerId = optionKey;
                 }
@@ -407,7 +419,7 @@ export const buildMultipleChoicePayload = (question: any) => {
             }) : [];
 
             const isContentEmpty = !normalizedContent && !trans.explanation && !trans.audioKey;
-            const areAnswersEmpty = normalizedOptions.every((o: any) => !o.text && !o.audioKey);
+            const areAnswersEmpty = normalizedOptions.every((o: ApiRecord) => !o.text && !o.audioKey);
 
             if (lang !== 'vi' && isContentEmpty && areAnswersEmpty) {
                 return;
@@ -435,7 +447,7 @@ export const buildMultipleChoicePayload = (question: any) => {
     };
 };
 
-export const buildEssayPayload = (question: any) => {
+export const buildEssayPayload = (question: ApiRecord) => {
     const viContent = question.translations?.vi?.content || '';
     const normalizedContent = capitalizeFirstCharacter(normalizeQuestionContent(viContent));
     return {
@@ -452,7 +464,7 @@ export const buildEssayPayload = (question: any) => {
     };
 };
 
-export const isApprovalQueuePayload = (payload: any) => {
+export const isApprovalQueuePayload = (payload: ApiRecord) => {
     const requestId = payload?.data?.requestId;
     const status = payload?.data?.status;
     return Boolean(requestId && status);

@@ -1,7 +1,12 @@
 import { useNode, useEditor } from "@craftjs/core";
 import { useEffect } from "react";
+import type { ReactNode } from "react";
 
-export const RenderNode = ({ render }: any) => {
+type RenderNodeProps = {
+  render: ReactNode;
+};
+
+export const RenderNode = ({ render }: RenderNodeProps) => {
   const { id } = useNode();
 
   // lấy trạng thái enabled từ Editor

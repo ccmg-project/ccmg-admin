@@ -1,17 +1,8 @@
 import React, {
-  createContext,
-  useContext,
   useState,
   type ReactNode,
 } from "react";
-
-interface ModalContextType {
-  activeModalId: string | null;
-  openModal: (modalId: string) => void;
-  closeModal: () => void;
-}
-
-const ModalContext = createContext<ModalContextType | undefined>(undefined);
+import { ModalContext } from "./modalContextState";
 
 export const ModalProvider = ({ children }: { children: ReactNode }) => {
   const [activeModalId, setActiveModalId] = useState<string | null>(null);
@@ -44,12 +35,4 @@ export const ModalProvider = ({ children }: { children: ReactNode }) => {
       {children}
     </ModalContext.Provider>
   );
-};
-
-export const useModal = () => {
-  const context = useContext(ModalContext);
-  if (!context) {
-    throw new Error("useModal must be used within ModalProvider");
-  }
-  return context;
 };

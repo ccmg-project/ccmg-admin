@@ -4,14 +4,15 @@ import {
   useState,
   useRef,
   useEffect,
+  type MouseEvent,
 } from "react";
 import ContentEditable, {
   type ContentEditableEvent,
 } from "react-contenteditable";
 
 type ContentEditableProps = {
-  connect?: any;
-  drag?: any;
+  connect?: (element: HTMLElement) => HTMLElement | void;
+  drag?: unknown;
   tagName: string;
   html: string;
   className?: string;
@@ -19,15 +20,15 @@ type ContentEditableProps = {
   id?: string;
   onChange: (value: string) => void;
   // Event handlers from useActionHandler
-  onClick?: (e: any) => void;
-  onMouseEnter?: (e: any) => void;
-  onDoubleClick?: (e: any) => void;
-  onMouseLeave?: (e: any) => void;
+  onClick?: (e: MouseEvent<HTMLElement>) => void;
+  onMouseEnter?: (e: MouseEvent<HTMLElement>) => void;
+  onDoubleClick?: (e: MouseEvent<HTMLElement>) => void;
+  onMouseLeave?: (e: MouseEvent<HTMLElement>) => void;
 };
 
 const ContentEditableComponent = ({
   connect,
-  drag,
+  drag: _drag,
   tagName,
   html,
   style,
@@ -123,7 +124,7 @@ const ContentEditableComponent = ({
     };
   }, []);
 
-  const handleDoubleClick = (e: any) => {
+  const handleDoubleClick = (e: MouseEvent<HTMLElement>) => {
     // In edit mode: allow entering edit state
     if (enabled) {
       e.stopPropagation();
@@ -151,7 +152,7 @@ const ContentEditableComponent = ({
     scheduleEditorHorizontalClamp();
   };
 
-  const handleMouseDown = (e: any) => {
+  const handleMouseDown = (e: MouseEvent<HTMLElement>) => {
     if (enabled) {
       e.stopPropagation();
       if (!editable && onClick) {
@@ -175,7 +176,7 @@ const ContentEditableComponent = ({
       onMouseDown={handleMouseDown}
       onDoubleClick={handleDoubleClick}
       onBlur={handleBlur}
-      onClick={(e: any) => {
+      onClick={(e: MouseEvent<HTMLElement>) => {
         if (enabled && !editable && onClick) {
           onClick(e);
           return;
@@ -191,13 +192,13 @@ const ContentEditableComponent = ({
           onClick(e);
         }
       }}
-      onMouseEnter={(e: any) => {
+      onMouseEnter={(e: MouseEvent<HTMLElement>) => {
         // Only execute action handlers in preview mode
         if (!enabled && onMouseEnter) {
           onMouseEnter(e);
         }
       }}
-      onMouseLeave={(e: any) => {
+      onMouseLeave={(e: MouseEvent<HTMLElement>) => {
         // Only execute action handlers in preview mode
         if (!enabled && onMouseLeave) {
           onMouseLeave(e);

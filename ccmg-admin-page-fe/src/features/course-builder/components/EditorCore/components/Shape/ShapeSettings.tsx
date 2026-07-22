@@ -11,7 +11,24 @@ import {
   SettingsTabWrapper,
   SettingsSection,
 } from "../../settings/Controls";
-import { SHAPE_OPTIONS } from "../../utils/SVGShapes";
+import type { EditorComponentProps, EditorRecord } from "../../types";
+import { SHAPE_OPTIONS } from "../../utils/shapeOptions";
+
+const getContentProps = (props: EditorComponentProps): EditorRecord => {
+  if (!props.content) props.content = {};
+  return props.content;
+};
+
+const getLayoutProps = (props: EditorComponentProps): EditorRecord => {
+  if (!props.layout) props.layout = {};
+  return props.layout;
+};
+
+const getDefaultStyleProps = (props: EditorComponentProps): EditorRecord => {
+  if (!props.style) props.style = {};
+  if (!props.style.default) props.style.default = {};
+  return props.style.default;
+};
 
 export const ShapeSettings = () => {
   const {
@@ -49,9 +66,8 @@ export const ShapeSettings = () => {
         value={shapeName}
         options={SHAPE_OPTIONS}
         onChange={(val) =>
-          setProp((props: any) => {
-            if (!props.content) props.content = {};
-            props.content.shapeName = val;
+          setProp((props: EditorComponentProps) => {
+            getContentProps(props).shapeName = val;
           })
         }
       />
@@ -59,9 +75,8 @@ export const ShapeSettings = () => {
         label="Fill with Image"
         value={imageUrl}
         onChange={(val) =>
-          setProp((props: any) => {
-            if (!props.content) props.content = {};
-            props.content.imageUrl = val;
+          setProp((props: EditorComponentProps) => {
+            getContentProps(props).imageUrl = val;
           })
         }
       />
@@ -84,9 +99,8 @@ export const ShapeSettings = () => {
           max={500}
           defaultValue={100}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.layout) props.layout = {};
-              props.layout.width = `${val}px`;
+            setProp((props: EditorComponentProps) => {
+              getLayoutProps(props).width = `${val}px`;
             })
           }
         />
@@ -97,9 +111,8 @@ export const ShapeSettings = () => {
           max={500}
           defaultValue={100}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.layout) props.layout = {};
-              props.layout.height = `${val}px`;
+            setProp((props: EditorComponentProps) => {
+              getLayoutProps(props).height = `${val}px`;
             })
           }
         />
@@ -115,10 +128,8 @@ export const ShapeSettings = () => {
           label="Fill Color"
           value={color}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.style) props.style = {};
-              if (!props.style.default) props.style.default = {};
-              props.style.default.color = val;
+            setProp((props: EditorComponentProps) => {
+              getDefaultStyleProps(props).color = val;
             })
           }
         />
@@ -126,10 +137,8 @@ export const ShapeSettings = () => {
           label="Stroke Color"
           value={strokeColor || "transparent"}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.style) props.style = {};
-              if (!props.style.default) props.style.default = {};
-              props.style.default.strokeColor = val;
+            setProp((props: EditorComponentProps) => {
+              getDefaultStyleProps(props).strokeColor = val;
             })
           }
         />
@@ -140,10 +149,8 @@ export const ShapeSettings = () => {
           max={10}
           defaultValue={0}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.style) props.style = {};
-              if (!props.style.default) props.style.default = {};
-              props.style.default.strokeWidth = val;
+            setProp((props: EditorComponentProps) => {
+              getDefaultStyleProps(props).strokeWidth = val;
             })
           }
         />
@@ -154,10 +161,8 @@ export const ShapeSettings = () => {
           max={100}
           defaultValue={100}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.style) props.style = {};
-              if (!props.style.default) props.style.default = {};
-              props.style.default.opacity = val;
+            setProp((props: EditorComponentProps) => {
+              getDefaultStyleProps(props).opacity = val;
             })
           }
         />
@@ -175,9 +180,8 @@ export const ShapeSettings = () => {
       <ActionsSetting
         value={elementActions}
         onChange={(val) =>
-          setProp((props: any) => {
-            if (!props.content) props.content = {};
-            props.content.actions = val;
+          setProp((props: EditorComponentProps) => {
+            getContentProps(props).actions = val;
           })
         }
       />
