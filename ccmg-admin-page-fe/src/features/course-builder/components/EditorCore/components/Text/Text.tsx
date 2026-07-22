@@ -2,8 +2,8 @@ import type React from "react";
 import { useEditor, useNode } from "@craftjs/core";
 import styled, { css } from "styled-components";
 
-import { useData } from "../../contexts/DataContext";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useData } from "../../contexts/dataContextState";
+import { useDevice } from "../../contexts/deviceContextState";
 import { useActionHandler } from "../../hooks/useActionHandler";
 import { useDropAutoPosition } from "../../hooks/useDropAutoPosition";
 import { useFontLoader } from "../../hooks/useFontLoader";
@@ -11,6 +11,7 @@ import ContentEditableComponent from "../../settings/ContentEditable";
 import { resolveStyles } from "../../utils/styleResolver";
 import { parseText } from "../../utils/textParser";
 import { TextSettings } from "./TextSettings";
+import type { EditorComponentProps } from "../../types";
 
 const StyledContentEditable = styled(ContentEditableComponent)<{
   $dropCap?: boolean;
@@ -54,7 +55,7 @@ const StyledContentEditable = styled(ContentEditableComponent)<{
     `}
 `;
 
-export const Text = (props: any) => {
+export const Text = (props: EditorComponentProps) => {
   const { device } = useDevice();
 
   const { enabled, actions: editorActions } = useEditor((state) => ({
@@ -164,9 +165,9 @@ export const Text = (props: any) => {
         tagName="p"
         html={displayText}
         onChange={(value: string) =>
-          setProp((props: any) => {
-            if (!props.content) props.content = {};
-            props.content.text = value;
+          setProp((nodeProps: EditorComponentProps) => {
+            if (!nodeProps.content) nodeProps.content = {};
+            nodeProps.content.text = value;
           })
         }
         id={elementId || undefined}

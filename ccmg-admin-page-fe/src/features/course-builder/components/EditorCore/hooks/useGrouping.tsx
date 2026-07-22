@@ -1,8 +1,25 @@
 import { useEditor, Element } from "@craftjs/core";
 
 import { Group } from "../components/Group/Group";
-import { useDevice } from "../contexts/DeviceContext";
+import { useDevice } from "../contexts/deviceContextState";
 import { getBoundingBox } from "../helper/updatePosition";
+import {
+  isEditorRecord,
+  type EditorComponentProps,
+  type EditorRecord,
+} from "../types";
+
+const getLayoutProps = (props: EditorComponentProps): EditorRecord => {
+  if (!isEditorRecord(props.layout)) props.layout = {};
+  return props.layout;
+};
+
+const getMobileProps = (props: EditorComponentProps): EditorRecord => {
+  if (!isEditorRecord(props.mobile)) props.mobile = {};
+  return props.mobile;
+};
+
+const getNumber = (value: unknown) => parseFloat(String(value)) || 0;
 
 export const useGrouping = () => {
   const { device } = useDevice();
@@ -33,8 +50,7 @@ export const useGrouping = () => {
     }
     // Lấy DOM
     selectedIds.forEach((id) => {
-      // @ts-ignore
-      const dom = query.node(id).get().dom;
+      const dom = query.node(id).get().dom as HTMLElement | null;
       if (dom) targets.push(dom);
     });
 
@@ -90,8 +106,7 @@ export const useGrouping = () => {
 
     // 6. Di chuyển con vào & Tính lại tọa độ
     nodes.forEach((node) => {
-      // @ts-ignore
-      const childDom = query.node(node.id).get().dom;
+      const childDom = query.node(node.id).get().dom as HTMLElement | null;
       if (!childDom) return;
 
       const childRect = childDom.getBoundingClientRect();
@@ -106,19 +121,19 @@ export const useGrouping = () => {
         childRect.left - groupRect.left - groupBorderWidth;
       const newRelativeTop = childRect.top - groupRect.top - groupBorderWidth;
 
-      actions.setProp(node.id, (props: any) => {
-        if (!props.layout) props.layout = {};
+      actions.setProp(node.id, (props: EditorComponentProps) => {
+        const layout = getLayoutProps(props);
 
         // Cần đảm bảo vị trí mới không bị âm quá nhỏ
-        props.layout.left = newRelativeLeft;
-        props.layout.top = newRelativeTop;
-        props.layout.position = "absolute";
+        layout.left = newRelativeLeft;
+        layout.top = newRelativeTop;
+        layout.position = "absolute";
 
         if (device === "mobile") {
-          if (!props.layout.mobile) props.layout.mobile = {};
-          props.layout.mobile.left = newRelativeLeft;
-          props.layout.mobile.top = newRelativeTop;
-          props.layout.mobile.position = "absolute";
+          if (!isEditorRecord(layout.mobile)) layout.mobile = {};
+          layout.mobile.left = newRelativeLeft;
+          layout.mobile.top = newRelativeTop;
+          layout.mobile.position = "absolute";
         }
       });
     });
@@ -165,24 +180,30 @@ export const useGrouping = () => {
     actions.move(childrenIds, parentId, 0);
 
     childrenIds.forEach((childId) => {
-      actions.setProp(childId, (props: any) => {
-        const cLayout = isMobile ? props.mobile || {} : props.layout || {};
-        const cLeft = parseFloat(cLayout.left) || 0;
-        const cTop = parseFloat(cLayout.top) || 0;
+      actions.setProp(childId, (props: EditorComponentProps) => {
+        const cLayout = isMobile
+          ? isEditorRecord(props.mobile)
+            ? props.mobile
+            : {}
+          : isEditorRecord(props.layout)
+          ? props.layout
+          : {};
+        const cLeft = getNumber(cLayout.left);
+        const cTop = getNumber(cLayout.top);
 
         const newLeft = gLeft + cLeft;
         const newTop = gTop + cTop;
 
         if (isMobile) {
-          if (!props.mobile) props.mobile = {};
-          props.mobile.left = newLeft;
-          props.mobile.top = newTop;
-          props.mobile.position = "absolute";
+          const mobile = getMobileProps(props);
+          mobile.left = newLeft;
+          mobile.top = newTop;
+          mobile.position = "absolute";
         } else {
-          if (!props.layout) props.layout = {};
-          props.layout.left = newLeft;
-          props.layout.top = newTop;
-          props.layout.position = "absolute";
+          const layout = getLayoutProps(props);
+          layout.left = newLeft;
+          layout.top = newTop;
+          layout.position = "absolute";
         }
       });
     });

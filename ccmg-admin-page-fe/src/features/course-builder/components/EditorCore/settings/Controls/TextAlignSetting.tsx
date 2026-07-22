@@ -6,7 +6,12 @@ import {
 } from "lucide-react";
 import IconRadioGroup from "./IconRadioGroup";
 
-export const TextAlignSetting = ({ value, onChange }: any) => {
+type TextAlignSettingProps = {
+  value: string;
+  onChange: (value: string) => void;
+};
+
+export const TextAlignSetting = ({ value, onChange }: TextAlignSettingProps) => {
   return (
     <IconRadioGroup
       label="Align" // Tiếng Anh ngắn gọn hoặc "Căn chỉnh"

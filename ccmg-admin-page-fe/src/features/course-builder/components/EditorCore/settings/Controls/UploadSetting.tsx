@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 
 import uploadApi from "../../../../api/courseBuilderApi";
-import { useData } from "../../contexts/DataContext";
+import { useData } from "../../contexts/dataContextState";
 import { parseText } from "../../utils/textParser";
 import { VariableInputSetting } from "./VariableInputSetting";
 
@@ -25,6 +25,14 @@ type ImageUploadSettingProps = {
   value: string;
   onChange: (url: string) => void;
   onFileSelect?: (file: File) => void;
+};
+
+type UploadFileResponse = {
+  success?: boolean;
+  data?: {
+    url?: string;
+  };
+  message?: string;
 };
 
 export const ImageUploadSetting = ({
@@ -56,10 +64,10 @@ export const ImageUploadSetting = ({
     // 2. Upload API Call
     try {
       const hide = message.loading("Đang tải ảnh lên...", 0);
-      const res: any = await uploadApi.uploadFile(file);
+      const res = await uploadApi.uploadFile(file) as UploadFileResponse;
       hide();
 
-      if (res && res.success) {
+      if (res && res.success && res.data?.url) {
         onChange(res.data.url);
         setShowUrlInput(false);
         if (onFileSelect) {

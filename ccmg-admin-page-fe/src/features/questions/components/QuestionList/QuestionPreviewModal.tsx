@@ -1,7 +1,8 @@
 import React from 'react';
 import { Card, Descriptions, List, Modal, Space, Tag, Typography, Flex, theme, Tabs } from 'antd';
 import { CheckCircleOutlined } from '@ant-design/icons';
-import AnnotatedText, { ANNOTATION_FIELD, type TextAnnotation } from './AnnotatedText';
+import AnnotatedText, { type TextAnnotation } from './AnnotatedText';
+import { ANNOTATION_FIELD } from './annotatedTextUtils';
 
 type QuestionPreviewOption = {
   id?: string | number;
@@ -13,13 +14,21 @@ type QuestionPreviewOption = {
   [key: string]: unknown;
 };
 
+type QuestionPreviewTranslation = {
+  content?: string;
+  explanation?: string;
+  answers?: unknown[];
+  annotations?: TextAnnotation[];
+  [key: string]: unknown;
+};
+
 type QuestionPreviewQuestion = {
   content?: string;
   annotations?: TextAnnotation[];
   category?: string;
   topicNumber?: string | number;
   type?: string;
-  translations?: Record<string, any>;
+  translations?: Record<string, QuestionPreviewTranslation>;
   [key: string]: unknown;
 };
 
@@ -28,11 +37,13 @@ type QuestionPreviewModalProps = {
   onClose: () => void;
 };
 
-const optionLabels = ['A', 'B', 'C', 'D', 'E', 'F'];
-
 // Kiểm tra biến có phải là object thuần túy không (không phải mảng hoặc null)
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+const getAnnotations = (value: unknown): TextAnnotation[] => (
+  Array.isArray(value) ? value.filter(isRecord).map((item) => item as TextAnnotation) : []
+);
 
 // Lấy nhãn của đáp án (ưu tiên cấu trúc từ API, fallback theo thứ tự ABC)
 const getOptionLabel = (option: QuestionPreviewOption, index: number): string => {
@@ -92,9 +103,10 @@ const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({ question, o
     if (lang === 'vi') tabLabel = 'Tiếng Việt';
     if (lang === 'en') tabLabel = 'Tiếng Anh';
 
-    const langAnnotations = langData.annotations || [];
-    const annotationsWithDefs = langAnnotations.map((ann: any) => {
-      const matchingDef = question?.annotations?.find((r: any) => r.dictionaryId === ann.dictionaryId)?.definition;
+    const langAnnotations = getAnnotations(langData.annotations);
+    const rootAnnotations = getAnnotations(question?.annotations);
+    const annotationsWithDefs = langAnnotations.map((ann) => {
+      const matchingDef = rootAnnotations.find((record) => record.dictionaryId === ann.dictionaryId)?.definition;
       return { ...ann, definition: matchingDef || ann.definition };
     });
 

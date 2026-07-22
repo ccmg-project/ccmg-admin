@@ -1,6 +1,7 @@
 import React from "react";
 import { Text } from "../../components"; // Import component Text của bạn
 import { getThumbnailThemeColor } from "./utils/themeHelper";
+import type { TemplateItem, TemplateStyleConfig } from "./types";
 
 // Base style cho Text
 const BASE_STYLE = {
@@ -20,24 +21,32 @@ const BASE_STYLE = {
 };
 
 // Type definition
+type TextTemplateStyle = typeof BASE_STYLE & {
+  textTransform?: React.CSSProperties["textTransform"];
+  background?: string;
+  backgroundClip?: React.CSSProperties["backgroundClip"];
+  WebkitBackgroundClip?: React.CSSProperties["WebkitBackgroundClip"];
+  WebkitTextFillColor?: React.CSSProperties["WebkitTextFillColor"];
+  borderLeft?: string;
+  paddingLeft?: string | number;
+};
+
 type TextConfig = {
   name: string;
   htmlContent: string; // Nội dung HTML của text
   category: string;
   width?: string;
-  style?: {
-    default?: Partial<typeof BASE_STYLE & { [key: string]: any }>; // Cho phép thêm các property CSS khác như Webkit...
-    hover?: any;
-  };
+  style?: TemplateStyleConfig<TextTemplateStyle>;
 };
 
 // helper function
 const createText = (config: TextConfig) => {
+  const defaultStyle = {
+    ...BASE_STYLE,
+    ...config.style?.default,
+  } as TextTemplateStyle;
   const mergedStyle = {
-    default: {
-      ...BASE_STYLE,
-      ...config.style?.default,
-    },
+    default: defaultStyle,
     hover: config.style?.hover || {},
   };
 
@@ -50,9 +59,9 @@ const createText = (config: TextConfig) => {
   );
 
   // Prepare safe thumbnail style
-  const thumbnailStyle: any = {
-    ...mergedStyle.default,
-    fontSize: mergedStyle.default.fontSize,
+  const thumbnailStyle: React.CSSProperties = {
+    ...(defaultStyle as unknown as React.CSSProperties),
+    fontSize: defaultStyle.fontSize,
     padding: "4px 8px", // Force string override
     margin: 0, // Force number margin
     width: "100%",
@@ -62,39 +71,38 @@ const createText = (config: TextConfig) => {
     textOverflow: "ellipsis",
     textAlign: "center", // Default center for thumbnail
     // Basic overrides
-    textTransform: (mergedStyle.default as any).textTransform,
-    fontStyle: mergedStyle.default.fontStyle,
-    textShadow: mergedStyle.default.textShadow,
-    letterSpacing: mergedStyle.default.letterSpacing,
+    textTransform: defaultStyle.textTransform,
+    fontStyle: defaultStyle.fontStyle,
+    textShadow: defaultStyle.textShadow,
+    letterSpacing: defaultStyle.letterSpacing,
   };
 
   // Specific overrides if present
-  if ((mergedStyle.default as any).textAlign) {
-    thumbnailStyle.textAlign = (mergedStyle.default as any).textAlign;
+  if (defaultStyle.textAlign) {
+    thumbnailStyle.textAlign =
+      defaultStyle.textAlign as React.CSSProperties["textAlign"];
   }
-  if ((mergedStyle.default as any).background) {
-    thumbnailStyle.background = getThumbnailThemeColor((mergedStyle.default as any).background, "bg");
+  if (defaultStyle.background) {
+    thumbnailStyle.background = getThumbnailThemeColor(
+      defaultStyle.background,
+      "bg",
+    );
   }
-  if ((mergedStyle.default as any).backgroundClip) {
-    thumbnailStyle.backgroundClip = (mergedStyle.default as any).backgroundClip;
+  if (defaultStyle.backgroundClip) {
+    thumbnailStyle.backgroundClip = defaultStyle.backgroundClip;
   }
-  if ((mergedStyle.default as any).WebkitBackgroundClip) {
-    thumbnailStyle.WebkitBackgroundClip = (
-      mergedStyle.default as any
-    ).WebkitBackgroundClip;
+  if (defaultStyle.WebkitBackgroundClip) {
+    thumbnailStyle.WebkitBackgroundClip = defaultStyle.WebkitBackgroundClip;
   }
-  if ((mergedStyle.default as any).WebkitTextFillColor) {
-    thumbnailStyle.WebkitTextFillColor = (
-      mergedStyle.default as any
-    ).WebkitTextFillColor;
+  if (defaultStyle.WebkitTextFillColor) {
+    thumbnailStyle.WebkitTextFillColor = defaultStyle.WebkitTextFillColor;
   }
-  if ((mergedStyle.default as any).color) {
-    thumbnailStyle.color = getThumbnailThemeColor((mergedStyle.default as any).color, "text");
+  if (defaultStyle.color) {
+    thumbnailStyle.color = getThumbnailThemeColor(defaultStyle.color, "text");
   }
-  if ((mergedStyle.default as any).borderLeft) {
-    thumbnailStyle.borderLeft = (mergedStyle.default as any).borderLeft;
-    thumbnailStyle.paddingLeft =
-      (mergedStyle.default as any).paddingLeft || "8px";
+  if (defaultStyle.borderLeft) {
+    thumbnailStyle.borderLeft = defaultStyle.borderLeft;
+    thumbnailStyle.paddingLeft = defaultStyle.paddingLeft || "8px";
   }
 
   const thumbnail = (
@@ -366,7 +374,7 @@ export const TextTemplateGroups = Object.entries(
       thumbnail,
     });
     return acc;
-  }, {} as Record<string, Array<{ name: string; component: React.ReactElement; thumbnail: React.ReactElement }>>)
+  }, {} as Record<string, TemplateItem[]>)
 ).map(([category, items]) => ({
   category,
   items,

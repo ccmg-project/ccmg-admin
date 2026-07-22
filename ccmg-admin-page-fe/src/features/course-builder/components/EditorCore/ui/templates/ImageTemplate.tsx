@@ -2,6 +2,7 @@ import React from "react";
 import { Image } from "../../components"; // Import component Image của bạn
 import { Image as ImageIcon } from "lucide-react"; // Dùng icon cho thumbnail
 import { getThumbnailThemeColor } from "./utils/themeHelper";
+import type { TemplateItem, TemplateStyleConfig } from "./types";
 
 // Base style cho button
 const BASE_STYLE = {
@@ -22,10 +23,7 @@ type ImageConfig = {
   width: string;
   height: string;
   // Style config
-  style?: {
-    default?: Partial<typeof BASE_STYLE & { [key: string]: any }>;
-    hover?: any;
-  };
+  style?: TemplateStyleConfig<typeof BASE_STYLE>;
 };
 
 
@@ -242,7 +240,7 @@ export const ImageTemplateGroups = Object.entries(
       thumbnail: thumbnail,
     });
     return acc;
-  }, {} as Record<string, Array<{ name: string; component: React.ReactNode; thumbnail: React.ReactNode }>>)
+  }, {} as Record<string, TemplateItem[]>)
 ).map(([category, items]) => ({
   category,
   items,

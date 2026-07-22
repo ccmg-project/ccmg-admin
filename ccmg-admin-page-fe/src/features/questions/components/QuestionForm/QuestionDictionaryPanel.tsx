@@ -1,13 +1,24 @@
 import React from 'react';
-import { Card, Button, Input, List, Typography, Space, Flex, Empty, Modal, Form } from 'antd';
+import { Card, Button, Input, List, Typography, Flex, Empty, Modal, Form } from 'antd';
 import { SearchOutlined, BookOutlined, PlusOutlined, CloseOutlined } from '@ant-design/icons';
 import { useQuestionFormContext } from './QuestionFormContext';
 import { useQuery } from '@tanstack/react-query';
 import { fetchDictionaries, createDictionary } from 'features/dictionaries/api/dictionaryApi';
 import { toast } from 'react-toastify';
 import useDebounce from '../../../../hooks/useDebounce';
+import type { QuestionRecord } from '../../types';
+import type { DictionaryItem } from '../../../dictionaries/types';
 
 const { Text, Paragraph } = Typography;
+
+type DictionaryFormValues = {
+  term: string;
+  definition: string;
+  description?: string;
+};
+
+const getDictionaryTerm = (item: DictionaryItem) => String(item.translations?.vi?.term || '').trim();
+const getDictionaryDefinition = (item: DictionaryItem) => String(item.translations?.vi?.definition || '').trim();
 
 const QuestionDictionaryPanel: React.FC = () => {
   const { 
@@ -15,9 +26,6 @@ const QuestionDictionaryPanel: React.FC = () => {
     setDictionaryPanelState,
     isDictionaryModalOpen,
     setIsDictionaryModalOpen,
-    selectedDictionaryRange,
-    setSelectedDictionaryRange,
-    handleAnnotationTermClick
   } = useQuestionFormContext();
 
   const [searchTerm, setSearchTerm] = React.useState('');
@@ -35,17 +43,17 @@ const QuestionDictionaryPanel: React.FC = () => {
   });
 
   const handleClosePanel = () => {
-    setDictionaryPanelState((prev: any) => ({ ...prev, visible: false }));
+    setDictionaryPanelState((prev: QuestionRecord) => ({ ...prev, visible: false }));
     setSearchTerm('');
   };
 
-  const handleUseDictionary = (item: any) => {
+  const handleUseDictionary = (item: DictionaryItem) => {
     // TODO: implement upsert annotation in Context
-    toast.success(`Đã gán chú thích "${item.term}"`);
+    toast.success(`Đã gán chú thích "${getDictionaryTerm(item)}"`);
     handleClosePanel();
   };
 
-  const handleCreateNew = async (values: any) => {
+  const handleCreateNew = async (values: DictionaryFormValues) => {
     try {
       const payload = {
         translations: {
@@ -60,8 +68,8 @@ const QuestionDictionaryPanel: React.FC = () => {
       setIsDictionaryModalOpen(false);
       handleClosePanel();
       form.resetFields();
-    } catch (error: any) {
-      toast.error(error?.message || 'Không thể tạo chú thích từ điển.');
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : 'Không thể tạo chú thích từ điển.');
     }
   };
 
@@ -102,13 +110,13 @@ const QuestionDictionaryPanel: React.FC = () => {
               dataSource={suggestions}
               style={{ maxHeight: 250, overflowY: 'auto' }}
               locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không tìm thấy từ điển phù hợp" /> }}
-              renderItem={(item: any) => (
+              renderItem={(item: DictionaryItem) => (
                 <List.Item
                   actions={[<Button type="link" size="small" onClick={() => handleUseDictionary(item)}>Chọn</Button>]}
                 >
                   <List.Item.Meta
-                    title={<Text strong>{item.term}</Text>}
-                    description={<Paragraph ellipsis={{ rows: 2 }} style={{ margin: 0 }}>{item.definition}</Paragraph>}
+                    title={<Text strong>{getDictionaryTerm(item)}</Text>}
+                    description={<Paragraph ellipsis={{ rows: 2 }} style={{ margin: 0 }}>{getDictionaryDefinition(item)}</Paragraph>}
                   />
                 </List.Item>
               )}

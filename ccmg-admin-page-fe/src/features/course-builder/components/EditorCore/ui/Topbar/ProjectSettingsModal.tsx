@@ -6,16 +6,30 @@ import {
   Upload,
   message,
 } from "antd";
+import type { UploadProps } from "antd";
 import { useEffect, useState } from "react";
 import { Upload as UploadIcon, Settings } from "lucide-react";
 import projectApi from "../../../../api/courseBuilderApi";
-import { useData } from "../../contexts/DataContext";
+import { useData } from "../../contexts/dataContextState";
+import type { ApiErrorLike, EditorRecord } from "../../types";
+
+type ProjectSettingsValues = EditorRecord & {
+  name?: string;
+  title?: string;
+  description?: string;
+  thumbnail?: string;
+};
+
+const getApiErrorMessage = (error: unknown, fallback: string) => {
+  const apiError = error as ApiErrorLike;
+  return apiError.response?.data?.message || apiError.message || fallback;
+};
 
 interface ProjectSettingsModalProps {
   visible: boolean;
   onClose: () => void;
   projectId: string;
-  onSuccess?: (updatedData: any) => void;
+  onSuccess?: (updatedData: ProjectSettingsValues) => void;
 }
 
 export const ProjectSettingsModal = ({
@@ -40,38 +54,38 @@ export const ProjectSettingsModal = ({
     }
   }, [visible, projectData, form]);
 
-  const handleUpload = async (options: any) => {
+  const handleUpload: UploadProps["customRequest"] = async (options) => {
     const { file, onSuccess: uploadSuccess, onError } = options;
     setUploading(true);
     try {
-      const res = await projectApi.uploadFile(file);
+      const res = await projectApi.uploadFile(file as File);
       const fileUrl = res?.data?.data?.url || res?.data?.url;
       if (fileUrl) {
         form.setFieldsValue({ thumbnail: fileUrl });
-        uploadSuccess("ok");
+        uploadSuccess?.("ok");
         message.success("Tải ảnh lên thành công");
       } else {
         throw new Error("Không lấy được URL ảnh");
       }
-    } catch (error: any) {
-      onError({ error });
-      message.error(error.message || "Lỗi tải ảnh");
+    } catch (error: unknown) {
+      onError?.(error instanceof Error ? error : new Error("Lỗi tải ảnh"));
+      message.error(getApiErrorMessage(error, "Lỗi tải ảnh"));
     } finally {
       setUploading(false);
     }
   };
 
-  const onFinish = async (values: any) => {
+  const onFinish = async (values: ProjectSettingsValues) => {
     setLoading(true);
     try {
-      const res = await projectApi.updateProject(projectId, values);
+      await projectApi.updateProject(projectId, values);
       message.success("Cập nhật cài đặt thành công");
       if (onSuccess) {
         onSuccess(values); // Truyền dữ liệu mới ra ngoài để update UI nếu cần
       }
       onClose();
-    } catch (error: any) {
-      message.error(error.response?.data?.message || "Có lỗi xảy ra khi lưu");
+    } catch (error: unknown) {
+      message.error(getApiErrorMessage(error, "Có lỗi xảy ra khi lưu"));
     } finally {
       setLoading(false);
     }

@@ -1,32 +1,28 @@
 import React from 'react';
-import { Card, Form, Input, Alert, Button, Flex, Typography } from 'antd';
-import { UploadOutlined, SyncOutlined } from '@ant-design/icons';
+import { Card, Form, Alert, Button, Flex, Typography } from 'antd';
+import { UploadOutlined } from '@ant-design/icons';
 import { useFormContext, Controller } from 'react-hook-form';
 import { useQuestionFormContext } from './QuestionFormContext';
 import AnnotatedContentEditor from './AnnotatedContentEditor';
 import { getCdnBaseUrl } from 'config/runtimeConfig';
+import type { QuestionRecord } from '../../types';
+import type { QuestionFormValues } from '../../hooks/useQuestionForm';
 
 const { Text } = Typography;
 
 const QuestionContentSection: React.FC<{ langCode: string }> = ({ langCode }) => {
-  const { watch, control, formState: { errors } } = useFormContext();
+  const { watch, control, formState: { errors } } = useFormContext<QuestionFormValues>();
   const { 
-    dictionaryPanelState,
-    handleQuestionContentSelection,
-    handleAnnotationTermClick,
     contentError,
-    isGeneratingVoice,
     isUploadingQuestionVoice,
     audioPreviewState,
-    handleTTSGenerate,
-    handleTTSUpload,
     draft,
     dictionaryDefinitionMap,
   } = useQuestionFormContext();
   
-  const langAnnotations = draft?.translations?.[langCode]?.annotations || [];
-  const contentAnnotatedTerms = langAnnotations.filter((a: any) => String(a.field).toLowerCase() === 'content');
-  const explanationAnnotatedTerms = langAnnotations.filter((a: any) => String(a.field).toLowerCase() === 'explanation');
+  const langAnnotations = (draft?.translations?.[langCode]?.annotations || []) as QuestionRecord[];
+  const contentAnnotatedTerms = langAnnotations.filter((annotation) => String(annotation.field).toLowerCase() === 'content');
+  const explanationAnnotatedTerms = langAnnotations.filter((annotation) => String(annotation.field).toLowerCase() === 'explanation');
 
   // Lấy audioKey theo ngôn ngữ hiện tại
   const audioKey = watch(`translations.${langCode}.audioKey`);
@@ -38,14 +34,12 @@ const QuestionContentSection: React.FC<{ langCode: string }> = ({ langCode }) =>
   const cdnUrl = audioKey && cdnBase ? `${cdnBase}/${audioKey}` : '';
   const audioUrl = previewUrl || serverPresignedUrl || cdnUrl;
 
-  const questionType = watch('type');
-
   // Helper cho field name
   const contentFieldName = `translations.${langCode}.content`;
   const explanationFieldName = `translations.${langCode}.explanation`;
 
   // Kiểm tra lỗi của content hiện tại
-  const fieldErrors = errors.translations as any;
+  const fieldErrors = errors.translations as Record<string, { content?: { message?: string } } | undefined> | undefined;
   const currentLangErrors = fieldErrors?.[langCode] || {};
   const currentContentErrorText = currentLangErrors.content?.message || (langCode === 'vi' ? contentError : '');
 

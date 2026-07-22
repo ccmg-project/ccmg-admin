@@ -152,6 +152,17 @@ export interface NormalizedOption {
     isCorrect: boolean;
 }
 
+type QuestionTranslationLookup = Record<string, { content?: string } | undefined>;
+
+type DuplicateQuestionSource = {
+    content?: string;
+    translations?: QuestionTranslationLookup;
+};
+
+type SearchableQuestion = DuplicateQuestionSource & {
+    id?: string | number;
+};
+
 /**
  * Chuẩn hóa toàn bộ mảng đáp án để phục vụ so sánh câu hỏi trùng lặp.
  * Tự động loại bỏ mảng rỗng, chuẩn hóa từng đáp án và sắp xếp lại theo Key/Text
@@ -197,13 +208,16 @@ export const normalizeOptionsForDuplicate = (options: (RawOption | string)[]): N
  * Lấy ra Text đã chuẩn hóa để làm Key so sánh cho một câu hỏi cụ thể.
  * Hỗ trợ nhận cả string thô lẫn một Question Object.
  */
-export const buildQuestionDuplicateKey = (source: string | { content?: string, translations?: any } | null, optionsArg?: any): string => {
+export const buildQuestionDuplicateKey = (
+    source: string | DuplicateQuestionSource | null,
+    optionsArg?: unknown
+): string => {
     void optionsArg; // Tương thích ngược với lời gọi cũ
     const isSourceObject = source && typeof source === 'object' && !Array.isArray(source);
     
     let contentValue = '';
     if (isSourceObject) {
-        const obj = source as { content?: string, translations?: any };
+        const obj = source as DuplicateQuestionSource;
         contentValue = obj.translations?.vi?.content || obj.content || '';
     } else {
         contentValue = source as string || '';
@@ -233,14 +247,16 @@ export const toSearchableString = (str?: string | null): string => {
  * 2. Nội dung có dấu chuẩn xác (Exact match).
  * 3. Nội dung không dấu (Unaccented match).
  */
-export const filterQuestionsByTerm = (questions: any[], term?: string | null): any[] => {
+export const filterQuestionsByTerm = <TQuestion extends SearchableQuestion>(
+    questions: TQuestion[],
+    term?: string | null
+): TQuestion[] => {
     if (!term || !term.trim()) return questions;
 
     const rawTerm = normalizeTextForSearchCompare(term);
     const normalizedTerm = toSearchableString(rawTerm);
 
-    return questions.filter(q => {
-        const item = q as any;
+    return questions.filter((item) => {
         if (item.id && String(item.id).toLowerCase().includes(rawTerm)) return true;
 
         const rawContent = item.translations?.vi?.content || item.content || '';

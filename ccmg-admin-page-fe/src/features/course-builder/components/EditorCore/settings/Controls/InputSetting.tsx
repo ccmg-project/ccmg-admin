@@ -1,8 +1,12 @@
 import { Input, Typography } from "antd";
+import type { InputRef } from "antd";
 import React, { forwardRef } from "react";
 import TextArea from "antd/es/input/TextArea";
+import type { TextAreaRef } from "antd/es/input/TextArea";
 
 const { Text } = Typography;
+
+export type InputSettingRef = InputRef & Partial<TextAreaRef>;
 
 type InputSettingProps = {
   label?: React.ReactNode;
@@ -15,7 +19,7 @@ type InputSettingProps = {
   suffix?: React.ReactNode; // Icon cuối
   addonAfter?: React.ReactNode;
   disabled?: boolean;
-  ref?: React.RefObject<any>;
+  ref?: React.RefObject<InputSettingRef | null>;
   layout?: "horizontal" | "vertical";
   css?: React.CSSProperties;
   onChange: (value: string) => void;
@@ -26,7 +30,7 @@ type InputSettingProps = {
   onKeyUp?: React.KeyboardEventHandler<HTMLInputElement | HTMLTextAreaElement>;
 };
 
-export const InputSetting = forwardRef(
+export const InputSetting = forwardRef<InputSettingRef, InputSettingProps>(
   (
     {
       label,
@@ -42,7 +46,7 @@ export const InputSetting = forwardRef(
       layout = "horizontal",
       ...rest
     }: InputSettingProps,
-    ref: any
+    ref
   ) => {
     return (
       <div
@@ -61,7 +65,7 @@ export const InputSetting = forwardRef(
         <div className="flex-1">
           {type === "textarea" ? (
             <TextArea
-              ref={ref}
+              ref={ref as React.Ref<TextAreaRef>}
               value={value}
               onChange={(e) => onChange(e.target.value)}
               placeholder={placeholder}
@@ -74,7 +78,7 @@ export const InputSetting = forwardRef(
           ) : (
             <Input
               value={value}
-              ref={ref}
+              ref={ref as React.Ref<InputRef>}
               onChange={(e) => onChange(e.target.value)}
               placeholder={placeholder}
               prefix={prefix}

@@ -1,15 +1,21 @@
-// utils/styleResolver.ts
+import type { EditorRecord } from "../types";
+
+const isEditorRecord = (value: unknown): value is EditorRecord =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
 export const resolveStyles = (
-  props: any,
+  props: EditorRecord,
   device: string,
   isHovered: boolean
-) => {
+): EditorRecord => {
   const { content, layout, style, children, ...rest } = props;
 
-  // 1. Khởi tạo finalProps từ LAYOUT gốc (top, left, width, height...)
-  const { mobile, ...baseLayout } = layout || {};
+  const layoutRecord = isEditorRecord(layout) ? layout : {};
+  const styleRecord = isEditorRecord(style) ? style : {};
+  const contentRecord = isEditorRecord(content) ? content : {};
+  const { mobile: _mobile, ...baseLayout } = layoutRecord;
 
-  let finalProps = { ...baseLayout };
+  let finalProps: EditorRecord = { ...baseLayout };
 
   const layoutKeys = ["top", "left", "width", "height", "rotate", "position"];
   layoutKeys.forEach((key) => {
@@ -18,19 +24,19 @@ export const resolveStyles = (
     }
   });
 
-  // 2. Merge Base Styles (style.default)
-  finalProps = { ...finalProps, ...style?.default };
+  if (isEditorRecord(styleRecord.default)) {
+    finalProps = { ...finalProps, ...styleRecord.default };
+  }
 
-  // 3. Merge Mobile styles/layout if device is mobile
   if (device === "mobile") {
-    const mobileLayout = layout?.mobile || {};
+    const mobileLayout = isEditorRecord(layoutRecord.mobile)
+      ? layoutRecord.mobile
+      : {};
 
-    // reset về 0 nếu không có top/left
     finalProps.left =
       mobileLayout.left !== undefined ? mobileLayout.left : "0px";
     finalProps.top = mobileLayout.top !== undefined ? mobileLayout.top : "0px";
 
-    // Merge các thuộc tính còn lại (zIndex, height, display...)
     Object.keys(mobileLayout).forEach((key) => {
       if (mobileLayout[key] !== undefined) {
         finalProps[key] = mobileLayout[key];
@@ -38,11 +44,9 @@ export const resolveStyles = (
     });
   }
 
-  // 4. Merge Hover styles if hovered
-  if (isHovered && style?.hover) {
-    finalProps = { ...finalProps, ...style.hover };
+  if (isHovered && isEditorRecord(styleRecord.hover)) {
+    finalProps = { ...finalProps, ...styleRecord.hover };
   }
 
-  // Combine content + finalProps + children + rest
-  return { ...rest, children, ...content, ...finalProps };
+  return { ...rest, children, ...contentRecord, ...finalProps };
 };

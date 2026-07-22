@@ -3,7 +3,13 @@ import { useEditor } from "@craftjs/core";
 import { message } from "antd";
 
 import { useClipboard } from "./useClipboard";
+import type { EditorComponentProps, EditorRecord } from "../types";
 import { isLastSection } from "../utils/editorCheck";
+
+const getContentProps = (props: EditorComponentProps): EditorRecord => {
+  if (!props.content) props.content = {};
+  return props.content;
+};
 
 const useHotKeys = () => {
   const { selected, actions, query } = useEditor((state) => {
@@ -60,7 +66,7 @@ const useHotKeys = () => {
             hasBgImage
           ) {
             e.preventDefault();
-            actions.setProp(firstSelectedId, (props: any) => {
+            actions.setProp(firstSelectedId, (props: EditorComponentProps) => {
               props.imageUrl = "";
               if (props.style?.default) {
                 props.style.default.backgroundImage = "";
@@ -78,7 +84,7 @@ const useHotKeys = () => {
             node.data.props.imageUrl
           ) {
             e.preventDefault();
-            actions.setProp(firstSelectedId, (props: any) => {
+            actions.setProp(firstSelectedId, (props: EditorComponentProps) => {
               props.imageUrl = "";
             });
             return;
@@ -88,8 +94,8 @@ const useHotKeys = () => {
             node.data.props.content?.src
           ) {
             e.preventDefault();
-            actions.setProp(firstSelectedId, (props: any) => {
-              props.content.src = "";
+            actions.setProp(firstSelectedId, (props: EditorComponentProps) => {
+              getContentProps(props).src = "";
             });
             return;
           } else if (
@@ -98,8 +104,8 @@ const useHotKeys = () => {
             node.data.props.content?.url
           ) {
             e.preventDefault();
-            actions.setProp(firstSelectedId, (props: any) => {
-              props.content.url = "";
+            actions.setProp(firstSelectedId, (props: EditorComponentProps) => {
+              getContentProps(props).url = "";
             });
             return;
           } else {
@@ -175,7 +181,7 @@ const useHotKeys = () => {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [selected, actions, query]);
+  }, [selected, actions, query, copy, cut, paste]);
 };
 
 export const EditorEvents = () => {

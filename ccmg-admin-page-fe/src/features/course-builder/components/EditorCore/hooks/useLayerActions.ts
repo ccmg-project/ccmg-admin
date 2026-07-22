@@ -1,6 +1,17 @@
 import { useEditor } from "@craftjs/core";
 import { useCallback } from "react";
 
+import type { EditorComponentProps, EditorRecord } from "../types";
+
+const getDefaultStyleProps = (props: EditorComponentProps): EditorRecord => {
+  if (!props.style) props.style = {};
+  if (!props.style.default) props.style.default = {};
+  return props.style.default;
+};
+
+const getNumber = (value: unknown) =>
+  typeof value === "number" ? value : Number(value) || 0;
+
 export const useLayerActions = (nodeId: string | null) => {
   const { actions, query } = useEditor();
 
@@ -41,10 +52,9 @@ export const useLayerActions = (nodeId: string | null) => {
   const bringToFront = useCallback(() => {
     if (!nodeId) return;
     const { maxZ } = getSiblingZIndexes();
-    actions.setProp(nodeId, (props: any) => {
-      if (!props.style) props.style = {};
-      if (!props.style.default) props.style.default = {};
-      props.style.default.zIndex = maxZ + 1;
+    actions.setProp(nodeId, (props: EditorComponentProps) => {
+      const defaultStyle = getDefaultStyleProps(props);
+      defaultStyle.zIndex = maxZ + 1;
       // Cleanup legacy
       if (props.zIndex !== undefined) delete props.zIndex;
     });
@@ -55,11 +65,10 @@ export const useLayerActions = (nodeId: string | null) => {
     if (!nodeId) return;
     const { minZ } = getSiblingZIndexes();
 
-    actions.setProp(nodeId, (props: any) => {
+    actions.setProp(nodeId, (props: EditorComponentProps) => {
       // Logic: Lấy số nhỏ nhất trừ 1, nhưng KHÔNG được nhỏ hơn 0
-      if (!props.style) props.style = {};
-      if (!props.style.default) props.style.default = {};
-      props.style.default.zIndex = Math.max(0, minZ - 1);
+      const defaultStyle = getDefaultStyleProps(props);
+      defaultStyle.zIndex = Math.max(0, minZ - 1);
       // Cleanup legacy
       if (props.zIndex !== undefined) delete props.zIndex;
     });
@@ -68,14 +77,13 @@ export const useLayerActions = (nodeId: string | null) => {
   // 4. Lên 1 lớp
   const moveLayerUp = useCallback(() => {
     if (!nodeId) return;
-    actions.setProp(nodeId, (props: any) => {
-      if (!props.style) props.style = {};
-      if (!props.style.default) props.style.default = {};
+    actions.setProp(nodeId, (props: EditorComponentProps) => {
+      const defaultStyle = getDefaultStyleProps(props);
       const currentZ =
-        props.style.default.zIndex !== undefined
-          ? props.style.default.zIndex
-          : props.zIndex || 0;
-      props.style.default.zIndex = currentZ + 1;
+        defaultStyle.zIndex !== undefined
+          ? getNumber(defaultStyle.zIndex)
+          : getNumber(props.zIndex);
+      defaultStyle.zIndex = currentZ + 1;
       // Cleanup legacy
       if (props.zIndex !== undefined) delete props.zIndex;
     });
@@ -84,15 +92,14 @@ export const useLayerActions = (nodeId: string | null) => {
   // 5. Xuống 1 lớp (KHÔNG ÂM)
   const moveLayerDown = useCallback(() => {
     if (!nodeId) return;
-    actions.setProp(nodeId, (props: any) => {
+    actions.setProp(nodeId, (props: EditorComponentProps) => {
       // Giảm 1 nhưng chặn ở 0
-      if (!props.style) props.style = {};
-      if (!props.style.default) props.style.default = {};
+      const defaultStyle = getDefaultStyleProps(props);
       const currentZ =
-        props.style.default.zIndex !== undefined
-          ? props.style.default.zIndex
-          : props.zIndex || 0;
-      props.style.default.zIndex = Math.max(0, currentZ - 1);
+        defaultStyle.zIndex !== undefined
+          ? getNumber(defaultStyle.zIndex)
+          : getNumber(props.zIndex);
+      defaultStyle.zIndex = Math.max(0, currentZ - 1);
       // Cleanup legacy
       if (props.zIndex !== undefined) delete props.zIndex;
     });

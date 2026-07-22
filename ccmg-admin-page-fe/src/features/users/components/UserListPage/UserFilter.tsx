@@ -13,7 +13,7 @@ type UserFilterProps = {
   isRefreshing?: boolean;
 };
 
-export const PLATFORM_OPTIONS: Array<{ value: UserPlatformFilter; label: string }> = [
+const PLATFORM_OPTIONS: Array<{ value: UserPlatformFilter; label: string }> = [
   { value: 'all', label: 'Tất cả nền tảng' },
   { value: 'zalo', label: 'Zalo' },
   { value: 'flutter', label: 'Flutter App' },

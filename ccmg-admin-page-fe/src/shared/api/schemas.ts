@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-// Shared building blocks for API response validation.
+// Shared building blocks for API response validation (see validate.ts).
+
 export const paginationSchema = z
   .object({
     page: z.number().optional(),
@@ -10,7 +11,9 @@ export const paginationSchema = z
   })
   .partial();
 
-// Standard API response envelope. Unknown keys are allowed so backend additions do not break valid flows.
+// The standard response envelope: { message?, data?, meta?, pagination? }.
+// `data` is validated against the caller's schema; unknown extra keys are allowed (passthrough)
+// so backend additions never spuriously fail validation.
 export const envelope = <T extends z.ZodTypeAny>(dataSchema: T) =>
   z
     .object({
@@ -21,5 +24,5 @@ export const envelope = <T extends z.ZodTypeAny>(dataSchema: T) =>
     })
     .passthrough();
 
-// Backend ids can arrive as Mongo ObjectId strings or numeric ids.
+// A backend id may arrive as a string (Mongo ObjectId) or number.
 export const idSchema = z.union([z.string(), z.number()]);

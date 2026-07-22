@@ -11,6 +11,10 @@ import RoleTable from './RoleTable';
 import RoleFormModal from './Modals/RoleFormModal';
 import PermissionDrawer from './Modals/PermissionDrawer';
 
+const getErrorMessage = (error: unknown, fallback: string) => (
+  error instanceof Error ? error.message || fallback : fallback
+);
+
 const RoleListPage = () => {
   const [searchTerm, setSearchTerm] = React.useState('');
   const [isFormModalOpen, setIsFormModalOpen] = React.useState(false);
@@ -69,8 +73,8 @@ const RoleListPage = () => {
       refetch();
       setIsFormModalOpen(false);
       setSelectedRole(null);
-    } catch (error: any) {
-      toast.error(error.message || 'Có lỗi xảy ra khi lưu vai trò');
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Có lỗi xảy ra khi lưu vai trò'));
     } finally {
       setIsSaving(false);
     }
@@ -84,8 +88,8 @@ const RoleListPage = () => {
       toast.success('Xóa vai trò thành công');
       refetch();
       setDeleteModal({ isOpen: false, role: null });
-    } catch (error: any) {
-      toast.error(error.message || 'Có lỗi xảy ra khi xóa vai trò');
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Có lỗi xảy ra khi xóa vai trò'));
       setDeleteModal({ isOpen: false, role: null });
     } finally {
       setIsSaving(false);

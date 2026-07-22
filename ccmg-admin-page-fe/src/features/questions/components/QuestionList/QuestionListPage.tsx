@@ -134,7 +134,17 @@ const resolveQuestionCategory = (question: QuestionListItemModel): QuestionCateg
         : null;
 };
 
-const normalizeBulkApprovalSummary = (data: any, fallbackTargetCount = 0) => {
+type BulkApprovalSummaryInput = {
+    mode?: unknown;
+    requestId?: unknown;
+    summary?: Record<string, unknown> | null;
+};
+
+const getErrorMessage = (error: unknown, fallbackMessage: string) => (
+    error instanceof Error && error.message ? error.message : fallbackMessage
+);
+
+const normalizeBulkApprovalSummary = (data: BulkApprovalSummaryInput | null | undefined, fallbackTargetCount = 0) => {
     const mode = String(data?.mode || '').trim().toLowerCase();
     const hasApprovalRequest = mode === 'approval' || Boolean(data?.requestId);
     const rawSummary = data?.summary && typeof data.summary === 'object' ? data.summary : {};
@@ -159,7 +169,6 @@ const QuestionListPage = () => {
     const [deleteModal, setDeleteModal] = useState<DeleteModalState>({ isOpen: false, question: null });
     const [warningModal, setWarningModal] = useState<WarningModalState>({ isOpen: false, exams: [] });
     const [isDeleting, setIsDeleting] = useState(false);
-    const [isCheckingUsage, setIsCheckingUsage] = useState(false);
     const [bulkDeleteByTopicModal, setBulkDeleteByTopicModal] = useState<BulkDeleteByTopicState>({
         isOpen: false,
         topicNumber: null,
@@ -175,6 +184,8 @@ const QuestionListPage = () => {
     } = useQuery({
         queryKey: [QUERY_KEYS.QUESTIONS, 'CO_SO', 'first-page'],
         queryFn: () => listQuestionFirstPageByCategory('CO_SO'),
+        refetchOnMount: 'always',
+        staleTime: 0,
     });
 
     // Tải các page Cơ sở còn lại ở nền sau khi page đầu đã có meta tổng trang.
@@ -185,6 +196,8 @@ const QuestionListPage = () => {
         queryKey: [QUERY_KEYS.QUESTIONS, 'CO_SO', 'remaining-pages', coSoFirstPage?.totalPages || 1],
         queryFn: () => listQuestionRemainingPagesByCategory('CO_SO', coSoFirstPage?.totalPages || 1),
         enabled: Number(coSoFirstPage?.totalPages || 1) > 1,
+        refetchOnMount: 'always',
+        staleTime: 0,
     });
 
     // Lấy page đầu Chuyên môn để tránh chờ toàn bộ ngân hàng câu hỏi.
@@ -195,6 +208,8 @@ const QuestionListPage = () => {
     } = useQuery({
         queryKey: [QUERY_KEYS.QUESTIONS, 'CHUYEN_MON', 'first-page'],
         queryFn: () => listQuestionFirstPageByCategory('CHUYEN_MON'),
+        refetchOnMount: 'always',
+        staleTime: 0,
     });
 
     // Tải các page Chuyên môn còn lại ở nền để bộ lọc đầy đủ dần mà không chặn render ban đầu.
@@ -205,6 +220,8 @@ const QuestionListPage = () => {
         queryKey: [QUERY_KEYS.QUESTIONS, 'CHUYEN_MON', 'remaining-pages', chuyenMonFirstPage?.totalPages || 1],
         queryFn: () => listQuestionRemainingPagesByCategory('CHUYEN_MON', chuyenMonFirstPage?.totalPages || 1),
         enabled: Number(chuyenMonFirstPage?.totalPages || 1) > 1,
+        refetchOnMount: 'always',
+        staleTime: 0,
     });
 
     // Lấy câu hỏi tự luận
@@ -215,6 +232,8 @@ const QuestionListPage = () => {
     } = useQuery({
         queryKey: [QUERY_KEYS.ESSAYS],
         queryFn: () => listEssayQuestions(),
+        refetchOnMount: 'always',
+        staleTime: 0,
     });
 
     const coSoQuestions = useMemo(() => (
@@ -279,35 +298,32 @@ const QuestionListPage = () => {
     const handleDelete = async (questionId: string) => {
         const question = allQuestions.find((q) => q.id === questionId);
         if (!question) return;
-        const normalizedQuestion = { ...question, id: questionId };
-        const category = resolveQuestionCategory(normalizedQuestion);
+        const category = resolveQuestionCategory(question);
         if (!category) {
             toast.error('Danh mục câu hỏi không hợp lệ.');
             return;
         }
 
         // Kiểm tra việc sử dụng trước khi mở modal xóa
-        setIsCheckingUsage(true);
         setBusyQuestionId(questionId);
         try {
-            const response = await checkQuestionUsage(category, questionId, question.type);
+            const response = await checkQuestionUsage(category, question.id, question.type);
 
             if (response.data?.isUsed) {
                 // Hiển thị cảnh báo
                 setWarningModal({
                     isOpen: true,
                     exams: normalizeUsageExamNames(response.data.exams || []),
-                    questionName: normalizedQuestion.translations?.vi?.content || '',
+                    questionName: question.translations?.vi?.content || '',
                 });
             } else {
                 // An toàn để xóa
-                setDeleteModal({ isOpen: true, question: normalizedQuestion });
+                setDeleteModal({ isOpen: true, question });
             }
         } catch (error) {
             console.error('Check usage error:', error);
-            setDeleteModal({ isOpen: true, question: normalizedQuestion });
+            setDeleteModal({ isOpen: true, question });
         } finally {
-            setIsCheckingUsage(false);
             setBusyQuestionId(null);
         }
     };
@@ -323,16 +339,9 @@ const QuestionListPage = () => {
             return;
         }
 
-        const questionId = normalizeQuestionId(question.id);
-        if (!questionId) {
-            toast.error('Không tìm thấy mã câu hỏi.');
-            setDeleteModal({ isOpen: false, question: null });
-            return;
-        }
-
         setIsDeleting(true);
         try {
-            const result = await deleteQuestion(category, questionId, question.type);
+            const result = await deleteQuestion(category, question.id, question.type);
 
             if (result?.queued) {
                 toast.success(result.message || 'Đã gửi yêu cầu xóa cho admin duyệt.');
@@ -343,26 +352,25 @@ const QuestionListPage = () => {
                     invalidate([QUERY_KEYS.APPROVAL_REQUESTS]),
                 ]);
             } else {
-                // Refresh lại danh sách
-                if (question.type === 'essay') {
-                    invalidate([QUERY_KEYS.ESSAYS]);
-                } else {
-                    invalidate([QUERY_KEYS.QUESTIONS, category]);
-                }
+                await Promise.all([
+                    queryClient.removeQueries({ queryKey: [QUERY_KEYS.QUESTION_DETAIL, question.id] }),
+                    invalidate([QUERY_KEYS.QUESTIONS]),
+                    invalidate([QUERY_KEYS.ESSAYS]),
+                ]);
 
                 toast.success('Đã xóa câu hỏi thành công');
             }
             setDeleteModal({ isOpen: false, question: null });
         } catch (error) {
             console.error('Delete error:', error);
-            toast.error((error as any)?.message || 'Không thể xóa câu hỏi');
+            toast.error(getErrorMessage(error, 'Không thể xóa câu hỏi'));
             setDeleteModal({ isOpen: false, question: null });
         } finally {
             setIsDeleting(false);
         }
     };
 
-    // Làm mới danh sách
+    // Refresh question list
     const handleRefresh = async () => {
         await Promise.all([
             refresh([QUERY_KEYS.QUESTIONS], false),
@@ -478,7 +486,7 @@ const QuestionListPage = () => {
 
             invalidate([QUERY_KEYS.QUESTIONS]);
         } catch (error) {
-            toast.error((error as any)?.message || 'Không thể xóa nhanh câu hỏi theo chuyên đề.');
+            toast.error(getErrorMessage(error, 'Không thể xóa nhanh câu hỏi theo chuyên đề.'));
         } finally {
             setIsBulkDeletingByTopic(false);
             setBulkDeleteByTopicModal({ isOpen: false, topicNumber: null, questionIds: [] });

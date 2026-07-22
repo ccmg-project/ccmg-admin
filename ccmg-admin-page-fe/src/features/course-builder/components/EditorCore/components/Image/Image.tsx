@@ -2,14 +2,15 @@ import { useNode, useEditor } from "@craftjs/core";
 
 import { useDropAutoPosition } from "../../hooks/useDropAutoPosition";
 import { ImageSettings } from "./ImageSetting";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useDevice } from "../../contexts/deviceContextState";
 import { useActionHandler } from "../../hooks/useActionHandler";
 
 import { resolveStyles } from "../../utils/styleResolver";
-import { useData } from "../../contexts/DataContext";
+import { useData } from "../../contexts/dataContextState";
 import { parseText } from "../../utils/textParser";
+import type { EditorComponentProps } from "../../types";
 
-export const Image = (props: any) => {
+export const Image = (props: EditorComponentProps) => {
   const { device } = useDevice();
 
   // Use helper to resolve final styles
@@ -40,7 +41,7 @@ export const Image = (props: any) => {
 
   const {
     id,
-    connectors: { connect, drag },
+    connectors: { connect, drag: _drag },
   } = useNode();
 
   useDropAutoPosition(isNew);

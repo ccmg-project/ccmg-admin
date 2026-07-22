@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Form, Input, Button } from 'antd';
 import { UserOutlined, LockOutlined } from '@ant-design/icons';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuth } from '../../../context/authContextState';
 import './LoginPage.css';
 
 type LoginFormValues = {

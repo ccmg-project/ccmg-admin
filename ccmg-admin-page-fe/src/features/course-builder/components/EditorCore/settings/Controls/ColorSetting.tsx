@@ -5,12 +5,17 @@ import {
 } from "antd";
 import type { Color } from "antd/es/color-picker";
 import { Globe } from "lucide-react";
+import type React from "react";
 const { Text } = Typography;
 
 type ColorSettingProps = {
   label: string;
   value: string;
   onChange: (color: string) => void;
+};
+
+type LegacyColorPickerPopupProps = {
+  overlayStyle: React.CSSProperties;
 };
 
 export const ColorSetting = ({ label, value, onChange }: ColorSettingProps) => {
@@ -47,7 +52,7 @@ export const ColorSetting = ({ label, value, onChange }: ColorSettingProps) => {
             format="hex"
             size="small"
             getPopupContainer={() => document.body}
-            {...({ overlayStyle: { zIndex: 4000 } } as any)}
+            {...({ overlayStyle: { zIndex: 4000 } } as LegacyColorPickerPopupProps)}
             presets={[
               {
                 label: "Cơ bản",

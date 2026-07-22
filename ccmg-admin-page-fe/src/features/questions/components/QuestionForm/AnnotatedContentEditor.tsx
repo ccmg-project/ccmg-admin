@@ -18,11 +18,6 @@ export type AnnotationClickPayload = {
   rect: DOMRect;
 };
 
-type SelectionOffsets = {
-  startIndex: number;
-  endIndex: number;
-};
-
 type AnnotatedContentEditorProps = {
   value?: string;
   annotations?: TextAnnotation[];
@@ -40,7 +35,7 @@ type AnnotatedContentEditorProps = {
 };
 
 // Chuẩn hóa text của contentEditable để dữ liệu lưu không bị lệch ký tự xuống dòng hoặc NBSP.
-export const normalizeEditorText = (value: unknown): string =>
+const normalizeEditorText = (value: unknown): string =>
   String(value ?? '')
     .replace(/\r\n?/g, '\n')
     .replace(/\u00A0/g, ' ');
@@ -172,27 +167,6 @@ const getCaretOffsetInElement = (element: HTMLElement): number | null => {
   return normalizeEditorText(preRange.toString()).length;
 };
 
-export const getSelectionOffsetsInElement = (
-  element: HTMLElement | null,
-  range: Range | null
-): SelectionOffsets | null => {
-  // Trả về range selection theo offset text để parent tạo annotation đúng đoạn được chọn.
-  if (!element || !range || !element.contains(range.commonAncestorContainer)) return null;
-
-  const startRange = range.cloneRange();
-  startRange.selectNodeContents(element);
-  startRange.setEnd(range.startContainer, range.startOffset);
-
-  const endRange = range.cloneRange();
-  endRange.selectNodeContents(element);
-  endRange.setEnd(range.endContainer, range.endOffset);
-
-  const startIndex = normalizeEditorText(startRange.toString()).length;
-  const endIndex = normalizeEditorText(endRange.toString()).length;
-  if (endIndex <= startIndex) return null;
-
-  return { startIndex, endIndex };
-};
 
 const setCaretOffsetInElement = (element: HTMLElement, offset: number): void => {
   // Khôi phục caret sau khi render lại HTML để người dùng không bị nhảy con trỏ khi đang nhập.
@@ -339,7 +313,6 @@ const AnnotatedContentEditor = ({
     [onClick, onAnnotationClick]
   );
 
-  const resolvedClassName = className || 'form-control modern-input annotation-content-editable';
   const resolvedOptionIndex = Number.isInteger(Number(dataOptionIndex)) ? Number(dataOptionIndex) : undefined;
 
   return (

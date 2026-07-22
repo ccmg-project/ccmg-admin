@@ -1,5 +1,5 @@
 import React from 'react';
-import { Card, Space, Typography, Button, Segmented, Flex } from 'antd';
+import { Space, Typography, Button, Segmented, Flex } from 'antd';
 import { EyeOutlined, SyncOutlined, SaveOutlined } from '@ant-design/icons';
 import { useFormContext } from 'react-hook-form';
 import { useQuestionFormContext } from './QuestionFormContext';

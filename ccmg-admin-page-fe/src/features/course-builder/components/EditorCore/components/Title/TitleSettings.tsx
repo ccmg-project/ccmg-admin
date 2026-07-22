@@ -21,10 +21,11 @@ import { getFontWeightOptions } from "../../helper/getFontWeight";
 // fonts
 import { fontsList } from "../../../../constants/editorData";
 import { parseUnit } from "../../utils/textParser";
-import { getUnitConfig } from "../../utils/unitConfig";
+import { getUnitConfig, type Unit } from "../../utils/unitConfig";
 import { TextShadowSetting } from "../../settings/Controls/TextShadowSetting";
 import { TextStrokeSetting } from "../../settings/Controls/StrokeSetting";
 import { useResponsiveProp } from "../../hooks/useResponsiveProp";
+import type { EditorComponentProps } from "../../types";
 
 export const TitleSettings = () => {
   const {
@@ -88,14 +89,14 @@ export const TitleSettings = () => {
   const letterSpacingData = parseUnit(letterSpacing || "0px");
 
   // lấy config
-  const currentFsConfig = getUnitConfig("size", fontSizeData.unit as any);
+  const currentFsConfig = getUnitConfig("size", fontSizeData.unit as Unit);
   const currentLhConfig = getUnitConfig(
     "lineHeight",
-    lineHeightData.unit as any
+    lineHeightData.unit as Unit
   );
   const currentLsConfig = getUnitConfig(
     "letterSpacing",
-    letterSpacingData.unit as any
+    letterSpacingData.unit as Unit
   );
 
   // font weight options
@@ -111,7 +112,7 @@ export const TitleSettings = () => {
         type="textarea"
         rows={3}
         onChange={(val) =>
-          setProp((props: any) => {
+          setProp((props: EditorComponentProps) => {
             if (!props.content) props.content = {};
             props.content.text = val;
           })
@@ -131,9 +132,9 @@ export const TitleSettings = () => {
           { value: 6, label: "H6" },
         ]}
         onChange={(val) =>
-          setProp((props: any) => {
+          setProp((props: EditorComponentProps) => {
             if (!props.content) props.content = {};
-            props.content.level = parseInt(val);
+            props.content.level = Number(val);
           })
         }
       />
@@ -174,11 +175,11 @@ export const TitleSettings = () => {
           max={currentFsConfig.max}
           step={currentFsConfig.step}
           defaultValue={fontSizeData.value}
-          unit={fontSizeData.unit as any}
+          unit={fontSizeData.unit as Unit}
           showUnitSelector={true}
           availableUnits={["px", "em", "rem", "%", "vh", "vw"]}
           onUnitChange={(newUnit) => {
-            const newRange = getUnitConfig("size", newUnit as any);
+            const newRange = getUnitConfig("size", newUnit);
             const newValue = newRange.min;
             setFontSize(`${newValue}${newUnit}`);
           }}
@@ -205,11 +206,11 @@ export const TitleSettings = () => {
           max={currentLhConfig.max}
           step={currentLhConfig.step}
           defaultValue={lineHeightData.value}
-          unit={lineHeightData.unit as any}
+          unit={lineHeightData.unit as Unit}
           showUnitSelector={true}
           availableUnits={["px", "em", "rem"]}
           onUnitChange={(newUnit) => {
-            const newRange = getUnitConfig("lineHeight", newUnit as any);
+            const newRange = getUnitConfig("lineHeight", newUnit);
             const newValue = newRange.min;
             setLineHeight(`${newValue}${newUnit}`);
           }}
@@ -225,11 +226,11 @@ export const TitleSettings = () => {
           max={currentLsConfig.max}
           step={currentLsConfig.step}
           defaultValue={letterSpacingData.value}
-          unit={letterSpacingData.unit as any}
+          unit={letterSpacingData.unit as Unit}
           showUnitSelector={true}
           availableUnits={["px", "em"]}
           onUnitChange={(newUnit) => {
-            const newRange = getUnitConfig("letterSpacing", newUnit as any);
+            const newRange = getUnitConfig("letterSpacing", newUnit);
             const newValue = newRange.min;
             setLetterSpacing(`${newValue}${newUnit}`);
           }}
@@ -274,7 +275,7 @@ export const TitleSettings = () => {
       <ActionsSetting
         value={elementActions}
         onChange={(val) =>
-          setProp((props: any) => {
+          setProp((props: EditorComponentProps) => {
             if (!props.content) props.content = {};
             props.content.actions = val;
           })

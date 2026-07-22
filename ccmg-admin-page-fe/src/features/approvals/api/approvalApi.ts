@@ -13,6 +13,12 @@ import {
     approvalRequestItemSchema,
     approvalRequestPaginatedSchema,
 } from './approvalSchemas';
+import type {
+    ApprovalBatchDetail,
+    ApprovalBatchItem,
+    ApprovalPaginatedData,
+    ApprovalRequestItem,
+} from '../types';
 
 const BATCH_ACTION_POLL_INTERVAL_MS = 3000;
 const BATCH_ACTION_POLL_TIMEOUT_MS = 10 * 60 * 1000;
@@ -49,13 +55,24 @@ type PollRequestApproveAllJobInput = {
     initialPayload: PlainPayload;
 };
 
+type RequestApproveAllJobResult = {
+    success?: number;
+    failed?: number;
+    skipped?: number;
+    totalCandidates?: number;
+    results?: Array<{
+        status?: string;
+        message?: string;
+    }>;
+};
+
 // Các trạng thái job nền hợp lệ từ backend, bao gồm queued ngay sau khi vừa tạo job.
 const isAsyncJobStatus = (status: string) => (
     ['queued', 'pending', 'running', 'completed', 'failed'].includes(status)
 );
 
 // Chuẩn hóa dữ liệu phân trang để màn hình duyệt luôn nhận cấu trúc mặc định.
-const normalizePaginatedData = (payload: any) => payload?.data || {
+const normalizePaginatedData = <T>(payload: { data?: ApprovalPaginatedData<T> } | null | undefined): ApprovalPaginatedData<T> => payload?.data || {
     items: [],
     page: 1,
     limit: 20,
@@ -93,16 +110,16 @@ const buildBatchActionBody = (payload: ApprovalBatchActionPayload = {}) => {
     });
 };
 
-export const listApprovalRequests = async (query: QueryParams = {}) => {
+export const listApprovalRequests = async (query: QueryParams = {}): Promise<ApprovalPaginatedData<ApprovalRequestItem>> => {
     const response = await apiFetch(`/v1/approval/requests${toQueryString(query)}`);
     const payload = await handleResponse(response);
-    const data = normalizePaginatedData(payload);
+    const data = normalizePaginatedData<ApprovalRequestItem>(payload as { data?: ApprovalPaginatedData<ApprovalRequestItem> });
     // Validate as a side effect (log-based); the normalized data is returned unchanged.
     validateApi(approvalRequestPaginatedSchema, data, 'approvals.listApprovalRequests');
     return data;
 };
 
-export const getApprovalRequestById = async (requestId: string) => {
+export const getApprovalRequestById = async (requestId: string): Promise<ApprovalRequestItem | null> => {
     const response = await apiFetch(`/v1/approval/requests/${requestId}`);
     const payload = await handleResponse(response);
     const data = payload?.data || null;
@@ -134,15 +151,15 @@ export const retryApprovalRequest = async (requestId: string, reviewNote = '') =
     return handleResponse(response);
 };
 
-export const listApprovalBatches = async (query: QueryParams = {}) => {
+export const listApprovalBatches = async (query: QueryParams = {}): Promise<ApprovalPaginatedData<ApprovalBatchItem>> => {
     const response = await apiFetch(`/v1/approval/import-batches${toQueryString(query)}`);
     const payload = await handleResponse(response);
-    const data = normalizePaginatedData(payload);
+    const data = normalizePaginatedData<ApprovalBatchItem>(payload as { data?: ApprovalPaginatedData<ApprovalBatchItem> });
     validateApi(approvalBatchPaginatedSchema, data, 'approvals.listApprovalBatches');
     return data;
 };
 
-export const getApprovalBatchById = async (batchId: string) => {
+export const getApprovalBatchById = async (batchId: string): Promise<ApprovalBatchDetail | null> => {
     const response = await apiFetch(`/v1/approval/import-batches/${batchId}`);
     const payload = await handleResponse(response);
     const data = payload?.data || null;
@@ -164,13 +181,13 @@ const getRequestApproveAllSuccessMessage = () => (
 );
 
 // Tạo thông báo theo kết quả thật của job để không báo thành công khi còn request lỗi hoặc bị bỏ qua.
-const buildRequestApproveAllJobSummary = (result: any = {}) => {
+const buildRequestApproveAllJobSummary = (result: RequestApproveAllJobResult = {}) => {
     const success = Number(result?.success || 0);
     const failed = Number(result?.failed || 0);
     const skipped = Number(result?.skipped || 0);
     const total = Number(result?.totalCandidates || success + failed + skipped);
     const firstProblem = Array.isArray(result?.results)
-        ? result.results.find((item: any) => item?.status === 'failed' || item?.status === 'skipped')
+        ? result.results.find((item) => item?.status === 'failed' || item?.status === 'skipped')
         : null;
     const problemMessage = firstProblem?.message ? ` Lý do đầu tiên: ${firstProblem.message}` : '';
     const message = `Đã duyệt ${success}/${total} request. Thất bại ${failed}, bỏ qua ${skipped}.${problemMessage}`;

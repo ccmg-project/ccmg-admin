@@ -26,6 +26,7 @@ import {
 } from 'features/approvals/api/approvalApi';
 import type {
   ApprovalBatchActionPayload,
+  ApprovalBatchDetail,
   ApprovalBatchItem,
   ApprovalRequestItem,
 } from '../types';
@@ -50,26 +51,48 @@ type BatchDetailState = {
   isOpen: boolean;
   isLoading: boolean;
   batchId: string;
-  data: any | null; // ApprovalBatchDetail
+  data: ApprovalBatchDetail | null;
   busyAction: string;
+};
+
+type ApprovalActionResultItem = {
+  requestId?: string;
+  status?: string;
+  nextStatus?: string;
+};
+
+type ApprovalActionResponse = {
+  message?: string;
+  severity?: 'success' | 'warning' | 'error' | string;
+  status?: string;
+  apply?: {
+    lastError?: string;
+  };
+  data?: {
+    status?: string;
+    results?: ApprovalActionResultItem[];
+    apply?: {
+      lastError?: string;
+    };
+  };
 };
 
 const getErrorMessage = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message || fallback : fallback;
 
-const extractCompletedRequestIds = (response: any) => {
+const extractCompletedRequestIds = (response: ApprovalActionResponse) => {
   const resultItems = Array.isArray(response?.data?.results) ? response.data.results : [];
   return resultItems
     .filter(
-      (result: any) =>
+      (result) =>
         result?.status === 'success' ||
         ['APPLIED', 'REJECTED'].includes(String(result?.nextStatus || '').trim()),
     )
-    .map((result: any) => result.requestId)
-    .filter(Boolean);
+    .map((result) => result.requestId)
+    .filter((requestId): requestId is string => Boolean(requestId));
 };
 
-const showApprovalActionToast = (response: any, fallbackMessage: string) => {
+const showApprovalActionToast = (response: ApprovalActionResponse, fallbackMessage: string) => {
   const message = response?.message || fallbackMessage;
 
   if (response?.severity === 'error') {
@@ -84,10 +107,10 @@ const showApprovalActionToast = (response: any, fallbackMessage: string) => {
   toast.success(message);
 };
 
-const getApprovalResponseData = (response: any) => response?.data || response;
+const getApprovalResponseData = (response: ApprovalActionResponse) => response?.data || response;
 
 const showSingleApprovalActionToast = (
-  response: any,
+  response: ApprovalActionResponse,
   successMessage: string,
   failedMessage: string,
 ) => {
@@ -153,7 +176,7 @@ const ApprovalRequestListPage = () => {
   }, [batchStatus, searchInput, moduleName, requestStatus, viewMode, setPage]);
 
   useEffect(() => {
-    const parsedTotalPages = Number.parseInt(activeQuery.data?.totalPages, 10);
+    const parsedTotalPages = Number(activeQuery.data?.totalPages || 0);
     const fallbackTotalPages = Math.ceil(total / LIMIT);
     const totalPages =
       Number.isInteger(parsedTotalPages) && parsedTotalPages > 0

@@ -8,6 +8,7 @@ import {
 } from "../../components"; // Import đủ các component con
 import { X } from "lucide-react";
 import { getThumbnailThemeColor } from "./utils/themeHelper";
+import type { TemplateItem, TemplateStyleState } from "./types";
 
 // Base Props mặc định
 const BASE_STYLE = {
@@ -37,7 +38,7 @@ type ModalConfig = {
   defaultContent?: string;
   confirmBtnText?: string;
   cancelBtnText?: string;
-  props?: Partial<typeof BASE_STYLE & { [key: string]: any }>;
+  props?: TemplateStyleState<typeof BASE_STYLE>;
 };
 
 // Factory Function
@@ -340,14 +341,7 @@ export const ModalTemplateGroups = Object.entries(
       });
       return acc;
     },
-    {} as Record<
-      string,
-      Array<{
-        name: string;
-        component: React.ReactNode;
-        thumbnail: React.ReactNode;
-      }>
-    >,
+    {} as Record<string, TemplateItem[]>,
   ),
 ).map(([category, items]) => ({
   category,

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom';
+import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Card, Empty, Image, Input, Space, Table, Typography, Flex } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -24,7 +24,7 @@ import { normalizeSpaces } from '../../../../utils/stringUtils';
 import PageHeader from '../../../../components/common/PageHeader';
 import type { Lesson, Topic } from '../../types';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 type DeleteModalState = {
   isOpen: boolean;

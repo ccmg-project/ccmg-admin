@@ -1,4 +1,6 @@
 import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import { validateApi } from 'shared/api/validate';
+import { permissionKeysSchema, permissionListSchema, roleListSchema } from 'features/roles/api/roleSchemas';
 
 const BASE_URL = '/v1/admin/access';
 
@@ -40,13 +42,13 @@ export type ReplaceUserRolesPayload = {
 export const fetchPermissions = async (): Promise<PermissionItem[]> => {
   const response = await apiFetch(`${BASE_URL}/permissions`, { method: 'GET' });
   const payload = await handleResponse(response) as { data?: PermissionItem[] };
-  return payload?.data || [];
+  return validateApi(permissionListSchema, payload?.data || [], 'access.fetchPermissions') as PermissionItem[];
 };
 
 export const fetchRoles = async (): Promise<RoleItem[]> => {
   const response = await apiFetch(`${BASE_URL}/roles`, { method: 'GET' });
   const payload = await handleResponse(response) as { data?: RoleItem[] };
-  return payload?.data || [];
+  return validateApi(roleListSchema, payload?.data || [], 'access.fetchRoles') as RoleItem[];
 };
 
 export const createRole = async (data: CreateRolePayload): Promise<RoleItem> => {
@@ -77,10 +79,10 @@ export const deleteRole = async (id: string): Promise<boolean> => {
 export const getRolePermissions = async (id: string): Promise<string[]> => {
   const response = await apiFetch(`${BASE_URL}/roles/${id}/permissions`, { method: 'GET' });
   const payload = await handleResponse(response) as { data?: { permissions: string[] } };
-  return payload?.data?.permissions || [];
+  return validateApi(permissionKeysSchema, payload?.data?.permissions || [], 'access.getRolePermissions');
 };
 
-export const replaceRolePermissions = async (id: string, data: ReplaceRolePermissionsPayload): Promise<any> => {
+export const replaceRolePermissions = async (id: string, data: ReplaceRolePermissionsPayload): Promise<unknown> => {
   const response = await apiFetch(`${BASE_URL}/roles/${id}/permissions`, {
     method: 'PUT',
     body: JSON.stringify(data),
@@ -91,10 +93,10 @@ export const replaceRolePermissions = async (id: string, data: ReplaceRolePermis
 export const getUserRoles = async (userId: string): Promise<RoleItem[]> => {
   const response = await apiFetch(`${BASE_URL}/users/${userId}/roles`, { method: 'GET' });
   const payload = await handleResponse(response) as { data?: RoleItem[] };
-  return payload?.data || [];
+  return validateApi(roleListSchema, payload?.data || [], 'access.getUserRoles') as RoleItem[];
 };
 
-export const replaceUserRoles = async (userId: string, data: ReplaceUserRolesPayload): Promise<any> => {
+export const replaceUserRoles = async (userId: string, data: ReplaceUserRolesPayload): Promise<unknown> => {
   const response = await apiFetch(`${BASE_URL}/users/${userId}/roles`, {
     method: 'PUT',
     body: JSON.stringify(data),
@@ -105,7 +107,7 @@ export const replaceUserRoles = async (userId: string, data: ReplaceUserRolesPay
 export const getUserEffectivePermissions = async (userId: string): Promise<PermissionItem[]> => {
   const response = await apiFetch(`${BASE_URL}/users/${userId}/effective-permissions`, { method: 'GET' });
   const payload = await handleResponse(response) as { data?: PermissionItem[] };
-  return payload?.data || [];
+  return validateApi(permissionListSchema, payload?.data || [], 'access.getUserEffectivePermissions') as PermissionItem[];
 };
 
 export default {

@@ -1,11 +1,11 @@
-import React, { createContext, useContext, useState } from 'react';
-import { UseFormReturn } from 'react-hook-form';
+import React, { createContext, useContext } from 'react';
+import type { QuestionDynamicValue, QuestionRecord } from '../../types';
 
 export interface QuestionFormContextType {
   // Language State
   activeLang: string;
   setActiveLang: React.Dispatch<React.SetStateAction<string>>;
-  draft: any;
+  draft: QuestionRecord | null;
 
   // TTS State
   ttsSpeedRate: number;
@@ -22,18 +22,18 @@ export interface QuestionFormContextType {
   setAudioPreviewState: React.Dispatch<React.SetStateAction<Record<string, { audioKey: string; audioUrl: string }>>>;
 
   // Annotation State
-  contentAnnotatedTerms: any[];
-  setContentAnnotatedTerms: React.Dispatch<React.SetStateAction<any[]>>;
-  explanationAnnotatedTerms: any[];
-  setExplanationAnnotatedTerms: React.Dispatch<React.SetStateAction<any[]>>;
-  optionAnnotatedTerms: Record<string, any[]>;
-  setOptionAnnotatedTerms: React.Dispatch<React.SetStateAction<Record<string, any[]>>>;
+  contentAnnotatedTerms: QuestionRecord[];
+  setContentAnnotatedTerms: React.Dispatch<React.SetStateAction<QuestionRecord[]>>;
+  explanationAnnotatedTerms: QuestionRecord[];
+  setExplanationAnnotatedTerms: React.Dispatch<React.SetStateAction<QuestionRecord[]>>;
+  optionAnnotatedTerms: Record<string, QuestionRecord[]>;
+  setOptionAnnotatedTerms: React.Dispatch<React.SetStateAction<Record<string, QuestionRecord[]>>>;
   
   // Dictionary Panel State
-  dictionaryPanelState: any;
-  setDictionaryPanelState: React.Dispatch<React.SetStateAction<any>>;
-  selectedDictionaryRange: any;
-  setSelectedDictionaryRange: React.Dispatch<React.SetStateAction<any>>;
+  dictionaryPanelState: QuestionRecord;
+  setDictionaryPanelState: React.Dispatch<React.SetStateAction<QuestionRecord>>;
+  selectedDictionaryRange: QuestionRecord;
+  setSelectedDictionaryRange: React.Dispatch<React.SetStateAction<QuestionRecord>>;
   isDictionaryModalOpen: boolean;
   setIsDictionaryModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   dictionaryDefinitionMap: Record<string, string>;
@@ -45,7 +45,7 @@ export interface QuestionFormContextType {
   handleTTSOptionUpload: (optionIndex: number) => Promise<void>;
   handleQuestionContentSelection: (event: React.SyntheticEvent<HTMLElement>) => void;
   handleExplanationSelection: (event: React.SyntheticEvent<HTMLElement>) => void;
-  handleAnnotationTermClick: (payload: any, field: string, optionIndex?: number | null) => void;
+  handleAnnotationTermClick: (payload: QuestionDynamicValue, field: string, optionIndex?: number | null) => void;
   contentError: string;
   
   // Meta
@@ -54,7 +54,7 @@ export interface QuestionFormContextType {
   hasBusinessChanges: boolean;
   onSave: () => void;
   onCancel: () => void;
-  examHistoryUsage: any;
+  examHistoryUsage: QuestionRecord | null;
   isExamHistoryUsageLoading: boolean;
   onSyncExamHistories: () => void;
   isSyncingExamHistories: boolean;

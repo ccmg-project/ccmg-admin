@@ -21,6 +21,11 @@ type QuestionCacheItem = {
   [key: string]: unknown;
 };
 
+type QuestionPageCache = {
+  items?: QuestionCacheItem[];
+  [key: string]: unknown;
+};
+
 type SaveHelpers = {
   setError?: (path: string, error: { type: string; message: string }) => void;
   resetForm?: () => void;
@@ -57,6 +62,34 @@ const getResponsePayload = <T,>(response: T | { data?: T } | null | undefined): 
   return response as T;
 };
 
+const updateQuestionCacheList = (
+  currentItems: QuestionCacheItem[],
+  nextQuestion: QuestionCacheItem,
+  shouldKeepQuestion = true,
+  prependWhenMissing = false,
+) => {
+  const nextQuestionId = normalizeQuestionId(nextQuestion.id);
+  if (!nextQuestionId) return currentItems;
+
+  const existingIndex = currentItems.findIndex((item) => normalizeQuestionId(item.id) === nextQuestionId);
+
+  if (!shouldKeepQuestion) {
+    return existingIndex >= 0
+      ? currentItems.filter((item) => normalizeQuestionId(item.id) !== nextQuestionId)
+      : currentItems;
+  }
+
+  if (existingIndex >= 0) {
+    return currentItems.map((item, index) => (
+      index === existingIndex ? { ...item, ...nextQuestion } : item
+    ));
+  }
+
+  return prependWhenMissing
+    ? [nextQuestion, ...currentItems]
+    : [...currentItems, nextQuestion];
+};
+
 const QuestionFormPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -88,7 +121,6 @@ const QuestionFormPage = () => {
   };
 
   const mergeQuestionIntoCache = (nextQuestion: QuestionCacheItem | null | undefined) => {
-    // Cập nhật cache theo đúng nhóm dữ liệu để danh sách không cần reload toàn trang sau khi lưu.
     const normalizedId = normalizeQuestionId(nextQuestion?.id);
     if (!normalizedId || !nextQuestion) return;
 
@@ -96,41 +128,34 @@ const QuestionFormPage = () => {
     const normalizedCategory = String(nextQuestion.category || '').trim().toUpperCase();
 
     if (normalizedType === 'essay') {
-      queryClient.setQueryData<QuestionCacheItem[]>([QUERY_KEYS.ESSAYS], (previous = []) => {
-        const previousList = Array.isArray(previous) ? previous : [];
-        const nextList = [...previousList];
-        const index = nextList.findIndex((item) => normalizeQuestionId(item?.id) === normalizedId);
-
-        if (index >= 0) {
-          nextList[index] = { ...nextList[index], ...nextQuestion };
-        } else {
-          nextList.unshift(nextQuestion);
-        }
-        return nextList;
-      });
+      queryClient.setQueryData<QuestionCacheItem[]>([QUERY_KEYS.ESSAYS], (previous = []) => (
+        updateQuestionCacheList(Array.isArray(previous) ? previous : [], nextQuestion, true, true)
+      ));
       return;
     }
 
     ['CO_SO', 'CHUYEN_MON'].forEach((categoryKey) => {
-      queryClient.setQueryData<QuestionCacheItem[]>([QUERY_KEYS.QUESTIONS, categoryKey], (previous = []) => {
-        const previousList = Array.isArray(previous) ? previous : [];
-        const nextList = [...previousList];
-        const index = nextList.findIndex((item) => normalizeQuestionId(item?.id) === normalizedId);
+      queryClient.setQueriesData<QuestionCacheItem[] | QuestionPageCache>(
+        { queryKey: [QUERY_KEYS.QUESTIONS, categoryKey] },
+        (previous) => {
+          if (!previous) return previous;
 
-        if (categoryKey === normalizedCategory) {
-          if (index >= 0) {
-            nextList[index] = { ...nextList[index], ...nextQuestion };
-          } else {
-            nextList.unshift(nextQuestion);
+          const shouldKeepQuestion = categoryKey === normalizedCategory;
+
+          if (Array.isArray(previous)) {
+            return updateQuestionCacheList(previous, nextQuestion, shouldKeepQuestion);
           }
-          return nextList;
-        }
 
-        if (index >= 0) {
-          nextList.splice(index, 1);
+          if (Array.isArray(previous.items)) {
+            return {
+              ...previous,
+              items: updateQuestionCacheList(previous.items, nextQuestion, shouldKeepQuestion),
+            };
+          }
+
+          return previous;
         }
-        return nextList;
-      });
+      );
     });
   };
 

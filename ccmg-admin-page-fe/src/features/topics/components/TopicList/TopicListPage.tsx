@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, Input, Select, Space, Flex } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
@@ -37,7 +36,6 @@ const TopicListPage = () => {
   const { refresh, invalidate } = useAppRefresh();
   const queryClient = useQueryClient();
   const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
-  const navigate = useNavigate();
   const courseId = selectedCategory;
 
   useEffect(() => {

@@ -6,6 +6,7 @@ import {
   Smartphone,
   MonitorPlay,
 } from "lucide-react";
+import type { TemplateItem, TemplateStyleState } from "./types";
 
 const BASE_PROPS = {
   url: "", // Để trống để hiện placeholder
@@ -26,7 +27,7 @@ type VideoConfig = {
   name: string;
   category: string;
   icon?: React.ReactNode;
-  props?: Partial<typeof BASE_PROPS & { overlayImage?: string }>;
+  props?: TemplateStyleState<typeof BASE_PROPS & { overlayImage?: string }>;
 };
 
 // helper function
@@ -44,7 +45,7 @@ const createVideoTemplate = (config: VideoConfig) => {
       mute: mergedProps.mute,
       loop: mergedProps.loop,
       controls: mergedProps.controls,
-      overlayImage: (mergedProps as any).overlayImage,
+      overlayImage: mergedProps.overlayImage,
       actions: [],
       isNew: true,
     },
@@ -219,7 +220,7 @@ export const VideoTemplateGroups = Object.entries(
       thumbnail: thumbnail,
     });
     return acc;
-  }, {} as Record<string, Array<{ name: string; component: React.ReactNode; thumbnail: React.ReactNode }>>)
+  }, {} as Record<string, TemplateItem[]>)
 ).map(([category, items]) => ({
   category,
   items,

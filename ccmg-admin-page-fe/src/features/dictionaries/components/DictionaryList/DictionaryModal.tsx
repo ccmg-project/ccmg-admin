@@ -183,7 +183,7 @@ const DictionaryModal = ({
 
     try {
       await onSubmit({ translations: payloadTranslations });
-    } catch (error) {
+    } catch {
       // Ignore
     }
   };

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useAuth, useAuthLoading } from '../context/AuthContext';
+import { useAuth, useAuthLoading } from '../context/authContextState';
 import RouteLoading from './common/RouteLoading';
 
 type RoleBasedRouteProps = {

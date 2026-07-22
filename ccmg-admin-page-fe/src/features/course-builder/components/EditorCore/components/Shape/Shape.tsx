@@ -2,14 +2,15 @@ import React, { useId } from "react";
 import { useNode, useEditor } from "@craftjs/core";
 
 import { useDropAutoPosition } from "../../hooks/useDropAutoPosition";
-import { SVGShapes } from "../../utils/SVGShapes";
+import { ShapeSvg } from "../../utils/SVGShapes";
 
 import { ShapeSettings } from "./ShapeSettings";
 import { useActionHandler } from "../../hooks/useActionHandler";
 import { resolveStyles } from "../../utils/styleResolver";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useDevice } from "../../contexts/deviceContextState";
+import type { EditorComponentProps } from "../../types";
 
-export const Shape = (props: any) => {
+export const Shape = (props: EditorComponentProps) => {
   const { device } = useDevice();
   const activeProps = resolveStyles(props, device, false);
   const isNew = props.content?.isNew || props.isNew;
@@ -33,15 +34,13 @@ export const Shape = (props: any) => {
   } = activeProps;
   const {
     id,
-    connectors: { connect, drag },
+    connectors: { connect, drag: _drag },
     actions: { setProp },
   } = useNode();
 
   useDropAutoPosition(isNew);
 
   const patternId = useId();
-  const ShapeSVG = SVGShapes[shapeName] || SVGShapes.Circle;
-
   // Xử lý kéo file ảnh từ máy tính thả vào Shape
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -49,9 +48,9 @@ export const Shape = (props: any) => {
     const file = e.dataTransfer.files[0];
     if (file && file.type.startsWith("image/")) {
       const url = URL.createObjectURL(file);
-      setProp((props: any) => {
-        if (!props.content) props.content = {};
-        props.content.imageUrl = url;
+      setProp((nodeProps: EditorComponentProps) => {
+        if (!nodeProps.content) nodeProps.content = {};
+        nodeProps.content.imageUrl = url;
       });
     }
   };
@@ -129,7 +128,8 @@ export const Shape = (props: any) => {
             </pattern>
           )}
         </defs>
-        <ShapeSVG
+        <ShapeSvg
+          shapeName={shapeName}
           fill={fillColor}
           stroke={strokeColor || "transparent"}
           strokeWidth={strokeWidth || 0}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Card, Col, Row, Typography } from 'antd';
-import type { QuestionImportResult, QuestionImportSummary } from '../../types';
+import type { QuestionImportResult } from '../../types';
 import { getSavableCount, getSummaryNumber } from './import-log.util';
 
 const { Text, Title } = Typography;

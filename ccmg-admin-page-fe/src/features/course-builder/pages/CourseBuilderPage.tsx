@@ -9,6 +9,12 @@ import { useLocation, useParams } from "react-router-dom";
 import courseBuilderApi from "../api/courseBuilderApi";
 import { EditorCore } from "../components/EditorCore";
 import * as DefaultTools from "../components/EditorCore/components";
+import type {
+  ApiErrorLike,
+  CourseBuilderProject,
+  CourseBuilderProjectPayload,
+  EditorRecord,
+} from "../components/EditorCore/types";
 import {
   extractEditorMetadata,
   getDefaultDesignType,
@@ -22,9 +28,27 @@ import type {
 } from "../types/editorDesign";
 
 interface CourseBuilderPageProps {
-  userData?: any;
+  userData?: EditorRecord;
   enabled?: boolean; // Cho phép override chế độ edit/view từ props
 }
+
+type CourseBuilderProjectResponse = {
+  data?: CourseBuilderProject | { data?: CourseBuilderProject };
+};
+
+const extractProjectFromResponse = (
+  response: CourseBuilderProjectResponse,
+): CourseBuilderProject | undefined => {
+  const responseData = response.data;
+  if (!responseData) return undefined;
+  if ("data" in responseData && responseData.data) return responseData.data;
+  return responseData as CourseBuilderProject;
+};
+
+const getErrorMessage = (error: unknown, fallback: string) => {
+  const errorLike = error as ApiErrorLike;
+  return errorLike.message || errorLike.response?.data?.message || fallback;
+};
 
 const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps) => {
   const { id } = useParams();
@@ -36,7 +60,7 @@ const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps)
   const [designType, setDesignType] = useState<DesignType>(() =>
     normalizeDesignType(navigationState?.designType)
   );
-  const [projectInfo, setProjectInfo] = useState<any>(null);
+  const [projectInfo, setProjectInfo] = useState<CourseBuilderProject | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(!!id);
 
   // fetch dữ liệu
@@ -45,10 +69,10 @@ const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps)
       const fetchProject = async () => {
         setIsLoading(true);
         try {
-          const res: any = await courseBuilderApi.getProjectDetail(id);
-          if (res.data) {
+          const res = await courseBuilderApi.getProjectDetail(id) as CourseBuilderProjectResponse;
+          const projectData = extractProjectFromResponse(res);
+          if (projectData) {
             // Tương tự Dashboard, dữ liệu project nằm lồng trong res.data.data (do interceptor)
-            const projectData = res.data.data || res.data;
             
             setProjectInfo(projectData); // Lưu thông tin dự án
             const svData = projectData.draftDesignData;
@@ -98,7 +122,7 @@ const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps)
     try {
       // Backend hiện tại đã được cấu hình để nhận trực tiếp chuỗi JSON cho draftDesignData
       // Không cần phải parse sang Object nữa để đảm bảo hiệu suất và tránh lỗi tương thích
-      const payload: any = {};
+      const payload: CourseBuilderProjectPayload = {};
       
       // Chỉ gửi nội dung thiết kế nếu có dữ liệu hợp lệ
       if (jsonString && jsonString.trim() !== "") {
@@ -123,7 +147,7 @@ const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps)
 
         // Update local state if name changed
         if (name && projectInfo) {
-          setProjectInfo((prev: any) => ({ ...prev, name }));
+          setProjectInfo((prev) => prev ? ({ ...prev, name }) : prev);
         }
       } else {
         // Nếu đang trong quá trình tạo mới thì bỏ qua các request lưu nháp tiếp theo
@@ -138,11 +162,11 @@ const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps)
             ? `Untitled Project #${Math.floor(Math.random() * 10000)}` 
             : name;
             
-          const createPayload = { name: finalName };
-          const res: any = await courseBuilderApi.createProject(createPayload);
+          const createPayload: CourseBuilderProjectPayload = { name: finalName };
+          const res = await courseBuilderApi.createProject(createPayload) as CourseBuilderProjectResponse;
           
           // Xử lý dữ liệu lồng 2 cấp của interceptor
-          const createdProject = res?.data?.data || res?.data;
+          const createdProject = extractProjectFromResponse(res);
           const newId = createdProject?.id || createdProject?._id;
           
           if (newId) {
@@ -164,10 +188,10 @@ const CourseBuilderPage = ({ userData, enabled = true }: CourseBuilderPageProps)
           isCreatingRef.current = false;
         }
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Failed to save project", error);
       if (!isAutoSave) {
-        const errorMsg = error?.message || "Lưu dự án thất bại";
+        const errorMsg = getErrorMessage(error, "Lưu dự án thất bại");
         // Convert some common English errors to Vietnamese for better UX
         const displayMsg = errorMsg === "Project name already exists" 
           ? "Tên dự án đã tồn tại, vui lòng đổi tên khác ở thanh trên cùng!" 

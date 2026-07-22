@@ -20,6 +20,7 @@ import useAppRefresh from '../../../hooks/useAppRefresh';
 import { QUERY_KEYS } from '../../../constants/queryKeys';
 import { getTopicOptionsByCategory } from '../../questions/constants';
 import { getMultipleChoiceExamCompositionRule } from '../constants';
+import type { ExamItem, ExamMutationResponse, ExamQuestionItem, ExamSavePayload } from '../types';
 
 import {
   buildQuestionIdKey,
@@ -27,10 +28,23 @@ import {
   dedupeQuestionsByIdAndContent,
   getNextAutoExamName,
   isActiveMultipleChoiceQuestion,
+  parseTopicNumber,
   validateMultipleChoiceCompositionOnClient,
 } from '../utils/examCreationUtils';
 
 const DEFAULT_EXAM_DURATION_SECONDS = 7200;
+
+const getErrorMessage = (error: unknown, fallback: string) => (
+  error instanceof Error ? error.message || fallback : fallback
+);
+
+const extractExistingQuestionId = (question: ExamQuestionItem) => {
+  const questionId = question.questionId;
+  if (questionId && typeof questionId === 'object') {
+    return String(questionId._id || questionId.id || '').trim();
+  }
+  return String(questionId || question.id || '').trim();
+};
 
 export const useExamCreation = () => {
   const { id: examId } = useParams();
@@ -50,7 +64,7 @@ export const useExamCreation = () => {
   const [duration, setDuration] = useState<number>(DEFAULT_EXAM_DURATION_SECONDS);
 
   const { searchTerm, setSearchTerm, debouncedSearchTerm } = useSearch();
-  const [selectedQuestions, setSelectedQuestions] = useState<any[]>([]);
+  const [selectedQuestions, setSelectedQuestions] = useState<ExamQuestionItem[]>([]);
   const [poolTopicFilter, setPoolTopicFilter] = useState<string>('all');
   const [nameError, setNameError] = useState('');
   const [isCheckingName, setIsCheckingName] = useState(false);
@@ -64,12 +78,12 @@ export const useExamCreation = () => {
     debouncedSearchTerm: debouncedSelectedSearchTerm,
   } = useSearch();
 
-  const { data: existingExam, isLoading: isLoadingExam } = useQuery<any>({
+  const { data: existingExam, isLoading: isLoadingExam } = useQuery<ExamItem>({
     queryKey: ['exam', examId],
     queryFn: async () => {
       const hintCategory = location.state?.category;
       const hintType = location.state?.type;
-      return getExamById(examId, hintCategory, hintType);
+      return getExamById(examId ?? '', hintCategory, hintType);
     },
     enabled: isEditMode || isViewMode,
     staleTime: 0,
@@ -87,7 +101,7 @@ export const useExamCreation = () => {
           (a, b) => (a.order || 0) - (b.order || 0)
         );
         const mapped = sortedQuestions.map((q) => {
-          const extractedId = typeof q === 'object' ? q.questionId?._id || q.questionId || q.id : q;
+          const extractedId = extractExistingQuestionId(q);
           return { id: extractedId, content: 'Đang tải nội dung...' };
         });
         setSelectedQuestions(dedupeQuestionsByIdAndContent(mapped).uniqueQuestions);
@@ -131,7 +145,7 @@ export const useExamCreation = () => {
     };
   }, [category, questionType, isEditMode, isViewMode]);
 
-  const { data: questions = [], isLoading: isLoadingPool, refetch } = useQuery({
+  const { data: questions = [], isLoading: isLoadingPool, refetch } = useQuery<ExamQuestionItem[]>({
     queryKey: ['questions', questionType, category],
     queryFn: () => {
       if (questionType === 'essay') {
@@ -191,8 +205,8 @@ export const useExamCreation = () => {
     );
 
     const categoryBoundedQuestions = activeQuestions.filter((question) => {
-      const topicNumber = Number.parseInt(question?.topicNumber, 10);
-      return Number.isInteger(topicNumber) && availableTopicValues.has(topicNumber);
+      const topicNumber = parseTopicNumber(question?.topicNumber);
+      return topicNumber !== null && availableTopicValues.has(topicNumber);
     });
 
     if (selectedPoolTopicNumber === null) {
@@ -200,7 +214,7 @@ export const useExamCreation = () => {
     }
 
     return categoryBoundedQuestions.filter((question) => {
-      const topicNumber = Number.parseInt(question?.topicNumber, 10);
+      const topicNumber = parseTopicNumber(question?.topicNumber);
       return Number.isInteger(topicNumber) && topicNumber === selectedPoolTopicNumber;
     });
   }, [questions, debouncedSearchTerm, questionType, selectedPoolTopicNumber, availableTopicValues]);
@@ -218,7 +232,7 @@ export const useExamCreation = () => {
     [selectedQuestions]
   );
 
-  const toggleSelection = (question: any, checked: boolean) => {
+  const toggleSelection = (question: ExamQuestionItem, checked: boolean) => {
     if (isViewMode) return;
     const questionId = buildQuestionIdKey(question);
     const contentKey = buildQuestionContentKey(question);
@@ -286,7 +300,7 @@ export const useExamCreation = () => {
       }
 
       const poolMap = new Map(questionPool.map((q) => [q.id, q]));
-      const randomizedQuestions = randomIds.map((id) => poolMap.get(id)).filter(Boolean);
+      const randomizedQuestions = randomIds.map((id) => poolMap.get(id)).filter((item): item is ExamQuestionItem => Boolean(item));
 
       if (randomizedQuestions.length !== randomIds.length) {
         throw new Error('Không thể đồng bộ đủ dữ liệu câu hỏi sau khi random. Vui lòng tải lại danh sách.');
@@ -306,9 +320,9 @@ export const useExamCreation = () => {
           ? `Đã random ${randomData.total} câu theo công thức: ${randomData.compositionFormula}.`
           : `Đã random ${randomData.total} câu theo công thức bộ đề.`
       );
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error(error);
-      toast.error(error.message || 'Không thể random câu hỏi theo công thức bộ đề.');
+      toast.error(getErrorMessage(error, 'Không thể random câu hỏi theo công thức bộ đề.'));
     } finally {
       setIsRandomizing(false);
     }
@@ -354,7 +368,7 @@ export const useExamCreation = () => {
         return false;
       }
 
-      const activeFound = found.filter((question: any) => isActiveMultipleChoiceQuestion(question));
+      const activeFound = found.filter((question: ExamQuestionItem) => isActiveMultipleChoiceQuestion(question));
       const skippedInactiveCount = found.length - activeFound.length;
       if (activeFound.length === 0) {
         toast.warning('Các câu hỏi khớp trong file đang ở trạng thái inactive/outDate, không thể thêm vào bộ đề.');
@@ -391,8 +405,8 @@ export const useExamCreation = () => {
   };
 
   const mutation = useMutation({
-    mutationFn: (payload: any) => (isEditMode ? updateExam(payload) : createExam(payload)),
-    onSuccess: (response: any) => {
+    mutationFn: (payload: ExamSavePayload) => (isEditMode ? updateExam(payload) : createExam(payload)),
+    onSuccess: (response: ExamMutationResponse) => {
       if (response?.queued) {
         const fallbackMessage = isEditMode
           ? 'Đã gửi request duyệt cập nhật bộ đề.'
@@ -405,9 +419,9 @@ export const useExamCreation = () => {
       invalidate(QUERY_KEYS.EXAMS);
       navigate('/exams');
     },
-    onError: (error: any) => {
+    onError: (error: unknown) => {
       console.error(error);
-      toast.error(error.message || 'Có lỗi xảy ra');
+      toast.error(getErrorMessage(error, 'Có lỗi xảy ra'));
     },
   });
 
@@ -468,8 +482,8 @@ export const useExamCreation = () => {
       }
 
       const invalidTopicCount = normalizedSelectedQuestions.filter((question) => {
-        const topicNumber = Number.parseInt(question?.topicNumber, 10);
-        return !Number.isInteger(topicNumber) || !availableTopicValues.has(topicNumber);
+        const topicNumber = parseTopicNumber(question?.topicNumber);
+        return topicNumber === null || !availableTopicValues.has(topicNumber);
       }).length;
 
       if (invalidTopicCount > 0) {

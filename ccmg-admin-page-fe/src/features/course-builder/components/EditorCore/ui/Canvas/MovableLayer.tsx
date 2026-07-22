@@ -13,13 +13,18 @@ import {
   updateLabelPosition,
   updateToolbarPosition,
 } from "../../helper/updatePosition";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useDevice } from "../../contexts/deviceContextState";
 import { useAlignment } from "../../hooks/useAlignment";
 import { useClipboard } from "../../hooks/useClipboard";
 import { useContextualToolbarActions } from "../../hooks/useContextualToolbarActions";
 import { useGrouping } from "../../hooks/useGrouping";
 import { useLayerActions } from "../../hooks/useLayerActions";
 import { useSelectedComponentMeta } from "../../hooks/useSelectedComponentMeta";
+import {
+  isEditorRecord,
+  type EditorComponentProps,
+  type EditorRecord,
+} from "../../types";
 import QuickToolbar from "./QuickToolbar";
 
 const LAYOUT_KEYS = [
@@ -31,6 +36,94 @@ const LAYOUT_KEYS = [
   "position",
   "display",
 ];
+
+type MoveableHtmlTarget = HTMLElement | SVGElement;
+
+type MoveableDragEvent = {
+  target: MoveableHtmlTarget;
+  left: number;
+  top: number;
+};
+
+type MoveableDragEndEvent = {
+  target: MoveableHtmlTarget;
+  lastEvent?: unknown;
+};
+
+type MoveableResizeEvent = {
+  target: MoveableHtmlTarget;
+  width: number;
+  height: number;
+  drag: {
+    left: number;
+    top: number;
+  };
+};
+
+type MoveableResizeEndEvent = {
+  target: MoveableHtmlTarget;
+  lastEvent?: {
+    width: number;
+    height: number;
+    drag: {
+      left: number;
+      top: number;
+    };
+  } | null;
+};
+
+type MoveableRotateEvent = {
+  target: MoveableHtmlTarget;
+  transform: string;
+};
+
+type MoveableRotateEndEvent = {
+  target: MoveableHtmlTarget;
+  lastEvent?: {
+    rotation: number;
+  } | null;
+};
+
+type MoveableGroupEvent<TEvent> = {
+  events: TEvent[];
+};
+
+type SelectoDragStartEvent = {
+  inputEvent: Event;
+  stop: () => void;
+};
+
+type SelectoEndEvent = {
+  selected: Array<HTMLElement | SVGElement>;
+  inputEvent?: MouseEvent | TouchEvent;
+  isDragStart: boolean;
+};
+
+const getMutableRecord = (
+  record: EditorRecord,
+  key: string,
+): EditorRecord => {
+  if (!isEditorRecord(record[key])) record[key] = {};
+  return record[key];
+};
+
+const getCraftTargetId = (target: MoveableHtmlTarget) =>
+  target instanceof HTMLElement ? target.dataset.craftId || target.id : target.id;
+
+const getTargetOffset = (target: MoveableHtmlTarget) => {
+  if (target instanceof HTMLElement) {
+    return {
+      left: target.offsetLeft,
+      top: target.offsetTop,
+    };
+  }
+
+  const rect = target.getBoundingClientRect();
+  return {
+    left: rect.left,
+    top: rect.top,
+  };
+};
 
 export const MovableLayer = () => {
   // --- LẤY THÔNG TIN CÁC NODE ĐANG ĐƯỢC CHỌN ---
@@ -213,45 +306,45 @@ export const MovableLayer = () => {
   }, []);
 
   // helper lưu props theo device
-  const updatePropsByDevice = (props: any, data: any) => {
-    const hasLayout = props.layout !== undefined;
-
+  const updatePropsByDevice = useCallback((props: EditorComponentProps, data: EditorRecord) => {
     if (device === "mobile") {
-      if (hasLayout) {
+      if (isEditorRecord(props.layout)) {
+        const layout = props.layout;
+        const mobileLayout = getMutableRecord(layout, "mobile");
         // structure mới layout.mobile
-        if (!props.layout.mobile) props.layout.mobile = {};
         Object.keys(data).forEach((key) => {
-          props.layout.mobile[key] = data[key];
+          mobileLayout[key] = data[key];
         });
         if (props.style?.default) {
           if (data.width !== undefined) delete props.style.default.width;
           if (data.height !== undefined) delete props.style.default.height;
         }
         if (
-          props.layout.mobile.position === "static" ||
-          !props.layout.mobile.position
+          mobileLayout.position === "static" ||
+          !mobileLayout.position
         ) {
-          props.layout.mobile.position = "absolute";
+          mobileLayout.position = "absolute";
         }
         if (props.mobile) {
           delete props.mobile;
         }
       } else {
-        if (!props.mobile) props.mobile = {};
+        const mobileProps = getMutableRecord(props, "mobile");
         Object.keys(data).forEach((key) => {
-          props.mobile[key] = data[key];
+          mobileProps[key] = data[key];
         });
-        if (props.mobile.position === "static" || !props.mobile.position) {
-          props.mobile.position = "absolute";
+        if (mobileProps.position === "static" || !mobileProps.position) {
+          mobileProps.position = "absolute";
         }
       }
     } else {
-      if (hasLayout) {
+      if (isEditorRecord(props.layout)) {
+        const layout = props.layout;
         // 1. Structure Mới: Đẩy vào props.layout
         Object.keys(data).forEach((key) => {
           if (LAYOUT_KEYS.includes(key)) {
             // Nếu là top, left, width... -> Đẩy vào layout
-            props.layout[key] = data[key];
+            layout[key] = data[key];
           } else {
             if (props.content && key === "text") {
               props.content.text = data[key];
@@ -267,8 +360,8 @@ export const MovableLayer = () => {
         }
 
         // Đảm bảo position absolute cho Desktop Drag & Drop
-        if (!props.layout.position || props.layout.position === "static") {
-          props.layout.position = "absolute";
+        if (!layout.position || layout.position === "static") {
+          layout.position = "absolute";
         }
       } else {
         // 2. Structure Cũ: Lưu vào root (Fallback)
@@ -277,11 +370,11 @@ export const MovableLayer = () => {
         });
       }
     }
-  };
+  }, [device]);
 
   // ==> DRAG
   const onDrag = useCallback(
-    ({ target, left, top }: any) => {
+    ({ target, left, top }: MoveableDragEvent) => {
       target.style.left = `${left}px`;
       target.style.top = `${top}px`;
 
@@ -299,8 +392,8 @@ export const MovableLayer = () => {
   );
 
   const onDragGroup = useCallback(
-    ({ events }: any) => {
-      events.forEach(({ target, left, top }: any) => {
+    ({ events }: MoveableGroupEvent<MoveableDragEvent>) => {
+      events.forEach(({ target, left, top }) => {
         target.style.left = `${left}px`;
         target.style.top = `${top}px`;
       });
@@ -315,14 +408,15 @@ export const MovableLayer = () => {
   );
 
   const onDragGroupEnd = useCallback(
-    ({ events }: any) => {
-      events.forEach(({ target, lastEvent }: any) => {
-        const id = target.dataset.craftId || target.id;
+    ({ events }: MoveableGroupEvent<MoveableDragEndEvent>) => {
+      events.forEach(({ target, lastEvent }) => {
+        const id = getCraftTargetId(target);
         if (id && lastEvent) {
-          actions.setProp(id, (props: any) => {
+          const offset = getTargetOffset(target);
+          actions.setProp(id, (props: EditorComponentProps) => {
             updatePropsByDevice(props, {
-              left: target.offsetLeft,
-              top: target.offsetTop,
+              left: offset.left,
+              top: offset.top,
             });
           });
         }
@@ -330,12 +424,12 @@ export const MovableLayer = () => {
 
       syncMoveableAfterResize();
     },
-    [actions, device, syncMoveableAfterResize]
+    [actions, syncMoveableAfterResize, updatePropsByDevice]
   );
 
   // ==> RESIZE
   const onResize = useCallback(
-    ({ target, width, height, drag }: any) => {
+    ({ target, width, height, drag }: MoveableResizeEvent) => {
       target.style.minWidth = "0px";
       target.style.maxWidth = "none";
       target.style.width = `${width}px`;
@@ -353,8 +447,8 @@ export const MovableLayer = () => {
   );
 
   const onResizeGroup = useCallback(
-    ({ events }: any) => {
-      events.forEach(({ target, width, height, drag }: any) => {
+    ({ events }: MoveableGroupEvent<MoveableResizeEvent>) => {
+      events.forEach(({ target, width, height, drag }) => {
         target.style.minWidth = "0px";
         target.style.maxWidth = "none";
         target.style.width = `${width}px`;
@@ -370,11 +464,11 @@ export const MovableLayer = () => {
   );
 
   const onResizeGroupEnd = useCallback(
-    ({ events }: any) => {
-      events.forEach(({ target, lastEvent }: any) => {
-        const id = target.dataset.craftId || target.id;
+    ({ events }: MoveableGroupEvent<MoveableResizeEndEvent>) => {
+      events.forEach(({ target, lastEvent }) => {
+        const id = getCraftTargetId(target);
         if (id && lastEvent) {
-          actions.setProp(id, (props: any) => {
+          actions.setProp(id, (props: EditorComponentProps) => {
             updatePropsByDevice(props, {
               width: lastEvent.width,
               height: lastEvent.height,
@@ -385,12 +479,12 @@ export const MovableLayer = () => {
         }
       });
     },
-    [actions, device]
+    [actions, updatePropsByDevice]
   );
 
   // ==> ROTATE
   const onRotate = useCallback(
-    ({ target, transform }: any) => {
+    ({ target, transform }: MoveableRotateEvent) => {
       target.style.transform = transform;
 
       if (toolbarRef.current) updateToolbarPosition(targets, toolbarRef);
@@ -403,8 +497,8 @@ export const MovableLayer = () => {
   );
 
   const onRotateGroup = useCallback(
-    ({ events }: any) => {
-      events.forEach(({ target, transform }: any) => {
+    ({ events }: MoveableGroupEvent<MoveableRotateEvent>) => {
+      events.forEach(({ target, transform }) => {
         target.style.transform = transform;
       });
 
@@ -415,11 +509,11 @@ export const MovableLayer = () => {
   );
 
   const onRotateGroupEnd = useCallback(
-    ({ events }: any) => {
-      events.forEach(({ target, lastEvent }: any) => {
-        const id = target.dataset.craftId || target.id;
+    ({ events }: MoveableGroupEvent<MoveableRotateEndEvent>) => {
+      events.forEach(({ target, lastEvent }) => {
+        const id = getCraftTargetId(target);
         if (id && lastEvent) {
-          actions.setProp(id, (props: any) => {
+          actions.setProp(id, (props: EditorComponentProps) => {
             updatePropsByDevice(props, {
               rotate: lastEvent.rotation,
             });
@@ -427,11 +521,11 @@ export const MovableLayer = () => {
         }
       });
     },
-    [actions, device]
+    [actions, updatePropsByDevice]
   );
 
   // --- 3. HANDLERS CHO SELECTO (KÉO CHỌN) ---
-  const onDragStart = (e: any) => {
+  const onDragStart = (e: SelectoDragStartEvent) => {
     const target = e.inputEvent.target as HTMLElement;
 
     // A. Nếu click vào Moveable Control -> Dừng Selecto
@@ -453,7 +547,7 @@ export const MovableLayer = () => {
     shouldBlockClickRef.current = true;
   };
 
-  const onSelectEnd = (e: any) => {
+  const onSelectEnd = (e: SelectoEndEvent) => {
     // 1. Lấy danh sách ID quét được
     const selectedDOMs = e.selected;
     const ids: string[] = [];
@@ -461,8 +555,8 @@ export const MovableLayer = () => {
     // Lấy danh sách tất cả các node hợp lệ hiện có trong CraftJS
     const validNodes = query.getNodes();
 
-    selectedDOMs.forEach((dom: HTMLElement) => {
-      const craftId = dom.dataset.craftId || dom.id;
+    selectedDOMs.forEach((dom) => {
+      const craftId = getCraftTargetId(dom);
       // CHỈ thêm vào danh sách chọn nếu craftId hợp lệ và THỰC SỰ TỒN TẠI trong state
       if (craftId && craftId !== "ROOT" && validNodes[craftId]) {
         ids.push(craftId);
@@ -481,7 +575,10 @@ export const MovableLayer = () => {
       }, 100);
 
       // Thực hiện chọn
-      if (e.inputEvent?.shiftKey) {
+      const shouldExtendSelection =
+        e.inputEvent instanceof MouseEvent && e.inputEvent.shiftKey;
+
+      if (shouldExtendSelection) {
         actions.selectNode([...selectedIds, ...ids]);
       } else {
         actions.selectNode(ids);
@@ -500,14 +597,14 @@ export const MovableLayer = () => {
   };
 
   // --- HANDLERS CHO TOOLBAR ---
-  const handleDelete = () => {
+  const handleDelete = useCallback(() => {
     // Xóa tất cả item đang chọn
     if (selectedIds.length > 0) {
       selectedIds.forEach((id) => actions.delete(id));
     }
-  };
+  }, [actions, selectedIds]);
 
-  const handleDuplicate = () => {
+  const handleDuplicate = useCallback(() => {
     let targetParentId = null;
     if (selectedIds.length > 0) {
       const firstNodeId = selectedIds[0];
@@ -527,23 +624,23 @@ export const MovableLayer = () => {
       copy(primaryNodeId);
       paste(targetParentId);
     }
-  };
+  }, [copy, paste, primaryNodeId, query, selectedIds]);
 
-  const handleBringToFront = () => {
+  const handleBringToFront = useCallback(() => {
     if (primaryNodeId) {
       bringToFront();
     }
-  };
+  }, [bringToFront, primaryNodeId]);
 
-  const handleSendToBack = () => {
+  const handleSendToBack = useCallback(() => {
     if (primaryNodeId) {
       sendToBack();
     }
-  };
+  }, [primaryNodeId, sendToBack]);
 
-  const handleAlign = (alignment: string) => {
+  const handleAlign = useCallback((alignment: string) => {
     alignNodes(alignment);
-  };
+  }, [alignNodes]);
 
   const handleOpenSettings = useCallback(() => {
     window.dispatchEvent(new CustomEvent("course-builder:open-settings"));

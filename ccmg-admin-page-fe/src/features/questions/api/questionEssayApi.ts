@@ -1,5 +1,6 @@
 import { apiFetch, handleResponse } from 'shared/api/apiClient';
 import { getQuestionCategoryParam, mapEssayFromApi } from './questionUtils';
+import type { ApiRecord } from './questionUtils';
 import { validateApi } from 'shared/api/validate';
 import { essayApiListSchema } from './questionSchemas';
 
@@ -15,7 +16,7 @@ export const listEssayQuestions = async (category = '') => {
         const essays = Array.isArray(payload?.data) ? payload.data : [];
         // Validate raw items as a side effect (log-based); the client re-maps via mapEssayFromApi.
         validateApi(essayApiListSchema, essays, 'questions.listEssayQuestions');
-        return essays.map((essay: any) => mapEssayFromApi(essay, normalizedCategory));
+        return essays.map((essay: ApiRecord) => mapEssayFromApi(essay, normalizedCategory));
     } catch (error) {
         console.error('Lỗi khi lấy câu hỏi tự luận:', error);
         return [];

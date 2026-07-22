@@ -6,13 +6,15 @@ import {
   ChevronUp,
   X,
 } from "lucide-react";
-import { useModal } from "../../contexts/ModalContext";
+import { useModal } from "../../contexts/modalContextState";
 import { ModalSettings } from "./ModalSetting";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useDevice } from "../../contexts/deviceContextState";
 
 import { resolveStyles } from "../../utils/styleResolver";
+import type { EditorComponentProps } from "../../types";
+import { isEditorRadiusValue } from "../../types";
 
-export const Modal = (props: any) => {
+export const Modal = (props: EditorComponentProps) => {
   const { device } = useDevice();
   const activeProps = resolveStyles(props, device, false);
   const {
@@ -41,7 +43,7 @@ export const Modal = (props: any) => {
 
   const {
     id,
-    connectors: { connect, drag },
+    connectors: { connect, drag: _drag },
   } = useNode();
 
   const { enabled } = useEditor((state) => ({
@@ -51,7 +53,7 @@ export const Modal = (props: any) => {
   const { activeModalId, closeModal } = useModal();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  const radiusString = borderRadius
+  const radiusString = isEditorRadiusValue(borderRadius)
     ? `${borderRadius.tl}px ${borderRadius.tr}px ${borderRadius.br}px ${borderRadius.bl}px`
     : "8px";
 

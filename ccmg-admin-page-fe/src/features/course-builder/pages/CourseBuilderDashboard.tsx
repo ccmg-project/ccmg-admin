@@ -18,6 +18,7 @@ import {
   Tag,
   Typography,
 } from "antd";
+import type { TableProps } from "antd";
 import { useNavigate } from "react-router-dom";
 
 import PageHeader from "../../../components/common/PageHeader";
@@ -27,19 +28,10 @@ import {
   useDeleteCourseBuilderProject,
   useGetCourseBuilderProjects,
 } from "../index";
+import type { CourseBuilderProject } from "../components/EditorCore/types";
 import type { DesignType } from "../types/editorDesign";
 
-// Interface dữ liệu dự án trả về từ backend
-interface Project {
-  _id: string;
-  id?: string;
-  name: string;
-  subdomain?: string;
-  status: "draft" | "published" | "archived";
-  createdBy?: { _id: string; name: string; email: string };
-  createdAt: string;
-  updatedAt: string;
-}
+type Project = CourseBuilderProject;
 
 const CourseBuilderDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -95,12 +87,12 @@ const CourseBuilderDashboard: React.FC = () => {
    * Cấu hình các cột (Columns) cho bảng Ant Design Table.
    * Gồm: Tên, Trạng thái, Tên miền (Subdomain), Thời gian cập nhật và Các nút thao tác.
    */
-  const columns = [
+  const columns: TableProps<Project>["columns"] = [
     {
       title: "Tên dự án",
       dataIndex: "name",
       key: "name",
-      render: (text: string, record: Project) => (
+      render: (text: string, _record: Project) => (
         <Typography.Text strong>{text}</Typography.Text>
       ),
     },
@@ -128,7 +120,7 @@ const CourseBuilderDashboard: React.FC = () => {
       title: "Người tạo",
       dataIndex: "createdBy",
       key: "createdBy",
-      render: (creator: any) => {
+      render: (creator: Project["createdBy"]) => {
         if (!creator || !creator.name) return <Typography.Text type="secondary">N/A</Typography.Text>;
         return <Typography.Text>{creator.name}</Typography.Text>;
       }
@@ -148,7 +140,7 @@ const CourseBuilderDashboard: React.FC = () => {
     {
       title: "Hành động",
       key: "action",
-      render: (_: any, record: Project) => {
+      render: (_value: unknown, record: Project) => {
         // Xử lý lấy ID tương thích với cả MongoDB ObjectID (_id) hoặc UUID (id)
         const projectId = record.id || record._id;
         

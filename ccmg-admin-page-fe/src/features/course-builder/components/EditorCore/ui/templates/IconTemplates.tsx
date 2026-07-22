@@ -13,6 +13,7 @@ import {
 } from "react-icons/fa6";
 import { FaTelegramPlane } from "react-icons/fa";
 import { getThumbnailThemeColor } from "./utils/themeHelper";
+import type { TemplateItem, TemplateStyleConfig } from "./types";
 
 // base style
 const BASE_STYLE = {
@@ -36,13 +37,17 @@ type IconConfig = {
   name: string;
   category: string;
   iconName: string; 
-  style?: {
-    default?: Partial<typeof BASE_STYLE & { [key: string]: any }>;
-    hover?: any;
-  };
+  style?: TemplateStyleConfig<typeof BASE_STYLE>;
 };
 
-const BRAND_ICONS: Record<string, any> = {
+type TemplateIconComponent = React.ComponentType<{
+  size?: number;
+  strokeWidth?: number;
+}>;
+
+const LUCIDE_ICONS = Icons as unknown as Record<string, TemplateIconComponent>;
+
+const BRAND_ICONS: Record<string, TemplateIconComponent> = {
   Facebook: FaFacebookF,
   Instagram: FaInstagram,
   Twitter: FaXTwitter,
@@ -113,7 +118,10 @@ const createIconTemplate = (config: IconConfig) => {
 
   // Thumbnail 
   const isBrandIcon = Boolean(BRAND_ICONS[config.iconName]);
-  const IconComp = BRAND_ICONS[config.iconName] || (Icons as any)[config.iconName] || Icons.HelpCircle;
+  const IconComp =
+    BRAND_ICONS[config.iconName] ||
+    LUCIDE_ICONS[config.iconName] ||
+    LUCIDE_ICONS.HelpCircle;
 
   const thumbnailStyle: React.CSSProperties = {
     width: "40px",
@@ -132,8 +140,8 @@ const createIconTemplate = (config: IconConfig) => {
   };
 
   // Xử lý màu sắc dựa trên viewMode
-  let activePrimary = getThumbnailThemeColor(primaryColor, "text");
-  let activeSecondary = secondaryColor;
+  const activePrimary = getThumbnailThemeColor(primaryColor, "text");
+  const activeSecondary = secondaryColor;
 
   if (viewMode === "stacked") {
     thumbnailStyle.backgroundColor = activePrimary;
@@ -793,7 +801,7 @@ export const IconTemplateGroups = Object.entries(
       thumbnail: thumbnail,
     });
     return acc;
-  }, {} as Record<string, Array<{ name: string; component: React.ReactNode; thumbnail: React.ReactNode }>>)
+  }, {} as Record<string, TemplateItem[]>)
 ).map(([category, items]) => ({
   category,
   items,

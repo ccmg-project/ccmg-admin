@@ -1,8 +1,11 @@
 import { z } from 'zod';
 
-// Validate API responses at the backend trust boundary while keeping existing admin flows tolerant.
-// By default validation errors are logged and the original value is returned. Use strict mode only
-// for security-critical responses where malformed data must stop the flow.
+// Runtime validation at the backend trust boundary (Constitution II): data from the API is parsed
+// against a zod schema rather than trusted on static types alone.
+//
+// Default posture is LOG-AND-PASS — a schema mismatch is logged (observable) but the value is still
+// returned, so a schema that lags a backend change cannot break a valid flow. Pass { strict: true }
+// at security-critical boundaries (auth/identity) to REJECT malformed payloads by throwing.
 export type ValidateOptions = { strict?: boolean };
 
 export function validateApi<T>(

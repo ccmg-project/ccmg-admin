@@ -1,6 +1,8 @@
 import { useEditor } from "@craftjs/core";
 import { useCallback } from "react";
 
+import { isEditorRecord, type EditorComponentProps } from "../types";
+
 export type AlignType =
   | "left"
   | "center"
@@ -56,9 +58,8 @@ export const useAlignment = () => {
 
       // LOGIC CĂN LỀ
       nodesInfo.forEach((item) => {
-        actions.setProp(item.id, (prop: any) => {
-          const target =
-            prop.layout && typeof prop.layout === "object" ? prop.layout : prop;
+        actions.setProp(item.id, (prop: EditorComponentProps) => {
+          const target = isEditorRecord(prop.layout) ? prop.layout : prop;
           target.position = "absolute";
 
           switch (type) {

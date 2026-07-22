@@ -25,12 +25,13 @@ import {
 } from "../../settings/Controls";
 import { fontsList } from "../../../../constants/editorData";
 import { parseUnit } from "../../utils/textParser";
-import { getUnitConfig } from "../../utils/unitConfig";
+import { getUnitConfig, type Unit } from "../../utils/unitConfig";
 import { TextShadowSetting } from "../../settings/Controls/TextShadowSetting";
 import { TextStrokeSetting } from "../../settings/Controls/StrokeSetting";
 import { useResponsiveProp } from "../../hooks/useResponsiveProp";
 import { getFontWeightOptions } from "../../helper/getFontWeight";
 import { useNode } from "@craftjs/core";
+import type { EditorComponentProps } from "../../types";
 
 export const TextSettings = () => {
   const [inlineColor, setInlineColor] = useState("#111827");
@@ -90,14 +91,14 @@ export const TextSettings = () => {
   const letterSpacingData = parseUnit(letterSpacing || "0px");
 
   // lấy config
-  const currentFsConfig = getUnitConfig("size", fontSizeData.unit as any);
+  const currentFsConfig = getUnitConfig("size", fontSizeData.unit as Unit);
   const currentLhConfig = getUnitConfig(
     "lineHeight",
-    lineHeightData.unit as any
+    lineHeightData.unit as Unit
   );
   const currentLsConfig = getUnitConfig(
     "letterSpacing",
-    letterSpacingData.unit as any
+    letterSpacingData.unit as Unit
   );
 
   const fontWeightOptions = getFontWeightOptions(fontFamily);
@@ -161,7 +162,7 @@ export const TextSettings = () => {
       return;
     }
 
-    setProp((props: any) => {
+    setProp((props: EditorComponentProps) => {
       if (!props.content) props.content = {};
       props.content.text = dom.innerHTML;
     });
@@ -179,7 +180,7 @@ export const TextSettings = () => {
         type="textarea"
         rows={6}
         onChange={(val) =>
-          setProp((props: any) => {
+          setProp((props: EditorComponentProps) => {
             if (!props.content) props.content = {};
             props.content.text = val;
           })
@@ -273,11 +274,11 @@ export const TextSettings = () => {
           max={currentFsConfig.max}
           step={currentFsConfig.step}
           defaultValue={fontSizeData.value}
-          unit={fontSizeData.unit as any}
+          unit={fontSizeData.unit as Unit}
           showUnitSelector={true}
           availableUnits={["px", "em", "rem"]}
           onUnitChange={(newUnit) => {
-            const newRange = getUnitConfig("size", newUnit as any);
+            const newRange = getUnitConfig("size", newUnit);
             const newValue = newRange.min;
             setFontSize(`${newValue}${newUnit}`);
           }}
@@ -317,11 +318,11 @@ export const TextSettings = () => {
           max={currentLhConfig.max}
           step={currentLhConfig.step}
           defaultValue={lineHeightData.value}
-          unit={lineHeightData.unit as any}
+          unit={lineHeightData.unit as Unit}
           showUnitSelector={true}
           availableUnits={["px", "em", "rem"]}
           onUnitChange={(newUnit) => {
-            const newRange = getUnitConfig("lineHeight", newUnit as any);
+            const newRange = getUnitConfig("lineHeight", newUnit);
             const newValue = newRange.min;
             setLineHeight(`${newValue}${newUnit}`);
           }}
@@ -337,11 +338,11 @@ export const TextSettings = () => {
           max={currentLsConfig.max}
           step={currentLsConfig.step}
           defaultValue={letterSpacingData.value}
-          unit={letterSpacingData.unit as any}
+          unit={letterSpacingData.unit as Unit}
           showUnitSelector={true}
           availableUnits={["px", "em"]}
           onUnitChange={(newUnit) => {
-            const newRange = getUnitConfig("letterSpacing", newUnit as any);
+            const newRange = getUnitConfig("letterSpacing", newUnit);
             const newValue = newRange.min;
             setLetterSpacing(`${newValue}${newUnit}`);
           }}
@@ -444,7 +445,7 @@ export const TextSettings = () => {
       <ActionsSetting
         value={elementActions}
         onChange={(val) =>
-          setProp((props: any) => {
+          setProp((props: EditorComponentProps) => {
             if (!props.content) props.content = {};
             props.content.actions = val;
           })

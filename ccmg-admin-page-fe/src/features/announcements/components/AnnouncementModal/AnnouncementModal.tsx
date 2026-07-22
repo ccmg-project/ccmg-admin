@@ -161,7 +161,7 @@ const AnnouncementModal = ({
         endDate: values.isForever ? null : values.endDate || null,
         order: initialData?.order ?? 1,
       });
-    } catch (error) {
+    } catch {
       toast.warning('Vui lòng kiểm tra lại thông tin thông báo.');
     }
   };

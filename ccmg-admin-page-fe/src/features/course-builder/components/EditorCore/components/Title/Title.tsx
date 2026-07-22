@@ -6,14 +6,15 @@ import { useDropAutoPosition } from "../../hooks/useDropAutoPosition";
 import { useFontLoader } from "../../hooks/useFontLoader";
 
 import { TitleSettings } from "./TitleSettings";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useDevice } from "../../contexts/deviceContextState";
 import { resolveStyles } from "../../utils/styleResolver";
-import { useData } from "../../contexts/DataContext";
+import { useData } from "../../contexts/dataContextState";
 import { parseText } from "../../utils/textParser";
 
 import { useActionHandler } from "../../hooks/useActionHandler";
+import type { EditorComponentProps } from "../../types";
 
-export const Title = (props: any) => {
+export const Title = (props: EditorComponentProps) => {
   const { device } = useDevice();
 
   const activeProps = resolveStyles(props, device, false);
@@ -117,9 +118,9 @@ export const Title = (props: any) => {
       tagName={`h${level}`}
       html={displayText}
       onChange={(val) =>
-        setProp((props: any) => {
-          if (!props.content) props.content = {};
-          props.content.text = val;
+        setProp((nodeProps: EditorComponentProps) => {
+          if (!nodeProps.content) nodeProps.content = {};
+          nodeProps.content.text = val;
         })
       }
       id={elementId || undefined}

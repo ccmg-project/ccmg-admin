@@ -24,6 +24,10 @@ import { useResponsiveProp } from "../../hooks/useResponsiveProp";
 import { getFontWeightOptions } from "../../helper/getFontWeight";
 // fonts
 import { fontsList } from "../../../../constants/editorData";
+import type {
+  EditorComponentProps,
+  EditorDynamicValue,
+} from "../../types";
 
 export const ButtonSettings = () => {
   // Shared props via useNode
@@ -38,8 +42,8 @@ export const ButtonSettings = () => {
     hoverStyle: node.data.props.style?.hover || {},
   }));
 
-  const setHoverStyle = (key: string, value: any) => {
-    setProp((props: any) => {
+  const setHoverStyle = (key: string, value: EditorDynamicValue) => {
+    setProp((props: EditorComponentProps) => {
       if (!props.style) props.style = {};
       if (!props.style.hover) props.style.hover = {};
       props.style.hover[key] = value;
@@ -91,7 +95,7 @@ export const ButtonSettings = () => {
         layout="vertical"
         value={text}
         onChange={(val) =>
-          setProp((props: any) => {
+          setProp((props: EditorComponentProps) => {
             if (!props.content) props.content = {};
             props.content.text = val;
           })
@@ -299,7 +303,7 @@ export const ButtonSettings = () => {
       <ActionsSetting
         value={elementActions}
         onChange={(val) =>
-          setProp((props: any) => {
+          setProp((props: EditorComponentProps) => {
             if (!props.content) props.content = {};
             props.content.actions = val;
           })

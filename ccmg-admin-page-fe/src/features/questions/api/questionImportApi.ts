@@ -96,7 +96,7 @@ const getFileNameFromContentDisposition = (value: string | null) => {
         return decodeURIComponent(utf8Match[1]);
     }
 
-    const plainMatch = value.match(/filename=\"?([^\";]+)\"?/i);
+    const plainMatch = value.match(/filename="?([^";]+)"?/i);
     return plainMatch?.[1] || '';
 };
 

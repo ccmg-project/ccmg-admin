@@ -9,12 +9,13 @@ import {
 import { VideoSettings } from "./VideoSettings";
 import { useDropAutoPosition } from "../../hooks/useDropAutoPosition";
 import { useActionHandler } from "../../hooks/useActionHandler";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useDevice } from "../../contexts/deviceContextState";
 import { resolveStyles } from "../../utils/styleResolver";
-import { useData } from "../../contexts/DataContext";
+import { useData } from "../../contexts/dataContextState";
 import { parseText } from "../../utils/textParser";
+import type { EditorComponentProps } from "../../types";
 
-export const Video = (props: any) => {
+export const Video = (props: EditorComponentProps) => {
   const { device } = useDevice();
   const activeProps = resolveStyles(props, device, false);
 
@@ -44,7 +45,7 @@ export const Video = (props: any) => {
   } = activeProps;
   const {
     id,
-    connectors: { connect, drag },
+    connectors: { connect, drag: _drag },
   } = useNode();
   useDropAutoPosition(isNew);
 

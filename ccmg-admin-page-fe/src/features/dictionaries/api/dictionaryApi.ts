@@ -1,4 +1,6 @@
 import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import { validateApi } from 'shared/api/validate';
+import { dictionaryItemSchema, dictionaryListSchema } from './dictionarySchemas';
 import type { ApiResponse, AsyncJobResult } from 'shared/types/api';
 import {
   downloadFileFromApi,
@@ -88,7 +90,10 @@ export const fetchDictionaries = async (params: DictionaryQueryParams = {}) => {
     method: 'GET',
   });
 
-  return handleResponse(response) as Promise<ApiResponse<DictionaryItem[]>>;
+  const payload = await handleResponse(response) as ApiResponse<DictionaryItem[]>;
+  // Validate the list as a side effect (log-based); the raw payload is returned unchanged.
+  validateApi(dictionaryListSchema, Array.isArray(payload?.data) ? payload.data : [], 'dictionaries.fetchDictionaries');
+  return payload;
 };
 
 export const fetchAllDictionaries = async (params: DictionaryQueryParams = {}) => {
@@ -126,7 +131,10 @@ export const getDictionary = async (id: string) => {
     method: 'GET',
   });
 
-  return handleResponse(response) as Promise<ApiResponse<DictionaryItem>>;
+  const payload = await handleResponse(response) as ApiResponse<DictionaryItem>;
+  // Validate the item as a side effect (log-based); the raw payload is returned unchanged.
+  validateApi(dictionaryItemSchema, payload?.data ?? {}, 'dictionaries.getDictionary');
+  return payload;
 };
 
 export const createDictionary = async (payload: DictionaryPayload) => {

@@ -4,6 +4,7 @@ import { Typography } from "antd";
 
 import { SliderSetting } from "./SliderSetting";
 import { SelectSetting } from "./SelectSetting";
+import type { EditorDynamicValue } from "../../types";
 
 const { Text } = Typography;
 
@@ -11,7 +12,7 @@ interface TransitionSettingProps {
   duration?: string; // "300ms"
   delay?: string; // "0ms"
   timingFunction?: string; // "ease"
-  onChange?: (key: string, value: any) => void;
+  onChange?: (key: string, value: EditorDynamicValue) => void;
 }
 
 const timingOptions = [

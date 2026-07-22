@@ -1,11 +1,12 @@
 import { normalizeQuestionContent } from '../../../utils/stringUtils';
 import { getMultipleChoiceExamCompositionRule } from '../constants';
+import type { ExamItem, ExamQuestionItem } from '../types';
 
 const LOADING_CONTENT_KEY = normalizeQuestionContent('Đang tải nội dung...').toLowerCase();
 
-export const buildQuestionIdKey = (question: any) => String(question?.id ?? '').trim();
+export const buildQuestionIdKey = (question: ExamQuestionItem) => String(question?.id ?? '').trim();
 
-export const buildQuestionContentKey = (question: any) => {
+export const buildQuestionContentKey = (question: ExamQuestionItem) => {
   const normalized = normalizeQuestionContent(question?.content ?? '');
   if (!normalized) return '';
   const key = normalized.toLowerCase();
@@ -13,10 +14,10 @@ export const buildQuestionContentKey = (question: any) => {
   return key;
 };
 
-export const dedupeQuestionsByIdAndContent = (questions: any[] = []) => {
+export const dedupeQuestionsByIdAndContent = (questions: ExamQuestionItem[] = []) => {
   const seenIds = new Set<string>();
   const seenContents = new Set<string>();
-  const uniqueQuestions: any[] = [];
+  const uniqueQuestions: ExamQuestionItem[] = [];
   let duplicateById = 0;
   let duplicateByContent = 0;
 
@@ -85,7 +86,7 @@ export const parseAutoExamIndex = (name: string, category: string) => {
   return Number(suffix);
 };
 
-export const getNextAutoExamName = (exams: any[], category: string) => {
+export const getNextAutoExamName = (exams: ExamItem[], category: string) => {
   const list = Array.isArray(exams) ? exams : [];
   let maxIndex = 0;
 
@@ -101,15 +102,15 @@ export const getNextAutoExamName = (exams: any[], category: string) => {
 
 export const ACTIVE_QUESTION_STATUS = 'active';
 
-export const isActiveMultipleChoiceQuestion = (question: any) =>
+export const isActiveMultipleChoiceQuestion = (question: ExamQuestionItem) =>
   String(question?.status || ACTIVE_QUESTION_STATUS).trim() === ACTIVE_QUESTION_STATUS;
 
-export const parseTopicNumber = (value: any) => {
-  const parsed = Number.parseInt(value, 10);
+export const parseTopicNumber = (value: unknown) => {
+  const parsed = Number.parseInt(String(value ?? ''), 10);
   return Number.isInteger(parsed) ? parsed : null;
 };
 
-export const validateMultipleChoiceCompositionOnClient = (category: string, questions: any[] = []) => {
+export const validateMultipleChoiceCompositionOnClient = (category: string, questions: ExamQuestionItem[] = []) => {
   const rule = getMultipleChoiceExamCompositionRule(category);
   if (!rule) {
     return { valid: false, message: 'Danh mục bộ đề không hợp lệ để kiểm tra công thức.' };

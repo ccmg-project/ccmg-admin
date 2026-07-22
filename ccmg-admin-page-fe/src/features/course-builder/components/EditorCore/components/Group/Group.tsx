@@ -1,15 +1,16 @@
 import { useEditor, useNode } from "@craftjs/core";
 import { resolveStyles } from "../../utils/styleResolver";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useDevice } from "../../contexts/deviceContextState";
+import type { EditorComponentProps } from "../../types";
 
-export const Group = (props: any) => {
+export const Group = (props: EditorComponentProps) => {
   const { device } = useDevice();
   const activeProps = resolveStyles(props, device, false);
 
   const {
     children,
     background,
-    padding,
+    padding: _padding,
     width,
     height,
     display,
@@ -24,7 +25,7 @@ export const Group = (props: any) => {
   } = activeProps;
 
   const {
-    connectors: { connect, drag },
+    connectors: { connect, drag: _drag },
   } = useNode();
 
   const { enabled } = useEditor((state) => ({

@@ -2,9 +2,6 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   fetchAnnouncements,
-  createAnnouncement,
-  updateAnnouncement,
-  deleteAnnouncement,
 } from 'features/announcements/api/announcementApi';
 import useSearch from '../../../hooks/useSearch';
 import useClampedPagination from '../../../hooks/useClampedPagination';

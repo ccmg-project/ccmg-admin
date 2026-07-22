@@ -1,3 +1,5 @@
+import type { EditorRecord } from "../types";
+
 export const parseUnit = (
   value: string | number,
   defaultUnit: string = "px"
@@ -10,25 +12,27 @@ export const parseUnit = (
   }
 
   return {
-    value: parseFloat(match[1]), 
+    value: parseFloat(match[1]),
     unit: match[2] || defaultUnit,
   };
 };
 
-export const parseText = (text: string, data: any): string => {
+export const parseText = (text: string, data?: EditorRecord): string => {
   if (!text || typeof text !== "string") return text || "";
   if (!data) return text;
 
-  // Regex tìm chuỗi nằm trong {{ }}
-  return text.replace(/\{\{(.*?)\}\}/g, (match, key) => {
-    const path = key.trim(); // VD: "user.phone"
-    
-    // Hàm lấy giá trị từ object lồng nhau (VD: data["user"]["phone"])
-    const value = path.split('.').reduce((obj: any, k: string) => {
-      return (obj || {})[k];
-    }, data);
+  return text.replace(/\{\{(.*?)\}\}/g, (match: string, key: string) => {
+    let value: unknown = data;
 
-    // Nếu tìm thấy giá trị thì trả về, không thì giữ nguyên {{...}}
+    key.trim().split(".").forEach((pathSegment) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        value = undefined;
+        return;
+      }
+
+      value = (value as EditorRecord)[pathSegment];
+    });
+
     return value !== undefined && value !== null ? String(value) : match;
   });
 };

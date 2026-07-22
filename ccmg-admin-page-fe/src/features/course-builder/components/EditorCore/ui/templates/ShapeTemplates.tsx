@@ -1,8 +1,9 @@
 import React from "react";
 
 import { Shape } from "../../components";
-import { SVGShapes } from "../../utils/SVGShapes";
+import { ShapeSvg } from "../../utils/SVGShapes";
 import { getThumbnailThemeColor } from "./utils/themeHelper";
+import type { TemplateItem, TemplateStyleConfig } from "./types";
 
 // base style mặc định
 const BASE_STYLE = {
@@ -23,10 +24,7 @@ type ShapeConfig = {
   name: string;
   category: string;
   shapeName: string;
-  style?: {
-    default?: Partial<typeof BASE_STYLE & { [key: string]: any }>;
-    hover?: any;
-  };
+  style?: TemplateStyleConfig<typeof BASE_STYLE>;
 };
 
 // helper function
@@ -71,9 +69,6 @@ const createShapeTemplate = (config: ShapeConfig) => {
 
   // Component thật
   const component = <Shape {...shapeProps} />;
-
-  // Thumbnail
-  const ShapeSVG = SVGShapes[config.shapeName] || SVGShapes.Circle;
 
   const thumbnail = (
     <div
@@ -134,7 +129,8 @@ const createShapeTemplate = (config: ShapeConfig) => {
             </linearGradient>
           </defs>
 
-          <ShapeSVG
+          <ShapeSvg
+            shapeName={config.shapeName}
             fill={
               imageUrl
                 ? `url(#thumb-${config.name.replace(/\s/g, "")})`
@@ -343,14 +339,7 @@ export const ShapeTemplateGroups = Object.entries(
       });
       return acc;
     },
-    {} as Record<
-      string,
-      Array<{
-        name: string;
-        component: React.ReactNode;
-        thumbnail: React.ReactNode;
-      }>
-    >,
+    {} as Record<string, TemplateItem[]>,
   ),
 ).map(([category, items]) => ({
   category,

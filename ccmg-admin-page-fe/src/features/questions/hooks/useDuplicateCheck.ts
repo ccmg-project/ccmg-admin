@@ -1,13 +1,21 @@
 import { useState, useEffect } from 'react';
 import useDebounce from '../../../hooks/useDebounce';
 import { checkDuplicate } from 'features/questions/api/questionApi';
+import type { QuestionOption } from '../types';
+
+type DuplicateCheckOption = {
+  key?: string;
+  label?: string;
+  text?: string;
+  audioKey?: string;
+};
 
 interface DuplicateCheckProps {
   content: string;
   type: string;
   category: string;
   excludeId?: string;
-  options?: any[];
+  options?: QuestionOption[];
   correctAnswerId?: string;
 }
 
@@ -29,12 +37,19 @@ export const useDuplicateCheck = ({ content, type, category, excludeId, options,
 
       setIsChecking(true);
       try {
+        const duplicateOptions: DuplicateCheckOption[] = (options || []).map((option) => ({
+          key: option.key,
+          label: option.label ?? undefined,
+          text: option.text,
+          audioKey: option.audioKey,
+        }));
+
         const result = await checkDuplicate(
           debouncedContent,
           type,
           category,
           excludeId,
-          type === 'multiple-choice' ? options : [],
+          type === 'multiple-choice' ? duplicateOptions : [],
           correctAnswerId
         );
 

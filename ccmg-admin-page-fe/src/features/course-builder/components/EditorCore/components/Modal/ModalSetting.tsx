@@ -20,6 +20,7 @@ import {
 } from "../../settings/Controls";
 import { fontsList } from "../../../../constants/editorData";
 import { useResponsiveProp } from "../../hooks/useResponsiveProp";
+import type { EditorComponentProps } from "../../types";
 
 const { Text } = Typography;
 
@@ -76,7 +77,7 @@ export const ModalSettings = () => {
         label="Modal Title"
         value={title}
         onChange={(val) =>
-          setProp((props: any) => {
+          setProp((props: EditorComponentProps) => {
             if (!props.content) props.content = {};
             props.content.title = val;
           })
@@ -164,7 +165,7 @@ export const ModalSettings = () => {
             size="small"
             checked={showCloseBtn !== false}
             onChange={(checked) =>
-              setProp((p: any) => {
+              setProp((p: EditorComponentProps) => {
                 if (!p.content) p.content = {};
                 p.content.showCloseBtn = checked;
               })

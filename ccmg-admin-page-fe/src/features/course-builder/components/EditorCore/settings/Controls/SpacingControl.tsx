@@ -44,7 +44,7 @@ export const SpacingControl = ({
     if (!isUniform && isLinked) {
       setIsLinked(false);
     }
-  }, [values]);
+  }, [isLinked, isUniform]);
 
   const handleCommonChange = (val: number | null) => {
     const value = val || 0;

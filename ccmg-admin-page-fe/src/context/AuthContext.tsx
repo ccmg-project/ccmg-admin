@@ -1,38 +1,16 @@
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react';
 import { getCurrentUser, login as loginApi, logout as logoutApi } from 'features/auth/api/authApi';
-
-export type AdminUser = {
-  id?: string | number;
-  username: string;
-  displayName: string;
-  email?: string;
-  name?: string;
-  roles: string[];
-  [key: string]: unknown;
-};
-
-type AuthContextValue = {
-  user: AdminUser | null;
-  isAuthenticated: boolean;
-  login: (username: string, password: string) => Promise<AdminUser>;
-  logout: () => Promise<void>;
-  checkAuth: () => Promise<void>;
-};
+import { AuthContext, AuthLoadingContext, type AdminUser, type AuthContextValue } from './authContextState';
 
 type AuthProviderProps = {
   children: ReactNode;
 };
-
-const AuthContext = createContext<AuthContextValue | null>(null);
-const AuthLoadingContext = createContext<boolean>(true);
 
 let authBootstrapPromise: Promise<AdminUser> | null = null;
 
@@ -60,16 +38,6 @@ const normalizeAdminUser = (rawUser: Partial<AdminUser> = {}): AdminUser => {
     roles,
   };
 };
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within AuthProvider');
-  }
-  return context;
-};
-
-export const useAuthLoading = () => useContext(AuthLoadingContext);
 
 export const AuthProvider = ({ children }: AuthProviderProps) => {
   const initialPath = window.location.pathname;

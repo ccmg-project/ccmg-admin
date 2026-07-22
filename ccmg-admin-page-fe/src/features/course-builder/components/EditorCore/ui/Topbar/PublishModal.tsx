@@ -20,6 +20,7 @@ import {
 
 import projectApi from "../../../../api/courseBuilderApi";
 import { getAppConfig } from "config/runtimeConfig";
+import type { ApiErrorLike } from "../../types";
 
 interface PublishModalProps {
   visible: boolean;
@@ -27,6 +28,15 @@ interface PublishModalProps {
   projectId: string;
   initialSubdomain: string;
 }
+
+type ApiErrorWithStatus = ApiErrorLike & {
+  response?: ApiErrorLike["response"] & {
+    status?: number;
+  };
+};
+
+const getPublishError = (error: unknown): ApiErrorWithStatus =>
+  error as ApiErrorWithStatus;
 
 export const PublishModal = ({
   visible,
@@ -40,7 +50,7 @@ export const PublishModal = ({
   const [currentSubdomain, setCurrentSubdomain] = useState(initialSubdomain);
 
   // Domain hệ thống
-  const systemDomain = getAppConfig("REACT_APP_SYSTEM_DOMAIN", "lvh.me:5173");
+  const systemDomain = getAppConfig("VITE_SYSTEM_DOMAIN", "lvh.me:5173");
 
   useEffect(() => {
     if (visible) {
@@ -61,11 +71,12 @@ export const PublishModal = ({
       const liveUrl =
         res.data?.data?.liveUrl || `https://${values.subdomain}.${systemDomain}`;
       setPublishedUrl(liveUrl); // Chuyển sang màn hình Success
-    } catch (error: any) {
-      const msg = error.response?.data?.message || "Có lỗi xảy ra.";
+    } catch (error: unknown) {
+      const publishError = getPublishError(error);
+      const msg = publishError.response?.data?.message || "Có lỗi xảy ra.";
 
       // Kiểm tra nếu lỗi liên quan đến trùng subdomain (Backend trả về 400)
-      if (error.response?.status === 400) {
+      if (publishError.response?.status === 400) {
         // Gán lỗi trực tiếp vào ô input "subdomain"
         form.setFields([
           {

@@ -1,17 +1,19 @@
 import { useState } from "react";
+import type { MouseEvent } from "react";
 import { useNode, useEditor } from "@craftjs/core";
 
 import { useDropAutoPosition } from "../../hooks/useDropAutoPosition";
 import { useFontLoader } from "../../hooks/useFontLoader";
 import { useActionHandler } from "../../hooks/useActionHandler";
 import { ButtonSettings } from "./ButtonSettings";
-import { useDevice } from "../../contexts/DeviceContext";
+import { useDevice } from "../../contexts/deviceContextState";
 import { resolveStyles } from "../../utils/styleResolver";
-import { useData } from "../../contexts/DataContext";
+import { useData } from "../../contexts/dataContextState";
 import { parseText } from "../../utils/textParser";
 import ContentEditableComponent from "../../settings/ContentEditable";
 import type { CraftComponentProps } from "../../../../../../shared/craft-types";
 import { CraftButton } from "../../../../../../shared/ui-components/craft";
+import type { EditorComponentProps } from "../../types";
 
 export const Button = (props: CraftComponentProps) => {
   const { device } = useDevice();
@@ -39,42 +41,13 @@ export const Button = (props: CraftComponentProps) => {
 
   const {
     text,
-    background,
-    color,
-    fontSize,
     fontFamily,
-    fontWeight,
-    width,
-    height,
-    borderRadius,
-    borderWidth,
-    borderStyle,
-    borderColor,
-    textAlign,
-    verticalAlign,
-    elementId,
     actions,
-    top,
-    left,
-    zIndex,
-    boxShadow,
-    backgroundType,
-    gradientColor1,
-    gradientColor2,
-    gradientAngle,
     isNew, // Ensure isNew is handled if present
-    position,
   } = activeProps;
 
   // Logic hiển thị biến động
   const displayText = enabled ? text : parseText(text, userData);
-
-  // hover props
-  const hoverStyle = (props.style?.hover as any) || {};
-  const transitionDuration = hoverStyle.transitionDuration || "300ms";
-  const transitionDelay = hoverStyle.transitionDelay || "0ms";
-  const transitionTimingFunction =
-    hoverStyle.transitionTimingFunction || "ease";
 
   const actionHandlers = useActionHandler(actions, mode, onSelect);
 
@@ -91,25 +64,25 @@ export const Button = (props: CraftComponentProps) => {
       className="px-6 py-2 shadow-md font-medium hover:opacity-90"
       html={displayText}
       onChange={(val: string) =>
-        setProp((props: any) => {
-          if (!props.content) props.content = {};
-          props.content.text = val;
+        setProp((nodeProps: EditorComponentProps) => {
+          if (!nodeProps.content) nodeProps.content = {};
+          nodeProps.content.text = val;
         })
       }
       id={activeProps.elementId || undefined}
       {...actionHandlers}
-      onMouseEnter={(e: any) => {
+      onMouseEnter={(e: MouseEvent<HTMLDivElement>) => {
         setIsHovered(true);
         if (actionHandlers.onMouseEnter) actionHandlers.onMouseEnter(e);
       }}
-      onMouseLeave={(e: any) => {
+      onMouseLeave={(e: MouseEvent<HTMLDivElement>) => {
         setIsHovered(false);
         if (actionHandlers.onMouseLeave) actionHandlers.onMouseLeave(e);
       }}
       // Chúng ta truyền activeProps (phẳng) giả lập cấu trúc chuẩn
       content={props.content}
-      layout={{...activeProps} as any}
-      style={{ default: activeProps } as any}
+      layout={{...activeProps} as CraftComponentProps["layout"]}
+      style={{ default: activeProps } as CraftComponentProps["style"]}
     />
   );
 };

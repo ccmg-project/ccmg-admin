@@ -1,4 +1,5 @@
 import React from "react";
+import type { ShapeName } from "./shapeOptions";
 
 export interface ShapeProps {
   fill: string;
@@ -6,7 +7,7 @@ export interface ShapeProps {
   strokeWidth: number;
 }
 
-export const SVGShapes: Record<string, React.FC<ShapeProps>> = {
+const SVGShapes: Record<ShapeName, React.FC<ShapeProps>> = {
   Circle: ({ fill, stroke, strokeWidth }) => (
     <circle
       cx="12"
@@ -86,6 +87,7 @@ export const SVGShapes: Record<string, React.FC<ShapeProps>> = {
   ),
 };
 
+/*
 const SHAPE_LABELS: Record<string, string> = {
   Circle: "Hình tròn",
   Square: "Hình vuông",
@@ -101,3 +103,13 @@ export const SHAPE_OPTIONS = Object.keys(SVGShapes).map((name) => ({
   value: name,
   label: SHAPE_LABELS[name] || name,
 }));
+*/
+
+type ShapeSvgProps = ShapeProps & {
+  shapeName?: string;
+};
+
+export const ShapeSvg = ({ shapeName = "Circle", ...shapeProps }: ShapeSvgProps) => {
+  const ShapeComponent = SVGShapes[shapeName as ShapeName] || SVGShapes.Circle;
+  return <ShapeComponent {...shapeProps} />;
+};

@@ -1,6 +1,7 @@
 import React from "react";
 import { Title } from "../../components";
 import { getThumbnailThemeColor } from "./utils/themeHelper";
+import type { TemplateItem, TemplateStyleConfig } from "./types";
 
 // Base style cho title
 const BASE_STYLE = {
@@ -18,25 +19,27 @@ const BASE_STYLE = {
 };
 
 // Type definition
+type TitleTemplateStyle = typeof BASE_STYLE & {
+  paddingLeft?: string | number;
+};
+
 type TitleConfig = {
   name: string;
   htmlContent: string;
   category: string;
   width?: string;
   thumbnailStyle?: React.CSSProperties;
-  style?: {
-    default?: Partial<typeof BASE_STYLE & { [key: string]: any }>;
-    hover?: any;
-  };
+  style?: TemplateStyleConfig<TitleTemplateStyle>;
 };
 
 // Helper function
 const createTitle = (config: TitleConfig) => {
+  const defaultStyle = {
+    ...BASE_STYLE,
+    ...config.style?.default,
+  } as TitleTemplateStyle;
   const mergedStyle = {
-    default: {
-      ...BASE_STYLE,
-      ...config.style?.default,
-    },
+    default: defaultStyle,
     hover: config.style?.hover || {},
   };
 
@@ -53,20 +56,20 @@ const createTitle = (config: TitleConfig) => {
   const thumbnail = (
     <div
       style={{
-        ...mergedStyle.default,
+        ...(defaultStyle as unknown as React.CSSProperties),
         margin: 0,
         padding: 0,
-        fontSize: mergedStyle.default.fontSize,
-        fontFamily: mergedStyle.default.fontFamily,
-        fontWeight: mergedStyle.default.fontWeight,
-        color: getThumbnailThemeColor(mergedStyle.default.color, "text"),
+        fontSize: defaultStyle.fontSize,
+        fontFamily: defaultStyle.fontFamily,
+        fontWeight: defaultStyle.fontWeight,
+        color: getThumbnailThemeColor(defaultStyle.color, "text"),
         width: "100%",
         whiteSpace: "nowrap",
         overflow: "hidden",
         textOverflow: "ellipsis",
         textAlign: "center",
         pointerEvents: "none",
-        paddingLeft: (mergedStyle.default as any).paddingLeft ? "8px" : "0",
+        paddingLeft: defaultStyle.paddingLeft ? "8px" : "0",
         ...config.thumbnailStyle,
       }}
       dangerouslySetInnerHTML={{ __html: config.htmlContent }}
@@ -349,4 +352,4 @@ export const TitleTemplateGroups = TITLE_CONFIGS.reduce((acc, config) => {
     });
   }
   return acc;
-}, [] as Array<{ category: string; items: Array<{ name: string; component: React.ReactElement; thumbnail: React.ReactNode }> }>);
+}, [] as Array<{ category: string; items: TemplateItem[] }>);

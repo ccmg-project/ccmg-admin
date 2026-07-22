@@ -1,28 +1,26 @@
 import { toast } from 'react-toastify';
 import { getAppConfig } from 'config/runtimeConfig';
 
-type AuthTokens = {
-  accessToken?: string;
-  refreshToken?: string;
-};
-
-type ApiResponseBody = {
-  data?: any;
-  tokens?: AuthTokens;
-  message?: string | string[];
-  details?: any;
-};
+type ParsedApiPayload = ReturnType<typeof JSON.parse>;
 
 type ApiFetchOptions = RequestInit & {
   _retry?: boolean;
 };
 
-type ApiError = Error & {
-  status?: number;
-  details?: any;
+type TokenPayload = {
+  accessToken?: unknown;
+  refreshToken?: unknown;
+  data?: TokenPayload;
+  tokens?: TokenPayload;
+  message?: string | string[];
 };
 
-const API_BASE_URL = getAppConfig('REACT_APP_API_URL', 'http://localhost:4000');
+type ApiError = Error & {
+  status?: number;
+  details?: unknown;
+};
+
+const API_BASE_URL = getAppConfig('VITE_API_URL', 'http://localhost:4000');
 const LOGIN_PATH = '/login';
 const AUTH_LOGIN_PATH = '/v1/admin/auth/login';
 const AUTH_REFRESH_PATH = '/v1/admin/auth/refresh';
@@ -36,9 +34,10 @@ export const getStoredAccessToken = () => localStorage.getItem(ACCESS_TOKEN_STOR
 export const getStoredRefreshToken = () => localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY) || '';
 
 // Lưu token để hỗ trợ cả cookie auth của BE mới và luồng bearer token cũ còn tồn tại.
-export const storeAuthTokens = (tokens: AuthTokens = {}) => {
-  const accessToken = String(tokens?.accessToken || '').trim();
-  const refreshToken = String(tokens?.refreshToken || '').trim();
+export const storeAuthTokens = (tokens: unknown = {}) => {
+  const tokenRecord = isTokenPayload(tokens) ? tokens : {};
+  const accessToken = String(tokenRecord.accessToken || '').trim();
+  const refreshToken = String(tokenRecord.refreshToken || '').trim();
 
   if (accessToken) {
     localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, accessToken);
@@ -63,7 +62,7 @@ const toRequestPathname = (url = '') => {
 
   try {
     return new URL(rawUrl, API_BASE_URL).pathname;
-  } catch (_) {
+  } catch {
     return rawUrl;
   }
 };
@@ -71,8 +70,12 @@ const toRequestPathname = (url = '') => {
 const isLoginRequest = (url = '') => toRequestPathname(url) === AUTH_LOGIN_PATH;
 const isRefreshRequest = (url = '') => toRequestPathname(url) === AUTH_REFRESH_PATH;
 
+const isTokenPayload = (value: unknown): value is TokenPayload => (
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+);
+
 // Đọc body một lần duy nhất để tránh lỗi khi response không phải JSON hợp lệ.
-const parseResponseBody = async (response: Response): Promise<any> => {
+const parseResponseBody = async (response: Response): Promise<ParsedApiPayload> => {
   const text = await response.text();
 
   try {
@@ -80,6 +83,11 @@ const parseResponseBody = async (response: Response): Promise<any> => {
   } catch {
     return { message: text || 'Lỗi không xác định' };
   }
+};
+
+const pickAuthTokens = (payload: TokenPayload): unknown => {
+  const tokenSource = payload.data?.tokens || payload.tokens || payload.data || payload;
+  return isTokenPayload(tokenSource) ? tokenSource : {};
 };
 
 // Xóa phiên local và điều hướng về login khi BE xác nhận refresh token không còn hợp lệ.
@@ -121,7 +129,7 @@ const refreshToken = async () => {
         }
 
         const payload = await parseResponseBody(response);
-        storeAuthTokens(payload?.data?.tokens || payload?.tokens || payload?.data || payload);
+        storeAuthTokens(pickAuthTokens(payload));
         return true;
       } finally {
         refreshPromise = null;
@@ -132,7 +140,7 @@ const refreshToken = async () => {
   return refreshPromise;
 };
 
-export const apiFetch = async (url: string, options: ApiFetchOptions = {}) => {
+export const apiFetch = async (url: string, options: ApiFetchOptions = {}): Promise<Response> => {
   const headers = new Headers(options.headers || {});
   const hasJsonBody =
     options.body &&
@@ -180,7 +188,7 @@ export const apiFetch = async (url: string, options: ApiFetchOptions = {}) => {
   return response;
 };
 
-export const handleResponse = async (response: Response): Promise<any> => {
+export const handleResponse = async <T = ParsedApiPayload>(response: Response): Promise<T> => {
   const data = await parseResponseBody(response);
 
   if (!response.ok) {
@@ -192,7 +200,7 @@ export const handleResponse = async (response: Response): Promise<any> => {
     throw error;
   }
 
-  return data;
+  return data as T;
 };
 
 export default {

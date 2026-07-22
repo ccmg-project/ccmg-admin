@@ -34,11 +34,16 @@ const getErrorMessage = (error: unknown, fallbackMessage: string) => (
   error instanceof Error ? error.message : fallbackMessage
 );
 
+const isRecord = (value: unknown): value is Record<string, unknown> => (
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+);
+
 // Kiểm tra xem phản hồi có phải là yêu cầu cần duyệt (approval request) không
 const hasApprovalRequest = (response: unknown): response is ApiResponse<unknown> => {
-  const res = response as ApiResponse<any>;
+  const res = response as ApiResponse<unknown>;
+  const data = isRecord(res?.data) ? res.data : null;
   // Kiểm tra cả hai cấu trúc: approval nằm ở root hoặc nằm trong data
-  return Boolean(res?.approvalRequest?.requestId) || (res?.data?.mode === 'approval' && Boolean(res?.data?.requestId));
+  return Boolean(res?.approvalRequest?.requestId) || (data?.mode === 'approval' && Boolean(data?.requestId));
 };
 
 // Lấy tin nhắn từ phản hồi API
@@ -176,7 +181,7 @@ const DictionaryListPage: React.FC = () => {
 
   const handleToggleAutoAnnotate = async (item: DictionaryItem) => {
     if (!item?.id || togglingId) return;
-    const nextEnabled = !Boolean(item.autoAnnotateEnabled);
+    const nextEnabled = !item.autoAnnotateEnabled;
 
     setTogglingId(item.id);
     try {
@@ -221,15 +226,18 @@ const DictionaryListPage: React.FC = () => {
 
       // Kiểm tra phản hồi có phải là yêu cầu duyệt không
       if (hasApprovalRequest(response)) {
-        const summary = (response as any)?.data?.summary || '';
+        const unknownResponse: unknown = response;
+        const responseRecord = isRecord(unknownResponse) ? unknownResponse : null;
+        const responseData = isRecord(responseRecord?.data) ? responseRecord.data : null;
+        const summary = typeof responseData?.summary === 'string' ? responseData.summary : '';
         toast.success(summary || getResponseMessage(response) || `Đã gửi yêu cầu duyệt ${actionEnabled ? 'bật' : 'tắt'} tự động chú thích hàng loạt.`);
       } else {
         // Xử lý kết quả trực tiếp khi không cần duyệt
         const result = unwrapResponseData<DictionaryBulkAutoAnnotateResult>(response as ApiResponse<DictionaryBulkAutoAnnotateResult>);
-        const syncData = (result as any)?.autoAnnotationSync;
+        const syncData = isRecord(result?.autoAnnotationSync) ? result.autoAnnotationSync : null;
         const updatedCount = result?.changedCount || 0;
-        const annotatedQuestions = syncData?.updatedQuestions || 0;
-        const addedAnnotations = syncData?.addedAnnotations || 0;
+        const annotatedQuestions = Number(syncData?.updatedQuestions || 0);
+        const addedAnnotations = Number(syncData?.addedAnnotations || 0);
 
         if (updatedCount > 0 || annotatedQuestions > 0) {
           toast.success(`Đã ${actionEnabled ? 'bật' : 'tắt'} tự động chú thích cho ${updatedCount} thuật ngữ. Cập nhật ${annotatedQuestions} câu hỏi, thêm ${addedAnnotations} chú thích mới.`);

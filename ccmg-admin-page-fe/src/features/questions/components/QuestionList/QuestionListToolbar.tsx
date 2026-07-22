@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button, Input, Select, Dropdown, MenuProps, Typography, Flex, Card, Space, Drawer } from 'antd';
-import { ReloadOutlined, PlusOutlined, FilterOutlined, SearchOutlined, ToolOutlined } from '@ant-design/icons';
+import { ReloadOutlined, PlusOutlined, FilterOutlined, ToolOutlined } from '@ant-design/icons';
 import type { DataActionItem } from '../../../../shared/types/ui';
 
 const { Text, Title } = Typography;

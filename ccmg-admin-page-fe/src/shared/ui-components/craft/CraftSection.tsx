@@ -13,7 +13,7 @@ interface CraftSectionProps extends CraftComponentProps {
 
 export const CraftSection = React.forwardRef<HTMLDivElement, CraftSectionProps>(({
   children,
-  content,
+  content: _content,
   layout,
   style,
   className = "",

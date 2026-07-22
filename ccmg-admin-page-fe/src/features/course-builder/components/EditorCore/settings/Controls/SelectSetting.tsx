@@ -1,18 +1,28 @@
 import { Select, Typography } from "antd";
+import React from "react";
 import { useFontLoader } from "../../hooks/useFontLoader";
-import type React from "react";
+
 const { Text } = Typography;
 
-type SelectSettingProps = {
+type SelectSettingValue = string | number;
+
+type SelectSettingProps<TValue extends SelectSettingValue = SelectSettingValue> = {
   label?: string;
-  value: string | number;
-  options: { value: string | number; label: React.ReactNode }[];
-  onChange: (value: any) => void;
+  value: TValue;
+  options: { value: TValue; label: React.ReactNode }[];
+  onChange: (value: TValue) => void;
   type?: "default" | "font";
   placeholder?: string;
 };
 
-// component Font Preview
+const getSearchableOptionLabel = (label: React.ReactNode): string => {
+  if (React.isValidElement<{ label?: string }>(label) && label.props.label) {
+    return label.props.label;
+  }
+
+  return String(label ?? "");
+};
+
 const FontOptionPreview = ({
   label,
   value,
@@ -28,27 +38,27 @@ const FontOptionPreview = ({
   );
 };
 
-// Main component
-export const SelectSetting = ({
+export const SelectSetting = <TValue extends SelectSettingValue = SelectSettingValue>({
   label,
   value,
   options,
   onChange,
   type = "default",
   placeholder,
-}: SelectSettingProps) => {
+}: SelectSettingProps<TValue>) => {
   const processedOptions = options.map((opt) => ({
     ...opt,
     label:
       type === "font" ? (
         <FontOptionPreview
-          label={opt.label as string}
-          value={opt.value as string}
+          label={String(opt.label)}
+          value={String(opt.value)}
         />
       ) : (
         opt.label
       ),
   }));
+
   return (
     <div className="mb-3 flex items-center justify-between gap-3">
       {label && (
@@ -67,14 +77,9 @@ export const SelectSetting = ({
         popupClassName="custom-select-dropdown"
         showSearch
         filterOption={(input, option) =>
-          // Logic tìm kiếm không phân biệt hoa thường
-          (option?.label as any)?.props?.label
-            ? (option?.label as any).props.label
-                .toLowerCase()
-                .includes(input.toLowerCase())
-            : String(option?.label ?? "")
-                .toLowerCase()
-                .includes(input.toLowerCase())
+          getSearchableOptionLabel(option?.label)
+            .toLowerCase()
+            .includes(input.toLowerCase())
         }
         optionLabelProp="label"
         suffixIcon={

@@ -143,7 +143,10 @@ const DictionaryImportModal = ({
     () => (hasCommit ? commitResult : hasPreview ? previewResult : null),
     [commitResult, hasCommit, hasPreview, previewResult]
   );
-  const availableSheets = Array.isArray(previewResult?.availableSheets) ? previewResult.availableSheets : [];
+  const availableSheets = React.useMemo(
+    () => (Array.isArray(previewResult?.availableSheets) ? previewResult.availableSheets : []),
+    [previewResult?.availableSheets]
+  );
   const selectedSheetFromResult = previewResult?.selectedSheet || '';
   const needsRescanForSheet = Boolean(
     hasPreview &&

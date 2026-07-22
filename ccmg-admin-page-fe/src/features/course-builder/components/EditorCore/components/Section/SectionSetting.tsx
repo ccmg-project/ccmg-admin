@@ -9,6 +9,7 @@ import {
   SettingsSection,
   SliderSetting,
 } from "../../settings/Controls";
+import type { EditorComponentProps, EditorRecord } from "../../types";
 
 export const SectionSettings = () => {
   const {
@@ -31,13 +32,15 @@ export const SectionSettings = () => {
   });
 
   // Helper to ensure nested objects exist
-  const initStyle = (props: any) => {
+  const initStyle = (props: EditorComponentProps): EditorRecord => {
     if (!props.style) props.style = { default: {}, hover: {} };
     if (!props.style.default) props.style.default = {};
+    return props.style.default;
   };
 
-  const initLayout = (props: any) => {
+  const initLayout = (props: EditorComponentProps): EditorRecord => {
     if (!props.layout) props.layout = {};
+    return props.layout;
   };
 
   // CONTENT TAB
@@ -47,9 +50,9 @@ export const SectionSettings = () => {
         label="Background Image"
         value={backgroundImage || ""}
         onChange={(val) =>
-          setProp((props: any) => {
-            initStyle(props);
-            props.style.default.backgroundImage = val;
+          setProp((props: EditorComponentProps) => {
+            const style = initStyle(props);
+            style.backgroundImage = val;
             props.imageUrl = val; // Sync for legacy
           })
         }
@@ -72,9 +75,9 @@ export const SectionSettings = () => {
           max={200}
           defaultValue={20}
           onChange={(val) =>
-            setProp((props: any) => {
-              initStyle(props);
-              props.style.default.padding = val;
+            setProp((props: EditorComponentProps) => {
+              const style = initStyle(props);
+              style.padding = val;
               props.padding = val; // Sync
             })
           }
@@ -86,9 +89,9 @@ export const SectionSettings = () => {
           max={1000}
           defaultValue={400}
           onChange={(val) =>
-            setProp((props: any) => {
-              initLayout(props);
-              props.layout.height = val;
+            setProp((props: EditorComponentProps) => {
+              const layout = initLayout(props);
+              layout.height = val;
               props.height = val; // Sync
             })
           }
@@ -104,9 +107,9 @@ export const SectionSettings = () => {
           label="Background Color"
           value={background}
           onChange={(val) =>
-            setProp((props: any) => {
-              initStyle(props);
-              props.style.default.background = val;
+            setProp((props: EditorComponentProps) => {
+              const style = initStyle(props);
+              style.background = val;
               props.background = val; // Sync
             })
           }

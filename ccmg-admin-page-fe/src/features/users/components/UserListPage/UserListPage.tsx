@@ -1,18 +1,16 @@
 // Trang quản lý người dùng dùng Ant Design để giảm markup/CSS thủ công và giữ logic server-side pagination.
 import React from 'react';
-import { CheckCircleOutlined, ReloadOutlined, StopOutlined, UserOutlined, UsergroupAddOutlined } from '@ant-design/icons';
-import { Button, Drawer, FloatButton, Select, Space, Card } from 'antd';
+import { CheckCircleOutlined, StopOutlined, UsergroupAddOutlined } from '@ant-design/icons';
+import { Card } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import './UserListPage.css';
 
-import UserStats from './UserStats';
-import UserFilter, { PLATFORM_OPTIONS } from './UserFilter';
+import UserFilter from './UserFilter';
 import UserTable from './UserTable';
 import EffectivePermissionsModal from './EffectivePermissionsModal';
 import UserModal from '../UserModal/UserModal';
 import ConfirmationModal from '../../../../components/common/ConfirmationModal';
-import SearchInput from '../../../../components/common/SearchInput';
 import PageHeader from '../../../../components/common/PageHeader';
 import useSearch from '../../../../hooks/useSearch';
 import useAppRefresh from '../../../../hooks/useAppRefresh';
@@ -41,7 +39,6 @@ const getErrorMessage = (error: unknown, fallbackMessage: string) => (
 const UserListPage = () => {
   const [currentPage, setCurrentPage] = React.useState(1);
   const [platformFilter, setPlatformFilter] = React.useState<UserPlatformFilter>('all');
-  const [isMobileFilterOpen, setIsMobileFilterOpen] = React.useState(false);
   const [isModalOpen, setIsModalOpen] = React.useState(false);
   const [selectedUser, setSelectedUser] = React.useState<UserItem | null>(null);
   const [isViewMode, setIsViewMode] = React.useState(false);
@@ -73,7 +70,7 @@ const UserListPage = () => {
   const pagination = responseData?.pagination || DEFAULT_PAGINATION;
   const summary = responseData?.summary || DEFAULT_SUMMARY;
 
-  const stats = React.useMemo<UserStatsItem[]>(() => [
+  const _stats = React.useMemo<UserStatsItem[]>(() => [
     { label: 'Tổng người dùng', value: summary.total, color: 'primary', icon: <UsergroupAddOutlined /> },
     { label: 'Đang hoạt động', value: summary.active, color: 'success', icon: <CheckCircleOutlined /> },
     { label: 'Ngừng hoạt động', value: summary.inactive, color: 'secondary', icon: <StopOutlined /> },

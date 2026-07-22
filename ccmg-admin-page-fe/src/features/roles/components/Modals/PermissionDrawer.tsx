@@ -21,6 +21,10 @@ const groupPermissions = (permissions: PermissionItem[]) => {
   }, {} as Record<string, PermissionItem[]>);
 };
 
+const getErrorMessage = (error: unknown, fallback: string) => (
+  error instanceof Error ? error.message || fallback : fallback
+);
+
 const PermissionDrawer = ({ isOpen, onClose, role, onSuccess }: PermissionDrawerProps) => {
   const { token } = theme.useToken();
   const queryClient = useQueryClient();
@@ -76,8 +80,8 @@ const PermissionDrawer = ({ isOpen, onClose, role, onSuccess }: PermissionDrawer
       toast.success('Cập nhật phân quyền thành công');
       onSuccess();
       onClose();
-    } catch (error: any) {
-      toast.error(error.message || 'Có lỗi xảy ra khi lưu quyền');
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Có lỗi xảy ra khi lưu quyền'));
     } finally {
       setIsSaving(false);
     }

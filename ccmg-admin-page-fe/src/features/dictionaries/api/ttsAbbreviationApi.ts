@@ -1,4 +1,6 @@
 import { apiFetch, handleResponse } from 'shared/api/apiClient';
+import { validateApi } from 'shared/api/validate';
+import { ttsAbbreviationListSchema } from './dictionarySchemas';
 import type { ApiResponse } from 'shared/types/api';
 import type { TtsAbbreviationItem, TtsAbbreviationPayload } from '../types';
 
@@ -22,7 +24,10 @@ export const fetchTtsAbbreviations = async (
     method: 'GET',
   });
 
-  return handleResponse(response);
+  const payload = await handleResponse(response) as ApiResponse<TtsAbbreviationItem[]>;
+  // Validate the list as a side effect (log-based); the raw payload is returned unchanged.
+  validateApi(ttsAbbreviationListSchema, Array.isArray(payload?.data) ? payload.data : [], 'dictionaries.fetchTtsAbbreviations');
+  return payload;
 };
 
 // Tạo mới một từ viết tắt TTS với payload đã chuẩn hóa từ giao diện.

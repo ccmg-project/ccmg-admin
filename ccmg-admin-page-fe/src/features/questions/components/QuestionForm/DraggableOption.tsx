@@ -13,6 +13,7 @@ import { useDrag, useDrop } from 'react-dnd';
 import { Controller, type Control, type FieldErrors } from 'react-hook-form';
 import AnnotatedContentEditor from './AnnotatedContentEditor';
 import { useQuestionFormContext } from './QuestionFormContext';
+import type { QuestionFormValues } from '../../hooks/useQuestionForm';
 import type { TextAnnotation } from '../QuestionList/AnnotatedText';
 import { getCdnBaseUrl } from 'config/runtimeConfig';
 
@@ -42,8 +43,8 @@ type DraggableOptionProps = {
   field: QuestionOption;
   index: number;
   moveOption: (fromIndex: number, toIndex: number) => void;
-  control: Control<any>;
-  errors: FieldErrors<any>;
+  control: Control<QuestionFormValues>;
+  errors: FieldErrors<QuestionFormValues>;
   watchedOptions: QuestionOption[];
   handleMarkCorrect: (index: number) => void;
   getOptionLabel: (index: number) => string;
@@ -58,7 +59,7 @@ type DraggableOptionProps = {
 };
 
 const getOptionTextError = (
-  errors: FieldErrors<any>,
+  errors: FieldErrors<QuestionFormValues>,
   index: number
 ): { message?: string } | undefined => {
   // react-hook-form có thể trả object hoặc array tùy cấu trúc field, nên cần đọc phòng thủ.

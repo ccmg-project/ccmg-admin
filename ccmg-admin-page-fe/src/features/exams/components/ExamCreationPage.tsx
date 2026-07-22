@@ -64,7 +64,7 @@ const ExamCreationPage: React.FC = () => {
             nameError={state.nameError}
             isViewMode={state.isViewMode}
             onNameChange={state.handleNameChange}
-            onDurationChange={state.setDuration}
+            onDurationChange={state.setDuration as (val: number | null) => void}
           />
           <SelectedQuestionsCard
             isViewMode={state.isViewMode}

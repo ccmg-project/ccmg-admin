@@ -1,27 +1,33 @@
-export const isLastSection = (query: any, id: string): boolean => {
+import type { EditorQueryLike } from "../types";
+
+export const isLastSection = (query: EditorQueryLike, id: string): boolean => {
   if (!id) return false;
 
   const node = query.node(id).get();
+  const nodeData = node.data;
+  if (!nodeData) return false;
 
   // 1. Kiểm tra xem node có phải là Section không
   const isSection =
-    node.data.displayName === "Section" || node.data.name === "Section";
+    nodeData.displayName === "Section" || nodeData.name === "Section";
 
   // Nếu không phải Section thì cho phép xóa
   if (!isSection) return false;
 
   // 2. Lấy node cha
-  const parentId = node.data.parent;
+  const parentId = nodeData.parent;
   if (!parentId) return false; 
 
   const parentNode = query.node(parentId).get();
+  const siblingIds = parentNode.data?.nodes || [];
 
   // 3. Đếm số lượng Section anh em
-  const sectionCount = parentNode.data.nodes.filter((childId: string) => {
+  const sectionCount = siblingIds.filter((childId: string) => {
     const childNode = query.node(childId).get();
+    const childData = childNode.data;
     return (
-      childNode.data.displayName === "Section" ||
-      childNode.data.name === "Section"
+      childData?.displayName === "Section" ||
+      childData?.name === "Section"
     );
   }).length;
 

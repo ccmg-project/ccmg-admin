@@ -18,6 +18,7 @@ import {
   LayerSettings,
 } from "../../settings/Controls";
 import { commonIcons } from "../../../../constants/editorData";
+import type { EditorComponentProps, EditorRecord } from "../../types";
 
 export const IconSettings = () => {
   const {
@@ -57,6 +58,22 @@ export const IconSettings = () => {
     verticalAlign: node.data.props.style?.default?.verticalAlign,
   }));
 
+  const initContent = (props: EditorComponentProps): EditorRecord => {
+    if (!props.content) props.content = {};
+    return props.content;
+  };
+
+  const initLayout = (props: EditorComponentProps): EditorRecord => {
+    if (!props.layout) props.layout = {};
+    return props.layout;
+  };
+
+  const initStyle = (props: EditorComponentProps): EditorRecord => {
+    if (!props.style) props.style = {};
+    if (!props.style.default) props.style.default = {};
+    return props.style.default;
+  };
+
   // CONTENT TAB
   const contentTab = (
     <div className="space-y-5">
@@ -66,9 +83,9 @@ export const IconSettings = () => {
         value={iconName}
         options={commonIcons}
         onChange={(val) =>
-          setProp((props: any) => {
-            if (!props.content) props.content = {};
-            props.content.iconName = val;
+          setProp((props: EditorComponentProps) => {
+            const content = initContent(props);
+            content.iconName = val;
           })
         }
       />
@@ -83,10 +100,9 @@ export const IconSettings = () => {
           { value: "framed", label: "Framed" },
         ]}
         onChange={(val) =>
-          setProp((props: any) => {
-            if (!props.style) props.style = {};
-            if (!props.style.default) props.style.default = {};
-            props.style.default.viewMode = val;
+          setProp((props: EditorComponentProps) => {
+            const style = initStyle(props);
+            style.viewMode = val;
           })
         }
       />
@@ -101,10 +117,9 @@ export const IconSettings = () => {
             { value: "square", label: "Square" },
           ]}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.style) props.style = {};
-              if (!props.style.default) props.style.default = {};
-              props.style.default.shape = val;
+            setProp((props: EditorComponentProps) => {
+              const style = initStyle(props);
+              style.shape = val;
             })
           }
         />
@@ -113,10 +128,9 @@ export const IconSettings = () => {
       <TextAlignSetting
         value={textAlign}
         onChange={(val: string) =>
-          setProp((props: any) => {
-            if (!props.style) props.style = {};
-            if (!props.style.default) props.style.default = {};
-            props.style.default.textAlign = val;
+          setProp((props: EditorComponentProps) => {
+            const style = initStyle(props);
+            style.textAlign = val;
           })
         }
       />
@@ -124,10 +138,9 @@ export const IconSettings = () => {
       <VerticalAlignSetting
         value={verticalAlign}
         onChange={(val: string) =>
-          setProp((props: any) => {
-            if (!props.style) props.style = {};
-            if (!props.style.default) props.style.default = {};
-            props.style.default.verticalAlign = val;
+          setProp((props: EditorComponentProps) => {
+            const style = initStyle(props);
+            style.verticalAlign = val;
           })
         }
       />
@@ -153,10 +166,9 @@ export const IconSettings = () => {
           }
           value={primaryColor}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.style) props.style = {};
-              if (!props.style.default) props.style.default = {};
-              props.style.default.primaryColor = val;
+            setProp((props: EditorComponentProps) => {
+              const style = initStyle(props);
+              style.primaryColor = val;
             })
           }
         />
@@ -166,10 +178,9 @@ export const IconSettings = () => {
             label="Icon Color"
             value={secondaryColor}
             onChange={(val) =>
-              setProp((props: any) => {
-                if (!props.style) props.style = {};
-                if (!props.style.default) props.style.default = {};
-                props.style.default.secondaryColor = val;
+              setProp((props: EditorComponentProps) => {
+                const style = initStyle(props);
+                style.secondaryColor = val;
               })
             }
           />
@@ -179,10 +190,9 @@ export const IconSettings = () => {
             label="Icon Color"
             value={primaryColor}
             onChange={(val) =>
-              setProp((props: any) => {
-                if (!props.style) props.style = {};
-                if (!props.style.default) props.style.default = {};
-                props.style.default.primaryColor = val;
+              setProp((props: EditorComponentProps) => {
+                const style = initStyle(props);
+                style.primaryColor = val;
               })
             }
           />
@@ -202,10 +212,9 @@ export const IconSettings = () => {
           max={128}
           defaultValue={32}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.style) props.style = {};
-              if (!props.style.default) props.style.default = {};
-              props.style.default.size = val;
+            setProp((props: EditorComponentProps) => {
+              const style = initStyle(props);
+              style.size = val;
             })
           }
         />
@@ -217,10 +226,9 @@ export const IconSettings = () => {
           step={0.5}
           defaultValue={2}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.style) props.style = {};
-              if (!props.style.default) props.style.default = {};
-              props.style.default.strokeWidth = val;
+            setProp((props: EditorComponentProps) => {
+              const style = initStyle(props);
+              style.strokeWidth = val;
             })
           }
         />
@@ -231,9 +239,9 @@ export const IconSettings = () => {
           max={200}
           defaultValue={60}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.layout) props.layout = {};
-              props.layout.width = `${val}px`;
+            setProp((props: EditorComponentProps) => {
+              const layout = initLayout(props);
+              layout.width = `${val}px`;
             })
           }
         />
@@ -244,9 +252,9 @@ export const IconSettings = () => {
           max={200}
           defaultValue={60}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.layout) props.layout = {};
-              props.layout.height = `${val}px`;
+            setProp((props: EditorComponentProps) => {
+              const layout = initLayout(props);
+              layout.height = `${val}px`;
             })
           }
         />
@@ -257,10 +265,9 @@ export const IconSettings = () => {
           max={50}
           defaultValue={8}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.style) props.style = {};
-              if (!props.style.default) props.style.default = {};
-              props.style.default.padding = val;
+            setProp((props: EditorComponentProps) => {
+              const style = initStyle(props);
+              style.padding = val;
             })
           }
         />
@@ -271,9 +278,9 @@ export const IconSettings = () => {
           max={360}
           defaultValue={0}
           onChange={(val) =>
-            setProp((props: any) => {
-              if (!props.layout) props.layout = {};
-              props.layout.rotation = val;
+            setProp((props: EditorComponentProps) => {
+              const layout = initLayout(props);
+              layout.rotation = val;
             })
           }
         />
@@ -291,10 +298,9 @@ export const IconSettings = () => {
               label="Corner Radius"
               values={radius}
               onChange={(val) =>
-                setProp((props: any) => {
-                  if (!props.style) props.style = {};
-                  if (!props.style.default) props.style.default = {};
-                  props.style.default.radius = val;
+                setProp((props: EditorComponentProps) => {
+                  const style = initStyle(props);
+                  style.radius = val;
                 })
               }
             />
@@ -314,9 +320,9 @@ export const IconSettings = () => {
       <ActionsSetting
         value={elementActions}
         onChange={(val) =>
-          setProp((props: any) => {
-            if (!props.content) props.content = {};
-            props.content.actions = val;
+          setProp((props: EditorComponentProps) => {
+            const content = initContent(props);
+            content.actions = val;
           })
         }
       />

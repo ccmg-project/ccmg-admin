@@ -12,7 +12,6 @@ import {
   Modal,
   Dropdown,
   Select,
-  Tooltip,
   Typography,
   Flex,
 } from 'antd';
@@ -37,22 +36,24 @@ import { normalizeSpaces } from '../../../utils/stringUtils';
 import RowActionButton from '../../../components/common/RowActionButton';
 import QuickStatusUpdateExamModal from './QuickStatusUpdateExamModal';
 import { EXAM_STATUS_LABEL_MAP, EXAM_STATUS_OPTIONS, ExamStatus } from '../constants';
+import type { ExamBulkStatusResponse, ExamItem, ExamMutationResponse } from '../types';
 
 const { Title, Text } = Typography;
 
 const EXAM_STATUS_VALUES = EXAM_STATUS_OPTIONS.map((option) => option.value);
 
 /** Cấu trúc dữ liệu của một bộ đề. */
-interface ExamRecord {
-  id: string;
-  name: string;
-  category: string;
-  type: string;
-  status: ExamStatus;
-  time?: number;
-  durationMinutes?: number;
-  questions?: any[];
-}
+const getErrorMessage = (error: unknown, fallback: string) => (
+  error instanceof Error ? error.message || fallback : fallback
+);
+
+const getBulkStatusSummary = (payload: ExamBulkStatusResponse) => {
+  const data = payload?.data;
+  if (data && typeof data === 'object' && 'summary' in data) {
+    return data.summary || {};
+  }
+  return payload.summary || {};
+};
 
 const ExamListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -70,7 +71,7 @@ const ExamListPage: React.FC = () => {
   const itemsPerPage = 10;
 
   // Lấy danh sách bộ đề
-  const { data: exams = [], isLoading } = useQuery<ExamRecord[]>({
+  const { data: exams = [], isLoading } = useQuery<ExamItem[]>({
     queryKey: [QUERY_KEYS.EXAMS],
     queryFn: getAllExams,
   });
@@ -78,7 +79,7 @@ const ExamListPage: React.FC = () => {
   // Mutation xóa bộ đề
   const deleteMutation = useMutation({
     mutationFn: deleteExam,
-    onSuccess: (response: any) => {
+    onSuccess: (response: ExamMutationResponse) => {
       invalidate(QUERY_KEYS.EXAMS);
       if (response?.queued) {
         toast.info(response.message || 'Đã gửi request duyệt xóa bộ đề.');
@@ -87,9 +88,9 @@ const ExamListPage: React.FC = () => {
         toast.success('Đã xóa bộ đề thành công');
       }
     },
-    onError: (error: any) => {
+    onError: (error: unknown) => {
       console.error(error);
-      toast.error('Không thể xóa bộ đề: ' + (error.message || 'Lỗi không xác định'));
+      toast.error('Không thể xóa bộ đề: ' + getErrorMessage(error, 'Lỗi không xác định'));
     },
   });
 
@@ -100,7 +101,7 @@ const ExamListPage: React.FC = () => {
     setTimeout(() => setIsRefreshing(false), 500);
   };
 
-  const handleDelete = (exam: ExamRecord) => {
+  const handleDelete = (exam: ExamItem) => {
     Modal.confirm({
       title: 'Xóa bộ đề',
       content: `Bạn có chắc chắn muốn xóa bộ đề "${exam.name}"? Hành động này không thể hoàn tác.`,
@@ -118,7 +119,7 @@ const ExamListPage: React.FC = () => {
   };
 
   // Chuyển sang trang chỉnh sửa
-  const handleEdit = (exam: ExamRecord) => {
+  const handleEdit = (exam: ExamItem) => {
     if (!exam.id) {
       toast.error('Lỗi: Không tìm thấy ID của bộ đề này.');
       return;
@@ -131,7 +132,7 @@ const ExamListPage: React.FC = () => {
     });
   };
 
-  const resolveExamStatus = (value: any): ExamStatus => {
+  const resolveExamStatus = (value: unknown): ExamStatus => {
     const status = String(value || '').trim() as ExamStatus;
     return EXAM_STATUS_VALUES.includes(status) ? status : 'active';
   };
@@ -196,8 +197,7 @@ const ExamListPage: React.FC = () => {
     setIsBulkUpdatingStatus(true);
     try {
       const payload = await bulkUpdateExamStatus(examIds, status);
-      const data = payload?.data || payload;
-      const summary = data?.summary || {};
+      const summary = getBulkStatusSummary(payload);
       const updated = Number(summary.updated || 0);
       const queued = Number(summary.queued || 0);
       const skipped = Number(summary.skipped || 0);
@@ -212,15 +212,15 @@ const ExamListPage: React.FC = () => {
 
       invalidate(QUERY_KEYS.EXAMS);
       setIsQuickStatusModalOpen(false);
-    } catch (error: any) {
-      toast.error(error?.message || 'Không thể cập nhật trạng thái bộ đề.');
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Không thể cập nhật trạng thái bộ đề.'));
     } finally {
       setIsBulkUpdatingStatus(false);
     }
   };
 
   // Cấu hình cột cho AntD Table
-  const columns: TableProps<ExamRecord>['columns'] = [
+  const columns: TableProps<ExamItem>['columns'] = [
     {
       title: 'Tên bộ đề',
       dataIndex: 'name',

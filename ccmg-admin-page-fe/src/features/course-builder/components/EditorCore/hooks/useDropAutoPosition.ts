@@ -1,9 +1,19 @@
 import { useNode, useEditor } from "@craftjs/core";
 import { useEffect, useRef } from "react";
-import { useCursor } from "../contexts/CursorContext";
-import { useDevice } from "../contexts/DeviceContext";
+import { useCursor } from "../contexts/cursorContextState";
+import { useDevice } from "../contexts/deviceContextState";
+import {
+  isEditorRecord,
+  type EditorComponentProps,
+  type EditorRecord,
+} from "../types";
 
 const SNAP_THRESHOLD = 5; // Khoảng cách hít (pixel)
+
+const getNestedRecord = (record: EditorRecord, key: string): EditorRecord => {
+  if (!isEditorRecord(record[key])) record[key] = {};
+  return record[key];
+};
 
 export const useDropAutoPosition = (isNew: boolean) => {
   const { id } = useNode();
@@ -71,14 +81,14 @@ export const useDropAutoPosition = (isNew: boolean) => {
         });
 
         // 3. Cập nhật Props với tọa độ đã được "làm tròn"
-        actions.setProp(id, (props: any) => {
+        actions.setProp(id, (props: EditorComponentProps) => {
           // Handle Position
-          if (props.layout && typeof props.layout === "object") {
+          if (isEditorRecord(props.layout)) {
             if (device === "mobile") {
-              if (!props.layout.mobile) props.layout.mobile = {};
-              props.layout.mobile.left = `${newLeft}px`;
-              props.layout.mobile.top = `${newTop}px`;
-              props.layout.mobile.position = "absolute";
+              const mobileLayout = getNestedRecord(props.layout, "mobile");
+              mobileLayout.left = `${newLeft}px`;
+              mobileLayout.top = `${newTop}px`;
+              mobileLayout.position = "absolute";
               if (props.mobile) delete props.mobile;
             } else {
               props.layout.left = `${newLeft}px`;
@@ -87,10 +97,10 @@ export const useDropAutoPosition = (isNew: boolean) => {
             }
           } else {
             if (device === "mobile") {
-              if (!props.mobile) props.mobile = {};
-              props.mobile.left = `${newLeft}px`;
-              props.mobile.top = `${newTop}px`;
-              props.mobile.position = "absolute";
+              const mobileProps = getNestedRecord(props, "mobile");
+              mobileProps.left = `${newLeft}px`;
+              mobileProps.top = `${newTop}px`;
+              mobileProps.position = "absolute";
             } else {
               props.left = `${newLeft}px`;
               props.top = `${newTop}px`;
